@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PHOTO_SIZES } from "@/content/photos";
 import journeyCrops from "@/content/journey-crops.json";
-import { about, brand, consult, difference, fire, founders, hero, includes, journey, journeyAlt, steps } from "@/content/site";
+import { about, brand, consult, difference, fire, founders, hero, includes, journey, journeyAlt, SHOW_TODO, steps } from "@/content/site";
 import { ConsultButton } from "./Consult";
 import { coverSizes, Faces, Hl, Pic, srcSetFor, Todo } from "./ui";
 
@@ -87,6 +87,7 @@ export function Hero() {
               <b id="jname">{journey[0].label}</b>
             </p>
             <p className="jline" id="jline">{journey[0].line}</p>
+            {SHOW_TODO && <mark className="todo jstand" id="jstand" hidden={!journey[0].stand}>{journey[0].stand ? `תמונה זמנית: ${journey[0].stand}` : ""}</mark>}
             <div className="jbar">{journey.map((s) => <i key={s.id}><b /></i>)}</div>
           </div>
           <a className="jskip" id="jskip" href="#events">דלגו על המסע</a>
@@ -119,7 +120,7 @@ export function Hero() {
           <li key={s.id}>
             <figure>
               <Pic name={s.photo} alt={journeyAlt[s.photo] ?? ""} sizes="(min-width: 1024px) 60vw, 100vw" />
-              <figcaption><span className="en" lang="en">{String(i + 1).padStart(2, "0")}</span> <b>{s.label}.</b> {s.line}</figcaption>
+              <figcaption><span className="en" lang="en">{String(i + 1).padStart(2, "0")}</span> <b>{s.label}.</b> {s.line} {s.stand && <Todo>תמונה זמנית: {s.stand}</Todo>}</figcaption>
             </figure>
           </li>
         ))}

@@ -72,7 +72,7 @@ export function Engine() {
     const hero = $("#top");
     const heroInner = $("#heroInner"), media = $("#heroMedia"), video = $<HTMLVideoElement>("#heroVideo"), shade = $("#heroShade");
     const mw1 = $(".mw1"), mw2 = $(".mw2"), slot = $("#slot"), rest = $("#heroRest"), copy = $("#heroCopy"), dim = $("#heroDim");
-    const jcap = $("#jcap"), jnum = $("#jnum"), jname = $("#jname"), jline = $("#jline"), jskip = $("#jskip"), pause = $("#pause");
+    const jcap = $("#jcap"), jnum = $("#jnum"), jname = $("#jname"), jline = $("#jline"), jstand = $("#jstand"), jskip = $("#jskip"), pause = $("#pause");
     const segs = $$(".jbar b");
     const nums = (v?: string) => (v ? v.split(",").map(Number) : null);
     const layers = $$(".jl").map((el) => ({
@@ -103,7 +103,8 @@ export function Engine() {
       if (!hero || !slot) return;
       const stage = hero.querySelector(".hero-stage")!.getBoundingClientRect();
       const r = slot.getBoundingClientRect();
-      const travel = desktop() ? vh : svh, per = desktop() ? 0.85 * vh : 0.7 * svh, j0 = 0.72 * travel;
+      // about half a screen of scroll per stage, like Synci: eleven stages without doubling the page
+      const travel = desktop() ? vh : svh, per = desktop() ? 0.62 * vh : 0.55 * svh, j0 = 0.72 * travel;
       const end = j0 + (N - 1) * per;
       // the section is as tall as the journey; the paper rises over the copy once it has settled
       const height = end + 0.6 * per + 2 * vh;
@@ -119,6 +120,7 @@ export function Engine() {
         if (jnum) jnum.textContent = String(k + 1).padStart(2, "0");
         if (jname) jname.textContent = s.label;
         if (jline) jline.textContent = s.line;
+        if (jstand) { jstand.textContent = s.stand ? `תמונה זמנית: ${s.stand}` : ""; jstand.hidden = !s.stand; }
         jcap?.classList.remove("swap");
         void jcap?.offsetWidth;
         jcap?.classList.add("swap");
@@ -149,7 +151,7 @@ export function Engine() {
       const p = clamp((scrolled - geo.j0) / geo.per, 0, N - 1);
       const i = Math.min(Math.floor(p), N - 2), t = p - i;
       const cur = layers[i], phone = phoneQ.matches;
-      const hold = phone && cur.pan ? 0.35 : 0.15;
+      const hold = phone && cur.pan ? 0.5 : 0.38;
       const panT = easeInOut(range(t, 0, hold * 0.9));
       const e = easeInOut(range(t, hold, 0.94));
       const a = anchor(i, panT);
@@ -232,7 +234,8 @@ export function Engine() {
         if (!scenes) void video.play().catch(() => {});
       }
     };
-    if (video && !scenes && video.dataset.poster) video.poster = video.dataset.poster;
+    // the poster is there from the start, so the window into the last stage never opens on black
+    if (video && video.dataset.poster) video.poster = video.dataset.poster;
     if (document.readyState === "complete") setTimeout(loadLater, 200);
     else window.addEventListener("load", () => setTimeout(loadLater, 200), { once: true });
     if (pause && video) {

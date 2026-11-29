@@ -94,7 +94,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .menu .btn-gold { margin-top: auto; align-self: stretch; }
 
 /* 1. Opening: the journey. The first photo opens from the window, then each photo zooms into the next (Engine sets the exact height) */
-.hero { position: relative; height: calc(200vh + 464svh); background: var(--night); color: var(--on-dark); }
+.hero { position: relative; height: calc(200vh + 640svh); background: var(--night); color: var(--on-dark); }
 .hero-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; }
 .hero-inner { position: absolute; inset: 0; transform-origin: 50% 30%; }
 .hero-media { position: absolute; inset: 0; overflow: hidden; }
@@ -154,7 +154,7 @@ html[data-scenes="on"] .jstatic img { display: none; }
 .hero-copy .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .hero-dim { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 @media (min-width: 1024px) {
-  .hero { height: 748vh; }
+  .hero { height: 930vh; }
   html[data-scenes="on"] .hero-media { clip-path: inset(23vh calc(50vw - 15.1875vh) 23vh calc(50vw - 15.1875vh) round 12px); }
   /* the clip is portrait: on a wide screen it ends as a tall panel on the night, opposite the copy */
   .jl-video video { position: absolute; top: 0; left: max(4vw, calc(28vw - 28.125vh)); width: 56.25vh; }
@@ -734,3 +734,7 @@ em.hl.gold { background: var(--gold-metal); background-size: 220% 100%; backgrou
 /* founders: the two portraits at the same size and on the same line */
 .f-half { align-content: start; }
 @media (min-width: 1024px) { .f-photo { width: min(28vw, 400px); } .f-half { min-height: auto; padding-block: 10vh; } }
+
+/* the journey's green note in the preview: which stage still waits for REVER's real photo */
+.jstand { font-size: 13px; justify-self: start; margin-top: 2px; }
+.jstand[hidden] { display: none; }

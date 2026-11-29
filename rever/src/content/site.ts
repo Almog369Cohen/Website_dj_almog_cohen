@@ -90,19 +90,37 @@ export const eventTypes = ["חתונות", "בר ובת מצווה", "אירוע
  * and `pan` moves it before the zoom so the phone in the guest's hand comes into view; `desk` is the
  * object-position on wider screens; `S` is how far the camera goes in. The lotus video ends the journey.
  */
-export type JourneyStage = { id: string; photo: string; label: string; line: string; wa: string; at: [number, number]; pos: [number, number]; pan?: [number, number]; desk?: [number, number]; S: number };
-export const journey: JourneyStage[] = [
+export type JourneyStage = { id: string; photo: string; label: string; line: string; wa: string; at: [number, number]; pos: [number, number]; pan?: [number, number]; desk?: [number, number]; S: number; stand?: string };
+/**
+ * The whole evening, from the reception to the after party (Almog, 29.11). A stage with `stand` uses a
+ * stand-in photo until REVER sends the real one: it shows in the preview with a green note, and is left out
+ * of the live site, so no photo ever claims to be a moment it is not.
+ */
+const journeyAll: JourneyStage[] = [
   { id: "reception", photo: "ev-court-1", label: "קבלת פנים", line: "אתם מחבקים אורחים. אנחנו דואגים לספקים, להושבה ולזמנים.", wa: "ראיתי באתר את קבלת הפנים", at: [0.52, 0.44], pos: [0.5, 0.5], S: 3 },
   { id: "aisle", photo: "ev-couple-1", label: "כניסה לחופה", line: "אנחנו מתזמנים את הכניסה עם כל הספקים. אתם רק צריכים ללכת.", wa: "ראיתי באתר את הכניסה לחופה", at: [0.53, 0.33], pos: [0.5, 0.5], S: 3 },
-  { id: "chuppah", photo: "ev-court-4", label: "החופה", line: "אנחנו שומרים על הלו״ז, כדי שאתם תהיו שם, ברגע.", wa: "ראיתי באתר את החופה", at: [0.72, 0.31], pos: [0.7, 0.4], desk: [0.5, 0.38], S: 3 },
+  { id: "chuppah", photo: "ev-court-4", label: "החופה", line: "אנחנו שומרים על הלו״ז, כדי שאתם תהיו שם, ברגע.", wa: "ראיתי באתר את החופה", at: [0.72, 0.31], pos: [0.7, 0.4], desk: [0.5, 0.38], S: 3, stand: "חסרה תמונה של החופה עצמה" },
+  { id: "glass", photo: "ev-nye-5", label: "שבירת הכוס", line: "הכוס נשברת, והמוזיקה נכנסת בדיוק בזמן.", wa: "ראיתי באתר את שבירת הכוס", at: [0.47, 0.72], pos: [0.5, 0.5], S: 3, stand: "חסרה תמונה של שבירת הכוס" },
   { id: "dance", photo: "ev-court-5", label: "כניסה לריקודים", line: "המעבר לרחבה מתוכנן מראש עם הצוות. אתם פשוט נכנסים וחוגגים.", wa: "ראיתי באתר את הכניסה לריקודים", at: [0.745, 0.56], pos: [0.1, 0.5], pan: [1, 0.5], S: 4 },
+  { id: "first", photo: "ev-lotus-3", label: "מנה ראשונה", line: "המנה יוצאת בזמן שתיאמנו מראש. אתם לא צריכים לשאול אף אחד.", wa: "ראיתי באתר את המנה הראשונה", at: [0.73, 0.55], pos: [0.5, 0.5], S: 3, stand: "חסרה תמונה של מנה ראשונה" },
+  { id: "dance-1", photo: "ev-court-6", label: "ריקודים", line: "הרחבה מלאה, והקצב לא יורד.", wa: "ראיתי באתר את הריקודים", at: [0.8, 0.16], pos: [0.5, 0.4], desk: [0.5, 0.12], S: 3 },
+  { id: "main", photo: "ev-court-8", label: "מנה עיקרית", line: "סבב של אוכל, בלי לאבד את האנרגיה.", wa: "ראיתי באתר את המנה העיקרית", at: [0.63, 0.82], pos: [0.5, 0.5], S: 3, stand: "חסרה תמונה של מנה עיקרית" },
+  { id: "dance-2", photo: "ev-stage-1", label: "ריקודים", line: "עוד סבב על הרחבה. הערב רק מתחמם.", wa: "ראיתי באתר את סבב הריקודים השני", at: [0.5, 0.72], pos: [0.5, 0.5], S: 3 },
+  { id: "dessert", photo: "ev-stage-3", label: "קינוחים", line: "קינוחים ובר. אף אחד לא הולך הביתה עדיין.", wa: "ראיתי באתר את הקינוחים", at: [0.48, 0.38], pos: [0.5, 0.5], S: 3, stand: "חסרה תמונה של קינוחים" },
   { id: "after", photo: "ev-stage-4", label: "אפטר", line: "הצוות שלנו בשטח עד הסוף. אתם לא יורדים מהרחבה.", wa: "ראיתי באתר את האפטר", at: [0.5, 0.61], pos: [0.5, 0.5], S: 3 },
 ];
+export const journey: JourneyStage[] = journeyAll.filter((s) => SHOW_TODO || !s.stand);
 export const journeyAlt: Record<string, string> = {
   "ev-court-1": "פינות ישיבה ומנורות בין העצים תחת שרשראות אור, בקבלת הפנים",
   "ev-couple-1": "הזוג הולך בשביל בין ניצוצות והאורחים מוחאים כפיים",
   "ev-court-4": "שולחן ארוך תחת סוככי בד, עם פרחים ומנורות",
+  "ev-nye-5": "הזוג על הרחבה בין זיקוקים, והאורחים מריעים",
   "ev-court-5": "הכלה נכנסת בין האורחים בלבן, והטלפונים למעלה",
+  "ev-lotus-3": "שולחן ערוך עם פרחי גן, צלחות ומפיות",
+  "ev-court-6": "הכלה במעיל פאייטים רוקדת עם האורחים",
+  "ev-court-8": "מבט מלמעלה על שולחנות עגולים ערוכים בחצר",
+  "ev-stage-1": "להקה חיה ומסך לד גדול מול הקהל",
+  "ev-stage-3": "בר עם בקבוקים, צ׳ייסרים ושושנים כחולות",
   "ev-stage-4": "לייזרים ירוקים וכדורי מראה מעל הקהל באפטר",
 };
 
