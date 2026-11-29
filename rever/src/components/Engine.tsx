@@ -151,9 +151,9 @@ export function Engine() {
       const p = clamp((scrolled - geo.j0) / geo.per, 0, N - 1);
       const i = Math.min(Math.floor(p), N - 2), t = p - i;
       const cur = layers[i], phone = phoneQ.matches;
-      const hold = phone && cur.pan ? 0.5 : 0.38;
+      const hold = phone && cur.pan ? 0.45 : 0.32;
       const panT = easeInOut(range(t, 0, hold * 0.9));
-      const e = easeInOut(range(t, hold, 0.94));
+      const e = easeInOut(range(t, hold, 0.9));
       const a = anchor(i, panT);
       if (cur.pan) place(i, a.p);
       const windowIn = range(scrolled, geo.j0 - 0.35 * geo.travel, geo.j0);

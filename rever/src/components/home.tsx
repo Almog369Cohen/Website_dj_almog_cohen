@@ -71,6 +71,8 @@ export function Hero() {
             <div className="jl jl-video" data-i={n} data-w={720} data-h={1280} data-desk="0.5,0.5" data-pos="0.6,0.5">
               {/* the sources are attached after the page loads (see Engine) */}
               <video id="heroVideo" muted loop playsInline preload="none" data-poster="/images/hero-poster-640.webp" data-webm="/video/hero-m.webm" data-mp4="/video/hero-m.mp4" data-webm-wide="/video/hero.webm" data-mp4-wide="/video/hero.mp4" aria-label="עמדת ה־DJ בצורת לוטוס עם תותחי עשן, בחתונת גן" />
+              {/* after the video in the DOM (the Engine moves the first img/video); behind it on screen, so the window is never black */}
+              <Pic name="hero-poster" alt="" className="jl-backdrop" sizes="100vw" />
             </div>
             <div className="hero-shade" id="heroShade" />
           </div>
