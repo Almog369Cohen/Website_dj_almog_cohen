@@ -134,10 +134,9 @@ export interface Settings {
 
 export type Role = "admin" | "team";
 export type Perm = "prices" | "finance" | "delete" | "templates" | "portal" | "settings";
-/** הרשאות שהמנהלים מדליקים לכל עובד. "settings" (הגדרות + צוות) = מנהלים בלבד */
-export const PERMS: { id: Exclude<Perm, "settings">; label: string; hint: string }[] = [
-  { id: "prices", label: "מחירים", hint: "רואה מחירים בלידים ובהצעות" },
-  { id: "finance", label: "כספים", hint: "מסך כספים: הכנסות, תשלומים, הוצאות, חשבוניות" },
+/** הרשאות שהמנהלים מדליקים לכל עובד. "settings" (הגדרות + צוות) וכסף ("prices"/"finance") = מנהלים בלבד */
+/** הרשאות שאפשר להדליק לעובד תפעול. כסף (מחירים, כספים, מאזן) = גל וליאל בלבד, ואין לו מתג */
+export const PERMS: { id: Exclude<Perm, "settings" | "prices" | "finance">; label: string; hint: string }[] = [
   { id: "delete", label: "מחיקה", hint: "מחיקת לידים ופריטים" },
   { id: "templates", label: "עריכת תבניות", hint: "שינוי תבניות ההודעה" },
   { id: "portal", label: "קישור ללקוח", hint: "הפעלה ושליחה של הקוד ללקוח, ומה מוצג לו. שימו לב: מי שרואה את הקוד יכול להיכנס כמו הלקוח ולראות את סכומי התשלום שלו" },
@@ -165,8 +164,7 @@ export interface Member {
 export function memberCan(m: Member | undefined, perm: Perm): boolean {
   if (!m || !m.active) return false;
   if (m.role === "admin") return true;
-  if (perm === "prices") return m.can_prices || m.can_finance;
-  if (perm === "finance") return m.can_finance;
+  if (perm === "prices" || perm === "finance") return false; // כסף: מנהלים בלבד (החלטת אלמוג, 12.26)
   if (perm === "delete") return m.can_delete;
   if (perm === "templates") return m.can_templates;
   if (perm === "portal") return !!m.can_portal;

@@ -126,19 +126,25 @@ async function main() {
     assert.equal("money_items" in d.leads[0], false); assert.equal("money_plan" in d.leads[0], false);
     await writeRow(pub("sapir"), "leads", { ...d.leads[0], money_items: "[]", money_plan: "[]" });
     assert.equal(tables.leads[0].money_items, MI); assert.equal(tables.leads[0].money_plan, MP);
-    await writeRow(pub("gal"), "members", { ...pub("arad"), can_prices: true, can_finance: false });
+    await writeRow(pub("gal"), "members", { ...pub("arad"), can_prices: true, can_finance: true }); // מתגים ישנים במסד: לא נותנים כלום
     const forged = JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000 }, { id: "p2", name: "סופי", amount: 15000, paid: { date: "x", amount: 15000, method: "cash" } }]);
-    await writeRow(pub("arad"), "leads", { ...tables.leads[0], money_plan: forged });
-    const r = JSON.parse(String(tables.leads[0].money_plan));
-    assert.ok(r[0].paid && !r[1].paid);
+    await writeRow(pub("arad"), "leads", { ...tables.leads[0], money_plan: forged, price: 1 });
+    assert.equal(tables.leads[0].money_plan, MP); assert.equal(tables.leads[0].price, 20000);
     await writeRow(pub("gal"), "leads", { ...tables.leads[0], money_plan: forged }); // מאסטר כן
     assert.ok(JSON.parse(String(tables.leads[0].money_plan))[1].paid);
   });
-  await ok("גל פותחת לספיר מחירים, וספיר רואה מחיר אבל לא תשלומים", async () => {
-    await writeRow(pub("gal"), "members", { ...pub("sapir"), can_prices: true });
+  await ok("כסף רק למאסטר: גם עם מתגים ישנים במסד, עובד תפעול לא מקבל אף שדה כסף", async () => {
+    await writeRow(pub("gal"), "members", { ...pub("sapir"), can_prices: true, can_finance: true });
+    tables.expenses = [{ id: "X1", date: "2026-11-01", amount: 900, category: "משרד" }];
+    tables.docs = [{ id: "D1", lead_id: "L1", type: "invoice", amount: 20000 }];
     const d = await readAll(pub("sapir"));
-    assert.equal(d.leads[0].price, 20000);
-    assert.equal(d.payments.length, 0);
+    assert.equal(d.leads[0].price, undefined);
+    for (const k of ["money_items", "money_plan"]) assert.equal(k in d.leads[0], false);
+    assert.deepEqual([d.payments.length, d.expenses.length, d.docs.length], [0, 0, 0]);
+    assert.ok(!JSON.stringify(d).includes("20000") && !JSON.stringify(d).includes("900"), "נמצא סכום בנתונים של עובד תפעול");
+    await denied(writeRow(pub("sapir"), "expenses", { id: "X2", date: "2026-11-02", amount: 1 }));
+    await denied(writeRow(pub("sapir"), "payments", { id: "P9", lead_id: "L1", amount: 1 }));
+    tables.expenses = []; tables.docs = [];
   });
   await ok("מאסטר לא יכול להוריד לעצמו מאסטר או להסיר את עצמו", async () => {
     await denied(writeRow(pub("gal"), "members", { ...pub("gal"), role: "team" }));
@@ -166,12 +172,12 @@ async function main() {
     assert.equal(r.portal_token, "tok_x"); assert.equal(r.portal_enabled, true); assert.match(String(r.payment_plan), /5000/); assert.equal(r.notes, "x");
   });
 
-  await ok("מחירים בלי כספים: תוכנית התשלומים לא נשלחת ונשמרת", async () => {
+  await ok("עובד תפעול (גם עם מתגים ישנים): לא רואה תוכנית תשלומים ועלויות ספקים, ולא משנה אותן", async () => {
     tables.event_plans = [{ id: "L1", payment_plan: "[{\"amount\":5000}]", suppliers: JSON.stringify([{ id: "s1", name: "דני", cost: 8000 }]) }];
-    await writeRow(pub("gal"), "members", { ...pub("arad"), can_prices: true, can_finance: false });
+    await writeRow(pub("gal"), "members", { ...pub("arad"), can_prices: true, can_finance: true });
     const d = await readAll(pub("arad"));
     assert.equal(d.event_plans[0].payment_plan, undefined);
-    assert.equal(JSON.parse(d.event_plans[0].suppliers!)[0].cost, 8000);
+    assert.equal("cost" in JSON.parse(d.event_plans[0].suppliers!)[0], false);
     await writeRow(pub("arad"), "event_plans", { ...d.event_plans[0], payment_plan: "[]" });
     assert.match(String(tables.event_plans[0].payment_plan), /5000/);
   });

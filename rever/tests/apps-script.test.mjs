@@ -153,7 +153,9 @@ ok("ספיר לא יכולה: לשנות מחיר, לרשום תשלום, למח
 ok("עדכון עובד מהמסך לא מוחק לו את הקוד", () => {
   call({ action: "upsert", token: gal, table: "members", row: { id: "sapir", name: "ספיר", title: "מזכירה", role: "team", can_prices: true, active: true } });
   assert.ok(call({ action: "login", staff_id: "sapir", pin: "4444" }).token);
-  assert.equal(call({ action: "load", token: sapir }).db.leads[0].price, 24500); // עכשיו יש לה מחירים
+  const sd = call({ action: "load", token: sapir }).db;
+  assert.equal(sd.leads[0].price, undefined); // כסף רק למאסטר, גם כשמתג ישן דולק במסד
+  assert.ok(!JSON.stringify(sd).includes("24500"), "נמצא סכום בנתונים של עובד תפעול");
 });
 ok("מאסטר לא יכול להוריד לעצמו מאסטר או למחוק את עצמו", () => {
   const galId = ctx.readTable_("members").find((m) => m.name === "גל").id;
@@ -293,13 +295,14 @@ ok("שמירה רגילה של הצוות לא דורסת משימות; הצוו
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_code: "777777", portal_code_ver: ctx.readTable_("event_plans")[0].portal_code_ver + 1 } });
   assert.equal(call({ action: "portal_view", session }).code, "auth");
 });
-ok("מחירים בלי כספים: לא רואה תוכנית תשלומים ולא יכול לשנות אותה", () => {
+ok("עובד תפעול (גם עם מתגים ישנים): לא רואה תוכנית תשלומים ועלויות ספקים, ולא משנה אותן", () => {
   const a = ctx.readTable_("members").find((m) => m.id === "arad");
-  call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(a), can_prices: true, can_finance: false } });
+  call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(a), can_prices: true, can_finance: true } });
   const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
   const row = call({ action: "load", token: arad }).db.event_plans[0];
   assert.equal(row.payment_plan, undefined);
-  assert.ok(JSON.parse(row.suppliers)[0].cost); // מחירים כן
+  assert.equal(JSON.parse(row.suppliers)[0].cost, undefined);
+  assert.ok(call({ action: "upsert", token: arad, table: "expenses", row: { id: "X1", amount: 1 } }).error);
   call({ action: "upsert", token: arad, table: "event_plans", row: { ...row, payment_plan: "[]" } });
   assert.match(ctx.readTable_("event_plans")[0].payment_plan, /5000/);
 });

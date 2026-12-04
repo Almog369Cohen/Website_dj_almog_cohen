@@ -215,8 +215,7 @@ function checkPin_(pin, stored) {
 function can_(m, perm) {
   if (!m || !m.active) return false;
   if (m.role === "admin") return true;
-  if (perm === "prices") return !!(m.can_prices || m.can_finance);
-  if (perm === "finance") return !!m.can_finance;
+  if (perm === "prices" || perm === "finance") return false; // כסף: מנהלים בלבד (חייב להתאים ל-memberCan ב-src/lib/types.ts)
   if (perm === "delete") return !!m.can_delete;
   if (perm === "templates") return !!m.can_templates;
   if (perm === "portal") return !!m.can_portal;
