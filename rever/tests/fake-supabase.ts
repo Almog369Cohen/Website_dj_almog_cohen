@@ -1,6 +1,7 @@
 // לקוח supabase-js מדומה בזיכרון: רק מה ששרת ה-Edge משתמש בו (select+range, insert, upsert, update/delete עם eq/is)
 type Row = Record<string, unknown>;
-export function fakeSupabase(tables: Record<string, Row[]> = {}) {
+export function fakeSupabase(tables: Record<string, Row[]> = {}, opts0: { unordered?: boolean } = {}) {
+  let calls = 0; // כמו Postgres בלי ORDER BY: כל שאילתה יכולה להחזיר סדר אחר (כאן: כל קריאה שנייה הפוכה)
   const ops: { op: string; table: string; values?: Row }[] = [];
   // Storage מדומה: buckets ו"קבצים" (נתיב → true). כתובות חתומות מזויפות לבדיקה
   const buckets = new Set<string>();
@@ -35,13 +36,19 @@ export function fakeSupabase(tables: Record<string, Row[]> = {}) {
     from(table: string) {
       const filters: [string, unknown][] = [];
       let op = "select", values: Row | undefined, cols: string[] | null = null, range: [number, number] | null = null, opts: { onConflict?: string; ignoreDuplicates?: boolean } = {};
+      let order: string | null = null, gt: [string, string] | null = null, limit: number | null = null;
       const rows = () => (tables[table] ??= []);
       const hit = () => rows().filter((r) => filters.every(([k, v]) => (v === null ? r[k] == null : r[k] === v)));
       const exec = () => {
         if (op !== "select") ops.push({ op, table, values });
         if (op === "select") {
-          let out = hit().map((r) => (cols ? Object.fromEntries(cols.map((c) => [c, r[c] ?? null])) : { ...r }));
+          let base = hit();
+          if (gt) base = base.filter((r) => String(r[gt![0]]) > gt![1]);
+          if (order) base = [...base].sort((a, z) => (String(a[order!]) < String(z[order!]) ? -1 : 1));
+          else if (opts0.unordered && calls++ % 2) base = [...base].reverse();
+          let out = base.map((r) => (cols ? Object.fromEntries(cols.map((c) => [c, r[c] ?? null])) : { ...r }));
           if (range) out = out.slice(range[0], range[1] + 1);
+          if (limit !== null) out = out.slice(0, limit);
           return { data: out, error: null };
         }
         if (op === "insert") {
@@ -68,6 +75,9 @@ export function fakeSupabase(tables: Record<string, Row[]> = {}) {
       const b = {
         select(c?: string) { if (op === "select" && c) cols = c.split(","); return b; },
         range(a: number, z: number) { range = [a, z]; return b; },
+        order(c: string) { order = c; return b; },
+        gt(k: string, v: string) { gt = [k, v]; return b; },
+        limit(n: number) { limit = n; return b; },
         insert(v: Row) { op = "insert"; values = v; return b; },
         upsert(v: Row, o: typeof opts = {}) { op = "upsert"; values = v; opts = o; return b; },
         update(v: Row) { op = "update"; values = v; return b; },

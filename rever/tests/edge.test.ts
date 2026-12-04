@@ -190,6 +190,22 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.deepEqual(bad, { error: "תקלה זמנית בשרת. נסו שוב", code: "net" });
   });
 
+  await ok("טעינה בדפים: סדר יציב (בלי שורות כפולות/חסרות), ושמירה על שורה בדף השני לא הולכת לאיבוד", async () => {
+    const fake = fakeSupabase({}, { unordered: true });
+    const handle = makeHandler(fake, CODE, () => {});
+    const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    // 2500 לידים: 3 דפים. בלי ORDER BY דף שני יכול לחזור על שורות מהראשון ולדלג על אחרות
+    fake.tables.leads = Array.from({ length: 2500 }, (_, i) => ({ id: "L" + String(i).padStart(5, "0"), name: "ליד " + i, phone: "050", status: "new", event_type: "חתונה", source: "x", created_at: "2026-01-01" }));
+    const target = fake.tables.leads[1700];
+    const r = await post({ action: "upsert", token: gal, table: "leads", row: { ...target, name: "עודכן" } });
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(fake.tables.leads.find((l) => l.id === target.id)!.name, "עודכן", "השמירה אבדה בשקט");
+    assert.equal(fake.tables.leads.length, 2500, "נוצרה שורה כפולה");
+    const load = await post({ action: "load", token: gal });
+    assert.equal(new Set(load.db.leads.map((l: { id: string }) => l.id)).size, 2500);
+  });
+
   await ok("נעילת קוד בבקשות במקביל: מאות ניחושים במקביל = ניסיון אחד לכל סבב, והקוד הנכון לא עוקף את הנעילה (עובד וזוג)", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});

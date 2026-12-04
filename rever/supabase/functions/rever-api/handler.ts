@@ -50,12 +50,22 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const out: Record<string, Row[]> = {};
     await Promise.all(
       TABLE_ORDER.map(async (t) => {
+        // דפים לפי מזהה (keyset): סדר יציב, בלי שורה כפולה או חסרה גם כשנוספות שורות באמצע
         const rows: Row[] = [];
-        for (let from = 0; ; from += PAGE) {
-          const { data, error } = await db.from(t).select(rt.columns(t).join(",")).range(from, from + PAGE - 1);
+        const seen = new Set<string>();
+        for (let last: string | null = null; ; ) {
+          let q = db.from(t).select(rt.columns(t).join(",")).order("id", { ascending: true }).limit(PAGE);
+          if (last !== null) q = q.gt("id", last);
+          const { data, error } = await q;
           if (error) throw new Error(`${t}: ${error.message}`);
-          rows.push(...((data ?? []) as Row[]));
+          for (const r of (data ?? []) as Row[]) {
+            const id = String(r.id);
+            if (seen.has(id)) throw new Error(`${t}: שורה כפולה בטעינה (${id})`); // לא ממשיכים לשמירה עם נתונים שגויים
+            seen.add(id);
+            rows.push(r);
+          }
           if (!data || data.length < PAGE) break;
+          last = String((data as Row[])[data.length - 1].id);
         }
         out[t] = rows;
       }),
