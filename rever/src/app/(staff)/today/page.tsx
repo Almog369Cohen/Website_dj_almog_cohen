@@ -13,6 +13,7 @@ import { usePullSheet } from "@/components/ImportSheet";
 import { agendaItems } from "@/lib/agenda";
 import { daysUntil, eventTodos } from "@/lib/events";
 import { DemoGuide } from "@/components/DemoGuide";
+import { TeamTasks } from "@/components/TeamTasks";
 
 export default function TodayPage() {
   const { db, settings, me, can } = useStore();
@@ -54,6 +55,7 @@ export default function TodayPage() {
     const d = l.status === "won" ? daysUntil(l.event_date) : null;
     return d !== null && d >= 0 && d <= 30;
   }).length;
+  const myOpen = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id).length;
   const hour = now.getHours();
   const hello = hour < 12 ? "בוקר טוב" : hour < 17 ? "צהריים טובים" : "ערב טוב";
 
@@ -95,12 +97,20 @@ export default function TodayPage() {
           <b>{upcoming}</b>
           <small>אירועים ב-30 הימים הקרובים</small>
         </Link>
+        <a href="#team-tasks">
+          <span className="e">✅</span>
+          <b>{myOpen}</b>
+          <small>משימות פתוחות שלי</small>
+        </a>
         <Link href="/suppliers">
           <span className="e">🤝</span>
           <b>{db.suppliers.filter((x) => x.active).length}</b>
           <small>ספקים בקטלוג</small>
         </Link>
       </nav>
+      <div id="team-tasks" style={{ marginBottom: 20 }}>
+        <TeamTasks home />
+      </div>
       <DemoGuide />
 
       <div className="statuses">

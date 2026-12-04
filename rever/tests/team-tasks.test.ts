@@ -1,0 +1,22 @@
+// משימות צוות: סדר, איחור, "שלי"/"של כולם"
+import assert from "node:assert/strict";
+import { scopeTasks, sortTasks, taskLate } from "../src/lib/teamTasks";
+import type { TeamTask } from "../src/lib/types";
+
+let n = 0;
+const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
+const T = (id: string, p: Partial<TeamTask> = {}): TeamTask => ({ id, title: id, status: "open", ...p });
+
+ok("סדר: פתוחות לפי תאריך יעד (בלי תאריך בסוף), ואז שבוצעו", () => {
+  const list = [T("a"), T("b", { due: "2026-12-10" }), T("c", { status: "done", due: "2026-01-01" }), T("d", { due: "2026-12-01" })];
+  assert.deepEqual(sortTasks(list).map((t) => t.id), ["d", "b", "a", "c"]);
+});
+ok("איחור: רק פתוחה עם תאריך שעבר", () => {
+  assert.deepEqual([T("a", { due: "2026-12-01" }), T("b", { due: "2026-12-01", status: "done" }), T("c"), T("d", { due: "2026-12-09" })].map((t) => taskLate(t, "2026-12-04")), [true, false, false, false]);
+});
+ok("שלי / של כולם", () => {
+  const list = [T("a", { assignee: "gal" }), T("b", { assignee: "arad" }), T("c")];
+  assert.deepEqual(scopeTasks(list, "mine", "arad").map((t) => t.id), ["b"]);
+  assert.equal(scopeTasks(list, "all", "arad").length, 3);
+});
+console.log(`כל ${n} בדיקות משימות הצוות עברו`);

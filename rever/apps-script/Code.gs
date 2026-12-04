@@ -31,6 +31,7 @@ var TABLES = {
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
   settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"]]],
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"]]],
+  tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"]]],
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"]]]
 };
@@ -285,6 +286,11 @@ function upsert_(me, table, input, base) {
   else if (table === "leads" && !can_(me, "finance")) row.money_plan = keepPaid_(row.money_plan, prev && prev.money_plan); // רישום "שולם" רק עם הרשאת כספים
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
   if (table === "event_plans" && !can_(me, "prices")) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
+  if (table === "tasks") {
+    row.created_by = prev ? prev.created_by : me.id; // מי יצר: קובע השרת
+    row.created_at = prev ? prev.created_at : new Date().toISOString();
+    if (row.status !== "open" && row.status !== "done") row.status = "open";
+  }
   if (table === "suppliers" && !can_(me, "prices")) CATALOG_PRIVATE.forEach(function (k) { row[k] = prev && prev[k] !== undefined ? prev[k] : ""; }); // חוזה: מנהלים בלבד
   if (table === "event_plans" && !(can_(me, "prices") && can_(me, "finance"))) row.payment_plan = prev ? prev.payment_plan : "";
   var keepPortal = table === "event_plans" && (!can_(me, "portal") || (prev && staleAccess_(row, prev))); // אין הרשאה / עותק ישן של הדף
@@ -307,6 +313,12 @@ function upsert_(me, table, input, base) {
 
 function remove_(me, table, id) {
   if (!TABLES[table]) throw err_("טבלה לא קיימת");
+  if (table === "tasks" && !can_(me, "delete")) {
+    var t0 = findRow_("tasks", id);
+    if (!t0 || t0.created_by !== me.id) throw err_("אין הרשאה למחוק"); // מי שיצר משימה יכול למחוק אותה
+    deleteRow_("tasks", id);
+    return;
+  }
   var ok = table === "templates" ? can_(me, "templates")
     : table === "members" ? me.role === "admin" && id !== me.id
     : table === "settings" ? false

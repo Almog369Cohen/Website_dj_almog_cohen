@@ -424,6 +424,24 @@ ok("חוזים גלויים ונערכים לכל הצוות (קטלוג + ספ�
   assert.deepEqual([kept.confirmed, kept.cost, kept.contract_url, kept.contract_note], [true, 8000, "https://drive/e2", "מקדמה 30%"]);
   for (const h of ["חוזה (קישור)", "הערת חוזה", "חוזה בתוקף עד"]) assert.ok(sheets["קטלוג ספקים"].rows[0].includes(h));
 });
+ok("משימות צוות: כולם יוצרים ורואים; 'נוצר על ידי' נקבע בשרת; מוחקים רק את שלך (בלי הרשאת מחיקה)", () => {
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const aradId = "arad", galId = ctx.readTable_("members").find((m) => m.name === "גל").id;
+  assert.ok(call({ action: "upsert", token: arad, table: "tasks", row: { id: "t1", title: "לאשר תאורה", assignee: galId, status: "weird", created_by: galId } }).ok);
+  let t = ctx.readTable_("tasks").find((x) => x.id === "t1");
+  assert.deepEqual([t.created_by, t.status, t.assignee], [aradId, "open", galId]);
+  assert.ok(t.created_at);
+  assert.equal(call({ action: "load", token: gal }).db.tasks.find((x) => x.id === "t1").title, "לאשר תאורה");
+  call({ action: "upsert", token: gal, table: "tasks", row: { ...t, status: "done", created_by: galId } });
+  t = ctx.readTable_("tasks").find((x) => x.id === "t1");
+  assert.deepEqual([t.status, t.created_by], ["done", aradId]);
+  call({ action: "upsert", token: gal, table: "tasks", row: { id: "t2", title: "של גל", status: "open" } });
+  assert.match(call({ action: "remove", token: arad, table: "tasks", id: "t2" }).error, /אין הרשאה/);
+  assert.ok(call({ action: "remove", token: arad, table: "tasks", id: "t1" }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "tasks", id: "t2" }).ok);
+  assert.equal(ctx.readTable_("tasks").length, 0);
+  assert.ok(sheets["משימות צוות"].rows[0].includes("אחראי"));
+});
 ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) לא נשמרים, ועמודות ישנות נמחקות מהגיליון", () => {
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], must_songs: "x", equipment: "{}" } });
   const r = ctx.readTable_("event_plans")[0];

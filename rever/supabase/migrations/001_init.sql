@@ -191,6 +191,19 @@ alter table suppliers add column if not exists contract_url text;
 alter table suppliers add column if not exists contract_note text;
 alter table suppliers add column if not exists contract_until date;
 
+-- משימות צוות (כולם רואים ויוצרים; מי יצר נקבע בשרת)
+create table if not exists tasks (
+  id text primary key,
+  title text not null,
+  assignee text,
+  due date,
+  status text not null default 'open' check (status in ('open','done')),
+  lead_id text references leads(id) on delete set null,
+  notes text,
+  created_by text,
+  created_at timestamptz default now()
+);
+
 -- שרת ה-Edge (rever-api) מריץ את Code.gs: הסוד לחתימת אסימונים נשמר כאן (כמו PropertiesService בגוגל)
 create table if not exists app_config (
   key text primary key,
@@ -201,7 +214,7 @@ create table if not exists app_config (
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers','app_config'] loop
+  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers','app_config','tasks'] loop
     execute format('alter table %I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on %I', p.policyname, t);

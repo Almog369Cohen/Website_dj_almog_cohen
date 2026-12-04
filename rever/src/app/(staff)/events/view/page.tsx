@@ -7,6 +7,7 @@ import type { Doc, EventPlan, Lead, PlanPayment, PortalSection, Supplier, Timeli
 import { DOC_STATUS, DOC_TYPES, PORTAL_SECTIONS, SUPPLIER_CATEGORIES } from "@/lib/types";
 import { copyText, nis, relDay, shortDate, uid } from "@/lib/format";
 import { Checklist } from "@/components/Checklist";
+import { TeamTasks } from "@/components/TeamTasks";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSupplierLinks } from "@/components/EventSupplierLinks";
 import { AFTER_STEPS, CHECKS, byTime, daysUntil, planOf, planView, readiness, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
@@ -319,7 +320,10 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
   const contract = v.plan.contract_status ?? "none";
   return (
     <div className="eventgrid">
-      <Checklist v={v} fresh={fresh} savePlan={savePlan} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        <Checklist v={v} fresh={fresh} savePlan={savePlan} />
+        <TeamTasks leadId={l.id} />
+      </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div className="card">

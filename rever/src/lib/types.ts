@@ -248,11 +248,16 @@ export interface CatalogSupplier {
   contract_url?: string; contract_note?: string; contract_until?: string;
 }
 
+/** משימת צוות (לא המשימות של הזוג). כולם רואים ויוצרים. created_by נקבע בשרת */
+export type TeamTaskStatus = "open" | "done";
+export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string }
+
 export interface DB {
   leads: Lead[];
   activities: Activity[];
   calendar_items: CalendarItem[];
   suppliers: CatalogSupplier[];
+  tasks: TeamTask[];
   templates: Template[];
   payments: Payment[];
   expenses: Expense[];
@@ -263,4 +268,4 @@ export interface DB {
 }
 
 export type Table = keyof DB;
-export const TABLES: Table[] = ["leads", "activities", "calendar_items", "templates", "payments", "expenses", "docs", "settings", "members", "event_plans", "suppliers"];
+export const TABLES: Table[] = ["leads", "activities", "calendar_items", "templates", "payments", "expenses", "docs", "settings", "members", "event_plans", "suppliers", "tasks"];

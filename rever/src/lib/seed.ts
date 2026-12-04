@@ -73,6 +73,13 @@ export function demoDB(): DB {
       { id: "a3", lead_id: "l3", by: "m-gal", kind: "status", text: 'סטטוס שונה ל"נסגר"', at: at(-45) },
       { id: "a4", lead_id: "l3", by: "m-gal", kind: "payment", text: "💳 נרשם תשלום: מקדמה ₪10,000 (העברה)", at: at(-45) },
     ],
+    tasks: [
+      { id: "tk1", title: "לשלוח לשירן ועומר את הלו״ז הסופי", assignee: "m-arad", due: day(2), status: "open", lead_id: "l3", created_by: "m-gal", created_at: at(-2, 10) },
+      { id: "tk2", title: "לאשר שעת הגעה עם התאורה", assignee: "m-arad", due: day(-1), status: "open", lead_id: "l3", notes: "האולם מבקש לא לפני 16:00", created_by: "m-gal", created_at: at(-4, 9) },
+      { id: "tk3", title: "להזמין כרטיסי ביקור חדשים", assignee: "m-sapir", due: day(5), status: "open", created_by: "m-liel", created_at: at(-1, 14) },
+      { id: "tk4", title: "לעדכן מחירון ספקים לשנה הבאה", assignee: "m-gal", status: "open", created_by: "m-gal", created_at: at(-6, 11) },
+      { id: "tk5", title: "להעלות תמונות מהאירוע הקודם", assignee: "m-sapir", status: "done", created_by: "m-sapir", created_at: at(-8, 12) },
+    ],
     suppliers: [
       { id: "sp1", category: "venue", name: "אולם הגן", instagram: "example_venue", phone: "050-0000014", active: true },
       { id: "sp2", category: "photo", name: "סטודיו לדוגמה", instagram: "example_studio", phone: "050-0000011", notes: "מחיר מיוחד ללקוחות רבר", active: true, contract_url: "https://example.com/contract-studio.pdf", contract_note: "10% הנחה ללקוחות רבר", contract_until: day(20) },
@@ -170,7 +177,7 @@ export const DEMO_MEMBERS: Member[] = [
 
 export function emptyDB(): DB {
   return {
-    leads: [], activities: [], calendar_items: [], suppliers: [], templates: DEFAULT_TEMPLATES, payments: [], expenses: [], docs: [],
+    leads: [], activities: [], calendar_items: [], suppliers: [], tasks: [], templates: DEFAULT_TEMPLATES, payments: [], expenses: [], docs: [],
     settings: [{ id: "main", business_name: "רבר הפקות", owner_name: "", whatsapp_mode: "link", vat_rate: 18 }],
     members: [],
     event_plans: [],

@@ -253,6 +253,22 @@ async function main() {
     const kept = JSON.parse(String(tables.event_plans[0].suppliers))[0];
     assert.deepEqual([kept.confirmed, kept.cost, kept.contract_url, kept.contract_note], [true, 8000, "https://drive/e2", "מקדמה 30%"]);
   });
+  await ok("משימות צוות: כולם יוצרים ורואים; 'נוצר על ידי' נקבע בשרת; מוחקים רק את שלך (בלי הרשאת מחיקה)", async () => {
+    tables.tasks = [];
+    await writeRow(pub("sapir"), "tasks", { id: "t1", title: "לאשר תאורה", assignee: "arad", status: "weird", created_by: "gal" });
+    const t = tables.tasks[0];
+    assert.deepEqual([t.created_by, t.status, t.assignee], ["sapir", "open", "arad"]);
+    assert.ok(t.created_at);
+    assert.equal((await readAll(pub("arad"))).tasks[0].title, "לאשר תאורה");
+    await writeRow(pub("arad"), "tasks", { ...t, status: "done", created_by: "arad" }, { ...t });
+    assert.deepEqual([tables.tasks[0].status, tables.tasks[0].created_by], ["done", "sapir"]);
+    await writeRow(pub("gal"), "tasks", { id: "t2", title: "של גל", status: "open" });
+    await denied(deleteRow(pub("sapir"), "tasks", "t2")); // לא שלה, ובלי הרשאת מחיקה
+    await deleteRow(pub("sapir"), "tasks", "t1"); // שלה
+    assert.deepEqual(tables.tasks.map((x) => x.id), ["t2"]);
+    await deleteRow(pub("gal"), "tasks", "t2");
+    assert.equal(tables.tasks.length, 0);
+  });
   await ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) נזרקים", async () => {
     await writeRow(pub("gal"), "event_plans", { id: "L1", must_songs: "x", no_songs: "y", moments: "{}", equipment: "{}" });
     const r = tables.event_plans[0];

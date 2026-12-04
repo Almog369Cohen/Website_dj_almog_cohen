@@ -15,6 +15,7 @@ const COLUMNS: Record<Table, string[]> = {
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
   settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "active", "created_at"],
+  tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at"],
   suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until"],
   event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at"],
 };
@@ -176,6 +177,14 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     }
   }
   if (table === "settings" && !("make_webhook_url" in input)) delete row.make_webhook_url;
+  if (table === "tasks") {
+    // מי יצר: קובע השרת (חדשה = העובד המחובר; קיימת = לא משתנה)
+    const { data } = await db.from("tasks").select("created_by,created_at").eq("id", row.id).maybeSingle();
+    row.created_by = data ? data.created_by : me.id;
+    row.created_at = data ? data.created_at : new Date().toISOString();
+    if (!["open", "done"].includes(String(row.status))) row.status = "open";
+    if (only) only.delete("created_by"), only.delete("created_at");
+  }
   if (table === "suppliers" && !memberCan(me, "prices") && CATALOG_PRIVATE.length) {
     // חוזה של ספק: רק מנהלים. מי שלא רואה אותו לא יכול גם לשנות או למחוק אותו
     const { data } = await db.from("suppliers").select("*").eq("id", row.id).maybeSingle();
@@ -212,6 +221,14 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
 }
 
 export async function deleteRow(me: Member, table: Table, id: string) {
+  if (table === "tasks" && !memberCan(me, "delete")) {
+    // משימת צוות: מי שיצר אותה יכול למחוק גם בלי הרשאת מחיקה
+    const { data } = await adminDb().from("tasks").select("created_by").eq("id", id).maybeSingle();
+    if (data?.created_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
+    const { error } = await adminDb().from("tasks").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
   const ok =
     table === "templates"
       ? memberCan(me, "templates")
