@@ -190,6 +190,44 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.deepEqual(bad, { error: "תקלה זמנית בשרת. נסו שוב", code: "net" });
   });
 
+  await ok("נעילת קוד בבקשות במקביל: מאות ניחושים במקביל = ניסיון אחד לכל סבב, והקוד הנכון לא עוקף את הנעילה (עובד וזוג)", async () => {
+    const fake = fakeSupabase();
+    const handle = makeHandler(fake, CODE, () => {});
+    const post = async (body: object, ip = "1.1.1.1") => (await handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": ip }, body: JSON.stringify(body) }))).json();
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
+    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" });
+    // סבב אחד: 200 שגויים + הנכון בסוף, במקביל. בלי הגנה: הנכון עובר (המונה 0 → אין כתיבה → אין השווה-והחלף)
+    const batch = (good: string, i: number) => Promise.all([...Array.from({ length: 200 }, (_, k) => post({ action: "login", staff_id: "arad", pin: String(4000 + k) }, "10.0." + i + "." + (k % 250))), post({ action: "login", staff_id: "arad", pin: good }, "10.9.9." + i)]);
+    const r1 = await batch("3333", 1);
+    assert.equal(r1.filter((x) => x.token).length, 0, "הקוד הנכון עבר בסבב מקבילי");
+    assert.ok(r1.filter((x) => x.code !== "conflict").length <= 2, "יותר מניסיון אחד נבדק מאותו מצב");
+    // 5 סבבים של ניחושים = ננעל; אחרי זה גם הקוד הנכון במקביל לא עובר
+    for (let i = 2; i < 12; i++) await batch("0000", i);
+    const after = await batch("3333", 20);
+    assert.equal(after.filter((x) => x.token).length, 0, "עקיפת נעילה");
+    assert.ok(after.some((x) => /ננעל|יותר מדי/.test(String(x.error))), JSON.stringify(after.slice(-1)));
+    // הזוג: אותו דבר על portal_fails
+    await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
+    await post({ action: "upsert", token: gal, table: "event_plans", row: { id: "L1", portal_token: "tok_parallelparallelparallel12", portal_enabled: true, portal_code: "482913", portal_code_ver: 1 } });
+    const cb = (good: string, i: number) => Promise.all([...Array.from({ length: 200 }, (_, k) => post({ action: "portal_login", portal_token: "tok_parallelparallelparallel12", code: String(100000 + k) }, "11.0." + i + "." + (k % 250))), post({ action: "portal_login", portal_token: "tok_parallelparallelparallel12", code: good }, "11.9.9." + i)]);
+    const c1 = await cb("482913", 1);
+    assert.equal(c1.filter((x) => x.session).length, 0, "הזוג: הקוד הנכון עבר בסבב מקבילי");
+    for (let i = 2; i < 8; i++) await cb("000000", i);
+    assert.equal((await cb("482913", 30)).filter((x) => x.session).length, 0, "הזוג: עקיפת נעילה");
+    // שימוש רגיל: כניסה אחת (אחרי שהנעילה פגה) עובדת
+    // מגבלת קצב: אחרי אלפי ניסיונות בדקה, גם הכניסה הבאה נחסמת עד הדקה הבאה
+    assert.match((await post({ action: "login", staff_id: "arad", pin: "3333" }, "3.3.3.3")).error, /יותר מדי בקשות/);
+    fake.hits.clear(); // דקה חדשה
+    // לכל IP: 30 בדקה
+    const sameIp = await Promise.all(Array.from({ length: 31 }, () => post({ action: "portal_login", portal_token: "tok_nonexistentnonexistent123", code: "111111" }, "4.4.4.4")));
+    assert.equal(sameIp.filter((x) => /יותר מדי בקשות/.test(String(x.error))).length, 1);
+    fake.hits.clear();
+    fake.tables.members.find((m) => m.id === "arad")!.locked_until = null;
+    const last = await post({ action: "login", staff_id: "arad", pin: "3333" }, "2.2.2.2");
+    assert.ok(last.token, JSON.stringify(last));
+  });
+
   await ok("קבצים: עובד תפעול מעלה ומוריד; בלי אסימון / אסימון של זוג = נדחה; נתיב מזויף נדחה; מחיקה מוחקת גם מ-Storage", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});

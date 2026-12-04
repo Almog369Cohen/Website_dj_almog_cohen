@@ -26,8 +26,8 @@ export interface Deps {
 
 /** עמודות שנכתבות ב"השווה והחלף": אם מישהו אחר שינה אותן בינתיים, השמירה נכשלת ולא דורסת */
 export const CAS_FIELDS: Record<string, string[]> = {
-  event_plans: ["client_tasks_rev", "portal_fails"],
-  members: ["failed_attempts"],
+  event_plans: ["client_tasks_rev", "portal_fails", "portal_seq"],
+  members: ["failed_attempts", "login_seq"],
   guests: ["rev"],
 };
 

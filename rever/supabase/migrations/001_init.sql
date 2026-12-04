@@ -152,6 +152,9 @@ alter table event_plans add column if not exists internal_notes text;
 alter table event_plans add column if not exists portal_code text;
 alter table event_plans add column if not exists portal_code_ver integer default 0;
 alter table event_plans add column if not exists portal_fails integer default 0;
+-- מונה ניסיונות כניסה: עולה בכל ניסיון (גם נכון) ונשמר ב"השווה והחלף", כך שבקשות במקביל לא עוקפות את הנעילה
+alter table event_plans add column if not exists portal_seq integer not null default 0;
+alter table members add column if not exists login_seq integer not null default 0;
 alter table event_plans add column if not exists portal_locked_until timestamptz;
 alter table event_plans add column if not exists client_tasks text;
 alter table event_plans add column if not exists client_tasks_rev integer default 0;
@@ -269,3 +272,22 @@ insert into templates (id, sort, name, description, body) values
 on conflict do nothing;
 
 -- העובדים נוצרים מתוך המערכת: הראשון שנכנס יוצר מאסטר עם קוד, ומשם מוסיפים את השאר בהגדרות.
+
+-- מגבלת קצב לשרת ה-Edge (כניסות): מונה לכל מפתח+דקה, עדכון אטומי. רק service_role (RLS בלי מדיניות)
+create table if not exists rate_hits (
+  key text primary key,
+  n integer not null default 0,
+  at timestamptz not null default now()
+);
+alter table rate_hits enable row level security;
+create or replace function rever_hit(p_key text, p_limit integer) returns boolean
+language plpgsql security invoker as $$
+declare c integer;
+begin
+  insert into rate_hits(key, n, at) values (p_key, 1, now())
+  on conflict (key) do update set n = rate_hits.n + 1
+  returning n into c;
+  if random() < 0.01 then delete from rate_hits where at < now() - interval '10 minutes'; end if;
+  return c <= p_limit;
+end $$;
+revoke all on function rever_hit(text, integer) from public, anon, authenticated;

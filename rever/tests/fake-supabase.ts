@@ -17,10 +17,19 @@ export function fakeSupabase(tables: Record<string, Row[]> = {}) {
       remove: async (paths: string[]) => (paths.forEach((p) => objects.delete(p)), { data: null, error: null }),
     }),
   };
+  const hits = new Map<string, number>();
   return {
     tables,
     ops,
     storage,
+    hits,
+    /** rever_hit: מונה לכל מפתח, כמו הפונקציה במיגרציה */
+    rpc: async (fn: string, args: { p_key: string; p_limit: number }) => {
+      if (fn !== "rever_hit") return { data: null, error: { message: "unknown rpc" } };
+      const n = (hits.get(args.p_key) ?? 0) + 1;
+      hits.set(args.p_key, n);
+      return { data: n <= args.p_limit, error: null };
+    },
     from(table: string) {
       const filters: [string, unknown][] = [];
       let op = "select", values: Row | undefined, cols: string[] | null = null, range: [number, number] | null = null, opts: { onConflict?: string; ignoreDuplicates?: boolean } = {};

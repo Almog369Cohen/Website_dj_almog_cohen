@@ -12,6 +12,14 @@ const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
 export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
+/** מגבלת קצב לכניסות (ב-Apps Script זה CacheService; כאן מונה ב-Postgres, rever_hit). לכל IP ובסך הכל, לדקה */
+export const RATE: Record<string, { ip: number; all: number }> = {
+  login: { ip: 30, all: 1000 },
+  portal_login: { ip: 30, all: 1000 },
+  setup_first: { ip: 10, all: 100 },
+};
+export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
+
 export function corsHeaders(origin: string | null): Record<string, string> {
   const h: Record<string, string> = { Vary: "Origin" };
   if (origin && ALLOWED_ORIGINS.some((r) => r.test(origin))) {
@@ -107,6 +115,23 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     return { url: data.signedUrl };
   }
 
+  const clientIp = (req: Request) => (req.headers.get("x-forwarded-for") ?? req.headers.get("cf-connecting-ip") ?? "?").split(",")[0].trim().slice(0, 64);
+  /** false = חרגו מהמגבלה. תקלה במונה = מאפשרים (ונרשם ביומן), כדי שהמערכת לא תיחסם בגלל המונה */
+  async function allowed(action: string, ip: string, limit: { ip: number; all: number }) {
+    const minute = Math.floor(Date.now() / 60000);
+    try {
+      const [a, b] = await Promise.all([
+        db.rpc("rever_hit", { p_key: `${action}:ip:${ip}:${minute}`, p_limit: limit.ip }),
+        db.rpc("rever_hit", { p_key: `${action}:all:${minute}`, p_limit: limit.all }),
+      ]);
+      if (a.error || b.error) throw a.error ?? b.error;
+      return a.data !== false && b.data !== false;
+    } catch (e) {
+      log(e);
+      return true;
+    }
+  }
+
   return async function handle(req: Request): Promise<Response> {
     const cors = corsHeaders(req.headers.get("origin"));
     const json = (body: string, status = 200) => new Response(body, { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -122,6 +147,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         parsed = JSON.parse(body);
       } catch {}
       if (parsed && FILE_ACTIONS.includes(String(parsed.action))) return json(JSON.stringify(await fileAction(parsed, store)));
+      const limit = parsed && RATE[String(parsed.action)];
+      if (limit && !(await allowed(String(parsed!.action), clientIp(req), limit))) return json(JSON.stringify({ error: RATE_ERROR }));
       const r = rt.post(store, body);
       try {
         await persist(db, r.changes, TABLE_ORDER);

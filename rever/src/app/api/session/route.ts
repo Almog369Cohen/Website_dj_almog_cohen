@@ -29,14 +29,17 @@ export async function POST(req: Request) {
     if (m.locked_until && new Date(m.locked_until) > new Date()) {
       return NextResponse.json({ error: `יותר מדי ניסיונות. נסו שוב בעוד ${LOCK_MIN} דקות` }, { status: 429 });
     }
-    if (!checkPin(pin, m.pin_hash)) {
-      const tries = (m.failed_attempts ?? 0) + 1;
-      await db
-        .from("members")
-        .update(tries >= MAX_TRIES ? { failed_attempts: 0, locked_until: new Date(Date.now() + LOCK_MIN * 60_000).toISOString() } : { failed_attempts: tries })
-        .eq("id", m.id);
-      return NextResponse.json({ error: tries >= MAX_TRIES ? `הקוד ננעל ל-${LOCK_MIN} דקות` : "קוד שגוי" }, { status: 401 });
-    }
+    // שומרים ניסיון לפני בדיקת הקוד, ב"השווה והחלף" על המונה: בקשות במקביל לא עוקפות את הנעילה
+    const tries = (m.failed_attempts ?? 0) + 1;
+    const lock = tries >= MAX_TRIES;
+    const { data: reserved } = await db
+      .from("members")
+      .update(lock ? { failed_attempts: 0, locked_until: new Date(Date.now() + LOCK_MIN * 60_000).toISOString() } : { failed_attempts: tries })
+      .eq("id", m.id)
+      .eq("failed_attempts", m.failed_attempts ?? 0)
+      .select("id");
+    if (!reserved?.length) return NextResponse.json({ error: "נסו שוב בעוד רגע" }, { status: 429 });
+    if (!checkPin(pin, m.pin_hash)) return NextResponse.json({ error: lock ? `הקוד ננעל ל-${LOCK_MIN} דקות` : "קוד שגוי" }, { status: 401 });
     await db.from("members").update({ failed_attempts: 0, locked_until: null, last_login: new Date().toISOString() }).eq("id", m.id);
     const res = NextResponse.json({ ok: true });
     res.cookies.set(COOKIE, makeSession(m.id), cookieOpts);

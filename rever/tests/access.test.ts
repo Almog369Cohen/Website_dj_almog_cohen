@@ -44,7 +44,7 @@ function q(table: string) {
   };
   return b;
 }
-(globalThis as Record<string, unknown>).__reverTestDb = { from: q };
+(globalThis as Record<string, unknown>).__reverTestDb = { from: q, auth: { getUser: async (t: string) => ({ data: { user: t === "google-ok" ? { email: "office@example.com" } : null }, error: null }) } };
 
 const M = (p: Partial<Member> & { id: string; role: Member["role"] }): Row => ({
   name: p.id, can_prices: false, can_finance: false, can_delete: false, can_templates: false, active: true, pin_hash: "x", ...p,
@@ -552,6 +552,26 @@ async function main() {
     tables.guests = keep;
     tables.leads = tables.leads.filter((l) => l.id !== "GA" && l.id !== "GB");
     tables.event_plans = tables.event_plans.filter((p) => p.id !== "GA" && p.id !== "GB");
+  });
+
+  // ---- כניסת עובד (Next): ניסיונות במקביל לא עוקפים את הנעילה ----
+  await ok("כניסת עובד במקביל: 100 ניחושים + הקוד הנכון בסבב אחד = ניסיון אחד נבדק; אחרי 5 טעויות גם הנכון נחסם", async () => {
+    process.env.ALLOWED_GOOGLE_EMAILS = "office@example.com";
+    const { POST } = await import("../src/app/api/session/route");
+    tables.members.push({ ...M({ id: "pinuser", role: "team" }), pin_hash: hashPin("2580"), failed_attempts: 0 });
+    const login = (pin: string) => POST(new Request("http://x/api/session", { method: "POST", headers: { authorization: "Bearer google-ok", "content-type": "application/json" }, body: JSON.stringify({ staff_id: "pinuser", pin }) })).then(async (r) => ({ status: r.status, ok: r.status === 200, j: await r.json() }));
+    const round = (good: string) => Promise.all([...Array.from({ length: 100 }, (_, k) => login(String(1000 + k))), login(good)]);
+    const r1 = await round("2580");
+    assert.equal(r1.filter((x) => x.ok).length, 0, "הקוד הנכון עבר בסבב מקבילי");
+    assert.equal(r1.filter((x) => x.status === 401).length, 1, "רק ניסיון אחד נבדק");
+    for (let i = 0; i < 5; i++) await round("0000");
+    const after = await round("2580");
+    assert.equal(after.filter((x) => x.ok).length, 0, "עקיפת נעילה");
+    const m = tables.members.find((x) => x.id === "pinuser")!;
+    assert.ok(m.locked_until && new Date(String(m.locked_until)) > new Date());
+    m.locked_until = null; m.failed_attempts = 0;
+    assert.equal((await login("2580")).status, 200); // שימוש רגיל
+    tables.members = tables.members.filter((x) => x.id !== "pinuser");
   });
 
   // ---- קודים וסשן ----
