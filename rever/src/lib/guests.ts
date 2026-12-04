@@ -6,6 +6,19 @@ import { safeCell } from "./xlsx";
  * הולידציה ו-applyGuestBatch ממומשות גם ב-apps-script/Code.gs (sanitizeGuest_, applyGuestBatch_), והבדיקות משוות.
  */
 export const MAX_GUESTS = 1500;
+export const GUEST_CONFLICT = "המוזמן עודכן בינתיים על ידי מישהו אחר. טענו את הגרסה החדשה, בדקו ונסו שוב";
+export class GuestConflict extends Error {
+  constructor() {
+    super(GUEST_CONFLICT);
+  }
+}
+/** בדיקת גרסה: מי ששומר שולח את הגרסה שראה +1. מוזמן חדש = 1 */
+export function nextGuestRev(prev: { rev?: unknown } | null | undefined, sent: unknown) {
+  if (!prev) return 1;
+  const cur = Number(prev.rev) || 0;
+  if (Number(sent) !== cur + 1) throw new GuestConflict();
+  return cur + 1;
+}
 export const SIDES: Record<GuestSide, string> = { groom: "חתן", bride: "כלה", both: "משותף" };
 export const RSVP: Record<GuestRsvp, string> = { pending: "ממתין", yes: "מגיע", no: "לא מגיע", maybe: "אולי" };
 const LIM = { name: 80, phone: 20, group_name: 40, table_no: 10, notes: 200 };
@@ -54,12 +67,22 @@ export function applyGuestBatch(existing: Guest[], all: { id: string; lead_id?: 
     const other = all.find((x) => x.id === g.id && x.lead_id !== leadId);
     if (other) throw new Error("מוזמן לא נמצא");
     const prev = mine.get(g.id);
-    rows.push({ ...g, lead_id: leadId, added_by: prev?.added_by ?? "couple", created_at: prev?.created_at ?? now });
+    const rev = nextGuestRev(prev, (u as { rev?: unknown })?.rev);
+    rows.push({ ...g, lead_id: leadId, added_by: prev?.added_by ?? "couple", created_at: prev?.created_at ?? now, rev });
   }
   const after = new Set([...existing.map((g) => g.id), ...rows.map((g) => g.id)]);
   dels.forEach((id) => after.delete(id));
   if (after.size > MAX_GUESTS) throw new Error(`עד ${MAX_GUESTS} מוזמנים לאירוע`);
   return { upserts: rows, deletes: dels };
+}
+
+/** מה שהזוג מקבל: רשימה סגורה של שדות (עמודה חדשה בטבלה לא מגיעה לזוג אוטומטית). added_by רק "couple" / "staff" */
+export const GUEST_VIEW_FIELDS = ["id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "rev"] as const;
+export function viewGuest(g: Record<string, unknown>) {
+  const o: Record<string, unknown> = {};
+  for (const k of GUEST_VIEW_FIELDS) if (g[k] !== undefined && g[k] !== null && g[k] !== "") o[k] = g[k];
+  o.added_by = !g.added_by || g.added_by === "couple" ? "couple" : "staff";
+  return o as unknown as Guest;
 }
 
 /* ───── ייבוא מקובץ ───── */

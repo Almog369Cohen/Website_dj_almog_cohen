@@ -232,8 +232,10 @@ create table if not exists guests (
   table_no text,
   notes text,
   added_by text,
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  rev integer not null default 0 -- גרסה: עריכה בו-זמנית של הזוג והצוות לא דורסת
 );
+alter table guests add column if not exists rev integer not null default 0;
 create index if not exists guests_lead on guests(lead_id);
 
 -- שרת ה-Edge (rever-api) מריץ את Code.gs: הסוד לחתימת אסימונים נשמר כאן (כמו PropertiesService בגוגל)

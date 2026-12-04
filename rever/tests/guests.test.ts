@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { applyGuestBatch, buildGuests, exportName, exportRows, guestSummary, importMessage, MAX_GUESTS, sanitizeGuest, toCsv } from "../src/lib/guests";
+import { nextGuestRev, viewGuest, applyGuestBatch, buildGuests, exportName, exportRows, guestSummary, importMessage, MAX_GUESTS, sanitizeGuest, toCsv } from "../src/lib/guests";
 import { readXlsx, safeCell, writeXlsx } from "../src/lib/xlsx";
 import type { Guest } from "../src/lib/types";
 
@@ -50,7 +50,8 @@ ok("applyGuestBatch זהה בשני השרתים: אירוע אחר, זיוף, �
   const mine: Guest[] = [{ id: "m1", lead_id: "A", name: "קיים", count: 1, rsvp: "pending", added_by: "ספיר", created_at: "t0" }];
   const all = [...mine, { id: "o1", lead_id: "B" }];
   const inputs = [
-    { upserts: [{ id: "m1", name: "קיים 2", lead_id: "B", added_by: "x" }, { id: "n1", name: "חדש", created_at: "1999" }] },
+    { upserts: [{ id: "m1", name: "קיים 2", lead_id: "B", added_by: "x", rev: 1 }, { id: "n1", name: "חדש", created_at: "1999" }] },
+    { upserts: [{ id: "m1", name: "גרסה ישנה" }] },
     { upserts: [{ id: "o1", name: "גניבה" }] },
     { deletes: ["o1"] },
     { deletes: ["m1"] },
@@ -61,7 +62,32 @@ ok("applyGuestBatch זהה בשני השרתים: אירוע אחר, זיוף, �
   for (const inp of inputs) assert.deepEqual(plain(ts(() => applyGuestBatch(mine, all, "A", inp, "NOW"))), plain(gas("applyGuestBatch_", mine, all, "A", inp, "NOW")), JSON.stringify(inp).slice(0, 80));
   const r = applyGuestBatch(mine, all, "A", inputs[0], "NOW");
   assert.deepEqual(r.upserts.map((g) => [g.lead_id, g.added_by, g.created_at]), [["A", "ספיר", "t0"], ["A", "couple", "NOW"]]);
-  assert.throws(() => applyGuestBatch(mine, all, "A", inputs[4], "NOW"), /1500/);
+  assert.throws(() => applyGuestBatch(mine, all, "A", inputs[5], "NOW"), /1500/);
+});
+
+ok("מה שהזוג מקבל: רשימה סגורה של שדות, זהה בשני השרתים; עמודה זרה לא עוברת; added_by רק couple/staff", () => {
+  const rows = [
+    { id: "g1", lead_id: "A", name: "דוד", phone: "050", side: "groom", count: 2, rsvp: "yes", notes: "הערה", added_by: "ספיר", created_at: "t", staff_secret: "סוד-צוות", internal_note: "פנימי" },
+    { id: "g2", lead_id: "A", name: "רותי", count: 1, rsvp: "pending", added_by: "couple", table_no: "" },
+    { id: "g3", lead_id: "A", name: "x", count: 1, rsvp: "no" },
+  ];
+  for (const r of rows) assert.deepEqual(plain(viewGuest(r)), plain(gas("viewGuest_", r).v), r.id);
+  const v = viewGuest(rows[0]);
+  assert.deepEqual(Object.keys(v).sort(), ["added_by", "count", "group_name", "id", "name", "notes", "phone", "rsvp", "side"].filter((k) => k !== "group_name").sort());
+  assert.equal(v.added_by, "staff");
+  const flat = JSON.stringify(rows.map(viewGuest));
+  for (const s of ["סוד-צוות", "פנימי", "ספיר", "lead_id", "created_at"]) assert.ok(!flat.includes(s), "דלף לזוג: " + s);
+});
+
+ok("גרסה (עריכה בו-זמנית): זהה בשני השרתים; גרסה ישנה נדחית; applyGuestBatch בודק גרסה", () => {
+  const cases: [unknown, unknown][] = [[null, undefined], [null, 7], [{ rev: 0 }, 1], [{}, 1], [{ rev: 3 }, 4], [{ rev: 3 }, 3], [{ rev: 3 }, 5], [{ rev: 3 }, undefined], [{ rev: "2" }, "3"]];
+  for (const [p, s] of cases) {
+    const a = ts(() => nextGuestRev(p as never, s)), b = gas("nextGuestRev_", p, s);
+    assert.deepEqual(a.v ?? "ERR", b.v ?? "ERR", JSON.stringify([p, s]));
+  }
+  const mine = [{ id: "m1", lead_id: "A", name: "x", count: 1, rsvp: "pending", rev: 2 }] as Guest[];
+  assert.throws(() => applyGuestBatch(mine, mine, "A", { upserts: [{ id: "m1", name: "y", rev: 2 }] }, "t"), /עודכן בינתיים/);
+  assert.equal(applyGuestBatch(mine, mine, "A", { upserts: [{ id: "m1", name: "y", rev: 3 }] }, "t").upserts[0].rev, 3);
 });
 
 ok("ייבוא: זיהוי עמודות לפי כותרת, בלי ריקות, בלי כפולים (טלפון, ואם אין שם), הודעה בעברית", () => {

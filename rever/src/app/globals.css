@@ -549,3 +549,4 @@ a.sup-row{text-decoration:none}
   .gl-filters input{grid-column:auto}
   .gl-staff .gl-row{grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) auto;grid-template-areas:"n m r"}
 }
+.gl-vis{color:#8a5a14;font-weight:600}

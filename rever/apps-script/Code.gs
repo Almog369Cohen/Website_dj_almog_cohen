@@ -31,13 +31,13 @@ var TABLES = {
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
   settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"]]],
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"]]],
-  guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"]]],
+  guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"]]],
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"]]]
 };
-var NUMBERS = { count: 1, size: 1, guests: 1, price: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1 };
+var NUMBERS = { count: 1, size: 1, guests: 1, price: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1 };
 var PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 // נכתבים רק דרך מסלולים ייעודיים (צפייה, כניסה, שמירת משימות), לא בשמירה רגילה
@@ -320,6 +320,7 @@ function upsert_(me, table, input, base) {
     row.lead_id = lead; // מוזמן לא עובר אירוע
     row.added_by = prev ? prev.added_by : me.name;
     row.created_at = prev ? prev.created_at : new Date().toISOString();
+    row.rev = nextGuestRev_(prev, input.rev); // הזוג ערך בינתיים = לא דורסים
   }
   if (table === "files") {
     var bad = checkFileRow_(row);
@@ -564,6 +565,14 @@ function portalTasks_(session, req) {
 
 /* ───── המוזמנים (חייב להתאים ל-src/lib/guests.ts: sanitizeGuest, applyGuestBatch) ───── */
 var MAX_GUESTS = 1500;
+var GUEST_CONFLICT = "המוזמן עודכן בינתיים על ידי מישהו אחר. טענו את הגרסה החדשה, בדקו ונסו שוב";
+/** בדיקת גרסה (חייב להתאים ל-nextGuestRev): נשלחת הגרסה שנראתה +1. מוזמן חדש = 1 */
+function nextGuestRev_(prev, sent) {
+  if (!prev) return 1;
+  var cur = Number(prev.rev) || 0;
+  if (Number(sent) !== cur + 1) throw err_(GUEST_CONFLICT, "conflict");
+  return cur + 1;
+}
 function gstr_(v, n) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n); }
 function sanitizeGuest_(x) {
   var o = x && typeof x === "object" ? x : {};
@@ -592,6 +601,7 @@ function applyGuestBatch_(existing, all, leadId, input, now) {
     var g = sanitizeGuest_(u);
     if (all.some(function (x) { return x.id === g.id && x.lead_id !== leadId; })) throw err_("מוזמן לא נמצא");
     var prev = mine[g.id];
+    g.rev = nextGuestRev_(prev, u && u.rev);
     g.lead_id = leadId; g.added_by = prev && prev.added_by ? prev.added_by : "couple"; g.created_at = prev && prev.created_at ? prev.created_at : now;
     return g;
   });
@@ -602,13 +612,21 @@ function applyGuestBatch_(existing, all, leadId, input, now) {
   if (Object.keys(after).length > MAX_GUESTS) throw err_("עד " + MAX_GUESTS + " מוזמנים לאירוע");
   return { upserts: rows, deletes: dels };
 }
+/** מה שהזוג מקבל (חייב להתאים ל-viewGuest ב-src/lib/guests.ts) */
+var GUEST_VIEW = ["id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "rev"];
+function viewGuest_(g) {
+  var o = {};
+  GUEST_VIEW.forEach(function (k) { if (g[k] !== undefined && g[k] !== null && g[k] !== "") o[k] = g[k]; });
+  o.added_by = !g.added_by || g.added_by === "couple" ? "couple" : "staff";
+  return o;
+}
 function guestsSectionOn_(plan) { var s = parse_(plan.portal_sections, {}) || {}; return s.guests !== false; }
 /** הזוג: רק המוזמנים של האירוע שלהם */
 function portalGuests_(session) {
   var d = planBySession_(session);
   if (!d) throw err_("נדרשת כניסה מחדש", "auth");
   if (!guestsSectionOn_(d.plan)) throw err_("רשימת המוזמנים לא פתוחה");
-  return { guests: readTable_("guests").filter(function (g) { return g.lead_id === d.plan.id; }), max: MAX_GUESTS };
+  return { guests: readTable_("guests").filter(function (g) { return g.lead_id === d.plan.id; }).map(viewGuest_), max: MAX_GUESTS };
 }
 function portalGuestsSave_(session, req) {
   return withLock_(function () {

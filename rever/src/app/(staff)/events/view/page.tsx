@@ -73,7 +73,7 @@ function EventCard({ l }: { l: Lead }) {
   if (synced.current !== v.plan) synced.current = latest.current = v.plan;
   const savePlan = (patch: Partial<EventPlan>) => {
     latest.current = { ...latest.current, ...patch, updated_at: new Date().toISOString() };
-    return save("event_plans", latest.current);
+    return save("event_plans", latest.current).then(() => undefined);
   };
   const fresh = () => planView(latest.current);
 
@@ -681,7 +681,8 @@ function GuestsTab({ l }: { l: Lead }) {
           for (const g of upserts) {
             const prev = list.find((x) => x.id === g.id);
             // added_by / created_at: השרת קובע אותם (כאן רק לתצוגה בדמו)
-            await save("guests", { ...prev, ...g, lead_id: l.id, added_by: prev?.added_by ?? me?.name, created_at: prev?.created_at ?? new Date().toISOString() } as Guest);
+            const ok = await save("guests", { ...prev, ...g, lead_id: l.id, added_by: prev?.added_by ?? me?.name, created_at: prev?.created_at ?? new Date().toISOString() } as Guest);
+            if (ok === false) throw new Error("לא נשמר. אם הזוג ערך את המוזמן בינתיים, הגרסה החדשה כבר מוצגת"); // הודעת השרת הופיעה למעלה
           }
           for (const id of deletes) await remove("guests", id);
         }}

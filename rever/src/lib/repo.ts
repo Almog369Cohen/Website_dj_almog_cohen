@@ -96,6 +96,12 @@ class LocalRepo implements Repo {
     const db = this.read();
     const list = db[table] as { id: string }[];
     const i = list.findIndex((r) => r.id === (row as { id: string }).id);
+    if (table === "guests") {
+      // כמו בשרת: עריכה בו-זמנית של הזוג והצוות. גרסה ישנה = לא דורסים
+      const { nextGuestRev } = await import("./guests");
+      const cur = i >= 0 ? (list[i] as { rev?: number }) : null;
+      (row as { rev?: number }).rev = nextGuestRev(cur, (row as { rev?: number }).rev);
+    }
     if (i >= 0 && base) {
       // כמו בשרת: רק השדות שהשתנו מול מה שנטען (למשל שתי לשוניות פתוחות)
       const cur = list[i] as Record<string, unknown>;

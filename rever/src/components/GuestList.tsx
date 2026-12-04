@@ -248,7 +248,9 @@ export function GuestList({ list, max, eventName, readOnly, canImport, variant, 
             onSubmit={async (e) => {
               e.preventDefault();
               if (!edit.name.trim()) return setMsg({ ok: false, text: "חסר שם" });
-              if (await run({ upserts: [edit], deletes: [] }, isNew ? "המוזמן נוסף" : "נשמר")) setEdit(null);
+              // הגרסה שראינו +1: אם מישהו אחר שמר בינתיים, השרת דוחה ולא דורס
+              const row = isNew ? edit : { ...edit, rev: (Number(edit.rev) || 0) + 1 };
+              if (await run({ upserts: [row], deletes: [] }, isNew ? "המוזמן נוסף" : "נשמר")) setEdit(null);
             }}
           >
             <h3>{isNew ? "מוזמן חדש" : "עריכת מוזמן"}</h3>
@@ -301,7 +303,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, variant, 
               </label>
             </div>
             <label>
-              הערות
+              הערות{variant === "staff" && <span className="gl-vis"> · גלוי לזוג</span>}
               <input maxLength={200} value={edit.notes ?? ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} />
             </label>
             {variant === "staff" && edit.added_by && <small className="gl-by">נוסף ע״י {edit.added_by === "couple" ? "הזוג" : edit.added_by}</small>}

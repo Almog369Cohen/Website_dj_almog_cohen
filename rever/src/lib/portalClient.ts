@@ -155,14 +155,14 @@ export async function preview(token: string): Promise<ClientView | null> {
 
 /* ───── המוזמנים של הזוג ───── */
 import type { Guest } from "./types";
-import { applyGuestBatch, MAX_GUESTS } from "./guests";
+import { applyGuestBatch, MAX_GUESTS, viewGuest } from "./guests";
 
 export async function guests(session: string): Promise<{ guests: Guest[]; max: number }> {
   if (supabase()) return api({ action: "guests", session });
   if (sheetsUrl()) return sheets("portal_guests", { session });
   const d = demoPlan(session);
   if (!d) throw new PortalError("נדרשת כניסה מחדש", "auth");
-  return { guests: (d.db.guests ?? []).filter((g) => g.lead_id === d.plan.id), max: MAX_GUESTS };
+  return { guests: (d.db.guests ?? []).filter((g) => g.lead_id === d.plan.id).map((g) => viewGuest(g as never)), max: MAX_GUESTS };
 }
 
 export async function saveGuests(session: string, input: { upserts?: unknown[]; deletes?: string[] }): Promise<void> {

@@ -269,7 +269,7 @@ export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; k
 /** מוזמן לאירוע. הזוג מוסיף ועורך מהדף שלו; הצוות בלשונית "מוזמנים". added_by = "couple" או שם העובד */
 export type GuestSide = "groom" | "bride" | "both";
 export type GuestRsvp = "pending" | "yes" | "no" | "maybe";
-export interface Guest { id: string; lead_id: string; name: string; phone?: string; side?: GuestSide; group_name?: string; count: number; rsvp: GuestRsvp; table_no?: string; notes?: string; added_by?: string; created_at?: string }
+export interface Guest { id: string; lead_id: string; name: string; phone?: string; side?: GuestSide; group_name?: string; count: number; rsvp: GuestRsvp; table_no?: string; notes?: string; added_by?: string; created_at?: string; /** גרסה: כל שמירה שולחת גרסה+1, והשרת דוחה אם מישהו שמר בינתיים */ rev?: number }
 
 export interface DB {
   leads: Lead[];

@@ -19,13 +19,14 @@ interface Store {
   me?: Member;
   can(perm: Perm): boolean;
   reload(): Promise<void>;
-  save<T extends Table>(table: T, row: DB[T][number]): Promise<void>;
+  /** false = השמירה נכשלה (כבר הוצגה הודעה והנתונים נטענו מחדש) */
+  save<T extends Table>(table: T, row: DB[T][number]): Promise<boolean | void>;
   remove(table: Table, id: string): Promise<void>;
   /** המשימות של הזוג: נשמרות במסלול נפרד עם גרסה */
   saveTasks(planId: string, tasks: ClientTask[], dismissed: string[]): Promise<void>;
-  log(lead_id: string, kind: ActivityKind, text: string): Promise<void>;
+  log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
   setStatus(lead: Lead, status: LeadStatus): Promise<void>;
-  updateLead(lead: Lead, patch: Partial<Lead>): Promise<void>;
+  updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
   lead(id?: string): Lead | undefined;
   resetDemo?: () => Promise<void>;
   setPin?: (staffId: string, pin: string) => Promise<void>;
@@ -119,9 +120,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const w = repoRef.current!.upsert(table, row, base).finally(() => pending.current--);
         writes.current = Promise.allSettled([writes.current, w]);
         await w;
+        return true;
       } catch (e) {
         toast("השמירה נכשלה: " + (e instanceof Error ? e.message : e));
         load();
+        return false;
       }
     },
     [load, toast],
