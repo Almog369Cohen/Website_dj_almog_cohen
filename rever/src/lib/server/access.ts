@@ -36,10 +36,10 @@ export const staleAccess = (row: Record<string, unknown>, prev: Record<string, u
 };
 
 /** עלויות ספקים: מי שאין לו הרשאת מחירים לא מקבל ולא משנה אותן */
-/** שדות בספקי האירוע שרק מנהלים רואים: עלות וחוזה (חוזים מכילים מחירים) */
-const PRIVATE_SUPPLIER = ["cost", "contract_url", "contract_note"];
-/** שדות חוזה בקטלוג הספקים: מנהלים בלבד */
-const CATALOG_PRIVATE = ["contract_url", "contract_note", "contract_until"];
+/** שדות בספקי האירוע שרק מנהלים רואים ("הכספת"): עלות. חוזים גלויים לכל הצוות (החלטת אלמוג, 12.26) */
+const PRIVATE_SUPPLIER = ["cost"];
+/** שדות בקטלוג הספקים שרק מנהלים רואים. כרגע אין: החוזה הכללי גלוי לכל הצוות */
+const CATALOG_PRIVATE: string[] = [];
 function stripCosts(json: unknown): string | undefined {
   if (typeof json !== "string") return undefined;
   try {
@@ -176,7 +176,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     }
   }
   if (table === "settings" && !("make_webhook_url" in input)) delete row.make_webhook_url;
-  if (table === "suppliers" && !memberCan(me, "prices")) {
+  if (table === "suppliers" && !memberCan(me, "prices") && CATALOG_PRIVATE.length) {
     // חוזה של ספק: רק מנהלים. מי שלא רואה אותו לא יכול גם לשנות או למחוק אותו
     const { data } = await db.from("suppliers").select("*").eq("id", row.id).maybeSingle();
     for (const k of CATALOG_PRIVATE) row[k] = data?.[k] ?? null;

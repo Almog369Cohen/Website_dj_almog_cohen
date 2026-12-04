@@ -8,11 +8,10 @@ import { safeUrl } from "./SupplierModal";
 
 /**
  * מתחת לטבלת הספקים של האירוע: מעבר לכרטיס הספק (או "הוספה לקטלוג" לספק שנוסף ידנית),
- * וחוזה לאירוע הזה (קישור + הערה) למנהלים בלבד. עובד תפעול לא מקבל את שדות החוזה מהשרת בכלל.
+ * וחוזה לאירוע הזה (קישור + הערה). כל הצוות רואה ועורך; הזוג לא מקבל חוזים.
  */
 export function EventSupplierLinks({ v, fresh, savePlan }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
-  const { db, save, can, toast } = useStore();
-  const admin = can("finance");
+  const { db, save, toast } = useStore();
   const list = v.suppliers.filter((s) => s.name?.trim());
   if (!list.length) return null;
   const setRow = (id: string, patch: Partial<Supplier>) => savePlan({ suppliers: JSON.stringify(fresh().suppliers.map((x) => (x.id === id ? { ...x, ...patch } : x))) });
@@ -20,8 +19,7 @@ export function EventSupplierLinks({ v, fresh, savePlan }: { v: PlanView; fresh:
   return (
     <div className="card ev-links">
       <h2>
-        🔗 כרטיסי ספק{admin ? " וחוזים" : ""}
-        {admin && <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>החוזים: מנהלים בלבד</span>}
+        🔗 כרטיסי ספק וחוזים
       </h2>
       {list.map((s) => {
         const c = findInCatalog(s, db.suppliers);
@@ -48,28 +46,26 @@ export function EventSupplierLinks({ v, fresh, savePlan }: { v: PlanView; fresh:
                 + לקטלוג
               </button>
             )}
-            {admin && (
-              <div className="evl-contract">
-                <input
-                  dir="ltr"
-                  type="url"
-                  aria-label={`חוזה לאירוע: ${s.name}`}
-                  placeholder="📄 קישור לחוזה לאירוע (Drive / PDF)"
-                  defaultValue={s.contract_url ?? ""}
-                  onBlur={(e) => {
-                    const u = safeUrl(e.target.value);
-                    if (e.target.value.trim() && !u) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
-                    if (u !== (s.contract_url || undefined)) setRow(s.id, { contract_url: u });
-                  }}
-                />
-                {s.contract_url && (
-                  <a className="link" href={s.contract_url} target="_blank" rel="noreferrer">
-                    פתיחה
-                  </a>
-                )}
-                <input aria-label={`הערת חוזה: ${s.name}`} maxLength={300} placeholder="הערה לחוזה" defaultValue={s.contract_note ?? ""} onBlur={(e) => e.target.value.trim() !== (s.contract_note ?? "") && setRow(s.id, { contract_note: e.target.value.trim() || undefined })} />
-              </div>
-            )}
+            <div className="evl-contract">
+              <input
+                dir="ltr"
+                type="url"
+                aria-label={`חוזה לאירוע: ${s.name}`}
+                placeholder="📄 קישור לחוזה לאירוע (Drive / PDF)"
+                defaultValue={s.contract_url ?? ""}
+                onBlur={(e) => {
+                  const u = safeUrl(e.target.value);
+                  if (e.target.value.trim() && !u) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
+                  if (u !== (s.contract_url || undefined)) setRow(s.id, { contract_url: u });
+                }}
+              />
+              {s.contract_url && (
+                <a className="link" href={s.contract_url} target="_blank" rel="noreferrer">
+                  פתיחה
+                </a>
+              )}
+              <input aria-label={`הערת חוזה: ${s.name}`} maxLength={300} placeholder="הערה לחוזה" defaultValue={s.contract_note ?? ""} onBlur={(e) => e.target.value.trim() !== (s.contract_note ?? "") && setRow(s.id, { contract_note: e.target.value.trim() || undefined })} />
+            </div>
           </div>
         );
       })}

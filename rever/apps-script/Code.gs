@@ -329,9 +329,9 @@ function setPin_(me, staffId, pin) {
   writeRow_("members", m);
 }
 
-// שדות בספקי האירוע שרק מנהלים רואים: עלות וחוזה (חייב להתאים ל-PRIVATE_SUPPLIER ב-access.ts)
-var PRIVATE_SUPPLIER = ["cost", "contract_url", "contract_note"];
-var CATALOG_PRIVATE = ["contract_url", "contract_note", "contract_until"];
+// שדות בספקי האירוע שרק מנהלים רואים ("הכספת"): עלות. חוזים גלויים לכל הצוות (חייב להתאים ל-PRIVATE_SUPPLIER ב-access.ts)
+var PRIVATE_SUPPLIER = ["cost"];
+var CATALOG_PRIVATE = [];
 function stripCosts_(json) {
   if (!json) return json;
   try { return JSON.stringify(JSON.parse(json).map(function (s) { PRIVATE_SUPPLIER.forEach(function (k) { delete s[k]; }); return s; })); } catch (x) { return json; }

@@ -18,7 +18,7 @@ export default function SupplierViewPage() {
 
 const STATUS_TAG = { נסגר: "t-green", הוצע: "t-gold", בוטל: "t-gray" } as const;
 
-/** כרטיס ספק: פרטים, חוזה כללי (מנהלים), וכל האירועים שהוצע או נסגר בהם */
+/** כרטיס ספק: פרטים, חוזה כללי, וכל האירועים שהוצע או נסגר בהם. סכומים (מחיר, עלות, רווח) למנהלים בלבד */
 function SupplierView() {
   const id = useSearchParams().get("id") ?? "";
   const { db, can } = useStore();
@@ -97,7 +97,7 @@ function SupplierView() {
                     <th>סטטוס</th>
                     {admin && <th>מחיר ללקוח</th>}
                     {admin && <th>עלות</th>}
-                    {admin && <th>חוזה</th>}
+                    <th>חוזה</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -115,17 +115,15 @@ function SupplierView() {
                       </td>
                       {admin && <td>{r.price ? nis(r.price) : "—"}</td>}
                       {admin && <td>{r.cost ? nis(r.cost) : "—"}</td>}
-                      {admin && (
-                        <td>
-                          {r.contract_url ? (
-                            <a className="link" href={r.contract_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-                              📄 פתיחה
-                            </a>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                      )}
+                      <td>
+                        {r.contract_url ? (
+                          <a className="link" href={r.contract_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                            📄 פתיחה
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -156,29 +154,25 @@ function SupplierView() {
             {s.notes && <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>📝 {s.notes}</p>}
             {!s.instagram && !s.phone && !s.notes && <div className="muted">אין פרטים נוספים.</div>}
           </div>
-          {admin && (
-            <div className="card">
-              <h2>
-                📄 חוזה כללי <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>מנהלים בלבד</span>
-              </h2>
-              {s.contract_url ? (
-                <a className="btn" href={s.contract_url} target="_blank" rel="noreferrer">
-                  פתיחת החוזה
-                </a>
-              ) : (
-                <div className="muted">לא צורף חוזה. מוסיפים קישור ב"עריכה".</div>
-              )}
-              {s.contract_until && (
-                <div className="trow" style={{ marginTop: 8 }}>
-                  <span>בתוקף עד</span>
-                  <b className="ml" style={{ color: cs === "expired" ? "var(--red)" : cs === "soon" ? "var(--orange)" : undefined }}>
-                    {shortDate(s.contract_until)} {cs === "expired" ? "· פג תוקף" : cs === "soon" ? "· פג בקרוב" : ""}
-                  </b>
-                </div>
-              )}
-              {s.contract_note && <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>{s.contract_note}</p>}
-            </div>
-          )}
+          <div className="card">
+            <h2>📄 חוזה כללי</h2>
+            {s.contract_url ? (
+              <a className="btn" href={s.contract_url} target="_blank" rel="noreferrer">
+                פתיחת החוזה
+              </a>
+            ) : (
+              <div className="muted">לא צורף חוזה. מוסיפים קישור ב"עריכה".</div>
+            )}
+            {s.contract_until && (
+              <div className="trow" style={{ marginTop: 8 }}>
+                <span>בתוקף עד</span>
+                <b className="ml" style={{ color: cs === "expired" ? "var(--red)" : cs === "soon" ? "var(--orange)" : undefined }}>
+                  {shortDate(s.contract_until)} {cs === "expired" ? "· פג תוקף" : cs === "soon" ? "· פג בקרוב" : ""}
+                </b>
+              </div>
+            )}
+            {s.contract_note && <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>{s.contract_note}</p>}
+          </div>
         </div>
       </div>
       {editing && <SupplierModal s={s} isNew={false} canDelete={can("delete")} onClose={() => setEditing(false)} onDeleted={() => router.push("/suppliers")} />}

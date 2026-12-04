@@ -11,10 +11,9 @@ export const safeUrl = (u?: string) => {
   return /^https?:\/\/\S+$/i.test(t) ? t : undefined;
 };
 
-/** עריכת ספק בקטלוג. החוזה הכללי (קישור, תוקף, הערה) רק למנהלים */
+/** עריכת ספק בקטלוג, כולל החוזה הכללי (קישור, תוקף, הערה). כל הצוות */
 export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: CatalogSupplier; isNew: boolean; canDelete: boolean; onClose(): void; onDeleted?(): void }) {
-  const { save, remove, toast, can } = useStore();
-  const admin = can("finance");
+  const { save, remove, toast } = useStore();
   const [f, setF] = useState<CatalogSupplier>(s);
   const ig = instagramHandle(f.instagram);
   return (
@@ -68,22 +67,20 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
             <label>הערות (פנימי, הזוג לא רואה)</label>
             <textarea rows={2} maxLength={500} value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} />
           </div>
-          {admin && (
-            <>
-              <div className="f full">
-                <label>📄 חוזה כללי (קישור ל-Drive או PDF · מנהלים בלבד)</label>
-                <input dir="ltr" type="url" placeholder="https://drive.google.com/…" value={f.contract_url ?? ""} onChange={(e) => setF({ ...f, contract_url: e.target.value })} />
-              </div>
-              <div className="f">
-                <label>בתוקף עד</label>
-                <input type="date" value={f.contract_until ?? ""} onChange={(e) => setF({ ...f, contract_until: e.target.value || undefined })} />
-              </div>
-              <div className="f">
-                <label>הערת חוזה</label>
-                <input maxLength={300} placeholder="למשל: 10% הנחה ללקוחות רבר" value={f.contract_note ?? ""} onChange={(e) => setF({ ...f, contract_note: e.target.value })} />
-              </div>
-            </>
-          )}
+          <>
+            <div className="f full">
+              <label>📄 חוזה כללי (קישור ל-Drive או PDF)</label>
+              <input dir="ltr" type="url" placeholder="https://drive.google.com/…" value={f.contract_url ?? ""} onChange={(e) => setF({ ...f, contract_url: e.target.value })} />
+            </div>
+            <div className="f">
+              <label>בתוקף עד</label>
+              <input type="date" value={f.contract_until ?? ""} onChange={(e) => setF({ ...f, contract_until: e.target.value || undefined })} />
+            </div>
+            <div className="f">
+              <label>הערת חוזה</label>
+              <input maxLength={300} placeholder="למשל: 10% הנחה ללקוחות רבר" value={f.contract_note ?? ""} onChange={(e) => setF({ ...f, contract_note: e.target.value })} />
+            </div>
+          </>
           <label className="f full row" style={{ gap: 8 }}>
             <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> פעיל (מופיע בכרטיסי האירוע)
           </label>

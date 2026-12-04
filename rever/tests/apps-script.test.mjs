@@ -406,22 +406,22 @@ ok("קטלוג ספקים: עובד תפעול מוסיף ורואה; לשוני
   assert.ok(call({ action: "upsert", token: arad, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], suggested_suppliers: '["sp1"]' } }).ok);
   assert.equal(ctx.readTable_("event_plans")[0].suggested_suppliers, '["sp1"]');
 });
-ok("חוזים: רק מנהל רואה וכותב (קטלוג + ספקי האירוע); עובד תפעול לא מקבל ולא מוחק אותם", () => {
+ok("חוזים גלויים ונערכים לכל הצוות (קטלוג + ספקי האירוע); עלות הספק נשארת למנהלים ונשמרת", () => {
   const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
   assert.ok(call({ action: "upsert", token: gal, table: "suppliers", row: { id: "sp9", category: "dj", name: "די ג'יי", active: true, contract_url: "https://drive/c", contract_note: "10% הנחה", contract_until: "2027-12-31" } }).ok);
   const ops = call({ action: "load", token: arad }).db.suppliers.find((x) => x.id === "sp9");
-  for (const k of ["contract_url", "contract_note", "contract_until"]) assert.equal(k in ops, false, k);
-  call({ action: "upsert", token: arad, table: "suppliers", row: { ...ops, name: "די ג'יי חדש", contract_url: "https://evil" } });
-  const c = ctx.readTable_("suppliers").find((x) => x.id === "sp9");
-  assert.deepEqual([c.name, c.contract_url, c.contract_until], ["די ג'יי חדש", "https://drive/c", "2027-12-31"]);
+  assert.deepEqual([ops.contract_url, ops.contract_note, ops.contract_until], ["https://drive/c", "10% הנחה", "2027-12-31"]);
+  call({ action: "upsert", token: arad, table: "suppliers", row: { ...ops, contract_url: "https://drive/c2" } });
+  assert.equal(ctx.readTable_("suppliers").find((x) => x.id === "sp9").contract_url, "https://drive/c2");
   const p0 = ctx.readTable_("event_plans")[0];
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...p0, suppliers: JSON.stringify([{ id: "s1", name: "די ג'יי", supplier_id: "sp9", cost: 8000, contract_url: "https://drive/e", contract_note: "מקדמה 30%" }]) } });
   const row = call({ action: "load", token: arad }).db.event_plans[0];
   const seen = JSON.parse(row.suppliers)[0];
-  for (const k of ["cost", "contract_url", "contract_note"]) assert.equal(k in seen, false, k);
-  call({ action: "upsert", token: arad, table: "event_plans", row: { ...row, suppliers: JSON.stringify([{ ...seen, confirmed: true, contract_url: "https://evil" }]) } });
+  assert.equal("cost" in seen, false);
+  assert.deepEqual([seen.contract_url, seen.contract_note], ["https://drive/e", "מקדמה 30%"]);
+  call({ action: "upsert", token: arad, table: "event_plans", row: { ...row, suppliers: JSON.stringify([{ ...seen, confirmed: true, contract_url: "https://drive/e2", cost: 1 }]) } });
   const kept = JSON.parse(ctx.readTable_("event_plans")[0].suppliers)[0];
-  assert.deepEqual([kept.confirmed, kept.cost, kept.contract_url, kept.contract_note], [true, 8000, "https://drive/e", "מקדמה 30%"]);
+  assert.deepEqual([kept.confirmed, kept.cost, kept.contract_url, kept.contract_note], [true, 8000, "https://drive/e2", "מקדמה 30%"]);
   for (const h of ["חוזה (קישור)", "הערת חוזה", "חוזה בתוקף עד"]) assert.ok(sheets["קטלוג ספקים"].rows[0].includes(h));
 });
 ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) לא נשמרים, ועמודות ישנות נמחקות מהגיליון", () => {
