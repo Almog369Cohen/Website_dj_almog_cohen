@@ -5,12 +5,13 @@ import type { Settings } from "@/lib/types";
 import { Field } from "@/components/ui";
 import { sheetsUrl, supabase } from "@/lib/repo";
 import Team from "@/components/Team";
+import { LabelsSettings } from "@/components/Labels";
 import ImportSheet from "@/components/ImportSheet";
 import { relDay } from "@/lib/format";
 import type { DB } from "@/lib/types";
 
 export default function SettingsPage() {
-  const { db, settings, save, mode, resetDemo, cleanDemo, restoreDemo, toast } = useStore();
+  const { db, settings, save, mode, resetDemo, cleanDemo, restoreDemo, toast, me } = useStore();
   const [importing, setImporting] = useState(false);
   const sheet = db.settings[0];
   const [f, setF] = useState<Settings>(db.settings[0] ?? settings);
@@ -27,12 +28,13 @@ export default function SettingsPage() {
         </div>
       </div>
       <Team />
+      {me?.role === "admin" && <LabelsSettings />}
       <div className="grid2" style={{ alignItems: "start" }}>
         <form
           className="card form"
           onSubmit={async (e) => {
             e.preventDefault();
-            await save("settings", f);
+            await save("settings", { ...f, labels: db.settings[0]?.labels }); // הטקסטים נשמרים בנפרד: לא דורסים אותם מעותק ישן
             toast("ההגדרות נשמרו");
           }}
         >

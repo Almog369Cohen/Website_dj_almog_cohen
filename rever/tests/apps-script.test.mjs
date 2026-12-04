@@ -613,6 +613,17 @@ ok("קוד לעצמי דורש את הקוד הנוכחי; החלפת קוד מ�
   assert.equal(call({ action: "load", token: arad }).code, "auth");
   assert.ok(call({ action: "set_pin", token: r.token, staff_id: "liel", pin: "2222", old_pin: "7777" }).ok);
 });
+ok("טקסטים ערוכים: רק מנהל שומר, השרת מנקה (בלי HTML, עד 120), והזוג מקבל רק client.*", () => {
+  const st = ctx.readTable_("settings")[0];
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  assert.match(call({ action: "upsert", token: arad, table: "settings", row: { ...st, labels: JSON.stringify({ "nav.leads": "x" }) } }).error, /מנהלים/);
+  assert.ok(call({ action: "upsert", token: gal, table: "settings", row: { ...st, labels: JSON.stringify({ "nav.leads": "<b>פניות</b>", "client.status": "מה המצב", "x y": "z" }) } }).ok);
+  const saved = JSON.parse(ctx.readTable_("settings")[0].labels);
+  assert.deepEqual(saved, { "nav.leads": "bפניות/b", "client.status": "מה המצב" });
+  const v = ctx.clientView_(ctx.readTable_("leads")[0], ctx.readTable_("event_plans")[0], [], [], ctx.readTable_("settings"), [], []);
+  assert.deepEqual(JSON.parse(JSON.stringify(v.labels)), { "client.status": "מה המצב" });
+  call({ action: "upsert", token: gal, table: "settings", row: { ...ctx.readTable_("settings")[0], labels: "" } });
+});
 ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () => {
   for (const action of ["upsert", "remove", "set_pin", "load", "tasks_save"]) {
     assert.equal(call({ action, portal_token: TOK, table: "leads", row: { id: "x" } }).code, "auth");

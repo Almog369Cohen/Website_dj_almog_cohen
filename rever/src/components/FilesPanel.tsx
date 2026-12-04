@@ -11,7 +11,7 @@ const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", other:
  * מסמכים של אירוע או של ספק: קבצים שהועלו (Supabase Storage) או קישורים (Drive/PDF).
  * כל הצוות רואה ומוסיף; מחיקה: מי שהעלה, או מי שיש לו הרשאת מחיקה. הזוג לא מקבל קבצים.
  */
-export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים" }: { leadId?: string; supplierId?: string; title?: string }) {
+export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים" }: { leadId?: string; supplierId?: string; title?: React.ReactNode }) {
   const { db, me, save, remove, can, toast } = useStore();
   const [kind, setKind] = useState<FileKind>("contract");
   const [busy, setBusy] = useState(false);

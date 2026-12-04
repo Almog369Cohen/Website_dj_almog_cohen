@@ -29,7 +29,7 @@ var TABLES = {
   payments: ["תשלומים", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["amount", "סכום"], ["date", "תאריך"], ["method", "אמצעי"], ["note", "הערה"]]],
   expenses: ["הוצאות", [["id", "מזהה"], ["date", "תאריך"], ["amount", "סכום"], ["category", "קטגוריה"], ["supplier", "ספק"], ["note", "הערה"], ["lead_id", "אירוע"]]],
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
-  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"]]],
+  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"]]],
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
@@ -316,6 +316,7 @@ function upsert_(me, table, input, base) {
   if (table === "leads" && !can_(me, "prices")) { row.price = prev ? prev.price : ""; row.money_items = prev ? prev.money_items : ""; row.money_plan = prev ? prev.money_plan : ""; }
   else if (table === "leads" && !can_(me, "finance")) { row.money_plan = prev ? prev.money_plan : ""; row.money_items = keepItemCosts_(row.money_items, prev && prev.money_items); } // מחירים בלי כספים: תוכנית ועלויות נשארות
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
+  if (table === "settings") row.labels = sanitizeLabels_(row.labels); // טקסטים ערוכים: טקסט רגיל בלבד
   if (table === "event_plans" && !can_(me, "finance")) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
   if (table === "guests") {
     var g = sanitizeGuest_(row); // אחרי המיזוג עם הגיליון (שמירה חלקית)
@@ -817,6 +818,28 @@ function clientSuppliers_(plan, catalog) {
     return { category: SUP_CATS[id][0], icon: SUP_CATS[id][1], closed: items.some(function (i) { return i.closed; }), items: items };
   }).filter(function (g) { return g.items.length; });
 }
+/* ───── טקסטים ערוכים (חייב להתאים ל-src/lib/labels.ts: cleanLabel, sanitizeLabels, clientLabels) ───── */
+function cleanLabel_(v) {
+  return String(v == null ? "" : v).replace(/[<>]/g, "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+function sanitizeLabels_(raw) {
+  var o = raw;
+  if (typeof raw === "string") { try { o = JSON.parse(raw || "{}"); } catch (x) { o = {}; } }
+  var out = {};
+  if (o && typeof o === "object" && !Array.isArray(o)) {
+    Object.keys(o).slice(0, 300).forEach(function (k) {
+      if (!/^[a-z_]{1,20}(\.[a-z_]{1,40}){1,2}$/.test(k)) return;
+      var v = cleanLabel_(o[k]);
+      if (v) out[k] = v;
+    });
+  }
+  return JSON.stringify(out);
+}
+function clientLabels_(raw) {
+  var all = JSON.parse(sanitizeLabels_(raw)), out = {};
+  Object.keys(all).forEach(function (k) { if (k.indexOf("client.") === 0) out[k] = all[k]; });
+  return out;
+}
 function clientView_(lead, plan, payments, docs, settingsRows, members, catalog) {
   var sections = { status: true, tasks: true, guests: true, timeline: true, payments: true, suppliers: true, details: true };
   var s = parse_(plan.portal_sections, {}) || {};
@@ -829,7 +852,8 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     business: settings.business_name || "",
     event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
     sections: sections,
-    contact: { name: String((owner && owner.name) || settings.owner_name || settings.business_name || "").split(" ")[0], phone: (owner && owner.phone) || settings.contact_phone || undefined }
+    contact: { name: String((owner && owner.name) || settings.owner_name || settings.business_name || "").split(" ")[0], phone: (owner && owner.phone) || settings.contact_phone || undefined },
+    labels: clientLabels_(settings.labels)
   };
   if (sections.status) {
     view.readiness = ids.length ? Math.round(ids.filter(function (i) { return checklist[i]; }).length / ids.length * 100) : 0;

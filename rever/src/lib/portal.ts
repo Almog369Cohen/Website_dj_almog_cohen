@@ -3,6 +3,7 @@ import { SUPPLIER_CATEGORIES } from "./types";
 import { CHECKS, byTime } from "./events";
 import { moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
+import { clientLabels } from "./labels";
 import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeDismissed, sanitizeTasks, viewTasks, type ClientTask } from "./tasks";
 
 /**
@@ -48,6 +49,8 @@ export interface ClientView {
   suppliers?: { category: string; icon: string; closed: boolean; items: ClientSupplier[] }[];
   details?: { venue?: string; arrival?: string; guests?: number; day_contact?: string; requests?: string };
   contact: { name: string; phone?: string };
+  /** טקסטים ערוכים לדף הזוג: רק client.* (src/lib/labels.ts) */
+  labels?: Record<string, string>;
   tasks?: { list: ClientTask[]; rev: number; partners: { a: string; b: string }; dismissed: string[] };
 }
 
@@ -84,6 +87,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
     sections,
     contact: { name: (owner?.name || settings?.owner_name || settings?.business_name || "").split(" ")[0], phone: owner?.phone || settings?.contact_phone || undefined },
+    labels: clientLabels(settings?.labels),
   };
 
   if (sections.status) {

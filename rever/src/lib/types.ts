@@ -1,12 +1,15 @@
+import { L } from "./labels";
 export type LeadStatus = "new" | "talk" | "meeting" | "quote" | "won" | "lost";
 
-export const STATUSES: { id: LeadStatus; label: string; hint: string; color: string }[] = [
-  { id: "new", label: "חדש", hint: "עוד לא דיברנו", color: "var(--blue)" },
-  { id: "talk", label: "בשיחה", hint: "מחכים לתשובה", color: "var(--orange)" },
-  { id: "meeting", label: "פגישה נקבעה", hint: "פגישה ביומן", color: "var(--violet)" },
-  { id: "quote", label: "הצעת מחיר", hint: "נשלחה, ממתינה", color: "var(--gold)" },
-  { id: "won", label: "נסגר", hint: "לקוח סגור", color: "var(--green)" },
-  { id: "lost", label: "לא רלוונטי", hint: "ירד מהפרק", color: "var(--dim)" },
+// label: הטקסט להצגה, לפי מפתח (status.<id>) שגל וליאל יכולים לערוך. הלוגיקה תמיד לפי id
+const status = (id: LeadStatus, hint: string, color: string) => ({ id, hint, color, get label() { return L(`status.${id}`); } });
+export const STATUSES: { id: LeadStatus; readonly label: string; hint: string; color: string }[] = [
+  status("new", "עוד לא דיברנו", "var(--blue)"),
+  status("talk", "מחכים לתשובה", "var(--orange)"),
+  status("meeting", "פגישה ביומן", "var(--violet)"),
+  status("quote", "נשלחה, ממתינה", "var(--gold)"),
+  status("won", "לקוח סגור", "var(--green)"),
+  status("lost", "ירד מהפרק", "var(--dim)"),
 ];
 
 export const statusLabel = (s: LeadStatus) => STATUSES.find((x) => x.id === s)?.label ?? s;
@@ -134,6 +137,7 @@ export interface Settings {
   sheet_last_pull?: string;
   contact_phone?: string; // טלפון לפניות לקוחות (בקישור ללקוח)
   calendar_cats?: string; // JSON: CalendarCat[] (src/lib/agenda.ts). קטגוריות צבע ביומן
+  labels?: string; // JSON: טקסטים ערוכים (src/lib/labels.ts). רק מנהל עורך
 }
 
 export type Role = "admin" | "team";

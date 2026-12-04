@@ -626,6 +626,15 @@ async function main() {
     sap.pin_ver = 0;
   });
 
+  await ok("טקסטים ערוכים: רק מנהל שומר, והשרת מנקה (בלי HTML, עד 120)", async () => {
+    await denied(writeRow(pub("arad"), "settings", { ...tables.settings[0], labels: JSON.stringify({ "nav.leads": "x" }) }));
+    await writeRow(pub("gal"), "settings", { ...tables.settings[0], labels: JSON.stringify({ "nav.leads": "<b>פניות</b>", "x y": "z", "client.status": "y".repeat(200) }) });
+    const saved = JSON.parse(String(tables.settings[0].labels));
+    assert.deepEqual(Object.keys(saved).sort(), ["client.status", "nav.leads"]);
+    assert.equal(saved["nav.leads"], "bפניות/b"); assert.equal(saved["client.status"].length, 120);
+    tables.settings[0].labels = null;
+  });
+
   // ---- קודים וסשן ----
   await ok("קוד נשמר מוצפן ונבדק נכון", () => {
     const h = hashPin("1234");

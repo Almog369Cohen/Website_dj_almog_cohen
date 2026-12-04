@@ -157,6 +157,8 @@ alter table event_plans add column if not exists portal_seq integer not null def
 alter table members add column if not exists login_seq integer not null default 0;
 -- גרסת הקוד האישי: עולה בכל החלפת קוד, ונבדקת באסימון (החלפה מנתקת אסימונים ישנים)
 alter table members add column if not exists pin_ver integer not null default 0;
+-- טקסטים שגל וליאל עורכים (JSON: מפתח → טקסט). המפתחות ב-src/lib/labels.ts
+alter table settings add column if not exists labels text;
 alter table event_plans add column if not exists portal_locked_until timestamptz;
 alter table event_plans add column if not exists client_tasks text;
 alter table event_plans add column if not exists client_tasks_rev integer default 0;

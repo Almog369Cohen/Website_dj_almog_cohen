@@ -9,6 +9,7 @@ import { TaskList, type SaveState } from "@/components/TaskList";
 import type { ClientTask } from "@/lib/tasks";
 import type { Guest } from "@/lib/types";
 import { GuestList } from "@/components/GuestList";
+import { clientText } from "@/lib/labels";
 
 /** דף הלקוח: "האירוע שלכם". כניסה מהקישור האישי + קוד מרבר. הזוג עורך רק את המשימות שלו. */
 export default function PortalPage() {
@@ -96,6 +97,7 @@ function Portal() {
   const longDate = v.event.date ? new Date(v.event.date + "T12:00:00").toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
   const phone = v.contact.phone ? cleanPhone(v.contact.phone) : "";
   const p = v.payments;
+  const tx = (k: Parameters<typeof clientText>[1]) => clientText(v.labels, k); // טקסטים שגל וליאל ערכו (src/lib/labels.ts)
   const who = v.contact.name || v.business; // אם עוד לא שויך מלווה: שם העסק
   const d = v.details;
   const hasDetails = !!d && !!(d.venue || d.arrival || d.guests || d.day_contact || d.requests);
@@ -109,7 +111,7 @@ function Portal() {
           <div>
             <div className="brandline">
               <span className="mono">{(v.business || "ר").trim()[0]}</span>
-              {v.business} · הדף של האירוע שלכם
+              {v.business} · {tx("client.brandline")}
             </div>
             <div className="kicker">{KICKER[v.event.type] ?? "האירוע של"}</div>
             <h1 className="title serif">{v.event.name}</h1>
@@ -132,7 +134,7 @@ function Portal() {
         <div className="colA">
           {v.steps && (
             <section className="sec">
-              <h2 className="serif"><span className="ic" aria-hidden="true">✨</span>איפה אנחנו עומדים</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">✨</span>{tx("client.status")}</h2>
               {fresh ? (
                 <p className="welcome">
                   <b>ברוכים הבאים!</b>
@@ -142,8 +144,8 @@ function Portal() {
                 <div className="ready">
                   <div className="ring" style={{ ["--p" as string]: `${v.readiness ?? 0}%` }}><span>{v.readiness ?? 0}%</span></div>
                   <p>
-                    <b>{(v.readiness ?? 0) >= 100 ? "הכל מוכן לאירוע ✓" : "הכל מתקדם לפי התוכנית"}</b>
-                    אנחנו מטפלים בכל הפרטים. כאן תמיד תראו את המצב העדכני.
+                    <b>{(v.readiness ?? 0) >= 100 ? tx("client.ready_done") : tx("client.ready_progress")}</b>
+                    {tx("client.ready_sub")}
                   </p>
                 </div>
               )}
@@ -165,14 +167,14 @@ function Portal() {
 
           {v.timeline && v.timeline.length === 0 && (
             <section className="sec soon">
-              <h2 className="serif"><span className="ic" aria-hidden="true">🕒</span>הלו״ז של הערב</h2>
-              <p>הלו״ז יופיע כאן כשנסגור אותו יחד.</p>
+              <h2 className="serif"><span className="ic" aria-hidden="true">🕒</span>{tx("client.timeline")}</h2>
+              <p>{tx("client.timeline_soon")}</p>
             </section>
           )}
 
           {v.timeline && v.timeline.length > 0 && (
             <section className="sec">
-              <h2 className="serif"><span className="ic" aria-hidden="true">🕒</span>הלו״ז של הערב<span className="r">ייתכנו שינויים קלים</span></h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">🕒</span>{tx("client.timeline")}<span className="r">{tx("client.timeline_note")}</span></h2>
               <div className="tl">
                 {v.timeline.map((t, i) => (
                   <div key={i} className={"tli" + (KEY.test(t.title) ? " key" : "")}>
@@ -188,20 +190,20 @@ function Portal() {
         <div className="colB">
           {p && !(p.total > 0 || p.plan.length > 0) && (
             <section className="sec soon">
-              <h2 className="serif"><span className="ic" aria-hidden="true">💳</span>ההוצאות והתשלומים</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">💳</span>{tx("client.payments")}</h2>
               <p>כשנסגור את הפרטים, הסכומים ותוכנית התשלומים יופיעו כאן.</p>
             </section>
           )}
 
           {p && (p.total > 0 || p.plan.length > 0) && (
             <section className="sec">
-              <h2 className="serif"><span className="ic" aria-hidden="true">💳</span>ההוצאות והתשלומים</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">💳</span>{tx("client.payments")}</h2>
               {p.pending ? (
                 <>
                   <div className="pay3">
                     <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
                   </div>
-                  <p className="pay-note">פרטי התשלום יעודכנו בקרוב.</p>
+                  <p className="pay-note">{tx("client.payments_pending")}</p>
                 </>
               ) : (
                 <>
@@ -258,14 +260,14 @@ function Portal() {
 
           {v.suppliers && v.suppliers.length === 0 && (
             <section className="sec soon">
-              <h2 className="serif"><span className="ic" aria-hidden="true">🤝</span>הספקים שלכם</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">🤝</span>{tx("client.suppliers")}</h2>
               <p>הספקים שנמליץ ונבחר יחד יופיעו כאן.</p>
             </section>
           )}
 
           {v.suppliers && v.suppliers.length > 0 && (
             <section className="sec">
-              <h2 className="serif"><span className="ic" aria-hidden="true">🤝</span>הספקים שלכם</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">🤝</span>{tx("client.suppliers")}</h2>
               {v.suppliers.map((g, i) => (
                 // אקורדיון לפי קטגוריה. הקטגוריה הראשונה שעוד לא נסגרה פתוחה מההתחלה
                 <details key={g.category} className="supg" open={i === v.suppliers!.findIndex((x) => !x.closed)}>
@@ -297,7 +299,7 @@ function Portal() {
 
           {hasDetails && v.details && (
             <section className="sec">
-              <h2 className="serif"><span className="ic" aria-hidden="true">📍</span>פרטי האירוע</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">📍</span>{tx("client.details")}</h2>
               <div className="det">
                 {v.details.venue && <div><small>מקום</small><b>{v.details.venue}</b></div>}
                 {v.details.arrival && <div><small>הגעת אורחים</small><b>{v.details.arrival}</b></div>}
@@ -315,7 +317,7 @@ function Portal() {
           )}
 
           <section className="sec contact">
-            <h2 className="serif"><span className="ic" aria-hidden="true">💬</span>מי מלווה אתכם</h2>
+            <h2 className="serif"><span className="ic" aria-hidden="true">💬</span>{tx("client.contact")}</h2>
             <div className="person">
               <div className="av" aria-hidden="true">{(who || "ר").trim()[0]}</div>
               <div><b>{who}</b><span>{v.contact.name ? `מלווה את האירוע שלכם ב${v.business}` : "אנחנו כאן לכל שאלה"}</span></div>
@@ -429,7 +431,7 @@ function TasksSection({ view, readOnly, onReload, sessionKey }: { view: ClientVi
   return (
     <section className="sec" id="tasks">
       <h2 className="serif">
-        <span className="ic" aria-hidden="true">✅</span>המשימות שלנו
+        <span className="ic" aria-hidden="true">✅</span>{clientText(view.labels, "client.tasks")}
       </h2>
       <TaskList
         tasks={tasks}
@@ -471,7 +473,7 @@ function GuestsSection({ view, preview, onReload, sessionKey }: { view: ClientVi
   return (
     <section className="sec" id="guests">
       <h2 className="serif">
-        <span className="ic" aria-hidden="true">👥</span>המוזמנים שלנו
+        <span className="ic" aria-hidden="true">👥</span>{clientText(view.labels, "client.guests")}
       </h2>
       {preview ? (
         <p className="muted">כאן הזוג מנהל את רשימת המוזמנים שלו. הצוות רואה אותה בכרטיס האירוע, בלשונית "מוזמנים".</p>

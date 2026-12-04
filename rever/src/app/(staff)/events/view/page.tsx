@@ -18,6 +18,8 @@ import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } fro
 import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
 import { GuestList } from "@/components/GuestList";
+import { T } from "@/components/Labels";
+import type { LabelKey } from "@/lib/labels";
 import { MAX_GUESTS } from "@/lib/guests";
 
 type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "guests" | "docs" | "payments" | "portal";
@@ -77,15 +79,16 @@ function EventCard({ l }: { l: Lead }) {
   };
   const fresh = () => planView(latest.current);
 
-  const TABS: { id: Tab; label: string; show: boolean }[] = [
-    { id: "timeline", label: "🕒 לו״ז", show: true },
-    { id: "suppliers", label: "🤝 ספקים", show: true },
-    { id: "prep", label: "✅ הכנה", show: true },
-    { id: "tasks", label: "📝 משימות הזוג", show: l.status === "won" },
-    { id: "guests", label: "👥 מוזמנים", show: true },
-    { id: "docs", label: "📎 מסמכים", show: true },
-    { id: "payments", label: "💳 כספים", show: can("prices") },
-    { id: "portal", label: "🔗 קישור ללקוח", show: can("portal") },
+  // הטקסט לפי מפתח (tab.<id>), שגל וליאל יכולים לערוך. המעבר בין לשוניות לפי id בלבד
+  const TABS: { id: Tab; show: boolean }[] = [
+    { id: "timeline", show: true },
+    { id: "suppliers", show: true },
+    { id: "prep", show: true },
+    { id: "tasks", show: l.status === "won" },
+    { id: "guests", show: true },
+    { id: "docs", show: true },
+    { id: "payments", show: can("prices") },
+    { id: "portal", show: can("portal") },
   ];
 
   return (
@@ -115,11 +118,11 @@ function EventCard({ l }: { l: Lead }) {
           </div>
         </div>
         <Link className="btn" href={`/leads/view?id=${l.id}`}>
-          👤 כרטיס לקוח
+          <T k="btn.client_card" />
         </Link>
         {can("portal") && (
           <button className="btn pri" onClick={() => setTab("portal")}>
-            🔗 קישור ללקוח
+            <T k="btn.client_link" />
           </button>
         )}
       </div>
@@ -127,7 +130,7 @@ function EventCard({ l }: { l: Lead }) {
       <div className="tabs ev-tabs">
         {TABS.filter((t) => t.show).map((t) => (
           <button key={t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => (setTab(t.id), history.replaceState(null, "", "#" + t.id))}>
-            {t.label}
+            <T k={`tab.${t.id}` as LabelKey} />
           </button>
         ))}
       </div>
@@ -140,7 +143,7 @@ function EventCard({ l }: { l: Lead }) {
           {can("prices") && <SupplierCosts l={l} v={v} fresh={fresh} savePlan={savePlan} onOpenMoney={() => (setTab("payments"), history.replaceState(null, "", "#payments"))} />}
         </>
       )}
-      {tab === "docs" && <FilesPanel leadId={l.id} />}
+      {tab === "docs" && <FilesPanel leadId={l.id} title={<T k="section.docs" />} />}
       {tab === "guests" && <GuestsTab l={l} />}
       {tab === "prep" && <PrepTab l={l} v={v} days={days} savePlan={savePlan} fresh={fresh} />}
       {tab === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
@@ -575,7 +578,9 @@ function GuestsTab({ l }: { l: Lead }) {
   const list = (db.guests ?? []).filter((g) => g.lead_id === l.id);
   return (
     <div className="card">
-      <h2>👥 מוזמנים</h2>
+      <h2>
+        <T k="section.guests" />
+      </h2>
       <GuestList
         variant="staff"
         list={list}

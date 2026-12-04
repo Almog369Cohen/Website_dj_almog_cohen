@@ -5,6 +5,7 @@ import { buildGuests, exportName, exportRows, guestSummary, importMessage, RSVP,
 import { readXlsx, writeXlsx } from "@/lib/xlsx";
 import { parseCsv } from "@/lib/sheets";
 import { uid } from "@/lib/format";
+import { T } from "./Labels";
 
 /**
  * רשימת המוזמנים: אותו רכיב לזוג (/e) ולצוות (לשונית "מוזמנים" בכרטיס האירוע).
@@ -134,19 +135,19 @@ export function GuestList({ list, max, eventName, readOnly, canImport, variant, 
       <div className="gl-actions">
         {!readOnly && (
           <button className="gl-btn pri" disabled={busy || list.length >= max} onClick={() => (setIsNew(true), setEdit(empty()))}>
-            + מוזמן
+            <T k="btn.add_guest" />
           </button>
         )}
         {!readOnly && canImport && (
           <>
             <button className="gl-btn" disabled={busy} onClick={() => file.current?.click()}>
-              📥 ייבוא מאקסל
+              <T k="btn.import_guests" />
             </button>
             <input ref={file} type="file" hidden accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={(e) => pick(e.target.files?.[0])} data-testid="guest-file" />
           </>
         )}
         <button className="gl-btn" disabled={!list.length} onClick={() => exportGuests(list, eventName)}>
-          📤 ייצוא לאקסל
+          <T k="btn.export_guests" />
         </button>
       </div>
       {msg && (

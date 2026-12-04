@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal } from "./ui";
+import { T } from "./Labels";
 import { byCategory, closeSupplier, instagramUrl, isSame, suggestedIds, toggleSuggested } from "@/lib/catalog";
 import { moneyItems } from "@/lib/money";
 import type { PlanView } from "@/lib/events";
@@ -22,7 +23,7 @@ export function CatalogPanel({ l, v, fresh, savePlan }: { l: Lead; v: PlanView; 
   return (
     <div className="card cat-panel">
       <h2>
-        🤝 ספקים
+        <T k="section.suppliers" />
         <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
           {suggested.length ? `${suggested.length} מוצעים לזוג · ` : ""}
           <Link className="link" href="/suppliers">

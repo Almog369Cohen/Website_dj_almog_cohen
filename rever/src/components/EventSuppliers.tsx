@@ -8,6 +8,7 @@ import { nis, uid } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 import { SUPPLIER_CATEGORIES, type EventPlan, type Lead, type MoneyItem, type Supplier } from "@/lib/types";
 import { safeUrl } from "./SupplierModal";
+import { T } from "./Labels";
 
 export const catLabel = (s: { role?: string; category?: string; name: string }) => s.role || SUPPLIER_CATEGORIES.find((c) => c.id === s.category)?.label || s.name;
 
@@ -25,7 +26,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
   return (
     <div className="card evs">
       <h2>
-        📋 ספקי האירוע
+        <T k="section.event_suppliers" />
         <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
           {v.suppliers.length ? `${confirmed}/${v.suppliers.length} אישרו` : ""}
         </span>
@@ -144,7 +145,7 @@ export function SupplierCosts({ l, v, fresh, savePlan, onOpenMoney }: { l: Lead;
   return (
     <div className="card sc">
       <h2>
-        💸 עלויות ספקים
+        <T k="section.supplier_costs" />
         <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
           {finance && cost ? `עלות ${nis(cost)}${unpaid ? ` · לשלם ${nis(unpaid)}` : ""}` : ""}
         </span>

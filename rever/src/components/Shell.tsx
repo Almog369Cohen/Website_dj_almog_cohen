@@ -8,20 +8,23 @@ import { sheetsUrl } from "@/lib/repo";
 import { useAuth } from "@/lib/auth";
 import { initials, isDueToday } from "@/lib/format";
 import type { Perm } from "@/lib/types";
+import type { LabelKey } from "@/lib/labels";
+import { LabelsProvider, T, useLabelEdit } from "./Labels";
 
 /**
  * הניווט: "בית" הוא מרכז העבודה של כל הצוות. "כספת" (כספים + מאזן) רק לגל וליאל: אצל התפעול היא לא מופיעה בכלל.
  * match = כתובות נוספות ששייכות לאותו פריט (למשל מאזן שייך לכספת)
  */
-const NAV: { href: string; e: string; label: string; perm?: Perm; match?: string[] }[] = [
-  { href: "/today", e: "🏠", label: "בית" },
-  { href: "/leads", e: "👥", label: "לידים" },
-  { href: "/calendar", e: "📅", label: "יומן" },
-  { href: "/events", e: "📋", label: "אירועים" },
-  { href: "/suppliers", e: "🤝", label: "ספקים" },
-  { href: "/messages", e: "💬", label: "הודעות" },
-  { href: "/finance", e: "🔒", label: "כספת", perm: "finance", match: ["/balance"] },
-  { href: "/settings", e: "⚙️", label: "הגדרות", perm: "settings" },
+// הטקסטים לפי מפתח (src/lib/labels.ts). הלוגיקה (נתיב, הרשאה) לא תלויה בטקסט
+const NAV: { href: string; e: string; label: LabelKey; perm?: Perm; match?: string[] }[] = [
+  { href: "/today", e: "🏠", label: "nav.today" },
+  { href: "/leads", e: "👥", label: "nav.leads" },
+  { href: "/calendar", e: "📅", label: "nav.calendar" },
+  { href: "/events", e: "📋", label: "nav.events" },
+  { href: "/suppliers", e: "🤝", label: "nav.suppliers" },
+  { href: "/messages", e: "💬", label: "nav.messages" },
+  { href: "/finance", e: "🔒", label: "nav.finance", perm: "finance", match: ["/balance"] },
+  { href: "/settings", e: "⚙️", label: "nav.settings", perm: "settings" },
 ];
 const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? [])].some((h) => path.startsWith(h));
 
@@ -72,7 +75,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const blocked = (navItem?.perm && !can(navItem.perm)) || (path.startsWith("/balance") && me.role !== "admin");
 
   return (
-    <>
+    <LabelsProvider>
       <div className="app">
         <aside className="side">
           <div className="brand">
@@ -85,7 +88,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => (
             <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "")}>
               <span className="e">{n.e}</span>
-              {n.label}
+              <T k={n.label} />
               {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
             </Link>
           ))}
@@ -129,6 +132,21 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {toastMsg && <div className="toast">{toastMsg}</div>}
-    </>
+      <EditBar />
+    </LabelsProvider>
+  );
+}
+
+/** במצב עריכת טקסטים: פס קטן עם "סיום" (מנהלים בלבד) */
+function EditBar() {
+  const c = useLabelEdit();
+  if (!c?.edit) return null;
+  return (
+    <div className="lbl-bar" role="status">
+      ✏️ מצב עריכת טקסטים: לוחצים על העיפרון ליד טקסט
+      <button className="btn sm" onClick={() => c.setEdit(false)}>
+        סיום
+      </button>
+    </div>
   );
 }
