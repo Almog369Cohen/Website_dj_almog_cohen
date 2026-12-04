@@ -1,0 +1,9 @@
+:HL["/Website_dj_almog_cohen/_next/static/media/ae4091e751c37a8f-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/Website_dj_almog_cohen/_next/static/media/af1b7dc4c9d83343-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/Website_dj_almog_cohen/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/Website_dj_almog_cohen/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/Website_dj_almog_cohen/_next/static/css/9039b5d4fb724a23.css","style"]
+:HL["/Website_dj_almog_cohen/_next/static/css/40a80c0f59373eed.css","style"]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
+0:{"b":"Ljn3DNssVSf364UN7eg8l","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
