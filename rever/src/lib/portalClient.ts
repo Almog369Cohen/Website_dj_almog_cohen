@@ -1,7 +1,7 @@
 "use client";
 import { applyClientTasks, checkLoginInput, clientView, forStaffPreview, findByToken, mergeTasksLog, CLIENT_LOGIN_ERROR, CLIENT_LINK_INACTIVE, TasksConflict, type ClientView } from "./portal";
 import { TASKS_LOG_PREFIX } from "./tasks";
-import { markLocalSeen, portalSheetsCall, readLocalDB, sheetsCall, sheetsUrl, supabase, writeLocalDB } from "./repo";
+import { markLocalSeen, portalDemoAllowed, portalSheetsCall, readLocalDB, sheetsCall, sheetsUrl, supabase, writeLocalDB } from "./repo";
 import { memberCan } from "./types";
 
 /**
@@ -72,6 +72,7 @@ async function sheets<T>(action: string, payload: Record<string, unknown>): Prom
 /* ───── מצב דמו: אותה לוגיקה, על הנתונים שבדפדפן ───── */
 const demoSession = (id: string, ver: number) => `demo.${id}.${ver}`;
 function demoPlan(session: string) {
+  if (!portalDemoAllowed()) return null;
   const [, id, ver] = session.split(".");
   const db = readLocalDB();
   const plan = db?.event_plans.find((p) => p.id === id);
@@ -83,6 +84,7 @@ function demoPlan(session: string) {
 export async function login(token: string, code: string): Promise<string> {
   if (supabase()) return (await api<{ session: string }>({ action: "login", token, code })).session;
   if (sheetsUrl()) return (await sheets<{ session: string }>("portal_login", { portal_token: token, code })).session;
+  if (!portalDemoAllowed()) throw new PortalError(CLIENT_LINK_INACTIVE, "bad"); // אתר אמיתי בלי שרת: לא נופלים לדמו
   let c: string;
   try {
     c = checkLoginInput(token, code).code;
@@ -135,6 +137,7 @@ export async function preview(token: string): Promise<ClientView | null> {
       return r.ok ? ((await r.json()) as ClientView) : null;
     }
     if (sheetsUrl()) return (await sheetsCall<{ view: ClientView }>("portal_preview", { portal_token: token })).view; // עם קוד העובד
+    if (!portalDemoAllowed()) return null;
     const db = readLocalDB();
     const plan = db?.event_plans?.find((p) => p.portal_token === token && p.portal_enabled);
     const lead = plan && db!.leads.find((l) => l.id === plan.id && l.status === "won");

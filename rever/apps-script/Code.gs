@@ -121,9 +121,9 @@ function handle_(req) {
   if (a === "setup_first") return setupFirst_(req.name, req.pin);
   if (a === "login") return login_(req.staff_id, req.pin);
   // ---- הזוג (בלי קוד עובד): כניסה, צפייה, שמירת המשימות שלהם בלבד ----
-  if (a === "portal_login") return portalLogin_(req.portal_token, req.code);
-  if (a === "portal_view") return portalView_(req.session);
-  if (a === "portal_tasks") return portalTasks_(req.session, req);
+  if (a === "portal_login") return portalGuard_(function () { throttle_("login", 60); return portalLogin_(req.portal_token, req.code); });
+  if (a === "portal_view") return portalGuard_(function () { throttle_("view", 600); return portalView_(req.session); });
+  if (a === "portal_tasks") return portalGuard_(function () { throttle_("tasks", 300); return portalTasks_(req.session, req); });
   var me = auth_(req.token);
   if (a === "me") return { me: publicMember_(me) };
   if (a === "load") return { db: loadAll_(me), sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null };
@@ -434,14 +434,40 @@ function catalogForClient_() {
   } catch (x) { return []; }
 }
 
+/**
+ * מסלול הזוג (בלי קוד עובד): שגיאה לא צפויה (למשל "Lock timeout") חוזרת כהודעה כללית בעברית,
+ * בלי לחשוף פרטים פנימיים. שגיאות שלנו (err_) עוברות כמו שהן.
+ */
+function portalGuard_(fn) {
+  try { return fn(); } catch (x) {
+    if (x && x.mine) throw x;
+    throw err_("משהו השתבש. נסו שוב בעוד רגע");
+  }
+}
+/**
+ * מגבלת קצב כללית לבקשות של זוגות (לכל הזוגות יחד, לדקה), כדי שסקריפט לא יתקע את הצוות על המנעול.
+ * רק ב-Apps Script (CacheService). ב-Edge אין CacheService, ושם יש מגבלות של Supabase.
+ */
+function throttle_(kind, perMinute) {
+  if (typeof CacheService === "undefined") return;
+  var c = CacheService.getScriptCache(), k = "rl:" + kind + ":" + Math.floor(Date.now() / 60000);
+  var n = (Number(c.get(k)) || 0) + 1;
+  if (n > perMinute) throw err_("יותר מדי בקשות כרגע. נסו שוב בעוד דקה");
+  c.put(k, String(n), 120);
+}
+
 /** הזוג נכנס מהקישור האישי שלו + קוד. 5 טעויות נועלות את האירוע לרבע שעה */
 function portalLogin_(token, code) {
   var t = String(token == null ? "" : token).trim(), c = String(code == null ? "" : code).trim();
   if (t.length < 20) throw err_(CLIENT_LINK_INACTIVE);
   if (!/^\d{6}$/.test(c)) throw err_(CLIENT_LOGIN_ERROR);
+  // קודם מחפשים את הקישור בלי המנעול: קישור לא קיים / כבוי לא תופס את המנעול של הצוות
+  var found = null;
+  readTable_("event_plans").forEach(function (p) { if (p.portal_token && p.portal_token === t) found = p; });
+  if (!found || !found.portal_enabled) throw err_(CLIENT_LINK_INACTIVE);
   return withLock_(function () {
-    var plan = null, now = Date.now();
-    readTable_("event_plans").forEach(function (p) { if (p.portal_token && p.portal_token === t) plan = p; });
+    var plan = findRow_("event_plans", found.id), now = Date.now(); // קריאה טרייה בתוך המנעול (מונה הטעויות)
+    if (plan && plan.portal_token !== t) plan = null;
     var lead = plan && findRow_("leads", plan.id);
     if (!plan || !plan.portal_enabled || !lead || lead.status !== "won") throw err_(CLIENT_LINK_INACTIVE);
     if (plan.portal_locked_until && new Date(plan.portal_locked_until).getTime() > now) throw err_(CLIENT_LOCKED_ERROR);
@@ -456,15 +482,21 @@ function portalLogin_(token, code) {
   });
 }
 
-/** הדף של הזוג (אחרי כניסה). רושם צפייה בהיסטוריה, לכל היותר פעם ב-6 שעות */
+/**
+ * הדף של הזוג (אחרי כניסה). "נצפה לאחרונה" מתעדכן לכל היותר פעם ב-10 דקות, והיסטוריה פעם ב-6 שעות,
+ * כך שרענון של הדף לא תופס את המנעול של הצוות בכל פעם.
+ */
 function portalView_(session) {
   var d = planBySession_(session);
   if (!d) throw err_("נדרשת כניסה מחדש", "auth");
-  withLock_(function () {
-    var p = findRow_("event_plans", d.plan.id), now = new Date().toISOString(), prev = p.portal_seen_at;
-    p.portal_seen_at = now; writeRow_("event_plans", p);
-    if (!prev || new Date(now) - new Date(prev) >= 6 * 3600e3) writeRow_("activities", { id: Utilities.getUuid(), lead_id: d.plan.id, kind: "note", text: "👀 הלקוח צפה בדף האירוע", at: now });
-  });
+  var seen = d.plan.portal_seen_at ? new Date(d.plan.portal_seen_at).getTime() : 0;
+  if (!seen || Date.now() - seen >= 10 * 60e3) {
+    withLock_(function () {
+      var p = findRow_("event_plans", d.plan.id), now = new Date().toISOString(), prev = p.portal_seen_at;
+      p.portal_seen_at = now; writeRow_("event_plans", p);
+      if (!prev || new Date(now) - new Date(prev) >= 6 * 3600e3) writeRow_("activities", { id: Utilities.getUuid(), lead_id: d.plan.id, kind: "note", text: "👀 הלקוח צפה בדף האירוע", at: now });
+    });
+  }
   return { view: viewOf_(d.lead, d.plan) };
 }
 
@@ -761,5 +793,5 @@ function withLock_(fn) {
   lock.waitLock(20000);
   try { return fn(); } finally { lock.releaseLock(); }
 }
-function err_(msg, code) { var e = new Error(msg); e.code = code; return e; }
+function err_(msg, code) { var e = new Error(msg); e.code = code; e.mine = true; return e; }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

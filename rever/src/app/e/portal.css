@@ -1,5 +1,5 @@
 .portal{--ink:#1d1a16;--muted:#7b7266;--dim:#a99f91;--cream:#faf6ef;--paper:#fffdf9;--line:#ece4d6;--gold:#b8893a;--gold2:#d9b46a;--goldbg:#f6ecd8;--green:#2e9e6a;--greenbg:#e6f5ed;--wa:#1fae55}
-.portal{font-family:var(--font-heebo),Heebo,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh}
+.portal{font-family:var(--font-rubik),Rubik,var(--font-heebo),Heebo,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh}
 .portal a{color:inherit;text-decoration:none}
 .portal .serif{font-family:var(--font-frank),"Frank Ruhl Libre",serif}
 .portal .wrap{max-width:560px;margin:0 auto;padding:0 18px 40px}
@@ -139,3 +139,10 @@
 .portal .exp td{padding:9px 0;border-bottom:1px solid var(--line)}
 .portal .exp td:last-child,.portal .exp th:last-child{text-align:left;font-variant-numeric:tabular-nums}
 .portal .exp tfoot td{font-weight:700;border:none;padding-top:10px}
+
+/* נגישות: סימון פוקוס ברור לכל כפתור וקישור */
+.portal a:focus-visible,.portal button:focus-visible,.portal input:focus-visible{outline:2px solid #8a6420;outline-offset:2px;border-radius:8px}
+/* יום ראשון / חלק שעוד ריק */
+.portal .welcome{color:#6f665a;font-size:14.5px;line-height:1.6;margin-bottom:6px}
+.portal .welcome b{display:block;color:var(--ink);font-size:17px;margin-bottom:2px}
+.portal .sec.soon p{color:#6f665a;font-size:14.5px;line-height:1.6}
