@@ -16,18 +16,22 @@ function q(table: string) {
   let op: "select" | "delete" | "update" = "select";
   let patch: Row = {};
   let head = false;
-  const apply = () => rows().filter((r) => filters.every(([k, v]) => (v === IS_NULL ? r[k] == null : r[k] === v)));
+  const ins: [string, unknown[]][] = [];
+  const apply = () => rows().filter((r) => filters.every(([k, v]) => (v === IS_NULL ? r[k] == null : r[k] === v)) && ins.every(([k, vs]) => vs.includes(r[k])));
   const b = {
     select(_c?: string, o?: { head?: boolean }) { head = !!o?.head; return b; },
     eq(k: string, v: unknown) { filters.push([k, v]); return b; },
+    in(k: string, vs: unknown[]) { ins.push([k, vs]); return b; },
     is(k: string, _v: null) { filters.push([k, IS_NULL]); return b; },
     order() { return b; },
     maybeSingle() { return Promise.resolve({ data: apply()[0] ?? null, error: null }); },
     delete() { op = "delete"; return b; },
     update(p: Row) { op = "update"; patch = p; return b; },
-    upsert(r: Row) {
-      const i = rows().findIndex((x) => x.id === r.id);
-      if (i >= 0) rows()[i] = { ...rows()[i], ...r }; else rows().push({ ...r });
+    upsert(x: Row | Row[]) {
+      for (const r of Array.isArray(x) ? x : [x]) {
+        const i = rows().findIndex((y) => y.id === r.id);
+        if (i >= 0) rows()[i] = { ...rows()[i], ...r }; else rows().push({ ...r });
+      }
       return Promise.resolve({ error: null });
     },
     insert(r: Row) { rows().push({ ...r }); return Promise.resolve({ error: null }); },
@@ -467,6 +471,71 @@ async function main() {
     const c = makeClientSession("L1", 0);
     assert.equal(verifySession(c), null); assert.equal(verifySession("client:" + c), null);
     assert.equal(verifyClientSession(makeSession("gal")), null);
+  });
+
+  // ---- מוזמנים: הזוג רק באירוע שלו, הצוות כולו ----
+  await ok("מוזמנים: זוג לא רואה ולא כותב מוזמנים של אירוע אחר, ולא מזייף lead_id / added_by", async () => {
+    const { portalGuests, portalGuestsSave, portalView } = await import("../src/lib/server/access");
+    const { makeClientSession } = await import("../src/lib/server/session");
+    tables.leads.push({ ...tables.leads[0], id: "GA", name: "זוג א", status: "won" }, { ...tables.leads[0], id: "GB", name: "זוג ב", status: "won" });
+    tables.event_plans.push({ id: "GA", portal_token: "tok_gaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", portal_enabled: true, portal_code_ver: 0 }, { id: "GB", portal_token: "tok_gbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", portal_enabled: true, portal_code_ver: 0 });
+    tables.guests = [];
+    const sA = makeClientSession("GA", 0), sB = makeClientSession("GB", 0);
+    await portalGuestsSave(sA, { upserts: [{ id: "ga1", name: "דוד בדיקה", count: 3, lead_id: "GB", added_by: "hacker", created_at: "1999" }, { id: "ga2", name: "רותי", phone: "050-0000001", side: "bride", rsvp: "yes" }] });
+    assert.equal(tables.guests.length, 2);
+    for (const g of tables.guests) { assert.equal(g.lead_id, "GA"); assert.equal(g.added_by, "couple"); assert.notEqual(g.created_at, "1999"); }
+    assert.deepEqual((await portalGuests(sA)).guests.map((g) => g.name).sort(), ["דוד בדיקה", "רותי"]);
+    assert.equal((await portalGuests(sB)).guests.length, 0);
+    await denied(portalGuestsSave(sB, { upserts: [{ id: "ga1", name: "נגנב" }] })); // מזהה של אירוע אחר
+    await denied(portalGuestsSave(sB, { deletes: ["ga1"] }));
+    assert.equal(tables.guests.find((g) => g.id === "ga1")!.name, "דוד בדיקה");
+    // עדכון של הזוג: lead_id ו-added_by נשארים
+    tables.guests.find((g) => g.id === "ga2")!.added_by = "ספיר";
+    await portalGuestsSave(sA, { upserts: [{ id: "ga2", name: "רותי כהן", lead_id: "GB", added_by: "couple" }] });
+    const g2 = tables.guests.find((g) => g.id === "ga2")!;
+    assert.equal(g2.lead_id, "GA"); assert.equal(g2.added_by, "ספיר"); assert.equal(g2.name, "רותי כהן");
+    // אסימון לא תקין / עובד
+    await denied(portalGuests(sA.slice(0, -2) + "xx"));
+    await denied(portalGuests(makeSession("gal")));
+    // המוזמנים לא בדף הלקוח עצמו
+    const flat = JSON.stringify(await portalView(sA));
+    assert.ok(!flat.includes("דוד בדיקה") && !flat.includes("050-0000001"));
+  });
+  await ok("מוזמנים: 1501 נדחים (בבת אחת ובהצטברות), שורה בלי שם נדחית, חלק כבוי חוסם", async () => {
+    const { portalGuestsSave, portalGuests } = await import("../src/lib/server/access");
+    const { makeClientSession } = await import("../src/lib/server/session");
+    const sB = makeClientSession("GB", 0);
+    const many = (n: number, p = "b") => Array.from({ length: n }, (_, i) => ({ id: `${p}${i}`, name: `אורח ${i}` }));
+    await denied(portalGuestsSave(sB, { upserts: many(1501) }));
+    assert.equal(tables.guests.filter((g) => g.lead_id === "GB").length, 0);
+    await portalGuestsSave(sB, { upserts: many(1500) });
+    assert.equal(tables.guests.filter((g) => g.lead_id === "GB").length, 1500);
+    await denied(portalGuestsSave(sB, { upserts: [{ id: "extra", name: "עוד אחד" }] }));
+    await denied(portalGuestsSave(sB, { upserts: [{ id: "b1", name: "   " }] }));
+    tables.guests = tables.guests.filter((g) => g.lead_id !== "GB");
+    tables.event_plans.find((p) => p.id === "GB")!.portal_sections = JSON.stringify({ guests: false });
+    await denied(portalGuests(sB));
+    await denied(portalGuestsSave(sB, { upserts: [{ id: "x1", name: "x" }] }));
+  });
+  await ok("מוזמנים בצוות: כל עובד רואה, מוסיף, עורך ומוחק; added_by = העובד; lead_id לא זז; 1500 נאכף", async () => {
+    const r = await readAll(pub("sapir"));
+    assert.ok(r.guests.some((g) => g.id === "ga1"));
+    await writeRow(pub("sapir"), "guests", { id: "st1", lead_id: "GA", name: "אורח מהצוות", added_by: "couple", count: 99 });
+    const st = tables.guests.find((g) => g.id === "st1")!;
+    assert.equal(st.added_by, "sapir"); assert.equal(st.count, 30);
+    await writeRow(pub("arad"), "guests", { ...st, lead_id: "GB", rsvp: "yes", added_by: "x" });
+    const st2 = tables.guests.find((g) => g.id === "st1")!;
+    assert.equal(st2.lead_id, "GA"); assert.equal(st2.rsvp, "yes"); assert.equal(st2.added_by, "sapir");
+    await denied(writeRow(pub("sapir"), "guests", { id: "st2", lead_id: "NOPE", name: "x" }));
+    await denied(writeRow(pub("sapir"), "guests", { id: "st2", lead_id: "GA", name: "" }));
+    await deleteRow(pub("sapir"), "guests", "st1"); // בלי הרשאת מחיקה: מוזמנים מותר
+    assert.ok(!tables.guests.some((g) => g.id === "st1"));
+    const keep = tables.guests;
+    tables.guests = [...keep, ...Array.from({ length: 1498 }, (_, i) => ({ id: "f" + i, lead_id: "GA", name: "x" }))];
+    await denied(writeRow(pub("gal"), "guests", { id: "over", lead_id: "GA", name: "x" }));
+    tables.guests = keep;
+    tables.leads = tables.leads.filter((l) => l.id !== "GA" && l.id !== "GB");
+    tables.event_plans = tables.event_plans.filter((p) => p.id !== "GA" && p.id !== "GB");
   });
 
   // ---- קודים וסשן ----

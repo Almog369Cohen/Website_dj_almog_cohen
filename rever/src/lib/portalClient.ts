@@ -152,3 +152,36 @@ export async function preview(token: string): Promise<ClientView | null> {
     return null;
   }
 }
+
+/* ───── המוזמנים של הזוג ───── */
+import type { Guest } from "./types";
+import { applyGuestBatch, MAX_GUESTS } from "./guests";
+
+export async function guests(session: string): Promise<{ guests: Guest[]; max: number }> {
+  if (supabase()) return api({ action: "guests", session });
+  if (sheetsUrl()) return sheets("portal_guests", { session });
+  const d = demoPlan(session);
+  if (!d) throw new PortalError("נדרשת כניסה מחדש", "auth");
+  return { guests: (d.db.guests ?? []).filter((g) => g.lead_id === d.plan.id), max: MAX_GUESTS };
+}
+
+export async function saveGuests(session: string, input: { upserts?: unknown[]; deletes?: string[] }): Promise<void> {
+  if (supabase()) return void (await api({ action: "guests_save", session, ...input }));
+  if (sheetsUrl()) return void (await sheets("portal_guests_save", { session, ...input }));
+  const d = demoPlan(session);
+  if (!d) throw new PortalError("נדרשת כניסה מחדש", "auth");
+  const all = (d.db.guests ??= []);
+  let r;
+  try {
+    r = applyGuestBatch(all.filter((g) => g.lead_id === d.plan.id), all, d.plan.id, input, new Date().toISOString());
+  } catch (e) {
+    throw new PortalError((e as Error).message, "bad");
+  }
+  for (const g of r.upserts) {
+    const i = all.findIndex((x) => x.id === g.id);
+    if (i >= 0) all[i] = g;
+    else all.push(g);
+  }
+  d.db.guests = all.filter((g) => !r.deletes.includes(g.id));
+  writeLocalDB(d.db);
+}

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Conflict, currentMember, Forbidden, portalLogin, portalPreview, portalTasksSave, portalView } from "@/lib/server/access";
+import { Conflict, currentMember, Forbidden, portalGuests, portalGuestsSave, portalLogin, portalPreview, portalTasksSave, portalView } from "@/lib/server/access";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +34,8 @@ export async function POST(req: Request) {
       if (!view) return NextResponse.json({ error: NOT_ACTIVE, code: "auth" }, { status: 401, headers: H });
       return NextResponse.json(view, { headers: H });
     }
+    if (body?.action === "guests") return NextResponse.json(await portalGuests(body.session), { headers: H });
+    if (body?.action === "guests_save") return NextResponse.json(await portalGuestsSave(body.session, { upserts: body.upserts, deletes: body.deletes }), { headers: H });
     if (body?.action === "tasks") return NextResponse.json(await portalTasksSave(body.session, { tasks: body.tasks, dismissed: body.dismissed, rev: body.rev }), { headers: H });
     return NextResponse.json({ error: "בקשה לא תקינה" }, { status: 400, headers: H });
   } catch (e) {

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import type { Doc, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "@/lib/types";
+import type { Doc, EventPlan, Guest, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "@/lib/types";
 import { DOC_STATUS, DOC_TYPES, PORTAL_SECTIONS, SUPPLIER_CATEGORIES } from "@/lib/types";
 import { copyText, nis, relDay, shortDate, uid } from "@/lib/format";
 import { Checklist } from "@/components/Checklist";
@@ -17,8 +17,10 @@ import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } from "@/lib/tasks";
 import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
+import { GuestList } from "@/components/GuestList";
+import { MAX_GUESTS } from "@/lib/guests";
 
-type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "docs" | "payments" | "portal";
+type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "guests" | "docs" | "payments" | "portal";
 
 export default function EventPage() {
   return (
@@ -56,7 +58,7 @@ function EventCard({ l }: { l: Lead }) {
   useEffect(() => {
     const read = () => {
       const h = window.location.hash.slice(1) as Tab;
-      if (["timeline", "suppliers", "prep", "tasks", "docs", "payments", "portal"].includes(h)) setTab(h);
+      if (["timeline", "suppliers", "prep", "tasks", "guests", "docs", "payments", "portal"].includes(h)) setTab(h);
     };
     read();
     window.addEventListener("hashchange", read);
@@ -80,6 +82,7 @@ function EventCard({ l }: { l: Lead }) {
     { id: "suppliers", label: "🤝 ספקים", show: true },
     { id: "prep", label: "✅ הכנה", show: true },
     { id: "tasks", label: "📝 משימות הזוג", show: l.status === "won" },
+    { id: "guests", label: "👥 מוזמנים", show: true },
     { id: "docs", label: "📎 מסמכים", show: true },
     { id: "payments", label: "💳 כספים", show: can("prices") },
     { id: "portal", label: "🔗 קישור ללקוח", show: can("portal") },
@@ -138,6 +141,7 @@ function EventCard({ l }: { l: Lead }) {
         </>
       )}
       {tab === "docs" && <FilesPanel leadId={l.id} />}
+      {tab === "guests" && <GuestsTab l={l} />}
       {tab === "prep" && <PrepTab l={l} v={v} days={days} savePlan={savePlan} fresh={fresh} />}
       {tab === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
       {tab === "payments" && can("prices") && <MoneyPanel l={l} />}
@@ -660,3 +664,28 @@ function normTime(raw: string) {
   return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
 }
 
+
+/** "מוזמנים": מה שהזוג העלה, וכל הצוות רואה ועורך. שמירה שורה-שורה דרך השרת */
+function GuestsTab({ l }: { l: Lead }) {
+  const { db, save, remove, me } = useStore();
+  const list = (db.guests ?? []).filter((g) => g.lead_id === l.id);
+  return (
+    <div className="card">
+      <h2>👥 מוזמנים</h2>
+      <GuestList
+        variant="staff"
+        list={list}
+        max={MAX_GUESTS}
+        eventName={`${l.event_type} ${l.name}`.trim()}
+        onSave={async ({ upserts, deletes }) => {
+          for (const g of upserts) {
+            const prev = list.find((x) => x.id === g.id);
+            // added_by / created_at: השרת קובע אותם (כאן רק לתצוגה בדמו)
+            await save("guests", { ...prev, ...g, lead_id: l.id, added_by: prev?.added_by ?? me?.name, created_at: prev?.created_at ?? new Date().toISOString() } as Guest);
+          }
+          for (const id of deletes) await remove("guests", id);
+        }}
+      />
+    </div>
+  );
+}

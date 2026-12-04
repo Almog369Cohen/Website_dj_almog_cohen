@@ -104,6 +104,7 @@ writeRow_ = function (t, row) {
   if (!cur) { cur = {}; list.push(cur); }
   TABLES[t][1].forEach(function (c) { var k = c[0]; if (k in row) cur[k] = fromCell_(k, toCell_(k, row[k])); });
 };
+appendRows_ = function (t, rows) { rows.forEach(function (r) { writeRow_(t, r); }); };
 deleteRow_ = function (t, id) {
   var list = __store().tables[t] || [];
   for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) { list.splice(i, 1); return; }

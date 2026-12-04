@@ -219,6 +219,23 @@ create table if not exists files (
 );
 insert into storage.buckets (id, name, public) values ('rever-files', 'rever-files', false) on conflict (id) do nothing;
 
+-- מוזמנים: הזוג מוסיף/מייבא מהדף שלו, הצוות בלשונית "מוזמנים". עד 1500 לאירוע (נאכף בשרת)
+create table if not exists guests (
+  id text primary key,
+  lead_id text not null references leads(id) on delete cascade,
+  name text not null,
+  phone text,
+  side text check (side in ('groom','bride','both')),
+  group_name text,
+  count integer not null default 1,
+  rsvp text not null default 'pending' check (rsvp in ('pending','yes','no','maybe')),
+  table_no text,
+  notes text,
+  added_by text,
+  created_at timestamptz default now()
+);
+create index if not exists guests_lead on guests(lead_id);
+
 -- שרת ה-Edge (rever-api) מריץ את Code.gs: הסוד לחתימת אסימונים נשמר כאן (כמו PropertiesService בגוגל)
 create table if not exists app_config (
   key text primary key,
@@ -229,7 +246,7 @@ create table if not exists app_config (
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers','app_config','tasks','files'] loop
+  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers','app_config','tasks','files','guests'] loop
     execute format('alter table %I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on %I', p.policyname, t);

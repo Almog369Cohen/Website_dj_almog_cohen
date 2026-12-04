@@ -23,7 +23,7 @@ export const CLIENT_STEP_LABELS: Record<string, string> = {
   final_payment: "תשלום אחרון",
 };
 export const DEFAULT_CLIENT_STEPS = ["contract", "deposit", "meeting", "suppliers", "timeline"];
-export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, timeline: true, payments: true, suppliers: true, details: true };
+export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, guests: true, timeline: true, payments: true, suppliers: true, details: true };
 
 export interface ClientSupplier { name: string; instagram?: string; closed: boolean }
 

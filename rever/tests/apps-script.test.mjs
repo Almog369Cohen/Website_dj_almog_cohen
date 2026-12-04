@@ -514,6 +514,62 @@ ok("עותק ישן של הדף לא מחזיר קוד שהוחלף ולא מד�
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...r, portal_enabled: true, portal_code_ver: V + 1 } }); // ישן מנסה להדליק
   assert.equal(ctx.readTable_("event_plans")[0].portal_enabled, false);
 });
+ok("מוזמנים: זוג לא רואה ולא כותב מוזמנים של אירוע אחר, ולא מזייף lead_id / added_by; המוזמנים לא בדף עצמו", () => {
+  const base = ctx.readTable_("leads")[0];
+  for (const [id, tok, code] of [["GA", "tok_gaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "131313"], ["GB", "tok_gbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "242424"]]) {
+    ctx.writeRow_("leads", { ...base, id, name: "זוג " + id, status: "won" });
+    ctx.writeRow_("event_plans", { id, portal_token: tok, portal_enabled: true, portal_code: code, portal_code_ver: 0 });
+  }
+  const sA = call({ action: "portal_login", portal_token: "tok_gaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", code: "131313" }).session;
+  const sB = call({ action: "portal_login", portal_token: "tok_gbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", code: "242424" }).session;
+  assert.ok(sA && sB);
+  const r = call({ action: "portal_guests_save", session: sA, upserts: [{ id: "ga1", name: "דוד בדיקה", count: 3, lead_id: "GB", added_by: "hacker", created_at: "1999" }, { id: "ga2", name: "רותי", phone: "050-0000001", side: "bride", rsvp: "yes" }] });
+  assert.equal(r.count, 2);
+  const mine = () => ctx.readTable_("guests");
+  for (const g of mine()) { assert.equal(g.lead_id, "GA"); assert.equal(g.added_by, "couple"); assert.notEqual(g.created_at, "1999"); }
+  assert.deepEqual(call({ action: "portal_guests", session: sA }).guests.map((g) => g.name).sort(), ["דוד בדיקה", "רותי"]);
+  assert.equal(call({ action: "portal_guests", session: sB }).guests.length, 0);
+  assert.match(call({ action: "portal_guests_save", session: sB, upserts: [{ id: "ga1", name: "נגנב" }] }).error, /לא נמצא/);
+  assert.match(call({ action: "portal_guests_save", session: sB, deletes: ["ga1"] }).error, /לא נמצא/);
+  assert.equal(mine().find((g) => g.id === "ga1").name, "דוד בדיקה");
+  ctx.writeRow_("guests", { ...mine().find((g) => g.id === "ga2"), added_by: "ספיר" });
+  call({ action: "portal_guests_save", session: sA, upserts: [{ id: "ga2", name: "רותי כהן", lead_id: "GB", added_by: "couple" }] });
+  const g2 = mine().find((g) => g.id === "ga2");
+  assert.equal(g2.lead_id, "GA"); assert.equal(g2.added_by, "ספיר"); assert.equal(g2.name, "רותי כהן");
+  assert.equal(call({ action: "portal_guests", session: sA.slice(0, -2) + "xx" }).code, "auth");
+  assert.equal(call({ action: "portal_guests", session: gal }).code, "auth");
+  const flat = JSON.stringify(call({ action: "portal_view", session: sA }).view);
+  assert.ok(!flat.includes("דוד בדיקה") && !flat.includes("050-0000001"));
+  assert.ok(call({ action: "portal_view", session: sA }).view.sections.guests);
+});
+ok("מוזמנים: 1501 נדחים (בבת אחת ובהצטברות), שורה בלי שם נדחית, חלק כבוי חוסם", () => {
+  const sB = call({ action: "portal_login", portal_token: "tok_gbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", code: "242424" }).session;
+  const many = (n, p = "b") => Array.from({ length: n }, (_, i) => ({ id: `${p}${i}`, name: `אורח ${i}` }));
+  assert.match(call({ action: "portal_guests_save", session: sB, upserts: many(1501) }).error, /1500/);
+  assert.equal(ctx.readTable_("guests").filter((g) => g.lead_id === "GB").length, 0);
+  assert.equal(call({ action: "portal_guests_save", session: sB, upserts: many(1500) }).count, 1500);
+  assert.match(call({ action: "portal_guests_save", session: sB, upserts: [{ id: "extra", name: "עוד" }] }).error, /1500/);
+  assert.match(call({ action: "portal_guests_save", session: sB, upserts: [{ id: "b1", name: "  " }] }).error, /חסר שם/);
+  for (const g of ctx.readTable_("guests").filter((g) => g.lead_id === "GB")) ctx.deleteRow_("guests", g.id);
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans").find((p) => p.id === "GB"), portal_sections: JSON.stringify({ guests: false }) });
+  assert.match(call({ action: "portal_guests", session: sB }).error, /לא פתוחה/);
+  assert.match(call({ action: "portal_guests_save", session: sB, upserts: [{ id: "x1", name: "x" }] }).error, /לא פתוחה/);
+});
+ok("מוזמנים בצוות: כל עובד רואה, מוסיף, עורך ומוחק; added_by = העובד; lead_id לא זז", () => {
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const aradName = ctx.readTable_("members").find((m) => m.id === "arad").name;
+  assert.ok(call({ action: "load", token: arad }).db.guests.some((g) => g.id === "ga1"));
+  call({ action: "upsert", token: arad, table: "guests", row: { id: "st1", lead_id: "GA", name: "אורח מהצוות", added_by: "couple", count: 99 } });
+  const st = () => ctx.readTable_("guests").find((g) => g.id === "st1");
+  assert.equal(st().added_by, aradName); assert.equal(st().count, 30);
+  call({ action: "upsert", token: liel, table: "guests", row: { ...st(), lead_id: "GB", rsvp: "yes", added_by: "x" } });
+  assert.equal(st().lead_id, "GA"); assert.equal(st().rsvp, "yes"); assert.equal(st().added_by, aradName);
+  assert.match(call({ action: "upsert", token: arad, table: "guests", row: { id: "st2", lead_id: "NOPE", name: "x" } }).error, /לא נמצא/);
+  assert.match(call({ action: "upsert", token: arad, table: "guests", row: { id: "st2", lead_id: "GA", name: "" } }).error, /חסר שם/);
+  assert.equal(call({ action: "remove", token: arad, table: "guests", id: "st1" }).ok, true); // בלי הרשאת מחיקה
+  assert.equal(st(), undefined);
+  for (const id of ["GA", "GB"]) { ctx.deleteRow_("event_plans", id); ctx.deleteRow_("leads", id); }
+});
 ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () => {
   for (const action of ["upsert", "remove", "set_pin", "load", "tasks_save"]) {
     assert.equal(call({ action, portal_token: TOK, table: "leads", row: { id: "x" } }).code, "auth");

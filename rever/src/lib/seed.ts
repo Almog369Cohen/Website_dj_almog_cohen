@@ -73,6 +73,12 @@ export function demoDB(): DB {
       { id: "a3", lead_id: "l3", by: "m-gal", kind: "status", text: 'סטטוס שונה ל"נסגר"', at: at(-45) },
       { id: "a4", lead_id: "l3", by: "m-gal", kind: "payment", text: "💳 נרשם תשלום: מקדמה ₪10,000 (העברה)", at: at(-45) },
     ],
+    guests: [
+      { id: "g1", lead_id: "l3", name: "משפחת דוגמה", phone: "050-0000201", side: "bride", group_name: "משפחה", count: 4, rsvp: "yes", added_by: "couple", created_at: at(-5, 20) },
+      { id: "g2", lead_id: "l3", name: "חבר מהצבא", phone: "050-0000202", side: "groom", group_name: "צבא", count: 2, rsvp: "pending", added_by: "couple", created_at: at(-5, 20) },
+      { id: "g3", lead_id: "l3", name: "קולגה מהעבודה", side: "both", group_name: "עבודה", count: 1, rsvp: "no", added_by: "couple", created_at: at(-4, 21) },
+      { id: "g4", lead_id: "l3", name: "דודה לדוגמה", phone: "050-0000204", side: "bride", group_name: "משפחה", count: 2, rsvp: "maybe", table_no: "3", added_by: "ספיר", created_at: at(-2, 12) },
+    ],
     files: [
       { id: "f1", lead_id: "l3", kind: "contract", name: "חוזה שירן ועומר", url: "https://example.com/contract-shiran-omer.pdf", uploaded_by: "m-gal", created_at: at(-20, 11) },
       { id: "f2", supplier_id: "sp2", kind: "quote", name: "הצעת מחיר 2027", url: "https://example.com/studio-quote.pdf", uploaded_by: "m-liel", created_at: at(-9, 15) },
@@ -181,7 +187,7 @@ export const DEMO_MEMBERS: Member[] = [
 
 export function emptyDB(): DB {
   return {
-    leads: [], activities: [], calendar_items: [], suppliers: [], tasks: [], files: [], templates: DEFAULT_TEMPLATES, payments: [], expenses: [], docs: [],
+    leads: [], activities: [], calendar_items: [], suppliers: [], tasks: [], files: [], guests: [], templates: DEFAULT_TEMPLATES, payments: [], expenses: [], docs: [],
     settings: [{ id: "main", business_name: "רבר הפקות", owner_name: "", whatsapp_mode: "link", vat_rate: 18 }],
     members: [],
     event_plans: [],

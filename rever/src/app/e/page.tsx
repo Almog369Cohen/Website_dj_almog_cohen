@@ -7,6 +7,8 @@ import * as api from "@/lib/portalClient";
 import { clientSession, PortalError } from "@/lib/portalClient";
 import { TaskList, type SaveState } from "@/components/TaskList";
 import type { ClientTask } from "@/lib/tasks";
+import type { Guest } from "@/lib/types";
+import { GuestList } from "@/components/GuestList";
 
 /** דף הלקוח: "האירוע שלכם". כניסה מהקישור האישי + קוד מרבר. הזוג עורך רק את המשימות שלו. */
 export default function PortalPage() {
@@ -158,6 +160,8 @@ function Portal() {
           )}
 
           {v.tasks && <TasksSection key={v.tasks.rev} view={v} readOnly={preview} onReload={load} sessionKey={key} />}
+
+          {v.sections?.guests && <GuestsSection view={v} preview={preview} onReload={load} sessionKey={key} />}
 
           {v.timeline && v.timeline.length === 0 && (
             <section className="sec soon">
@@ -432,6 +436,56 @@ function TasksSection({ view, readOnly, onReload, sessionKey }: { view: ClientVi
           flush();
         }}
       />
+    </section>
+  );
+}
+
+/** "המוזמנים שלנו": נטען בבקשה נפרדת (לא חלק מהדף), רק של האירוע של הזוג */
+function GuestsSection({ view, preview, onReload, sessionKey }: { view: ClientView; preview: boolean; onReload(): void; sessionKey: string }) {
+  const [data, setData] = useState<{ guests: Guest[]; max: number } | null>(null);
+  const [err, setErr] = useState("");
+  const session = clientSession.get(sessionKey) ?? "";
+  const fetchList = useCallback(async () => {
+    try {
+      setData(await api.guests(session));
+      setErr("");
+    } catch (e) {
+      if (e instanceof PortalError && e.code === "auth") return onReload();
+      setErr(e instanceof Error ? e.message : "שגיאה בטעינה");
+    }
+  }, [session, onReload]);
+  useEffect(() => {
+    if (!preview) fetchList();
+  }, [preview, fetchList]);
+  return (
+    <section className="sec" id="guests">
+      <h2 className="serif">
+        <span className="ic" aria-hidden="true">👥</span>המוזמנים שלנו
+      </h2>
+      {preview ? (
+        <p className="muted">כאן הזוג מנהל את רשימת המוזמנים שלו. הצוות רואה אותה בכרטיס האירוע, בלשונית "מוזמנים".</p>
+      ) : err ? (
+        <p className="muted">
+          {err} <button className="gl-btn" onClick={fetchList}>נסו שוב</button>
+        </p>
+      ) : !data ? (
+        <p className="muted">טוען…</p>
+      ) : (
+        <GuestList
+          variant="portal"
+          list={data.guests}
+          max={data.max}
+          eventName={view.event.name || "האירוע שלנו"}
+          canImport
+          onSave={async (input) => {
+            try {
+              await api.saveGuests(session, input);
+            } finally {
+              await fetchList();
+            }
+          }}
+        />
+      )}
     </section>
   );
 }

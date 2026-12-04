@@ -223,10 +223,11 @@ export interface TimelineItem { id: string; time: string; title: string; who?: s
  */
 export interface Supplier { id: string; role: string; name: string; phone?: string; cost?: number; confirmed?: boolean; category?: string; show_client?: boolean; supplier_id?: string; contract_url?: string; contract_note?: string }
 export interface PlanPayment { id: string; name: string; amount: number; due?: string }
-export type PortalSection = "status" | "tasks" | "timeline" | "payments" | "suppliers" | "details";
+export type PortalSection = "status" | "tasks" | "guests" | "timeline" | "payments" | "suppliers" | "details";
 export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string }[] = [
   { id: "status", label: "✨ סטטוס הכנה" },
   { id: "tasks", label: "✅ המשימות שלנו", hint: "הזוג עורך" },
+  { id: "guests", label: "👥 המוזמנים שלנו", hint: "הזוג עורך, מייבא ומייצא" },
   { id: "timeline", label: "🕒 לו״ז הערב", hint: "בלי \"מי אחראי\"" },
   { id: "payments", label: "💳 התשלומים שלו", hint: "בלי עלויות ורווח" },
   { id: "suppliers", label: "🤝 ספקים", hint: "בלי מחירים" },
@@ -265,6 +266,11 @@ export type FileKind = "contract" | "quote" | "other";
 export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה", quote: "הצעה", other: "אחר" };
 export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
 
+/** מוזמן לאירוע. הזוג מוסיף ועורך מהדף שלו; הצוות בלשונית "מוזמנים". added_by = "couple" או שם העובד */
+export type GuestSide = "groom" | "bride" | "both";
+export type GuestRsvp = "pending" | "yes" | "no" | "maybe";
+export interface Guest { id: string; lead_id: string; name: string; phone?: string; side?: GuestSide; group_name?: string; count: number; rsvp: GuestRsvp; table_no?: string; notes?: string; added_by?: string; created_at?: string }
+
 export interface DB {
   leads: Lead[];
   activities: Activity[];
@@ -272,6 +278,7 @@ export interface DB {
   suppliers: CatalogSupplier[];
   tasks: TeamTask[];
   files: FileDoc[];
+  guests: Guest[];
   templates: Template[];
   payments: Payment[];
   expenses: Expense[];
@@ -282,4 +289,4 @@ export interface DB {
 }
 
 export type Table = keyof DB;
-export const TABLES: Table[] = ["leads", "activities", "calendar_items", "templates", "payments", "expenses", "docs", "settings", "members", "event_plans", "suppliers", "tasks", "files"];
+export const TABLES: Table[] = ["leads", "activities", "calendar_items", "templates", "payments", "expenses", "docs", "settings", "members", "event_plans", "suppliers", "tasks", "files", "guests"];

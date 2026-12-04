@@ -16,6 +16,7 @@ const COLUMNS: Record<Table, string[]> = {
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
   settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "active", "created_at"],
+  guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "added_by", "created_at"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at"],
   suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until"],
@@ -188,6 +189,28 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     }
   }
   if (table === "settings" && !("make_webhook_url" in input)) delete row.make_webhook_url;
+  if (table === "guests") {
+    const { sanitizeGuest, MAX_GUESTS } = await import("../guests");
+    let g;
+    try {
+      g = sanitizeGuest(row); // אחרי המיזוג עם המסד (שמירה חלקית)
+    } catch (e) {
+      throw new Forbidden((e as Error).message);
+    }
+    const { data: prev } = await db.from("guests").select("lead_id,added_by,created_at").eq("id", row.id).maybeSingle();
+    const lead = prev ? prev.lead_id : String(row.lead_id ?? "");
+    const { data: L } = await db.from("leads").select("id").eq("id", lead).maybeSingle();
+    if (!L) throw new Forbidden("האירוע לא נמצא");
+    if (!prev) {
+      const { count } = await db.from("guests").select("id", { count: "exact", head: true }).eq("lead_id", lead);
+      if ((count ?? 0) >= MAX_GUESTS) throw new Forbidden(`עד ${MAX_GUESTS} מוזמנים לאירוע`);
+    }
+    for (const c of COLUMNS.guests) row[c] = (g as Record<string, unknown>)[c] ?? null;
+    row.lead_id = lead; // מוזמן לא עובר אירוע
+    row.added_by = prev ? prev.added_by : me.name;
+    row.created_at = prev ? prev.created_at : new Date().toISOString();
+    if (only) for (const k of ["lead_id", "added_by", "created_at"]) only.delete(k);
+  }
   if (table === "files") {
     const { checkFileRow } = await import("../files");
     const bad = checkFileRow(row);
@@ -242,6 +265,12 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
 }
 
 export async function deleteRow(me: Member, table: Table, id: string) {
+  if (table === "guests") {
+    // רשימת המוזמנים: כל הצוות עורך
+    const { error } = await adminDb().from("guests").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
   if (table === "files" && !memberCan(me, "delete")) {
     const { data } = await adminDb().from("files").select("uploaded_by").eq("id", id).maybeSingle();
     if (data?.uploaded_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
@@ -374,6 +403,52 @@ export async function portalLogin(token: unknown, code: unknown) {
   if (!plan.portal_code || String(plan.portal_code) !== c) throw new Forbidden(CLIENT_LOGIN_ERROR);
   await db.from("event_plans").update({ portal_fails: 0, portal_locked_until: null }).eq("id", plan.id);
   return { session: makeClientSession(plan.id, Number(plan.portal_code_ver) || 0) };
+}
+
+/** המוזמנים של הזוג: רק של האירוע שלהם, ורק כשהחלק פתוח */
+async function guestsPlan(session: unknown) {
+  const plan = await planBySession(session);
+  if (!plan) throw new Forbidden("נדרשת כניסה מחדש");
+  const { data: lead } = await adminDb().from("leads").select("id,status").eq("id", plan.id).maybeSingle();
+  if (!lead || lead.status !== "won") throw new Forbidden("נדרשת כניסה מחדש");
+  let sec: Record<string, unknown> = {};
+  try {
+    sec = JSON.parse(String(plan.portal_sections || "{}")) ?? {};
+  } catch {}
+  if (sec.guests === false) throw new Forbidden("רשימת המוזמנים לא פתוחה");
+  return plan;
+}
+export async function portalGuests(session: unknown) {
+  const plan = await guestsPlan(session);
+  const { MAX_GUESTS } = await import("../guests");
+  const { data } = await adminDb().from("guests").select("*").eq("lead_id", plan.id);
+  return { guests: (data ?? []).map(stripNulls), max: MAX_GUESTS };
+}
+export async function portalGuestsSave(session: unknown, input: { upserts?: unknown; deletes?: unknown }) {
+  const plan = await guestsPlan(session);
+  const { applyGuestBatch } = await import("../guests");
+  const db = adminDb();
+  const { data: mine } = await db.from("guests").select("*").eq("lead_id", plan.id);
+  const ids = (Array.isArray(input.upserts) ? input.upserts : []).map((u) => String((u as { id?: unknown })?.id ?? "")).filter(Boolean);
+  // מזהה שכבר קיים באירוע אחר: נדחה (בודקים רק את המזהים שנשלחו)
+  const others: { id: string; lead_id: string }[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const { data } = await db.from("guests").select("id,lead_id").in("id", chunk);
+    others.push(...((data ?? []) as { id: string; lead_id: string }[]));
+  }
+  let r;
+  try {
+    r = applyGuestBatch((mine ?? []).map(stripNulls) as never, others, String(plan.id), input, new Date().toISOString());
+  } catch (e) {
+    throw new Forbidden((e as Error).message);
+  }
+  for (let i = 0; i < r.upserts.length; i += 500) {
+    const { error } = await db.from("guests").upsert(r.upserts.slice(i, i + 500));
+    if (error) throw new Error(error.message);
+  }
+  for (const id of r.deletes) await db.from("guests").delete().eq("id", id).eq("lead_id", plan.id);
+  return { ok: true, count: (mine ?? []).length + r.upserts.filter((g) => !(mine ?? []).some((m) => m.id === g.id)).length - r.deletes.length };
 }
 
 /** הדף של הזוג (אחרי כניסה). רושם צפייה. */
