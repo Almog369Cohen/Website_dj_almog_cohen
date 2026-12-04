@@ -1,4 +1,5 @@
 "use client";
+import { useCardLabels } from "./cardTable";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
@@ -13,6 +14,7 @@ import { PAY_METHODS, type Lead, type MoneyItem, type MoneyPaid, type MoneyPay, 
 export function MoneyPanel({ l }: { l: Lead }) {
   const { updateLead, log, can, toast } = useStore();
   const m = moneyOf(l);
+  const cards = useCardLabels<HTMLDivElement>();
   const [paying, setPaying] = useState<MoneyPay | null>(null);
   const [payingCost, setPayingCost] = useState<MoneyItem | null>(null);
   const totalCost = m.items.reduce((s, i) => s + (Number(i.cost) || 0), 0);
@@ -29,7 +31,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
   const suppliers = [...new Set(m.items.map((i) => i.supplier).filter(Boolean))] as string[];
 
   return (
-    <div className="money-panel">
+    <div className="money-panel" ref={cards}>
       <div className="money3">
         <div>
           <small>סה״כ ללקוח</small>
@@ -57,7 +59,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
           </span>
         </h2>
         <div className="tablewrap">
-          <table className="tbl">
+          <table className="tbl tbl-cards">
             <thead>
               <tr>
                 <th>שירות</th>
@@ -168,7 +170,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
           </span>
         </h2>
         <div className="tablewrap">
-          <table className="tbl">
+          <table className="tbl tbl-cards">
             <thead>
               <tr>
                 <th>מה</th>

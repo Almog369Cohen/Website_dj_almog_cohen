@@ -570,3 +570,15 @@ a.sup-row{text-decoration:none}
   .sc-row{grid-template-columns:1fr 1fr;grid-template-areas:"n n" "a b" "t t"}
   .sc-row .sc-name{grid-column:1/-1}
 }
+
+/* ───── טבלה → כרטיסים בטלפון (useCardLabels) ───── */
+@media (max-width:640px){
+  .tbl-cards thead{display:none}
+  .tbl-cards,.tbl-cards tbody,.tbl-cards tr,.tbl-cards td{display:block;width:100%}
+  .tbl-cards tr{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:10px;background:#fff}
+  .tbl-cards td{border:0 !important;padding:4px 0 !important;display:flex;align-items:center;gap:10px;min-height:0}
+  .tbl-cards td[data-label]::before{content:attr(data-label);flex:0 0 38%;color:var(--muted);font-size:12.5px;font-weight:500}
+  .tbl-cards td > *{flex:1;min-width:0}
+  .tbl-cards td:empty{display:none}
+  .tablewrap:has(.tbl-cards){overflow:visible}
+}

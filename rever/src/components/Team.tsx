@@ -5,6 +5,7 @@ import { PERMS } from "@/lib/types";
 import type { Member, Role } from "@/lib/types";
 import { initials, uid } from "@/lib/format";
 import { Field, Modal } from "./ui";
+import { useCardLabels } from "./cardTable";
 
 const FLAG = { prices: "can_prices", finance: "can_finance", delete: "can_delete", templates: "can_templates", portal: "can_portal" } as const;
 
@@ -23,6 +24,7 @@ export default function Team() {
   const { db, save, remove, me, toast, mode, reload, setPin } = useStore();
   const pinOnServer = (id: string, pin: string) => (setPin ? setPin(id, pin) : setPinOnServer(id, pin));
   const [adding, setAdding] = useState(false);
+  const cards = useCardLabels<HTMLDivElement>();
   const [pinFor, setPinFor] = useState<Member | null>(null);
   const admins = db.members.filter((m) => m.role === "admin" && m.active);
   const list = [...db.members].sort((a, b) => (a.role === b.role ? 0 : a.role === "admin" ? -1 : 1));
@@ -44,7 +46,7 @@ export default function Team() {
   };
 
   return (
-    <div className="card">
+    <div className="card" ref={cards}>
       <h2>
         👥 צוות והרשאות
         <button className="btn sm pri r" onClick={() => setAdding(true)}>
@@ -56,7 +58,7 @@ export default function Team() {
         לכל עובד פותחים או סוגרים: <b>רואה מחירים</b> (המחיר ללקוח), <b>כספים</b> (שולם / נותר, תוכנית תשלומים, עלויות ספקים, מסך כספים), מחיקה, תבניות וקישור ללקוח. לעובד חדש הכל סגור. <b>המאזן</b> והוצאות העסק: רק גל וליאל. בלי הרשאה, המספרים בכלל לא נשלחים.
       </p>
       <div className="tablewrap">
-        <table className="tbl">
+        <table className="tbl tbl-cards">
           <thead>
             <tr>
               <th>עובד</th>
