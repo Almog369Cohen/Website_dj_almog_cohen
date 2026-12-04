@@ -585,6 +585,21 @@ ok("מוזמנים בצוות: כל עובד רואה, מוסיף, עורך ומ
   assert.equal(st(), undefined);
   for (const id of ["GA", "GB"]) { ctx.deleteRow_("event_plans", id); ctx.deleteRow_("leads", id); }
 });
+ok("מחיקת אירוע / תוכנית אירוע: צריך גם הרשאת כספים (לא רק מחיקה)", () => {
+  call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", can_delete: true, active: true } });
+  call({ action: "set_pin", token: gal, staff_id: "deleter", pin: "5555" });
+  const d = call({ action: "login", staff_id: "deleter", pin: "5555" }).token;
+  ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], id: "LD", name: "למחיקה" });
+  ctx.writeRow_("event_plans", { id: "LD" });
+  assert.match(call({ action: "remove", token: d, table: "leads", id: "LD" }).error, /אין הרשאה/);
+  assert.match(call({ action: "remove", token: d, table: "event_plans", id: "LD" }).error, /אין הרשאה/);
+  assert.ok(ctx.readTable_("leads").some((l) => l.id === "LD"));
+  call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", can_delete: true, can_finance: true, active: true } });
+  const d2 = call({ action: "login", staff_id: "deleter", pin: "5555" }).token;
+  assert.ok(call({ action: "remove", token: d2, table: "event_plans", id: "LD" }).ok);
+  assert.ok(call({ action: "remove", token: d2, table: "leads", id: "LD" }).ok);
+  call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", active: false } });
+});
 ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () => {
   for (const action of ["upsert", "remove", "set_pin", "load", "tasks_save"]) {
     assert.equal(call({ action, portal_token: TOK, table: "leads", row: { id: "x" } }).code, "auth");

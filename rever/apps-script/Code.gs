@@ -378,7 +378,7 @@ function remove_(me, table, id) {
     : table === "members" ? me.role === "admin" && id !== me.id
     : table === "settings" ? false
     : ADMIN_ONLY[table] ? me.role === "admin" && can_(me, "delete")
-    : FINANCE[table] ? can_(me, "finance") && can_(me, "delete")
+    : FINANCE[table] || table === "leads" || table === "event_plans" ? can_(me, "finance") && can_(me, "delete") // אירוע נמחק עם התשלומים והמסמכים שלו
     : can_(me, "delete");
   if (!ok) throw err_("אין הרשאה למחוק");
   if (table === "members") {

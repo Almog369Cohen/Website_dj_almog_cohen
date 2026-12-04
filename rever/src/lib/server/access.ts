@@ -317,8 +317,8 @@ export async function deleteRow(me: Member, table: Table, id: string) {
           ? false
           : ADMIN_ONLY.includes(table)
             ? me.role === "admin" && memberCan(me, "delete")
-            : FINANCE.includes(table)
-            ? memberCan(me, "finance") && memberCan(me, "delete")
+            : FINANCE.includes(table) || table === "leads" || table === "event_plans"
+            ? memberCan(me, "finance") && memberCan(me, "delete") // אירוע נמחק עם התשלומים והמסמכים שלו (cascade)
             : table === "activities"
               ? memberCan(me, "delete")
               : memberCan(me, "delete");

@@ -316,7 +316,7 @@ function LeadView({ l }: { l: Lead }) {
               </div>
             </div>
           ))}
-          {can("delete") && <button
+          {can("delete") && can("finance") && <button
             className="btn sm danger"
             style={{ marginTop: 14 }}
             onClick={async () => {

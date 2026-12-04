@@ -554,6 +554,20 @@ async function main() {
     tables.event_plans = tables.event_plans.filter((p) => p.id !== "GA" && p.id !== "GB");
   });
 
+  await ok("מחיקת אירוע / תוכנית אירוע (מוחקת גם תשלומים ומסמכים ב-cascade): צריך גם הרשאת כספים", async () => {
+    tables.members.push(M({ id: "deleter", role: "team", can_delete: true }));
+    tables.leads.push({ ...tables.leads[0], id: "LD" });
+    tables.event_plans.push({ id: "LD" });
+    await denied(deleteRow(pub("deleter"), "leads", "LD"));
+    await denied(deleteRow(pub("deleter"), "event_plans", "LD"));
+    assert.ok(tables.leads.some((l) => l.id === "LD") && tables.event_plans.some((p) => p.id === "LD"));
+    tables.members.find((m) => m.id === "deleter")!.can_finance = true;
+    await deleteRow(pub("deleter"), "event_plans", "LD");
+    await deleteRow(pub("deleter"), "leads", "LD");
+    assert.ok(!tables.leads.some((l) => l.id === "LD"));
+    tables.members = tables.members.filter((m) => m.id !== "deleter");
+  });
+
   await ok("מסמכים: נתיב חייב להיות תחת האירוע/הספק של השורה, ולא בשימוש בשורה אחרת", async () => {
     tables.files = [{ id: "FX", lead_id: "L1", kind: "contract", name: "חוזה", path: "events/L1/aaa-contract.pdf", uploaded_by: "gal" }];
     tables.leads.push({ ...tables.leads[0], id: "LX" });
