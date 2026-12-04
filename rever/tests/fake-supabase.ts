@@ -5,10 +5,12 @@ export function fakeSupabase(tables: Record<string, Row[]> = {}) {
   // Storage מדומה: buckets ו"קבצים" (נתיב → true). כתובות חתומות מזויפות לבדיקה
   const buckets = new Set<string>();
   const objects = new Set<string>();
+  const bucketOpts = new Map<string, { fileSizeLimit?: number; allowedMimeTypes?: string[] }>();
   const storage = {
     buckets,
     objects,
-    createBucket: async (b: string) => (buckets.add(b), { data: { name: b }, error: null }),
+    bucketOpts,
+    createBucket: async (b: string, o?: { fileSizeLimit?: number; allowedMimeTypes?: string[] }) => (buckets.add(b), bucketOpts.set(b, o ?? {}), { data: { name: b }, error: null }),
     from: (b: string) => ({
       createSignedUploadUrl: async (path: string) =>
         buckets.has(b) ? (objects.add(path), { data: { signedUrl: `https://storage.test/upload/${b}/${path}?token=t`, path, token: "t" }, error: null }) : { data: null, error: { message: "Bucket not found" } },

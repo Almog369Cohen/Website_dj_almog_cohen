@@ -7,6 +7,13 @@ import { deps } from "./deps.ts";
 const PAGE = 1000;
 export const BUCKET = "rever-files";
 const MAX_BYTES = 20 * 1024 * 1024;
+/** סוגי הקבצים שה-bucket מקבל (נאכף ב-Storage עצמו, לא לפי מה שהדפדפן מצהיר) */
+export const ALLOWED_MIME = [
+  "application/pdf",
+  "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "image/gif",
+  "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+];
 const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
@@ -77,7 +84,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const go = () => db.storage.from(BUCKET).createSignedUploadUrl(path);
     let r = await go();
     if (r.error && /not found/i.test(r.error.message)) {
-      await db.storage.createBucket(BUCKET, { public: false, fileSizeLimit: MAX_BYTES });
+      await db.storage.createBucket(BUCKET, { public: false, fileSizeLimit: MAX_BYTES, allowedMimeTypes: ALLOWED_MIME });
       r = await go();
     }
     if (r.error) throw new Error(`storage: ${r.error.message}`);
@@ -113,6 +120,19 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const { data, error } = await db.storage.from(BUCKET).createSignedUrl(String(f.path), 300, { download: String(f.name ?? "file") });
     if (error) throw new Error(`storage: ${error.message}`);
     return { url: data.signedUrl };
+  }
+
+  /**
+   * קבצים שיוצאים מ-Storage אחרי השמירה: מסמך שנמחק, וכל המסמכים של אירוע / ספק שנמחקו (השורות נמחקות ב-cascade).
+   * קובץ שעוד יש שורה שמפנה אליו לא נמחק. נאסף מה-store לפני השמירה.
+   */
+  function goneFiles(store: Store, changes: { table: string; op: string; id: string }[]) {
+    const del = (t: string) => new Set(changes.filter((c) => c.table === t && c.op === "delete").map((c) => c.id));
+    const files = del("files"), leads = del("leads"), sups = del("suppliers");
+    const dropped = (f: Row) => files.has(String(f.id)) || (f.lead_id && leads.has(String(f.lead_id))) || (f.supplier_id && sups.has(String(f.supplier_id)));
+    const all = store.tables.files ?? [];
+    const keep = new Set(all.filter((f) => !dropped(f)).map((f) => f.path).filter(Boolean));
+    return [...new Set(all.filter((f) => dropped(f) && f.path && !keep.has(f.path)).map((f) => String(f.path)))];
   }
 
   const clientIp = (req: Request) => (req.headers.get("x-forwarded-for") ?? req.headers.get("cf-connecting-ip") ?? "?").split(",")[0].trim().slice(0, 64);
@@ -156,8 +176,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         if (e instanceof CasConflict) return json(conflictBody(e));
         throw e;
       }
-      // מסמך שנמחק: גם הקובץ עצמו יוצא מ-Storage
-      const gone = r.changes.filter((c) => c.table === "files" && c.op === "delete").map((c) => store.tables.files.find((f) => f.id === c.id)?.path).filter(Boolean) as string[];
+      const gone = goneFiles(store, r.changes);
       if (gone.length) {
         const { error } = await db.storage.from(BUCKET).remove(gone);
         if (error) log(error);

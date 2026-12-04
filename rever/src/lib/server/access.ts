@@ -237,6 +237,10 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     row.uploaded_by = data ? data.uploaded_by : me.id; // מי העלה: קובע השרת
     row.created_at = data ? data.created_at : new Date().toISOString();
     if (data) row.path = data.path ?? null; // קובץ קיים לא עובר לנתיב אחר
+    if (!data && row.path) {
+      const { data: used } = await db.from("files").select("id").eq("path", row.path);
+      if ((used ?? []).some((f: { id: string }) => f.id !== row.id)) throw new Forbidden("הקובץ כבר משויך למסמך אחר");
+    }
     if (only) only.delete("uploaded_by"), only.delete("created_at"), only.delete("path");
   }
   if (table === "tasks") {

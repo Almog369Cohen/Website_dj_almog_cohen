@@ -220,7 +220,15 @@ create table if not exists files (
   uploaded_by text,
   created_at timestamptz default now()
 );
-insert into storage.buckets (id, name, public) values ('rever-files', 'rever-files', false) on conflict (id) do nothing;
+-- bucket פרטי, עד 20MB לקובץ, ורק PDF / תמונות / Word / Excel (נאכף ב-Storage, לא לפי מה שהדפדפן מצהיר)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('rever-files', 'rever-files', false, 20971520, array[
+  'application/pdf','image/jpeg','image/png','image/webp','image/heic','image/heif','image/gif',
+  'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+-- נתיב קובץ שייך לשורה אחת בלבד
+create unique index if not exists files_path_unique on files(path) where path is not null;
 
 -- מוזמנים: הזוג מוסיף/מייבא מהדף שלו, הצוות בלשונית "מוזמנים". עד 1500 לאירוע (נאכף בשרת)
 create table if not exists guests (

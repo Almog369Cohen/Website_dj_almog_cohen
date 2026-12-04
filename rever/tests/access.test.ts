@@ -554,6 +554,16 @@ async function main() {
     tables.event_plans = tables.event_plans.filter((p) => p.id !== "GA" && p.id !== "GB");
   });
 
+  await ok("מסמכים: נתיב חייב להיות תחת האירוע/הספק של השורה, ולא בשימוש בשורה אחרת", async () => {
+    tables.files = [{ id: "FX", lead_id: "L1", kind: "contract", name: "חוזה", path: "events/L1/aaa-contract.pdf", uploaded_by: "gal" }];
+    tables.leads.push({ ...tables.leads[0], id: "LX" });
+    await denied(writeRow(pub("sapir"), "files", { id: "FY", lead_id: "LX", kind: "other", name: "גניבה", path: "events/L1/aaa-contract.pdf" }));
+    await denied(writeRow(pub("sapir"), "files", { id: "FZ", lead_id: "L1", kind: "other", name: "כפול", path: "events/L1/aaa-contract.pdf" }));
+    await writeRow(pub("sapir"), "files", { id: "FW", lead_id: "LX", kind: "other", name: "תקין", path: "events/LX/bbb-x.pdf" });
+    assert.ok(tables.files.some((f) => f.id === "FW"));
+    tables.files = []; tables.leads = tables.leads.filter((l) => l.id !== "LX");
+  });
+
   // ---- כניסת עובד (Next): ניסיונות במקביל לא עוקפים את הנעילה ----
   await ok("כניסת עובד במקביל: 100 ניחושים + הקוד הנכון בסבב אחד = ניסיון אחד נבדק; אחרי 5 טעויות גם הנכון נחסם", async () => {
     process.env.ALLOWED_GOOGLE_EMAILS = "office@example.com";

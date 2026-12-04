@@ -182,6 +182,8 @@ function checkFileRow_(r) {
   var path = r.path ? String(r.path) : "", url = r.url ? String(r.url) : "";
   if (!path && !url) return "חסר קובץ או קישור";
   if (path && !FILE_PATH.test(path)) return "נתיב קובץ לא תקין";
+  // הקובץ חייב להיות תחת התיקייה של אותו אירוע / ספק (לא קובץ של מישהו אחר)
+  if (path && path.indexOf(r.lead_id ? "events/" + r.lead_id + "/" : "suppliers/" + r.supplier_id + "/") !== 0) return "נתיב קובץ לא תקין";
   if (url && !/^https?:\/\/\S+$/i.test(url)) return "קישור לא תקין (צריך להתחיל ב-https://)";
   return null;
 }
@@ -330,6 +332,7 @@ function upsert_(me, table, input, base) {
     row.uploaded_by = prev ? prev.uploaded_by : me.id; // מי העלה: קובע השרת
     row.created_at = prev ? prev.created_at : new Date().toISOString();
     if (prev) row.path = prev.path || ""; // קובץ קיים לא עובר לנתיב אחר
+    if (!prev && row.path && readTable_("files").some(function (f) { return f.path === row.path && f.id !== row.id; })) throw err_("הקובץ כבר משויך למסמך אחר");
   }
   if (table === "tasks") {
     row.created_by = prev ? prev.created_by : me.id; // מי יצר: קובע השרת

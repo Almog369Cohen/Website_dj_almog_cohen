@@ -13,6 +13,8 @@ export function checkFileRow(r: Partial<Record<keyof FileDoc, unknown>>): string
   const path = r.path ? String(r.path) : "", url = r.url ? String(r.url) : "";
   if (!path && !url) return "חסר קובץ או קישור";
   if (path && !FILE_PATH.test(path)) return "נתיב קובץ לא תקין";
+  // הקובץ חייב להיות תחת התיקייה של אותו אירוע / ספק (לא קובץ של מישהו אחר)
+  if (path && !path.startsWith(r.lead_id ? `events/${r.lead_id}/` : `suppliers/${r.supplier_id}/`)) return "נתיב קובץ לא תקין";
   if (url && !/^https?:\/\/\S+$/i.test(url)) return "קישור לא תקין (צריך להתחיל ב-https://)";
   return null;
 }

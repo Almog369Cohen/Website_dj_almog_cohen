@@ -269,6 +269,32 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok((await post({ action: "remove", token: arad, table: "files", id: "F1" })).ok);
     assert.ok(!fake.storage.objects.has(up.path));
     assert.equal(fake.tables.files.length, 1);
+
+    // (א) נתיב של קובץ של אירוע אחר / שכבר בשימוש בשורה אחרת: נדחה
+    await post({ action: "upsert", token: gal, table: "leads", row: { id: "L2", name: "אירוע אחר", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
+    const up2 = await post({ action: "file_upload_url", token: gal, lead_id: "L2", name: "secret.pdf", size: 100 });
+    assert.ok((await post({ action: "upsert", token: gal, table: "files", row: { id: "S1", lead_id: "L2", kind: "contract", name: "סוד", path: up2.path } })).ok);
+    assert.match((await post({ action: "upsert", token: arad, table: "files", row: { id: "S2", lead_id: "L1", kind: "other", name: "גניבה", path: up2.path } })).error, /נתיב/);
+    assert.match((await post({ action: "upsert", token: arad, table: "files", row: { id: "S3", lead_id: "L2", kind: "other", name: "כפול", path: up2.path } })).error, /כבר משויך/);
+    // (ב) קובץ נמחק מ-Storage רק אם אף שורה לא מפנה אליו (שורה ישנה כפולה)
+    fake.tables.files.push({ id: "S4", lead_id: "L2", kind: "other", name: "ישן", path: up2.path, uploaded_by: "gal" });
+    assert.ok((await post({ action: "remove", token: gal, table: "files", id: "S4" })).ok);
+    assert.ok(fake.storage.objects.has(up2.path), "נמחק קובץ שעוד בשימוש");
+    // (ג) מחיקת אירוע / ספק: גם הקבצים שלו יוצאים מ-Storage (השורות נמחקות ב-cascade)
+    fake.tables.members.find((m) => m.id !== "arad")!.can_finance = true;
+    const delLead = await post({ action: "remove", token: gal, table: "leads", id: "L2" });
+    assert.ok(delLead.ok, JSON.stringify(delLead));
+    assert.ok(!fake.storage.objects.has(up2.path), "קובץ של אירוע שנמחק נשאר ב-Storage");
+    await post({ action: "upsert", token: gal, table: "suppliers", row: { id: "SP1", category: "dj", name: "ספק", active: true } });
+    const up3 = await post({ action: "file_upload_url", token: gal, supplier_id: "SP1", name: "c.pdf", size: 100 });
+    assert.ok((await post({ action: "upsert", token: gal, table: "files", row: { id: "S5", supplier_id: "SP1", kind: "contract", name: "חוזה", path: up3.path } })).ok);
+    assert.ok((await post({ action: "remove", token: gal, table: "suppliers", id: "SP1" })).ok);
+    assert.ok(!fake.storage.objects.has(up3.path), "קובץ של ספק שנמחק נשאר ב-Storage");
+    // (ד) ה-bucket נוצר עם מגבלת גודל וסוגי קבצים
+    assert.equal(fake.storage.bucketOpts.get("rever-files")?.fileSizeLimit, 20 * 1024 * 1024);
+    assert.ok(fake.storage.bucketOpts.get("rever-files")?.allowedMimeTypes?.includes("application/pdf"));
+    const mig = readFileSync(new URL("../supabase/migrations/001_init.sql", import.meta.url), "utf8");
+    assert.match(mig, /file_size_limit/); assert.match(mig, /allowed_mime_types/);
   });
 
   console.log(`כל ${n} בדיקות שרת ה-Edge עברו`);
