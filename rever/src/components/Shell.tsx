@@ -9,16 +9,21 @@ import { useAuth } from "@/lib/auth";
 import { initials, isDueToday } from "@/lib/format";
 import type { Perm } from "@/lib/types";
 
-const NAV: { href: string; e: string; label: string; perm?: Perm }[] = [
-  { href: "/today", e: "☀️", label: "היום" },
+/**
+ * הניווט: "בית" הוא מרכז העבודה של כל הצוות. "כספת" (כספים + מאזן) רק לגל וליאל: אצל התפעול היא לא מופיעה בכלל.
+ * match = כתובות נוספות ששייכות לאותו פריט (למשל מאזן שייך לכספת)
+ */
+const NAV: { href: string; e: string; label: string; perm?: Perm; match?: string[] }[] = [
+  { href: "/today", e: "🏠", label: "בית" },
   { href: "/leads", e: "👥", label: "לידים" },
   { href: "/calendar", e: "📅", label: "יומן" },
   { href: "/events", e: "📋", label: "אירועים" },
-  { href: "/finance", e: "💰", label: "כספים", perm: "finance" },
-  { href: "/balance", e: "📊", label: "מאזן", perm: "finance" },
+  { href: "/suppliers", e: "🤝", label: "ספקים" },
   { href: "/messages", e: "💬", label: "הודעות" },
+  { href: "/finance", e: "🔒", label: "כספת", perm: "finance", match: ["/balance"] },
   { href: "/settings", e: "⚙️", label: "הגדרות", perm: "settings" },
 ];
+const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? [])].some((h) => path.startsWith(h));
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -49,7 +54,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     );
 
   const due = db.leads.filter((l) => !["won", "lost"].includes(l.status) && isDueToday(l.next_followup)).length;
-  const navItem = NAV.find((n) => path.startsWith(n.href));
+  const navItem = NAV.find((n) => isOn(path, n));
   const blocked = navItem?.perm && !can(navItem.perm);
 
   return (
@@ -64,7 +69,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => (
-            <Link key={n.href} href={n.href} className={"nav" + (path.startsWith(n.href) ? " on" : "")}>
+            <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "")}>
               <span className="e">{n.e}</span>
               {n.label}
               {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}

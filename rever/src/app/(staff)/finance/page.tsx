@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
+import { VaultTabs } from "@/components/VaultTabs";
 import { MONTHS, nis, shortDate } from "@/lib/format";
 import { byMonth, duePays, moneyOf } from "@/lib/money";
 import { pipeline } from "@/lib/leads";
@@ -30,6 +31,7 @@ export default function FinancePage() {
 
   return (
     <>
+      <VaultTabs />
       <div className="top">
         <div>
           <h1>כספים</h1>

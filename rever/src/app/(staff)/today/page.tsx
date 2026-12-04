@@ -11,7 +11,7 @@ import { FollowupModal, LeadModal } from "@/components/forms";
 import { stuckLeads } from "@/lib/leads";
 import { usePullSheet } from "@/components/ImportSheet";
 import { agendaItems } from "@/lib/agenda";
-import { eventTodos } from "@/lib/events";
+import { daysUntil, eventTodos } from "@/lib/events";
 import { DemoGuide } from "@/components/DemoGuide";
 
 export default function TodayPage() {
@@ -50,6 +50,10 @@ export default function TodayPage() {
   const tomorrowEnd = endOfDay(new Date(now.getTime() + 86400000));
   const agenda = agendaItems(db).filter((a) => new Date(a.start) >= startOfDay() && new Date(a.start) <= tomorrowEnd);
   const meetingsToday = agenda.filter((a) => a.kind === "meeting" && new Date(a.start) <= endOfDay()).length;
+  const upcoming = db.leads.filter((l) => {
+    const d = l.status === "won" ? daysUntil(l.event_date) : null;
+    return d !== null && d >= 0 && d <= 30;
+  }).length;
   const hour = now.getHours();
   const hello = hour < 12 ? "בוקר טוב" : hour < 17 ? "צהריים טובים" : "ערב טוב";
 
@@ -74,6 +78,29 @@ export default function TodayPage() {
           + ליד חדש
         </button>
       </div>
+
+      <nav className="hub" aria-label="קיצורים">
+        <Link href="/leads">
+          <span className="e">👥</span>
+          <b>{open.length}</b>
+          <small>לידים פתוחים · {due.length} לטפל היום</small>
+        </Link>
+        <Link href="/calendar">
+          <span className="e">📅</span>
+          <b>{agenda.filter((a) => new Date(a.start) <= endOfDay()).length}</b>
+          <small>ביומן היום</small>
+        </Link>
+        <Link href="/events">
+          <span className="e">📋</span>
+          <b>{upcoming}</b>
+          <small>אירועים ב-30 הימים הקרובים</small>
+        </Link>
+        <Link href="/suppliers">
+          <span className="e">🤝</span>
+          <b>{db.suppliers.filter((x) => x.active).length}</b>
+          <small>ספקים בקטלוג</small>
+        </Link>
+      </nav>
       <DemoGuide />
 
       <div className="statuses">

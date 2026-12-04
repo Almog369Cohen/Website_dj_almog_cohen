@@ -464,3 +464,18 @@ a.sup-row{text-decoration:none}
 .evl-name{flex:1;min-width:150px}
 .evl-contract{display:flex;gap:8px;align-items:center;flex-basis:100%;flex-wrap:wrap}
 .evl-contract input{flex:1;min-width:180px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+
+/* כספת */
+.vault-tabs{display:flex;align-items:center;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.vault-tabs .vault-lock{font-size:12.5px;color:var(--muted);margin-inline-end:8px}
+.vault-tabs a{padding:7px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--text);text-decoration:none;font-weight:600;font-size:14px}
+.vault-tabs a.on{background:var(--text);color:#fff;border-color:var(--text)}
+/* בית: קיצורים למסכים */
+.hub{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.hub a{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:2px}
+.hub a:hover{border-color:var(--gold)}
+.hub .e{font-size:20px}
+.hub b{font-size:22px}
+.hub small{color:var(--muted);font-size:13px}
+@media (max-width:900px){.hub{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.hub{gap:8px}.hub a{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:0 8px;padding:10px 12px}.hub .e{font-size:17px}.hub b{font-size:18px}.hub small{font-size:12px;line-height:1.3}}

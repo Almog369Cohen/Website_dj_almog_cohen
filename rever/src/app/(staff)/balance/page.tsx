@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
+import { VaultTabs } from "@/components/VaultTabs";
 import { Modal } from "@/components/ui";
 import { MONTHS, nis, shortDate, todayYmd, uid } from "@/lib/format";
 import { balanceOf, monthlyBalance, openBalances } from "@/lib/money";
@@ -36,6 +37,7 @@ export default function BalancePage() {
 
   return (
     <>
+      <VaultTabs />
       <div className="top">
         <div>
           <h1>מאזן</h1>
