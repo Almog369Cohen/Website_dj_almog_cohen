@@ -835,7 +835,12 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     var visible = items.filter(function (i) { return i.show_client !== false && i.service; }).map(function (i) { return { service: i.service, supplier: i.supplier || undefined, price: Number(i.price) || 0 }; });
     var total = items.length ? visible.reduce(function (a, i) { return a + i.price; }, 0) : Number(lead.price) || 0;
     var paid = mplan.reduce(function (a, p) { return a + (p.paid ? Number(p.paid.amount) || 0 : 0); }, 0);
-    view.payments = {
+    // חייב להתאים ל-planRevealsHidden ב-src/lib/money.ts: תוכנית שחושפת שורה מוסתרת = רק שמות ותאריכים
+    var planned = mplan.reduce(function (a, p) { return a + (Number(p.amount) || 0); }, 0);
+    var reveals = mplan.length > 0 && items.some(function (i) { return i.show_client === false; }) && Math.abs(planned - visible.reduce(function (a, i) { return a + i.price; }, 0)) > 0.5;
+    if (reveals) {
+      view.payments = { total: total, items: visible, plan: mplan.map(function (p) { return { name: p.name, due: p.due || undefined }; }), pending: true };
+    } else view.payments = {
       total: total, paid: paid, balance: Math.max(0, total - paid),
       items: visible,
       plan: mplan.map(function (p) { return { name: p.name, amount: Number(p.amount) || 0, due: p.due || undefined, paid: !!p.paid }; })

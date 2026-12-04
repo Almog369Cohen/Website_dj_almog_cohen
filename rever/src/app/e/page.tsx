@@ -196,21 +196,32 @@ function Portal() {
           {p && (p.total > 0 || p.plan.length > 0) && (
             <section className="sec">
               <h2 className="serif"><span className="ic" aria-hidden="true">💳</span>ההוצאות והתשלומים</h2>
-              <div className="pay3">
-                <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
-                <div><small>שולם</small><b style={{ color: "var(--green)" }}>{nis(p.paid)}</b></div>
-                <div><small>נותר לתשלום</small><b>{nis(p.balance)}</b></div>
-              </div>
-              <div className="bar"><span style={{ ["--w" as string]: `${p.total ? Math.min(100, (p.paid / p.total) * 100) : 0}%` }} /></div>
+              {p.pending ? (
+                <>
+                  <div className="pay3">
+                    <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
+                  </div>
+                  <p className="pay-note">פרטי התשלום יעודכנו בקרוב.</p>
+                </>
+              ) : (
+                <>
+                  <div className="pay3">
+                    <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
+                    <div><small>שולם</small><b style={{ color: "var(--green)" }}>{nis(p.paid ?? 0)}</b></div>
+                    <div><small>נותר לתשלום</small><b>{nis(p.balance ?? 0)}</b></div>
+                  </div>
+                  <div className="bar"><span style={{ ["--w" as string]: `${p.total ? Math.min(100, ((p.paid ?? 0) / p.total) * 100) : 0}%` }} /></div>
+                </>
+              )}
               {p.plan.length > 0 && (
                 <ul className="plan">
                   {p.plan.map((x, i) => {
-                    const next = !x.paid && p.plan.slice(0, i).every((y) => y.paid);
+                    const next = !p.pending && !x.paid && p.plan.slice(0, i).every((y) => y.paid);
                     return (
                       <li key={i} className={x.paid ? "paid" : next ? "next" : "later"}>
                         <span className="pi">{x.paid ? "✓" : next ? "⏳" : "•"}</span>
                         <div><b>{x.name}</b><span>{x.paid ? "שולם" : x.due ? `עד ${dm(x.due)}` : ""}</span></div>
-                        <div className="amt">{nis(x.amount)}<small>{x.paid ? "שולם" : next ? "הבא בתור" : ""}</small></div>
+                        {x.amount !== undefined && <div className="amt">{nis(x.amount)}<small>{x.paid ? "שולם" : next ? "הבא בתור" : ""}</small></div>}
                       </li>
                     );
                   })}

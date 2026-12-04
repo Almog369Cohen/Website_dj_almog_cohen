@@ -10,7 +10,7 @@ import type { DB, EventPlan, Lead } from "../src/lib/types";
 
 const lead = { id: "L3", name: "שירן ועומר", phone: "0500000003", event_type: "חתונה", event_date: "2026-11-30", guests: 400, venue: "אולם הגן", source: "אינסטגרם", status: "won", price: 30000, assigned_to: "m-gal", notes: "הערה פנימית בליד", created_at: "x",
   money_items: JSON.stringify([{ id: "i1", service: "אולם", supplier: "אולם הגן", price: 20000 }, { id: "i2", service: "צילום", supplier: "סטודיו", price: 7500 }, { id: "i3", service: "פנימי-מוסתר", supplier: "x", price: 2500, show_client: false }]),
-  money_plan: JSON.stringify([{ id: "a", name: "מקדמה", amount: 10000, due: "2026-10-03", paid: { date: "2026-10-03", amount: 10000, method: "transfer", note: "אסמכתא פנימית 77" } }, { id: "b", name: "ביניים", amount: 5000, due: "2026-11-08", paid: { date: "2026-11-08", amount: 5000, method: "bit" } }, { id: "c", name: "אחרון", amount: 15000, due: "2026-11-23" }]) } as Lead;
+  money_plan: JSON.stringify([{ id: "a", name: "מקדמה", amount: 10000, due: "2026-10-03", paid: { date: "2026-10-03", amount: 10000, method: "transfer", note: "אסמכתא פנימית 77" } }, { id: "b", name: "ביניים", amount: 5000, due: "2026-11-08", paid: { date: "2026-11-08", amount: 5000, method: "bit" } }, { id: "c", name: "אחרון", amount: 12500, due: "2026-11-23" }]) } as Lead; // תוכנית = 27,500 = הסכום הגלוי
 const plan: EventPlan = {
   id: "L3",
   portal_token: "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -149,7 +149,8 @@ ok("דליפה: סה\"כ ונותר מחושבים רק מהשורות הגלו�
       const p = v.payments!;
       assert.equal(p.total, total);
       assert.equal(p.total, p.items.length ? p.items.reduce((s, i) => s + i.price, 0) : total);
-      assert.equal(p.balance, Math.max(0, total - 15000));
+      if (p.pending) assert.equal(p.balance, undefined); // התוכנית (27,500) לא תואמת לגלוי: בלי יתרה
+      else assert.equal(p.balance, Math.max(0, total - 15000));
       const f = JSON.stringify(v);
       for (const secret of ["1777", "3333", "5110", "עמלה", "פנימי"]) assert.ok(!f.includes(secret), "דלף: " + secret);
       if (total === 0) assert.ok(!JSON.stringify(p).includes("30000") && !JSON.stringify(p).includes("31777"));
@@ -277,5 +278,28 @@ ok("השקה: באתר אמיתי דף הזוג לא נופל לדמו, ו-?conn
   g.window = { location: { pathname: "/today", search: "?connect=" + encodeURIComponent(evil) } };
   assert.equal(sheetsUrl(), evil); // במסכי הצוות (בלי כתובת קבועה) עדיין אפשר לחבר מכשיר
   delete g.window; delete g.localStorage;
+});
+ok("תוכנית תשלומים שחושפת שורה מוסתרת: בלי סכומי התוכנית, בלי 'שולם' ובלי יתרה (שני השרתים); תוכנית תואמת: הכל מוצג", () => {
+  const ctx2: Record<string, unknown> = {};
+  vm.createContext(ctx2);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx2);
+  const gas = (l: Lead) => JSON.parse(JSON.stringify((ctx2.clientView_ as (...a: unknown[]) => { payments: unknown })(l, plan, db.payments, db.docs, db.settings, db.members).payments));
+  // השורה המוסתרת 2,500 ותוכנית של 30,000 מול 27,500 גלויים = ההפרש חושף את המוסתרת
+  const reveal = { ...lead, money_plan: JSON.stringify([{ id: "a", name: "מקדמה", amount: 10000, due: "2026-10-03", paid: { date: "2026-10-03", amount: 10000 } }, { id: "b", name: "ביניים", amount: 5000, due: "2026-11-08", paid: { date: "2026-11-08", amount: 5000 } }, { id: "c", name: "אחרון", amount: 15000, due: "2026-11-23" }]) } as Lead;
+  for (const pay of [JSON.parse(JSON.stringify(clientView({ lead: reveal, plan, db }).payments)), gas(reveal)]) {
+    assert.equal(pay.pending, true);
+    assert.equal(pay.total, 27500);
+    assert.equal(pay.paid, undefined); assert.equal(pay.balance, undefined);
+    assert.deepEqual(pay.plan, [{ name: "מקדמה", due: "2026-10-03" }, { name: "ביניים", due: "2026-11-08" }, { name: "אחרון", due: "2026-11-23" }]);
+    const flat = JSON.stringify(pay);
+    for (const leak of ["30000", "15000", "10000", "2500", "פנימי-מוסתר"]) assert.ok(!flat.includes(leak), "דלף: " + leak);
+  }
+  // תוכנית שתואמת לגלוי (או בלי שורה מוסתרת): הכל כרגיל
+  const okLead = { ...lead, money_items: JSON.stringify(JSON.parse(lead.money_items!).filter((i: { show_client?: boolean }) => i.show_client !== false)), money_plan: JSON.stringify([{ id: "a", name: "מקדמה", amount: 10000, paid: { date: "2026-10-03", amount: 10000 } }, { id: "c", name: "אחרון", amount: 17500 }]) } as Lead;
+  for (const pay of [JSON.parse(JSON.stringify(clientView({ lead: okLead, plan, db }).payments)), gas(okLead)]) {
+    assert.equal(pay.pending, undefined);
+    assert.deepEqual([pay.total, pay.paid, pay.balance], [27500, 10000, 17500]);
+    assert.equal(pay.plan[1].amount, 17500);
+  }
 });
 console.log(`\nכל ${n} בדיקות הקישור ללקוח עברו`);

@@ -1,7 +1,7 @@
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { CHECKS, byTime } from "./events";
-import { moneyOf } from "./money";
+import { moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeDismissed, sanitizeTasks, viewTasks, type ClientTask } from "./tasks";
 
@@ -36,10 +36,13 @@ export interface ClientView {
   timeline?: { time: string; title: string }[];
   payments?: {
     total: number;
-    paid: number;
-    balance: number;
+    /** בלי paid / balance / סכומי תוכנית כש-pending: התוכנית חושפת שורה מוסתרת */
+    paid?: number;
+    balance?: number;
     items: { service: string; supplier?: string; price: number }[];
-    plan: { name: string; amount: number; due?: string; paid: boolean }[];
+    plan: { name: string; amount?: number; due?: string; paid?: boolean }[];
+    /** "פרטי התשלום יעודכנו": הצוות עוד לא התאים את התוכנית לסכומים הגלויים */
+    pending?: true;
   };
   /** לפי קטגוריה. לכל ספק: שם, אינסטגרם (handle בלבד) ו"סגור". בלי טלפון, בלי הערות ובלי מחיר */
   suppliers?: { category: string; icon: string; closed: boolean; items: ClientSupplier[] }[];
@@ -109,13 +112,16 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     const m = moneyOf(lead);
     const items = m.items.filter((i) => i.show_client !== false && i.service).map((i) => ({ service: i.service, supplier: i.supplier || undefined, price: Number(i.price) || 0 }));
     const total = m.items.length ? items.reduce((s, i) => s + i.price, 0) : Number(lead.price) || 0; // בלי שורות בכלל: מחיר הליד
-    view.payments = {
-      total,
-      paid: m.paid,
-      balance: Math.max(0, total - m.paid),
-      items,
-      plan: m.plan.map((p) => ({ name: p.name, amount: Number(p.amount) || 0, due: p.due || undefined, paid: !!p.paid })),
-    };
+    // תוכנית שלא תואמת לסכום הגלוי כשיש שורה מוסתרת: ההפרש (או מה ששולם) חושף אותה. שולחים רק שמות ותאריכים
+    view.payments = planRevealsHidden(lead)
+      ? { total, items, plan: m.plan.map((p) => ({ name: p.name, due: p.due || undefined })), pending: true }
+      : {
+          total,
+          paid: m.paid,
+          balance: Math.max(0, total - m.paid),
+          items,
+          plan: m.plan.map((p) => ({ name: p.name, amount: Number(p.amount) || 0, due: p.due || undefined, paid: !!p.paid })),
+        };
   }
   if (sections.suppliers) view.suppliers = clientSuppliers(plan, db.suppliers ?? []);
   if (sections.details) {

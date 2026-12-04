@@ -157,7 +157,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
         <>
       {planRevealsHidden(l) && (
         <div className="banner err" role="alert" style={{ marginBottom: 12 }}>
-          ⚠️ שימו לב: הזוג רואה את תוכנית התשלומים. היא לא תואמת לסכום הגלוי, ואפשר להסיק ממנה את השורה המוסתרת.
+          ⚠️ התוכנית לא תואמת לסכום שהזוג רואה (יש שורה מוסתרת). עד שתתאימו אותה, הזוג רואה רק את שמות התשלומים והתאריכים, עם "פרטי התשלום יעודכנו".
         </div>
       )}
       <div className="card">
