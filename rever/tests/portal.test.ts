@@ -1,4 +1,5 @@
 // הקישור ללקוח: מה הלקוח מקבל, ושגרסת השרת וגרסת גוגל שיטס זהות.
+import { portalDemoAllowed, sheetsUrl } from "../src/lib/repo";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -256,5 +257,25 @@ ok("שמות בני הזוג, טלפון, קוד, רשימה מוכנה והצע
   assert.deepEqual(J(sanitizeTasks(st)), J(st)); // רשימה מוכנה עוברת ולידציה
   assert.equal(whenText(T("w", "x", { start: "2026-01-01" }) as never, new Date("2026-01-05T10:00:00")).text, "באיחור של 4 ימים");
   assert.equal(whenText(T("w", "x", { start: "2026-01-08" }) as never, new Date("2026-01-05T10:00:00")).text, "להתחיל בעוד 3 ימים");
+});
+ok("השקה: באתר אמיתי דף הזוג לא נופל לדמו, ו-?connect לא עובד בדף הזוג", () => {
+  const env = process.env as Record<string, string | undefined>;
+  const keep = { node: env.NODE_ENV, demo: env.NEXT_PUBLIC_REVER_DEMO };
+  env.NODE_ENV = "production"; delete env.NEXT_PUBLIC_REVER_DEMO;
+  assert.equal(portalDemoAllowed(), false);
+  env.NEXT_PUBLIC_REVER_DEMO = "1";
+  assert.equal(portalDemoAllowed(), true); // בניית הדמו של ליאל
+  env.NODE_ENV = keep.node; if (keep.demo === undefined) delete env.NEXT_PUBLIC_REVER_DEMO; else env.NEXT_PUBLIC_REVER_DEMO = keep.demo;
+  const store: Record<string, string> = {};
+  const g = globalThis as Record<string, unknown>;
+  g.localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => (store[k] = v), removeItem: (k: string) => delete store[k] };
+  const evil = "https://script.google.com/macros/s/ATTACKER/exec";
+  for (const path of ["/e", "/e/", "/demo/rever/e/"]) {
+    g.window = { location: { pathname: path, search: "?k=tok&connect=" + encodeURIComponent(evil) } };
+    assert.equal(sheetsUrl(), null, "connect נשמר בדף הזוג: " + path);
+  }
+  g.window = { location: { pathname: "/today", search: "?connect=" + encodeURIComponent(evil) } };
+  assert.equal(sheetsUrl(), evil); // במסכי הצוות (בלי כתובת קבועה) עדיין אפשר לחבר מכשיר
+  delete g.window; delete g.localStorage;
 });
 console.log(`\nכל ${n} בדיקות הקישור ללקוח עברו`);

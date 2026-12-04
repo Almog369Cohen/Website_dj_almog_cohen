@@ -47,6 +47,13 @@ export function markLocalSeen(db: DB, planId: string) {
   } catch {}
 }
 
+/**
+ * האם דף הזוג (/e) רשאי לעבוד על נתוני הדמו שבדפדפן.
+ * בבנייה אמיתית (production) רק כשזו במפורש בניית הדמו (scripts/build-demo.sh מגדיר NEXT_PUBLIC_REVER_DEMO=1).
+ * אחרת, אם שכחו להגדיר כתובת שרת, זוג יראה "הקישור לא פעיל" ולא אירוע דמו באתר האמיתי.
+ */
+export const portalDemoAllowed = () => process.env.NEXT_PUBLIC_REVER_DEMO === "1" || process.env.NODE_ENV !== "production";
+
 /** מצב דמו: כל הנתונים מהדפדפן (לקישור ללקוח באותו מכשיר) */
 export function readLocalDB(): DB | null {
   try {
@@ -179,7 +186,9 @@ export function sheetsUrl(): string | null {
   if (baked) return baked;
   if (typeof window === "undefined") return null;
   try {
-    const p = new URLSearchParams(window.location.search).get("connect");
+    // ?connect רק במסכי הצוות. בדף הזוג (/e) מתעלמים: קישור מזויף לא יכול להפנות זוג לשרת אחר
+    const onClientPage = /\/e\/?$/.test(window.location.pathname);
+    const p = onClientPage ? null : new URLSearchParams(window.location.search).get("connect");
     if (p && /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/.test(p)) localStorage.setItem(SHEETS_URL_KEY, p);
     return localStorage.getItem(SHEETS_URL_KEY);
   } catch {
