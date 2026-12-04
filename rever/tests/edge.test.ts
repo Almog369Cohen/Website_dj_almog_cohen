@@ -233,6 +233,16 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.equal(new Set(load.db.leads.map((l: { id: string }) => l.id)).size, 2500);
   });
 
+  await ok("שגיאות Postgres (שדה חובה / check): הודעה בעברית, זהה ב-Next וב-Edge", async () => {
+    const { PG_MESSAGES: A, dbError } = await import("../src/lib/pgError");
+    const { PG_MESSAGES: B } = await import("../supabase/functions/rever-api/persist.ts");
+    assert.deepEqual(A, B);
+    assert.match(dbError({ code: "23502", message: 'null value in column "name"' }).message, /חסר שדה חובה/);
+    assert.equal(dbError({ code: "XX000", message: "boom" }).message, "boom");
+    const failing = { from: () => { const b: Record<string, unknown> = {}; for (const k of ["insert", "update", "delete", "eq", "is", "select"]) b[k] = () => b; b.then = (res: (x: unknown) => void) => res({ data: [], error: { code: "23514", message: 'new row violates check constraint "guests_rsvp_check"' } }); return b; } };
+    await assert.rejects(persist(failing, [{ table: "guests", op: "insert", id: "x", values: { id: "x" } }], rt.tables()), /אחד הערכים לא תקין/);
+  });
+
   await ok("נעילת קוד בבקשות במקביל: מאות ניחושים במקביל = ניסיון אחד לכל סבב, והקוד הנכון לא עוקף את הנעילה (עובד וזוג)", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});

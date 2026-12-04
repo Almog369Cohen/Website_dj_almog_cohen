@@ -276,17 +276,21 @@ function LeadView({ l }: { l: Lead }) {
                 <span>סה״כ ללקוח</span>
                 <b>{nis(money.total)}</b>
               </div>
-              <div className="field">
-                <span>שולם</span>
-                <b style={{ color: "var(--green)" }}>{nis(money.paid)}</b>
-              </div>
-              <div className="field">
-                <span>נותר לתשלום</span>
-                <b className={money.remaining > 0 ? "late" : ""}>
-                  {nis(money.remaining)}
-                  {money.late ? ` · ${money.late} באיחור` : ""}
-                </b>
-              </div>
+              {can("finance") && ( // שולם / נותר: רק כספים (בלי הרשאה התוכנית גם לא נשלחת)
+                <>
+                  <div className="field">
+                    <span>שולם</span>
+                    <b style={{ color: "var(--green)" }}>{nis(money.paid)}</b>
+                  </div>
+                  <div className="field">
+                    <span>נותר לתשלום</span>
+                    <b className={money.remaining > 0 ? "late" : ""}>
+                      {nis(money.remaining)}
+                      {money.late ? ` · ${money.late} באיחור` : ""}
+                    </b>
+                  </div>
+                </>
+              )}
             </>
           )}
 

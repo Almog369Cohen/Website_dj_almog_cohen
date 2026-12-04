@@ -7,6 +7,14 @@ import type { Change, Row } from "./runtime.ts";
  * 3. שאר העדכונים: רק העמודות שהשתנו.
  * 4. מחיקות (בסדר הפוך).
  */
+/** חייב להתאים ל-src/lib/pgError.ts (הבדיקות משוות) */
+export const PG_MESSAGES: Record<string, string> = {
+  "23502": "חסר שדה חובה. השלימו ונסו שוב",
+  "23514": "אחד הערכים לא תקין. בדקו ונסו שוב",
+  "23505": "הפריט כבר קיים",
+  "23503": "הפריט שזה שייך אליו לא קיים (אולי נמחק). רעננו ונסו שוב",
+};
+export class DbUserError extends Error {}
 export class CasConflict extends Error {
   constructor(public table: string, public fields: string[]) {
     super("conflict");
@@ -26,8 +34,10 @@ export interface DbLike {
 export const INSERT_CHUNK = 500;
 export async function persist(db: DbLike, changes: Change[], tableOrder: string[]) {
   const rank = (t: string) => tableOrder.indexOf(t);
-  const fail = (t: string, error: { message: string } | null) => {
-    if (error) throw new Error(`${t}: ${error.message}`);
+  const fail = (t: string, error: { message: string; code?: string } | null) => {
+    if (!error) return;
+    if (error.code && PG_MESSAGES[error.code]) throw new DbUserError(PG_MESSAGES[error.code]); // המשתמש יכול לתקן: הודעה בעברית
+    throw new Error(`${t}: ${error.message}`);
   };
   for (const c of changes.filter((c) => c.op === "update" && c.expect)) {
     let q = db.from(c.table).update(c.values).eq("id", c.id);

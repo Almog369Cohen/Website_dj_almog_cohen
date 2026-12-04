@@ -8,7 +8,7 @@ import { applyClientTasks } from "./portal";
 export interface Repo {
   mode: "supabase" | "sheets" | "demo";
   /** קביעת קוד לעובד (בשרת) */
-  setPin?(staffId: string, pin: string): Promise<void>;
+  setPin?(staffId: string, pin: string, oldPin?: string): Promise<void>;
   loadAll(): Promise<DB>;
   /** base = השורה כפי שנטענה. השרת כותב רק את השדות שהשתנו מולה (שמירות במקביל לא דורסות) */
   upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]): Promise<void>;
@@ -307,8 +307,9 @@ class SheetsRepo implements Repo {
   async remove(table: Table, id: string) {
     await sheetsCall("remove", { table, id });
   }
-  async setPin(staffId: string, pin: string) {
-    await sheetsCall("set_pin", { staff_id: staffId, pin });
+  async setPin(staffId: string, pin: string, oldPin?: string) {
+    const r = await sheetsCall<{ token?: string }>("set_pin", { staff_id: staffId, pin, old_pin: oldPin });
+    if (r.token) sheetsToken.set(r.token); // קוד לעצמי: האסימון הישן נותק, ממשיכים עם החדש
   }
 }
 

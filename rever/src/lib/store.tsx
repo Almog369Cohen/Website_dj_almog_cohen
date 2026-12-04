@@ -31,7 +31,7 @@ interface Store {
   updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
   lead(id?: string): Lead | undefined;
   resetDemo?: () => Promise<void>;
-  setPin?: (staffId: string, pin: string) => Promise<void>;
+  setPin?: (staffId: string, pin: string, oldPin?: string) => Promise<void>;
   cleanDemo?: () => Promise<void>;
   restoreDemo?: (db: DB) => Promise<void>;
   toast(msg: string): void;
@@ -135,8 +135,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const remove = useCallback(
     async (table: Table, id: string) => {
       setDb((prev) => ({ ...prev, [table]: (prev[table] as { id: string }[]).filter((r) => r.id !== id) }));
+      // כמו שמירה: רענון ברקע לא מחזיר את השורה שנמחקה לפני שהמחיקה הגיעה לשרת
+      pending.current++;
+      writeSeq.current++;
       try {
-        await repoRef.current!.remove(table, id);
+        const w = repoRef.current!.remove(table, id).finally(() => pending.current--);
+        writes.current = Promise.allSettled([writes.current, w]);
+        await w;
       } catch (e) {
         toast("המחיקה נכשלה: " + (e instanceof Error ? e.message : e));
         load();
@@ -237,7 +242,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             toast("נתוני הדמו אופסו");
           }
         : undefined,
-      setPin: repoRef.current?.setPin ? (id: string, pin: string) => repoRef.current!.setPin!(id, pin) : undefined,
+      setPin: repoRef.current?.setPin ? (id: string, pin: string, oldPin?: string) => repoRef.current!.setPin!(id, pin, oldPin) : undefined,
       cleanDemo: repoRef.current?.clean
         ? async () => {
             setDb(await repoRef.current!.clean!());

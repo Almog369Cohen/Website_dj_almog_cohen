@@ -612,6 +612,20 @@ async function main() {
     tables.members = tables.members.filter((x) => x.id !== "pinuser");
   });
 
+  await ok("החלפת קוד מנתקת אסימונים ישנים (pin_ver)", async () => {
+    const { memberForSession } = await import("../src/lib/server/access");
+    const { sessionOf } = await import("../src/lib/server/session");
+    const sap = tables.members.find((m) => m.id === "sapir")!;
+    sap.pin_ver = 0;
+    const tok = sessionOf(makeSession("sapir", 0));
+    assert.equal((await memberForSession(tok))?.id, "sapir");
+    sap.pin_ver = 1; // הוחלף קוד
+    assert.equal(await memberForSession(tok), null);
+    assert.equal((await memberForSession(sessionOf(makeSession("sapir", 1))))?.id, "sapir");
+    assert.equal(sessionOf(makeSession("sapir"))!.v, 0); // אסימון ישן בלי גרסה = 0
+    sap.pin_ver = 0;
+  });
+
   // ---- קודים וסשן ----
   await ok("קוד נשמר מוצפן ונבדק נכון", () => {
     const h = hashPin("1234");

@@ -155,6 +155,8 @@ alter table event_plans add column if not exists portal_fails integer default 0;
 -- מונה ניסיונות כניסה: עולה בכל ניסיון (גם נכון) ונשמר ב"השווה והחלף", כך שבקשות במקביל לא עוקפות את הנעילה
 alter table event_plans add column if not exists portal_seq integer not null default 0;
 alter table members add column if not exists login_seq integer not null default 0;
+-- גרסת הקוד האישי: עולה בכל החלפת קוד, ונבדקת באסימון (החלפה מנתקת אסימונים ישנים)
+alter table members add column if not exists pin_ver integer not null default 0;
 alter table event_plans add column if not exists portal_locked_until timestamptz;
 alter table event_plans add column if not exists client_tasks text;
 alter table event_plans add column if not exists client_tasks_rev integer default 0;

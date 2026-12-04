@@ -547,7 +547,8 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
         <div className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>תצוגה מקדימה · כך זה נראה אצל הלקוח</div>
         {enabled ? (
           <div className="phone">
-            <iframe key={frame} src={url} title="תצוגה מקדימה" />
+            {/* רק אחרי שידוע הנתיב של האתר: בלי זה הרינדור הראשון טוען /e משורש הדומיין (404) */}
+            {base && <iframe key={frame} src={url} title="תצוגה מקדימה" />}
           </div>
         ) : (
           <div className="phone phone-off">הקישור כבוי</div>

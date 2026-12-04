@@ -16,16 +16,20 @@ const b64 = (s: string) => Buffer.from(s).toString("base64url");
 const sign = (data: string) => createHmac("sha256", secret()).update(data).digest("base64url");
 const ssign = (data: string) => sign("staff:" + data); // מפריד בין אסימון עובד לאסימון לקוח
 
-export function makeSession(staffId: string) {
-  const payload = b64(JSON.stringify({ typ: "staff", sid: staffId, exp: Date.now() + TTL_H * 3600_000 }));
+export function makeSession(staffId: string, ver: unknown = 0) {
+  const payload = b64(JSON.stringify({ typ: "staff", sid: staffId, v: Number(ver) || 0, exp: Date.now() + TTL_H * 3600_000 }));
   return `${payload}.${ssign(payload)}`;
 }
 
-export async function readSession(): Promise<string | null> {
-  return verifySession((await cookies()).get(COOKIE)?.value);
+export async function readSession(): Promise<{ sid: string; v: number } | null> {
+  return sessionOf((await cookies()).get(COOKIE)?.value);
 }
 
 export function verifySession(v?: string): string | null {
+  return sessionOf(v)?.sid ?? null;
+}
+/** מזהה העובד + גרסת הקוד שאיתה נכנס (קוד חדש = גרסה חדשה = האסימון הישן לא עובר) */
+export function sessionOf(v?: string): { sid: string; v: number } | null {
   if (!v) return null;
   const [payload, mac] = v.split(".");
   if (!payload || !mac) return null;
@@ -33,8 +37,8 @@ export function verifySession(v?: string): string | null {
   const got = Buffer.from(mac);
   if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
   try {
-    const { typ, sid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
-    return typ === "staff" && typeof sid === "string" && exp > Date.now() ? sid : null;
+    const { typ, sid, exp, v: ver } = JSON.parse(Buffer.from(payload, "base64url").toString());
+    return typ === "staff" && typeof sid === "string" && exp > Date.now() ? { sid, v: Number(ver) || 0 } : null;
   } catch {
     return null;
   }

@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   title: "רבר הפקות",
   description: "רבר הפקות",
   applicationName: "רבר הפקות",
+  // קישורים יוצאים (וואטסאפ, Drive, אינסטגרם) לא מקבלים את כתובת הדף, שיש בה קישור אישי של זוג
+  referrer: "no-referrer",
   // אייפון: "הוספה למסך הבית" נפתח כאפליקציה מלאה, עם האייקון והשם
   appleWebApp: { capable: true, title: "רבר", statusBarStyle: "black" },
   icons: {

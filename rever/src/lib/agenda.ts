@@ -149,7 +149,9 @@ export function agendaItems(db: DB): AgendaItem[] {
     }
     if (!["won", "lost"].includes(l.status) && l.next_followup) {
       // לא להכפיל אם כבר יש פגישה לאותו ליד באותה שעה
-      const dup = db.calendar_items.some((c) => c.lead_id === l.id && c.start === l.next_followup);
+      // השוואה כזמן ולא כמחרוזת: "2026-05-05T10:00" ו-"2026-05-05T10:00:00.000Z" יכולים להיות אותו רגע
+      const at = +new Date(l.next_followup);
+      const dup = db.calendar_items.some((c) => c.lead_id === l.id && +new Date(c.start) === at);
       if (!dup)
         out.push({
           key: "f" + l.id,

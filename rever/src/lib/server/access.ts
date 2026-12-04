@@ -83,10 +83,14 @@ export const isTable = (t: unknown): t is Table => typeof t === "string" && (TAB
 
 /** העובד המחובר לפי העוגייה, כפי שהוא כרגע במסד (כדי ששינוי הרשאה או השבתה ייכנסו לתוקף מיד). */
 export async function currentMember(): Promise<Member | null> {
-  const sid = await readSession();
-  if (!sid) return null;
-  const { data } = await adminDb().from("members").select("*").eq("id", sid).maybeSingle();
+  return memberForSession(await readSession());
+}
+/** העובד לפי האסימון: פעיל, ובאותה גרסת קוד (קוד שהוחלף מנתק). נפרד כדי שאפשר לבדוק בלי בקשת HTTP */
+export async function memberForSession(s: { sid: string; v: number } | null): Promise<Member | null> {
+  if (!s) return null;
+  const { data } = await adminDb().from("members").select("*").eq("id", s.sid).maybeSingle();
   if (!data || !data.active) return null;
+  if ((Number(data.pin_ver) || 0) !== s.v) return null; // הקוד הוחלף: האסימון הישן לא עובר
   return publicMember(data);
 }
 
@@ -146,6 +150,7 @@ export async function readAll(me: Member): Promise<DB> {
   return out as unknown as DB;
 }
 
+import { dbError, DbUserError } from "../pgError";
 export class Forbidden extends Error {}
 const GUEST_CONFLICT_MSG = "המוזמן עודכן בינתיים על ידי מישהו אחר. טענו את הגרסה החדשה, בדקו ונסו שוב";
 
@@ -224,7 +229,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
       const keys = only ? [...only, "rev"] : Object.keys(row);
       const patch = Object.fromEntries(keys.filter((k) => k in row && !["id", "lead_id", "added_by", "created_at"].includes(k)).map((k) => [k, row[k]]));
       const { data, error } = await db.from("guests").update(patch).eq("id", row.id).eq("rev", Number(prev.rev) || 0).select("id");
-      if (error) throw new Error(error.message);
+      if (error) throw dbError(error);
       if (!data?.length) throw new Conflict(GUEST_CONFLICT_MSG);
       return;
     }
@@ -279,25 +284,25 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     const patch = Object.fromEntries([...only].filter((k) => k in row).map((k) => [k, row[k]]));
     if (!Object.keys(patch).length) return;
     const { error } = await db.from(table).update(patch).eq("id", row.id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     return;
   }
   const { error } = await db.from(table).upsert(row);
-  if (error) throw new Error(error.message);
+  if (error) throw dbError(error);
 }
 
 export async function deleteRow(me: Member, table: Table, id: string) {
   if (table === "guests") {
     // רשימת המוזמנים: כל הצוות עורך
     const { error } = await adminDb().from("guests").delete().eq("id", id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     return;
   }
   if (table === "files" && !memberCan(me, "delete")) {
     const { data } = await adminDb().from("files").select("uploaded_by").eq("id", id).maybeSingle();
     if (data?.uploaded_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
     const { error } = await adminDb().from("files").delete().eq("id", id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     return;
   }
   if (table === "tasks" && !memberCan(me, "delete")) {
@@ -305,7 +310,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
     const { data } = await adminDb().from("tasks").select("created_by").eq("id", id).maybeSingle();
     if (data?.created_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
     const { error } = await adminDb().from("tasks").delete().eq("id", id);
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     return;
   }
   const ok =
@@ -328,7 +333,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
     if ((data ?? []).length <= 1 && data?.[0]?.id === id) throw new Forbidden("חייב להישאר מנהל אחד");
   }
   const { error } = await adminDb().from(table).delete().eq("id", id);
-  if (error) throw new Error(error.message);
+  if (error) throw dbError(error);
 }
 
 /* ───────────── הלקוח (הזוג) ───────────── */
@@ -387,7 +392,7 @@ async function casPlan(id: unknown, field: string, expected: unknown, patch: Rec
   const base = adminDb().from("event_plans").update(patch).eq("id", id);
   const q = expected === null || expected === undefined ? base.is(field, null) : base.eq(field, expected);
   const { data, error } = await q.select("id");
-  if (error) throw new Error(error.message);
+  if (error) throw dbError(error);
   return (data ?? []).length > 0;
 }
 
@@ -478,12 +483,12 @@ async function saveGuestBatch(leadId: string, input: { upserts?: unknown; delete
   const fresh = r.upserts.filter((g) => !known.has(g.id));
   for (let i = 0; i < fresh.length; i += 500) {
     const { error } = await db.from("guests").insert(fresh.slice(i, i + 500));
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
   }
   // קיימים: השווה והחלף לפי גרסה (מישהו אחר שמר בינתיים = לא דורסים)
   for (const g of r.upserts.filter((g) => known.has(g.id))) {
     const { data, error } = await db.from("guests").update(g).eq("id", g.id).eq("lead_id", leadId).eq("rev", known.get(g.id)!).select("id");
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     if (!data?.length) throw new Conflict(GUEST_CONFLICT_MSG);
   }
   for (const id of r.deletes) await db.from("guests").delete().eq("id", id).eq("lead_id", leadId);
@@ -536,7 +541,7 @@ async function saveTasks(plan: Record<string, unknown>, input: { tasks: unknown;
   // נכתב רק אם הגרסה עדיין זו שבדקנו (שני שומרים במקביל: אחד מקבל "התנגשות")
   if (!exists) {
     const { error } = await db.from("event_plans").upsert({ id: plan.id, ...r.patch }); // כרטיס אירוע שעוד לא נשמר
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
   } else if (!(await casPlan(plan.id, "client_tasks_rev", plan.client_tasks_rev ?? null, r.patch))) {
     throw new Conflict("הרשימה עודכנה בינתיים. טוענים מחדש");
   }

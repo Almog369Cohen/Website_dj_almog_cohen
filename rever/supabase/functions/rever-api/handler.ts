@@ -1,7 +1,7 @@
 // הטיפול בבקשה: טעינה מ-Postgres → Code.gs → שמירה. בלי Deno/Node: מקבל לקוח supabase מוזרק,
 // כך שאותו קוד רץ ב-Edge Function (index.ts) ובבדיקות.
 import { createRuntime, type Row, type Store } from "./runtime.ts";
-import { CasConflict, conflictBody, persist } from "./persist.ts";
+import { CasConflict, conflictBody, DbUserError, persist } from "./persist.ts";
 import { deps } from "./deps.ts";
 
 const PAGE = 1000;
@@ -200,6 +200,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       return json(r.body);
     } catch (e) {
       log(e);
+      if (e instanceof DbUserError) return json(JSON.stringify({ error: e.message }), 400); // שגיאה שאפשר לתקן (שדה חובה / ערך לא תקין)
       return json(JSON.stringify({ error: "תקלה זמנית בשרת. נסו שוב", code: "net" }), 500); // הגוף זהה: המסך מציג את ההודעה
     }
   };

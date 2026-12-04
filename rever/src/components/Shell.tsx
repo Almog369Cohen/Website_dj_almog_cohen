@@ -27,7 +27,7 @@ const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? 
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { db, settings, mode, toastMsg, error, ready, me, can } = useStore();
+  const { db, settings, mode, toastMsg, error, ready, me, can, reload } = useStore();
   const pull = usePullSheet();
   const pulled = useRef(false);
   // משיכה אוטומטית של לידים חדשים מהגיליון, פעם אחת בכל כניסה
@@ -40,6 +40,19 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const onSupabase = /\/functions\/v1\/rever-api/.test(sheetsUrl() ?? ""); // שרת ה-Edge (rever-api) מדבר כמו הגיליון, אבל הנתונים ב-Supabase
 
   if (!ready) return <div className="empty">טוען…</div>;
+  // הטעינה נכשלה (רשת / שרת): לא "העובד לא פעיל", ולא מנתקים. מציעים לנסות שוב
+  if (!me && error)
+    return (
+      <div className="loginwrap">
+        <div className="modal logincard" role="alert">
+          <h3>אין חיבור כרגע</h3>
+          <p className="muted">לא הצלחנו לטעון את הנתונים. בדקו את האינטרנט ונסו שוב.</p>
+          <button className="btn pri" style={{ width: "100%" }} onClick={() => reload()}>
+            נסה שוב
+          </button>
+        </div>
+      </div>
+    );
   if (!me)
     return (
       <div className="loginwrap">
@@ -106,7 +119,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               {path.startsWith("/balance") || navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}
               <div style={{ marginTop: 12 }}>
                 <Link className="link" href="/today">
-                  חזרה למסך היום
+                  חזרה לבית
                 </Link>
               </div>
             </div>

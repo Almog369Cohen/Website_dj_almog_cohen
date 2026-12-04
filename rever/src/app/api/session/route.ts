@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     const { staff_id, pin } = await req.json();
     if (typeof staff_id !== "string" || !validPin(pin)) return NextResponse.json({ error: "קוד לא תקין" }, { status: 400 });
     const db = adminDb();
-    const { data: m } = await db.from("members").select("id,active,pin_hash,failed_attempts,locked_until").eq("id", staff_id).maybeSingle();
+    const { data: m } = await db.from("members").select("id,active,pin_hash,failed_attempts,locked_until,pin_ver").eq("id", staff_id).maybeSingle();
     if (!m || !m.active) return NextResponse.json({ error: "העובד לא נמצא" }, { status: 404 });
     if (m.locked_until && new Date(m.locked_until) > new Date()) {
       return NextResponse.json({ error: `יותר מדי ניסיונות. נסו שוב בעוד ${LOCK_MIN} דקות` }, { status: 429 });
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     if (!checkPin(pin, m.pin_hash)) return NextResponse.json({ error: lock ? `הקוד ננעל ל-${LOCK_MIN} דקות` : "קוד שגוי" }, { status: 401 });
     await db.from("members").update({ failed_attempts: 0, locked_until: null, last_login: new Date().toISOString() }).eq("id", m.id);
     const res = NextResponse.json({ ok: true });
-    res.cookies.set(COOKIE, makeSession(m.id), cookieOpts);
+    res.cookies.set(COOKIE, makeSession(m.id, m.pin_ver), cookieOpts);
     return res;
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });

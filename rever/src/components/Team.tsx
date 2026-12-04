@@ -9,12 +9,12 @@ import { useCardLabels } from "./cardTable";
 
 const FLAG = { prices: "can_prices", finance: "can_finance", delete: "can_delete", templates: "can_templates", portal: "can_portal" } as const;
 
-async function setPinOnServer(staffId: string, pin: string) {
+async function setPinOnServer(staffId: string, pin: string, oldPin?: string) {
   const r = await fetch("/api/staff/pin", {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ staff_id: staffId, pin }),
+    body: JSON.stringify({ staff_id: staffId, pin, old_pin: oldPin }),
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || "שמירת הקוד נכשלה");
@@ -22,7 +22,7 @@ async function setPinOnServer(staffId: string, pin: string) {
 
 export default function Team() {
   const { db, save, remove, me, toast, mode, reload, setPin } = useStore();
-  const pinOnServer = (id: string, pin: string) => (setPin ? setPin(id, pin) : setPinOnServer(id, pin));
+  const pinOnServer = (id: string, pin: string, oldPin?: string) => (setPin ? setPin(id, pin, oldPin) : setPinOnServer(id, pin, oldPin));
   const [adding, setAdding] = useState(false);
   const cards = useCardLabels<HTMLDivElement>();
   const [pinFor, setPinFor] = useState<Member | null>(null);
@@ -36,10 +36,12 @@ export default function Team() {
     await save("members", next);
   };
 
-  const savePin = async (m: Member, pin: string) => {
-    if (mode === "demo") await save("members", { ...m, pin, has_pin: true });
-    else {
-      await pinOnServer(m.id, pin);
+  const savePin = async (m: Member, pin: string, oldPin?: string) => {
+    if (mode === "demo") {
+      if (m.id === me?.id && m.pin && oldPin !== m.pin) throw new Error("הקוד הנוכחי שגוי");
+      await save("members", { ...m, pin, has_pin: true });
+    } else {
+      await pinOnServer(m.id, pin, oldPin);
       await reload();
     }
     toast(`הקוד של ${m.name} נשמר`);
@@ -167,7 +169,7 @@ export default function Team() {
           }}
         />
       )}
-      {pinFor && <PinModal m={pinFor} onClose={() => setPinFor(null)} onSave={(pin) => savePin(pinFor, pin)} />}
+      {pinFor && <PinModal m={pinFor} onClose={() => setPinFor(null)} self={pinFor.id === me?.id} onSave={(pin, old) => savePin(pinFor, pin, old)} />}
     </div>
   );
 }
@@ -190,8 +192,9 @@ function PinInput({ value, onChange, label }: { value: string; onChange: (v: str
   );
 }
 
-function PinModal({ m, onClose, onSave }: { m: Member; onClose: () => void; onSave: (pin: string) => Promise<void> }) {
+function PinModal({ m, self, onClose, onSave }: { m: Member; self: boolean; onClose: () => void; onSave: (pin: string, oldPin?: string) => Promise<void> }) {
   const [pin, setPin] = useState("");
+  const [old, setOld] = useState("");
   const [err, setErr] = useState("");
   return (
     <Modal title={`קוד אישי: ${m.name}`} onClose={onClose}>
@@ -200,13 +203,18 @@ function PinModal({ m, onClose, onSave }: { m: Member; onClose: () => void; onSa
         onSubmit={async (e) => {
           e.preventDefault();
           try {
-            await onSave(pin);
+            await onSave(pin, self ? old : undefined);
             onClose();
           } catch (x) {
             setErr(x instanceof Error ? x.message : String(x));
           }
         }}
       >
+        {self && (
+          <div className="full">
+            <PinInput label="הקוד הנוכחי שלך" value={old} onChange={setOld} />
+          </div>
+        )}
         <div className="full">
           <PinInput label="קוד חדש" value={pin} onChange={setPin} />
         </div>

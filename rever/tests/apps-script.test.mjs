@@ -600,6 +600,19 @@ ok("מחיקת אירוע / תוכנית אירוע: צריך גם הרשאת כ
   assert.ok(call({ action: "remove", token: d2, table: "leads", id: "LD" }).ok);
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", active: false } });
 });
+ok("קוד לעצמי דורש את הקוד הנוכחי; החלפת קוד מנתקת אסימונים ישנים (גם כשמנהל מאפס לעובד)", () => {
+  const l1 = call({ action: "login", staff_id: "liel", pin: "2222" }).token;
+  assert.match(call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777" }).error, /הנוכחי שגוי/);
+  assert.match(call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777", old_pin: "1234" }).error, /הנוכחי שגוי/);
+  const r = call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777", old_pin: "2222" });
+  assert.ok(r.ok && r.token);
+  assert.equal(call({ action: "load", token: l1 }).code, "auth"); // הישן נותק
+  assert.ok(call({ action: "load", token: r.token }).db); // החדש עובד
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  assert.ok(call({ action: "set_pin", token: r.token, staff_id: "arad", pin: "3333" }).ok); // מנהל מאפס (בלי קוד ישן)
+  assert.equal(call({ action: "load", token: arad }).code, "auth");
+  assert.ok(call({ action: "set_pin", token: r.token, staff_id: "liel", pin: "2222", old_pin: "7777" }).ok);
+});
 ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () => {
   for (const action of ["upsert", "remove", "set_pin", "load", "tasks_save"]) {
     assert.equal(call({ action, portal_token: TOK, table: "leads", row: { id: "x" } }).code, "auth");
