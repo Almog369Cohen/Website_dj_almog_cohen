@@ -51,7 +51,7 @@ export function ContactSection({ headingLevel = 2 }: { headingLevel?: 1 | 2 }) {
         </div>
         <div className="direct" style={{ marginTop: 16 }}>
           <WaButton className="" where="contact">מעדיפים לכתוב? וואטסאפ לגל וליאל</WaButton>
-          <div><PhoneIcon /><Todo dir="ltr">{brand.phoneDisplay}</Todo></div>
+          <a href={`tel:+${brand.phoneIntl}`}><PhoneIcon /><span dir="ltr">{brand.phoneDisplay}</span></a>
           <a href={brand.instagram} target="_blank" rel="noopener"><InstagramIcon /><span dir="ltr">{brand.instagramHandle}</span></a>
         </div>
       </div>
@@ -73,6 +73,7 @@ export function Closing({ photo = false }: { photo?: boolean }) {
       )}
       <div className="cta wrap">
         <h2>טיל ההפקות. איתנו זה <em className="hl gold">אש</em>. נתחיל בשיחה?</h2>
+        <p className="closing-line"><b>שקט. סדר. חוויה.</b> דאגה מלאה לזוג, למשפחה ולאורחים, כדי שתוכלו להיות ברגע ולהתרגש.</p>
         <ConsultButton where="closing" className="btn-gold btn-big" />
         <Faces />
       </div>

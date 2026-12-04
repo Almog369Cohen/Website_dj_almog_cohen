@@ -99,7 +99,7 @@ export function Hero() {
             <div className="cue" aria-hidden="true">גללו<i /></div>
           </div>
           <div className="hero-copy" id="heroCopy">
-            <span className="small en" lang="en">REVER PRODUCTIONS</span>
+            <span className="small en" lang="en">{brand.slogan}</span>
             <p className="display">{hero.displayTop}<span><Hl text={hero.displayBottom} /></span></p>
             <p className="tagline"><Hl text={hero.tagline} /></p>
             <div className="row">
@@ -182,8 +182,8 @@ export function Founders({ intro = true }: { intro?: boolean }) {
       {intro && (
         <div className="founders-intro wrap">
           <div className="kicker">המייסדים</div>
-          <h2 id="foundersTitle">גל וליאל. <em className="hl">הם יענו לכם.</em></h2>
-          <p className="lead">הם הקימו את REVER לפני {brand.years} שנים.</p>
+          <h2 id="foundersTitle">גל כליף <em className="hl">וליאל בכור</em>.</h2>
+          <p className="lead">הקימו את REVER לפני {brand.years} שנים, והם אלה שיענו לכם.</p>
         </div>
       )}
       <div className="founders">
@@ -214,7 +214,7 @@ export function How() {
     <section className="how wrap" id="how" data-tone="paper" data-wa="קראתי באתר איך זה עובד" aria-labelledby="howTitle">
       <div className="kicker">איך זה עובד</div>
       <h2 id="howTitle">מהשיחה הראשונה ועד <em className="hl">השיר האחרון</em>.</h2>
-      <p className="lead">ארבעה שלבים. בכל אחד כתוב מה עליכם ומה עלינו.</p>
+      <p className="lead">אתם מתרגשים מהאירוע. אנחנו דואגים לכל מה שמסביב.</p>
       <div className="how-zero">
         <p>הכול מתחיל ב<em className="hl">שיחה</em> עם גל וליאל.</p>
       </div>
