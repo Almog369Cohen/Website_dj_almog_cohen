@@ -157,17 +157,7 @@ function login_(staffId, pin) {
   return withLock_(function () {
     var m = findRow_("members", staffId);
     if (!m || !m.active) throw err_("העובד לא נמצא");
-    if (m.locked_until && new Date(m.locked_until) > new Date()) throw err_("יותר מדי ניסיונות. נסו שוב בעוד " + lockText_(Math.ceil((new Date(m.locked_until) - new Date()) / 60000)));
-    // כל ניסיון (גם נכון) מעלה מונה שנשמר ב"השווה והחלף" (ב-Supabase): מבקשות במקביל מאותו מצב רק אחת נבדקת
-    m.login_seq = (Number(m.login_seq) || 0) + 1;
-    if (!checkPin_(pin, m.pin_hash)) {
-      // המונה לא מתאפס בנעילה, רק בכניסה נכונה: כל נעילה כפולה מהקודמת (10 דק׳, 20, 40… עד יממה). ניחוש של קוד בן 4 ספרות = שנים
-      var tries = (Number(m.failed_attempts) || 0) + 1, mins = lockMinutes_(tries);
-      m.failed_attempts = tries;
-      if (mins) m.locked_until = new Date(Date.now() + mins * 60000).toISOString();
-      writeRow_("members", m);
-      throw err_(mins ? "הקוד ננעל ל-" + lockText_(mins) : "קוד שגוי");
-    }
+    pinAttempt_(m, pin, "קוד שגוי");
     m.failed_attempts = 0; m.locked_until = ""; m.last_login = new Date().toISOString();
     writeRow_("members", m);
     return { ok: true, token: makeToken_(m.id, m.pin_ver) };
@@ -190,6 +180,22 @@ function checkFileRow_(r) {
 }
 
 /** אחרי כל 5 טעויות: נעילה שמתארכת פי 2 בכל פעם, עד 24 שעות. 0 = לא ננעל עכשיו */
+/**
+ * בדיקת קוד אישי, משותפת לכניסה ולהחלפת קוד לעצמי (אותה נעילה): נעול = נדחה. כל ניסיון (גם נכון) מעלה login_seq,
+ * שנשמר ב"השווה והחלף" (ב-Supabase): מבקשות במקביל מאותו מצב רק אחת נבדקת. קוד שגוי = נספר (ונועל), נשמר וזורק.
+ */
+function pinAttempt_(m, pin, wrongMsg) {
+  if (m.locked_until && new Date(m.locked_until) > new Date()) throw err_("יותר מדי ניסיונות. נסו שוב בעוד " + lockText_(Math.ceil((new Date(m.locked_until) - new Date()) / 60000)));
+  m.login_seq = (Number(m.login_seq) || 0) + 1;
+  if (!checkPin_(String(pin == null ? "" : pin), m.pin_hash)) {
+    // המונה לא מתאפס בנעילה, רק בכניסה נכונה: כל נעילה כפולה מהקודמת (10 דק׳, 20, 40… עד יממה). ניחוש של קוד בן 4 ספרות = שנים
+    var tries = (Number(m.failed_attempts) || 0) + 1, mins = lockMinutes_(tries);
+    m.failed_attempts = tries;
+    if (mins) m.locked_until = new Date(Date.now() + mins * 60000).toISOString();
+    writeRow_("members", m);
+    throw err_(mins ? "הקוד ננעל ל-" + lockText_(mins) : wrongMsg);
+  }
+}
 function lockMinutes_(tries) {
   if (tries < MAX_TRIES || tries % MAX_TRIES !== 0) return 0;
   return Math.min(LOCK_MIN * Math.pow(2, tries / MAX_TRIES - 1), 24 * 60);
@@ -398,7 +404,8 @@ function setPin_(me, staffId, pin, oldPin) {
   if (!m) throw err_("העובד לא נמצא");
   var self = staffId === me.id;
   // קוד לעצמי: רק עם הקוד הנוכחי (מכשיר פתוח לא מספיק כדי להשתלט על החשבון)
-  if (self && m.pin_hash && !checkPin_(String(oldPin == null ? "" : oldPin), m.pin_hash)) throw err_("הקוד הנוכחי שגוי");
+  // ניסיון שגוי נספר באותה נעילה של הכניסה (טוקן גנוב לא יכול לנחש את הקוד דרך החלפה)
+  if (self && m.pin_hash) pinAttempt_(m, oldPin, "הקוד הנוכחי שגוי");
   m.pin_hash = hashPin_(pin); m.failed_attempts = 0; m.locked_until = "";
   m.pin_ver = (Number(m.pin_ver) || 0) + 1; // מנתק את כל האסימונים הקודמים של העובד
   writeRow_("members", m);

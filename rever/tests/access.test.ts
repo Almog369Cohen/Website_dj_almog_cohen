@@ -635,6 +635,21 @@ async function main() {
     tables.settings[0].labels = null;
   });
 
+  await ok("החלפת קוד (Next, pinGuard): קוד נוכחי שגוי נספר באותה נעילה, במקביל ובטור", async () => {
+    const { pinAttempt } = await import("../src/lib/server/pinGuard");
+    tables.members.push({ ...M({ id: "pg", role: "team" }), pin_hash: hashPin("2580"), failed_attempts: 0 });
+    const m = () => tables.members.find((x) => x.id === "pg")!;
+    for (let i = 0; i < 3; i++) assert.equal(await pinAttempt("pg", String(1000 + i)), "wrong");
+    assert.equal(m().failed_attempts, 3);
+    const r = await Promise.all([...Array.from({ length: 200 }, (_, k) => pinAttempt("pg", String(3000 + k))), pinAttempt("pg", "2580")]);
+    assert.equal(r.filter((x) => x === "ok").length, 0, "הקוד הנכון עבר בסבב מקבילי");
+    assert.ok(r.filter((x) => x !== "busy").length <= 1, "יותר מניסיון אחד נבדק מאותו מצב");
+    await pinAttempt("pg", "0000"); // החמישי
+    assert.ok(m().locked_until && new Date(String(m().locked_until)) > new Date());
+    assert.equal(await pinAttempt("pg", "2580"), "locked");
+    tables.members = tables.members.filter((x) => x.id !== "pg");
+  });
+
   // ---- קודים וסשן ----
   await ok("קוד נשמר מוצפן ונבדק נכון", () => {
     const h = hashPin("1234");

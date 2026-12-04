@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/server/db";
 import { currentMember } from "@/lib/server/access";
-import { checkPin, cookieOpts, COOKIE, hashPin, makeSession, validPin } from "@/lib/server/session";
+import { cookieOpts, COOKIE, hashPin, makeSession, validPin } from "@/lib/server/session";
+import { LOCK_MIN, pinAttempt } from "@/lib/server/pinGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,13 @@ export async function POST(req: Request) {
     const { data: m } = await db.from("members").select("id,pin_hash,pin_ver").eq("id", staff_id).maybeSingle();
     if (!m) return NextResponse.json({ error: "העובד לא נמצא" }, { status: 404 });
     const self = staff_id === me.id;
-    if (self && m.pin_hash && !checkPin(String(old_pin ?? ""), m.pin_hash)) return NextResponse.json({ error: "הקוד הנוכחי שגוי" }, { status: 403 });
+    if (self && m.pin_hash) {
+      // ניסיון שגוי נספר באותה נעילה של הכניסה: טוקן גנוב לא יכול לנחש את הקוד דרך החלפה
+      const r = await pinAttempt(staff_id, old_pin);
+      if (r === "locked") return NextResponse.json({ error: `יותר מדי ניסיונות. נסו שוב בעוד ${LOCK_MIN} דקות` }, { status: 429 });
+      if (r === "busy") return NextResponse.json({ error: "נסו שוב בעוד רגע" }, { status: 429 });
+      if (r !== "ok") return NextResponse.json({ error: "הקוד הנוכחי שגוי" }, { status: 403 });
+    }
     const ver = (Number(m.pin_ver) || 0) + 1;
     const { error } = await db.from("members").update({ pin_hash: hashPin(pin), failed_attempts: 0, locked_until: null, pin_ver: ver }).eq("id", staff_id);
     if (error) throw error;

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { adminDb, verifyGoogle } from "@/lib/server/db";
-import { checkPin, cookieOpts, COOKIE, makeSession, validPin } from "@/lib/server/session";
+import { cookieOpts, COOKIE, makeSession, validPin } from "@/lib/server/session";
 import { currentMember } from "@/lib/server/access";
 
 export const dynamic = "force-dynamic";
-const MAX_TRIES = 5;
-const LOCK_MIN = 10;
+import { LOCK_MIN, pinAttempt } from "@/lib/server/pinGuard";
 
 /** מי מחובר עכשיו */
 export async function GET() {
@@ -29,18 +28,12 @@ export async function POST(req: Request) {
     if (m.locked_until && new Date(m.locked_until) > new Date()) {
       return NextResponse.json({ error: `יותר מדי ניסיונות. נסו שוב בעוד ${LOCK_MIN} דקות` }, { status: 429 });
     }
-    // שומרים ניסיון לפני בדיקת הקוד, ב"השווה והחלף" על המונה: בקשות במקביל לא עוקפות את הנעילה
-    const tries = (m.failed_attempts ?? 0) + 1;
-    const lock = tries >= MAX_TRIES;
-    const { data: reserved } = await db
-      .from("members")
-      .update(lock ? { failed_attempts: 0, locked_until: new Date(Date.now() + LOCK_MIN * 60_000).toISOString() } : { failed_attempts: tries })
-      .eq("id", m.id)
-      .eq("failed_attempts", m.failed_attempts ?? 0)
-      .select("id");
-    if (!reserved?.length) return NextResponse.json({ error: "נסו שוב בעוד רגע" }, { status: 429 });
-    if (!checkPin(pin, m.pin_hash)) return NextResponse.json({ error: lock ? `הקוד ננעל ל-${LOCK_MIN} דקות` : "קוד שגוי" }, { status: 401 });
-    await db.from("members").update({ failed_attempts: 0, locked_until: null, last_login: new Date().toISOString() }).eq("id", m.id);
+    // אותה בדיקה כמו בהחלפת קוד (pinGuard): הניסיון נשמר ב"השווה והחלף" לפני הבדיקה
+    const r = await pinAttempt(m.id, pin);
+    if (r === "busy") return NextResponse.json({ error: "נסו שוב בעוד רגע" }, { status: 429 });
+    if (r === "locked") return NextResponse.json({ error: `הקוד ננעל ל-${LOCK_MIN} דקות` }, { status: 401 });
+    if (r === "wrong") return NextResponse.json({ error: "קוד שגוי" }, { status: 401 });
+    await db.from("members").update({ last_login: new Date().toISOString() }).eq("id", m.id);
     const res = NextResponse.json({ ok: true });
     res.cookies.set(COOKIE, makeSession(m.id, m.pin_ver), cookieOpts);
     return res;

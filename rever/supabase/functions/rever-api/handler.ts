@@ -26,6 +26,7 @@ export const RATE: Record<string, { ip: number; all: number }> = {
   login: { ip: 30, all: 1000 },
   portal_login: { ip: 30, all: 1000 },
   setup_first: { ip: 10, all: 100 },
+  set_pin: { ip: 30, all: 300 },
 };
 export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
 

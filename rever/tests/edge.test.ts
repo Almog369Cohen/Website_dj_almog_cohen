@@ -281,6 +281,31 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok(last.token, JSON.stringify(last));
   });
 
+  await ok("החלפת קוד עם טוקן גנוב: קוד נוכחי שגוי נספר בנעילה (בטור ובמקביל), ואחרי נעילה גם הנכון לא עובר", async () => {
+    const fake = fakeSupabase();
+    const handle = makeHandler(fake, CODE, () => {});
+    const post = async (body: object, ip = "5.5.5.5") => (await handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": ip }, body: JSON.stringify(body) }))).json();
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
+    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" });
+    const stolen = (await post({ action: "login", staff_id: "arad", pin: "3333" })).token;
+    const arad = () => fake.tables.members.find((m) => m.id === "arad")!;
+    // בטור: 4 ניחושים שגויים נספרים
+    for (let i = 0; i < 4; i++) assert.match((await post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "9999", old_pin: String(1000 + i) }, "6.6.6." + i)).error, /הנוכחי שגוי|ננעל/);
+    assert.equal(arad().failed_attempts, 4, "ניחושים שגויים לא נספרו");
+    // במקביל: 200 ניחושים + הנכון. אף אחד לא מחליף, והחשבון ננעל
+    const r = await Promise.all([...Array.from({ length: 200 }, (_, k) => post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "9999", old_pin: String(2000 + k) }, "7.7." + Math.floor(k / 20) + "." + k)), post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "9999", old_pin: "3333" }, "7.9.9.9")]);
+    assert.equal(r.filter((x) => x.ok).length, 0, "הקוד הוחלף בסבב מקבילי");
+    assert.ok(arad().locked_until && new Date(String(arad().locked_until)) > new Date(), "לא ננעל");
+    assert.match((await post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "9999", old_pin: "3333" }, "8.8.8.8")).error, /יותר מדי ניסיונות/);
+    assert.ok((await post({ action: "login", staff_id: "arad", pin: "3333" }, "8.8.8.9")).error, "הכניסה לא ננעלה גם היא");
+    // מגבלת קצב גם על set_pin
+    fake.hits.clear();
+    arad().locked_until = null; arad().failed_attempts = 0;
+    const burst = await Promise.all(Array.from({ length: 31 }, () => post({ action: "set_pin", token: "x", staff_id: "arad", pin: "9999", old_pin: "1" }, "9.9.9.9")));
+    assert.ok(burst.some((x) => /יותר מדי בקשות/.test(String(x.error))), "אין מגבלת קצב על set_pin");
+  });
+
   await ok("קבצים: עובד תפעול מעלה ומוריד; בלי אסימון / אסימון של זוג = נדחה; נתיב מזויף נדחה; מחיקה מוחקת גם מ-Storage", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
