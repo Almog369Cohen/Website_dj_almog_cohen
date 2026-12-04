@@ -21,6 +21,8 @@ const KICKER: Record<string, string> = { חתונה: "החתונה של", "בר 
 const nis = (n: number) => "₪" + Math.round(n).toLocaleString("he-IL");
 const dm = (d?: string) => (d ? `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}` : "");
 const KEY = /חופה|כניסה|טקס|הדלקת|ריקוד ראשון/;
+/** "9:00" → "09:00", כדי שהשוואה ובניית תאריך יעבדו גם בלי אפס בהתחלה */
+const hhmm = (t?: string) => (t && /^\d{1,2}:\d{2}$/.test(t.trim()) ? t.trim().padStart(5, "0") : undefined);
 
 function Portal() {
   const sp = useSearchParams();
@@ -85,12 +87,17 @@ function Portal() {
     );
 
   const v = view;
-  const start = v.event.date ? new Date(`${v.event.date}T${v.details?.arrival || v.timeline?.find((t) => t.time >= "17:00")?.time || "19:00"}:00`).getTime() : 0;
+  const startTime = hhmm(v.details?.arrival) || v.timeline?.map((t) => hhmm(t.time)).find((t) => t && t >= "17:00") || "19:00";
+  const start = v.event.date ? new Date(`${v.event.date}T${startTime}:00`).getTime() || 0 : 0;
   const left = Math.max(0, start - now);
   const cd = { d: Math.floor(left / 864e5), h: Math.floor((left % 864e5) / 36e5), m: Math.floor((left % 36e5) / 6e4) };
   const longDate = v.event.date ? new Date(v.event.date + "T12:00:00").toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
   const phone = v.contact.phone ? cleanPhone(v.contact.phone) : "";
   const p = v.payments;
+  const who = v.contact.name || v.business; // אם עוד לא שויך מלווה: שם העסק
+  const d = v.details;
+  const hasDetails = !!d && !!(d.venue || d.arrival || d.guests || d.day_contact || d.requests);
+  const fresh = !!v.steps && (v.readiness ?? 0) === 0 && v.steps.every((s) => !s.done); // יום ראשון: עוד כלום לא סומן
 
   return (
     <>
@@ -105,9 +112,9 @@ function Portal() {
             <div className="kicker">{KICKER[v.event.type] ?? "האירוע של"}</div>
             <h1 className="title serif">{v.event.name}</h1>
             <div className="meta">
-              {longDate && <span>📅 {longDate}</span>}
-              {v.event.venue && <span>📍 {v.event.venue}</span>}
-              {v.event.guests ? <span>👥 {v.event.guests} אורחים</span> : null}
+              {longDate && <span><span aria-hidden="true">📅 </span>{longDate}</span>}
+              {v.event.venue && <span><span aria-hidden="true">📍 </span>{v.event.venue}</span>}
+              {v.event.guests ? <span><span aria-hidden="true">👥 </span>{v.event.guests} אורחים</span> : null}
             </div>
           </div>
           {start > 0 && left > 0 && (
@@ -117,24 +124,31 @@ function Portal() {
               <div><b>{cd.m}</b><small>דקות</small></div>
             </div>
           )}
-          {start > 0 && left === 0 && <div className="kicker">מזל טוב! 🥂</div>}
+          {start > 0 && left === 0 && <div className="kicker">מזל טוב! <span aria-hidden="true">🥂</span></div>}
         </header>
 
         <div className="colA">
           {v.steps && (
             <section className="sec">
-              <h2 className="serif"><span className="ic">✨</span>איפה אנחנו עומדים</h2>
-              <div className="ready">
-                <div className="ring" style={{ ["--p" as string]: `${v.readiness ?? 0}%` }}><span>{v.readiness ?? 0}%</span></div>
-                <p>
-                  <b>{(v.readiness ?? 0) >= 100 ? "הכל מוכן לאירוע ✓" : "הכל מתקדם לפי התוכנית"}</b>
-                  אנחנו מטפלים בכל הפרטים. כאן תמיד תראו את המצב העדכני.
+              <h2 className="serif"><span className="ic" aria-hidden="true">✨</span>איפה אנחנו עומדים</h2>
+              {fresh ? (
+                <p className="welcome">
+                  <b>ברוכים הבאים!</b>
+                  זה הדף של האירוע שלכם. ככל שנתקדם יחד, תראו כאן את ההכנות, הלו״ז, הספקים והתשלומים.
                 </p>
-              </div>
+              ) : (
+                <div className="ready">
+                  <div className="ring" style={{ ["--p" as string]: `${v.readiness ?? 0}%` }}><span>{v.readiness ?? 0}%</span></div>
+                  <p>
+                    <b>{(v.readiness ?? 0) >= 100 ? "הכל מוכן לאירוע ✓" : "הכל מתקדם לפי התוכנית"}</b>
+                    אנחנו מטפלים בכל הפרטים. כאן תמיד תראו את המצב העדכני.
+                  </p>
+                </div>
+              )}
               <ul className="steps">
                 {v.steps.map((s) => (
                   <li key={s.label} className={s.done ? "done" : "wait"}>
-                    <span className="st">{s.done ? "✓" : "⏳"}</span>
+                    <span className="st" aria-hidden="true">{s.done ? "✓" : "⏳"}</span>
                     {s.label}
                     {!s.done && <small>בתהליך</small>}
                   </li>
@@ -145,9 +159,16 @@ function Portal() {
 
           {v.tasks && <TasksSection key={v.tasks.rev} view={v} readOnly={preview} onReload={load} sessionKey={key} />}
 
+          {v.timeline && v.timeline.length === 0 && (
+            <section className="sec soon">
+              <h2 className="serif"><span className="ic" aria-hidden="true">🕒</span>הלו״ז של הערב</h2>
+              <p>הלו״ז יופיע כאן כשנסגור אותו יחד.</p>
+            </section>
+          )}
+
           {v.timeline && v.timeline.length > 0 && (
             <section className="sec">
-              <h2 className="serif"><span className="ic">🕒</span>הלו״ז של הערב<span className="r">ייתכנו שינויים קלים</span></h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">🕒</span>הלו״ז של הערב<span className="r">ייתכנו שינויים קלים</span></h2>
               <div className="tl">
                 {v.timeline.map((t, i) => (
                   <div key={i} className={"tli" + (KEY.test(t.title) ? " key" : "")}>
@@ -161,9 +182,16 @@ function Portal() {
         </div>
 
         <div className="colB">
+          {p && !(p.total > 0 || p.plan.length > 0) && (
+            <section className="sec soon">
+              <h2 className="serif"><span className="ic" aria-hidden="true">💳</span>ההוצאות והתשלומים</h2>
+              <p>כשנסגור את הפרטים, הסכומים ותוכנית התשלומים יופיעו כאן.</p>
+            </section>
+          )}
+
           {p && (p.total > 0 || p.plan.length > 0) && (
             <section className="sec">
-              <h2 className="serif"><span className="ic">💳</span>ההוצאות והתשלומים</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">💳</span>ההוצאות והתשלומים</h2>
               <div className="pay3">
                 <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
                 <div><small>שולם</small><b style={{ color: "var(--green)" }}>{nis(p.paid)}</b></div>
@@ -213,14 +241,21 @@ function Portal() {
             </section>
           )}
 
+          {v.suppliers && v.suppliers.length === 0 && (
+            <section className="sec soon">
+              <h2 className="serif"><span className="ic" aria-hidden="true">🤝</span>הספקים שלכם</h2>
+              <p>הספקים שנמליץ ונבחר יחד יופיעו כאן.</p>
+            </section>
+          )}
+
           {v.suppliers && v.suppliers.length > 0 && (
             <section className="sec">
-              <h2 className="serif"><span className="ic">🤝</span>הספקים שלכם</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">🤝</span>הספקים שלכם</h2>
               {v.suppliers.map((g, i) => (
                 // אקורדיון לפי קטגוריה. הקטגוריה הראשונה שעוד לא נסגרה פתוחה מההתחלה
                 <details key={g.category} className="supg" open={i === v.suppliers!.findIndex((x) => !x.closed)}>
                   <summary>
-                    <span className="si">{g.icon}</span>
+                    <span className="si" aria-hidden="true">{g.icon}</span>
                     <span className="sl">
                       <b>{g.category}</b>
                       <span>{g.closed ? "סגור ✓" : g.items.length === 1 ? "הצעה אחת" : `${g.items.length} הצעות`}</span>
@@ -245,9 +280,9 @@ function Portal() {
             </section>
           )}
 
-          {v.details && (
+          {hasDetails && v.details && (
             <section className="sec">
-              <h2 className="serif"><span className="ic">📍</span>פרטי האירוע</h2>
+              <h2 className="serif"><span className="ic" aria-hidden="true">📍</span>פרטי האירוע</h2>
               <div className="det">
                 {v.details.venue && <div><small>מקום</small><b>{v.details.venue}</b></div>}
                 {v.details.arrival && <div><small>הגעת אורחים</small><b>{v.details.arrival}</b></div>}
@@ -265,15 +300,15 @@ function Portal() {
           )}
 
           <section className="sec contact">
-            <h2 className="serif"><span className="ic">💬</span>מי מלווה אתכם</h2>
+            <h2 className="serif"><span className="ic" aria-hidden="true">💬</span>מי מלווה אתכם</h2>
             <div className="person">
-              <div className="av">{(v.contact.name || "ר").trim()[0]}</div>
-              <div><b>{v.contact.name}</b><span>מפיק האירוע שלכם ב{v.business}</span></div>
+              <div className="av" aria-hidden="true">{(who || "ר").trim()[0]}</div>
+              <div><b>{who}</b><span>{v.contact.name ? `מלווה את האירוע שלכם ב${v.business}` : "אנחנו כאן לכל שאלה"}</span></div>
             </div>
             {phone && (
               <div className="cbtns">
-                <a className="w" href={`https://wa.me/${phone}?text=${encodeURIComponent(`היי ${v.contact.name}, לגבי האירוע של ${v.event.name}: `)}`} target="_blank" rel="noreferrer">💬 וואטסאפ</a>
-                <a className="c" href={`tel:${v.contact.phone}`}>📞 שיחה</a>
+                <a className="w" href={`https://wa.me/${phone}?text=${encodeURIComponent(`היי${v.contact.name ? " " + v.contact.name : ""}, לגבי האירוע של ${v.event.name}: `)}`} target="_blank" rel="noreferrer"><span aria-hidden="true">💬 </span>וואטסאפ</a>
+                <a className="c" href={`tel:${v.contact.phone}`}><span aria-hidden="true">📞 </span>שיחה</a>
               </div>
             )}
           </section>
@@ -318,7 +353,7 @@ function Login({ token, onDone }: { token: string; onDone(session: string): void
         <p>מקלידים את הקוד שקיבלתם מאיתנו בוואטסאפ, יחד עם הקישור הזה.</p>
         <label>
           קוד אישי
-          <input inputMode="numeric" autoComplete="one-time-code" dir="ltr" required autoFocus maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="••••••" />
+          <input inputMode="numeric" autoComplete="one-time-code" dir="ltr" required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="••••••" />
         </label>
         {err && <div className="p-err" role="alert">{err}</div>}
         <button className="p-btn" disabled={busy || code.length !== 6}>
@@ -379,7 +414,7 @@ function TasksSection({ view, readOnly, onReload, sessionKey }: { view: ClientVi
   return (
     <section className="sec" id="tasks">
       <h2 className="serif">
-        <span className="ic">✅</span>המשימות שלנו
+        <span className="ic" aria-hidden="true">✅</span>המשימות שלנו
       </h2>
       <TaskList
         tasks={tasks}
