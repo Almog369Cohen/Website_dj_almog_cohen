@@ -1,6 +1,6 @@
 // כספים מכרטיס הלקוח: סה"כ / שולם / נותר, תשלומים שמגיעים, סיכום חודשי, ושמירת "שולם"
 import assert from "node:assert/strict";
-import { byMonth, duePays, keepPaid, moneyOf, planRevealsHidden } from "../src/lib/money";
+import { balanceOf, monthlyBalance, openBalances, byMonth, duePays, keepPaid, moneyOf, planRevealsHidden } from "../src/lib/money";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { clientView } from "../src/lib/portal";
@@ -61,5 +61,45 @@ ok("עלות פנימית: לא משנה את מה שהלקוח משלם, ולא
     for (const secret of ["7777", "סוד-ספק", "cost", "bit"]) assert.ok(!flat.includes(secret), "דלף ללקוח: " + secret);
     assert.ok(flat.includes("9000"));
   }
+});
+ok("מאזן אירוע: רווח = מה שהלקוח משלם פחות עלויות; מה שחייבים לנו ומה שאנחנו חייבים", () => {
+  const items = JSON.stringify([
+    { id: "a", service: "אולם", price: 20000, cost: 15000, cost_paid: { date: "2026-11-01", amount: 15000, method: "transfer" } },
+    { id: "b", service: "צילום", price: 8000, cost: 6000 },
+    { id: "c", service: "הפקה", price: 4000 },
+  ]);
+  const b = balanceOf(L({ id: "e", money_items: items, money_plan: plan([10000, "2026-11-01", 10000], [22000, "2026-12-01"]) }));
+  assert.deepEqual([b.total, b.cost, b.profit, b.paid, b.owedToUs, b.costPaid, b.weOwe], [32000, 21000, 11000, 10000, 22000, 15000, 6000]);
+  assert.deepEqual(b.unpaidCosts.map((i) => i.id), ["b"]);
+  const none = balanceOf(L({ id: "f", price: 12000 })); // בלי שורות: מחיר הליד, בלי עלויות
+  assert.deepEqual([none.total, none.cost, none.profit], [12000, 0, 12000]);
+});
+ok("סיכום חודשי: הכנסות ועלויות לפי חודש האירוע, הוצאות לפי התאריך שלהן; רווח נקי", () => {
+  const leads = [
+    L({ id: "1", event_date: "2026-11-10", money_items: JSON.stringify([{ id: "a", service: "s", price: 30000, cost: 20000 }]) }),
+    L({ id: "2", event_date: "2026-11-20", price: 10000 }),
+    L({ id: "3", event_date: "2026-12-05", money_items: JSON.stringify([{ id: "a", service: "s", price: 5000, cost: 1000 }]) }),
+    L({ id: "4", event_date: "2026-11-15", status: "talk", price: 99999 }), // לא סגור
+    L({ id: "5", event_date: "2027-01-03", price: 7000 }),
+  ];
+  const exp = [{ date: "2026-11-03", amount: 1500 }, { date: "2026-12-30", amount: 500 }, { date: "bad", amount: 9 }];
+  const all = monthlyBalance(leads, exp);
+  const nov = all.find((r) => r.month === "2026-11")!;
+  assert.deepEqual([nov.events, nov.income, nov.supplierCost, nov.expenses, nov.net], [2, 40000, 20000, 1500, 18500]);
+  const dec = all.find((r) => r.month === "2026-12")!;
+  assert.deepEqual([dec.income, dec.supplierCost, dec.expenses, dec.net], [5000, 1000, 500, 3500]);
+  const y = monthlyBalance(leads, exp, 2026);
+  assert.equal(y.length, 12); assert.ok(!y.some((r) => r.month.startsWith("2027")));
+  assert.equal(y[0].net, 0);
+});
+ok("פתוחים: מי חייב לנו ולמי אנחנו חייבים, לפי תאריך האירוע; ליד שלא נסגר לא נכלל", () => {
+  const leads = [
+    L({ id: "late", event_date: "2027-02-01", money_items: JSON.stringify([{ id: "a", service: "s", price: 1000, cost: 600 }]) }),
+    L({ id: "early", event_date: "2026-12-01", money_items: JSON.stringify([{ id: "a", service: "s", price: 2000, cost: 900, cost_paid: { date: "x", amount: 900, method: "cash" } }]), money_plan: plan([2000, "2026-11-01", 2000]) }),
+    L({ id: "open", status: "quote", price: 5000 }),
+  ];
+  const o = openBalances(leads);
+  assert.deepEqual(o.owedToUs.map((x) => [x.lead.id, x.amount]), [["late", 1000]]);
+  assert.deepEqual(o.weOwe.map((x) => [x.lead.id, x.amount]), [["late", 600]]);
 });
 console.log(`\nכל ${n} בדיקות הכספים עברו`);

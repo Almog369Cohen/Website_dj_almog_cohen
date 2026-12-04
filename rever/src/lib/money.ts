@@ -1,4 +1,4 @@
-import type { Lead, MoneyItem, MoneyPay } from "./types";
+import type { Expense, Lead, MoneyItem, MoneyPay } from "./types";
 
 /**
  * כספים מכרטיס הלקוח: הסכומים שרבר מציגים + תוכנית תשלומים עם רישום מה שולם.
@@ -85,4 +85,71 @@ export function keepPaid(next: unknown, prev: unknown): string | null {
   } catch {
     return typeof prev === "string" ? prev : null;
   }
+}
+
+
+/* ───────── מאזן (מנהלים בלבד) ───────── */
+
+/**
+ * מאזן של אירוע אחד: מה הלקוח משלם, כמה עולים הספקים (cost בכל שורה), ומה נשאר לנו.
+ * owedToUs = מה שהלקוח עוד חייב. weOwe = עלויות ספקים שעוד לא סומנו כשולמו.
+ */
+export function balanceOf(l: Lead, now = today()) {
+  const m = moneyOf(l, now);
+  const cost = m.items.reduce((s, i) => s + (Number(i.cost) || 0), 0);
+  const costPaid = m.items.reduce((s, i) => s + (i.cost_paid ? Number(i.cost_paid.amount) || 0 : 0), 0);
+  const unpaid = m.items.filter((i) => (Number(i.cost) || 0) > 0 && !i.cost_paid);
+  return {
+    total: m.total,
+    cost,
+    profit: m.total - cost,
+    paid: m.paid,
+    owedToUs: m.remaining,
+    costPaid,
+    weOwe: unpaid.reduce((s, i) => s + (Number(i.cost) || 0), 0),
+    unpaidCosts: unpaid,
+  };
+}
+
+export interface MonthBalance { month: string; events: number; income: number; supplierCost: number; expenses: number; net: number }
+
+/**
+ * סיכום חודשי. הכנסות ועלויות ספקים לפי חודש האירוע; הוצאות העסק לפי התאריך שלהן.
+ * net = הכנסות − עלויות ספקים − הוצאות העסק. year: רק חודשי השנה הזו (כולם, גם בלי תנועה).
+ */
+export function monthlyBalance(leads: Lead[], expenses: Pick<Expense, "date" | "amount">[], year?: number): MonthBalance[] {
+  const m = new Map<string, MonthBalance>();
+  const row = (month: string) => m.get(month) ?? (m.set(month, { month, events: 0, income: 0, supplierCost: 0, expenses: 0, net: 0 }), m.get(month)!);
+  if (year) for (let i = 1; i <= 12; i++) row(`${year}-${String(i).padStart(2, "0")}`);
+  for (const l of leads) {
+    if (l.status !== "won" || !l.event_date) continue;
+    const key = l.event_date.slice(0, 7);
+    if (year && !key.startsWith(String(year))) continue;
+    const b = balanceOf(l);
+    const r = row(key);
+    r.events++;
+    r.income += b.total;
+    r.supplierCost += b.cost;
+  }
+  for (const e of expenses) {
+    const key = String(e.date ?? "").slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(key) || (year && !key.startsWith(String(year)))) continue;
+    row(key).expenses += Number(e.amount) || 0;
+  }
+  for (const r of m.values()) r.net = r.income - r.supplierCost - r.expenses;
+  return [...m.values()].sort((a, b) => a.month.localeCompare(b.month));
+}
+
+/** כסף שמגיע לנו (לקוחות עם יתרה) וכסף שאנחנו חייבים (עלויות ספקים שלא שולמו) */
+export function openBalances(leads: Lead[]) {
+  const owedToUs: { lead: Lead; amount: number }[] = [];
+  const weOwe: { lead: Lead; item: MoneyItem; amount: number }[] = [];
+  for (const l of leads) {
+    if (l.status !== "won") continue;
+    const b = balanceOf(l);
+    if (b.owedToUs > 0) owedToUs.push({ lead: l, amount: b.owedToUs });
+    for (const i of b.unpaidCosts) weOwe.push({ lead: l, item: i, amount: Number(i.cost) || 0 });
+  }
+  const byDate = (a: { lead: Lead }, b: { lead: Lead }) => (a.lead.event_date ?? "9").localeCompare(b.lead.event_date ?? "9");
+  return { owedToUs: owedToUs.sort(byDate), weOwe: weOwe.sort(byDate) };
 }

@@ -53,9 +53,9 @@ export function demoDB(): DB {
       venue: "אולם הגן", status: "won", price: 30000, last_contact: at(-5), created_at: at(-60),
       money_items: JSON.stringify([
         { id: "mi1", service: "הפקה וניהול האירוע", supplier: "רבר הפקות", price: 9000, show_client: true },
-        { id: "mi2", service: "צילום", supplier: "סטודיו לדוגמה", price: 8000, show_client: true },
-        { id: "mi3", service: "דיג׳יי", supplier: "די ג׳יי לדוגמה", price: 8000, show_client: true },
-        { id: "mi4", service: "תאורה והגברה", supplier: "תאורה והגברה", price: 5000, show_client: true },
+        { id: "mi2", service: "צילום", supplier: "סטודיו לדוגמה", price: 8000, show_client: true, cost: 6000, cost_paid: { date: day(-5), amount: 6000, method: "transfer" } },
+        { id: "mi3", service: "דיג׳יי", supplier: "די ג׳יי לדוגמה", price: 8000, show_client: true, cost: 6500 },
+        { id: "mi4", service: "תאורה והגברה", supplier: "תאורה והגברה", price: 5000, show_client: true, cost: 3800 },
       ]),
       money_plan: JSON.stringify([
         { id: "mp1", name: "מקדמה", amount: 10000, due: monthsAgo(1), paid: { date: monthsAgo(1), amount: 10000, method: "transfer" } },
@@ -80,7 +80,11 @@ export function demoDB(): DB {
     ],
     templates: DEFAULT_TEMPLATES,
     payments: [],
-    expenses: [],
+    expenses: [
+      { id: "x1", date: day(-20), amount: 4500, category: "שכירות", supplier: "משרד לדוגמה" },
+      { id: "x2", date: day(-12), amount: 1800, category: "שיווק ופרסום", supplier: "קמפיין לדוגמה" },
+      { id: "x3", date: day(-3), amount: 650, category: "רכב ודלק", supplier: "" },
+    ],
     docs: [],
     settings: [{ id: "main", business_name: "רבר הפקות", owner_name: "גל", whatsapp_mode: "link", vat_rate: 18, contact_phone: "050-0000000",
       calendar_cats: JSON.stringify([{ id: "k_tour", label: "סיור באולם", color: "blue" }, { id: "k_team", label: "צוות", color: "gray" }]) }],

@@ -14,6 +14,7 @@ const NAV: { href: string; e: string; label: string; perm?: Perm }[] = [
   { href: "/calendar", e: "📅", label: "יומן" },
   { href: "/events", e: "📋", label: "אירועים" },
   { href: "/finance", e: "💰", label: "כספים", perm: "finance" },
+  { href: "/balance", e: "📊", label: "מאזן", perm: "finance" },
   { href: "/messages", e: "💬", label: "הודעות" },
   { href: "/settings", e: "⚙️", label: "הגדרות", perm: "settings" },
 ];
@@ -94,7 +95,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {error && <div className="banner err">לא הצלחתי לטעון נתונים: {error}</div>}
           {blocked ? (
             <div className="card empty">
-              🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות.
+              {navItem?.perm === "finance" || navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}
               <div style={{ marginTop: 12 }}>
                 <Link className="link" href="/today">
                   חזרה למסך היום
