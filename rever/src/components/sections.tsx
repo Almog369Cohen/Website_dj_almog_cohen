@@ -83,7 +83,7 @@ export function Closing({ photo = false }: { photo?: boolean }) {
         </nav>
         {SHOW_TODO && <p className="preview-note">תצוגה מקדימה. כל מה שמסומן <Todo>בירוק</Todo> מחכה לפרטים או לאישור מ-REVER.</p>}
         <div>
-          {brand.nameHe} | <span lang="en">{brand.fullName}</span> · גל וליאל, המייסדים · <a href={brand.instagram} target="_blank" rel="noopener" dir="ltr">{brand.instagramHandle}</a> <Todo>· אזור שירות</Todo> · <Link href="/privacy/">פרטיות</Link> · <Link href="/accessibility/">הצהרת נגישות</Link>
+          {brand.nameHe} | <span lang="en">{brand.fullName}</span> · גל כליף וליאל בכור, המייסדים · <a href={brand.instagram} target="_blank" rel="noopener" dir="ltr">{brand.instagramHandle}</a> <Todo>· אזור שירות</Todo> · <Link href="/privacy/">פרטיות</Link> · <Link href="/accessibility/">הצהרת נגישות</Link>
         </div>
       </div>
       <div className="bigmark" aria-hidden="true"><span lang="en" id="bigmark">REVER</span></div>

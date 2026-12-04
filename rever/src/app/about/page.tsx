@@ -13,7 +13,7 @@ export default function About() {
   return (
     <>
       <main id="main" data-wa={m.wa}>
-        <PageHero title="גל וליאל, המייסדים של REVER" answer={`גל וליאל הקימו את REVER, ומפיקים חתונות ואירועים כבר ${brand.years} שנים. הם אלה שעונים לכם בוואטסאפ, ואיתם צוות שעובד בשטח ביום האירוע.`} crumbs={crumbs} photo={m.photo} />
+        <PageHero title="גל וליאל, המייסדים של REVER" answer={`גל כליף וליאל בכור הקימו את REVER, ומפיקים חתונות ואירועים כבר ${brand.years} שנים. הם אלה שעונים לכם בוואטסאפ, ואיתם צוות שעובד בשטח ביום האירוע.`} crumbs={crumbs} photo={m.photo} />
         <Founders intro={false} />
         <div className="page-body wrap">
           <div className="prose">

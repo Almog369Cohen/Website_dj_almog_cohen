@@ -193,7 +193,7 @@ export function Founders({ intro = true }: { intro?: boolean }) {
               <Pic name={f.photo} alt={f.alt} sizes="(min-width: 1024px) 28vw, 78vw" />
             </div>
             <p className="f-name" data-rise id={intro ? undefined : f.id}>{f.name}</p>
-            <span className="f-role">{f.role}</span>
+            <span className="f-role">{f.full} · {f.role}</span>
             <p className="f-line"><Todo>משפט אישי של {f.name}: למה הוא עושה את זה</Todo></p>
           </article>
         ))}
