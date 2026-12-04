@@ -1,7 +1,10 @@
 // כספים מכרטיס הלקוח: סה"כ / שולם / נותר, תשלומים שמגיעים, סיכום חודשי, ושמירת "שולם"
 import assert from "node:assert/strict";
 import { byMonth, duePays, keepPaid, moneyOf, planRevealsHidden } from "../src/lib/money";
-import type { Lead } from "../src/lib/types";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { clientView } from "../src/lib/portal";
+import type { DB, EventPlan, Lead } from "../src/lib/types";
 
 const L = (p: Partial<Lead> & { id: string }) => ({ name: p.id, phone: "0", event_type: "חתונה", source: "x", status: "won", created_at: "x", ...p }) as Lead;
 const items = (...prices: number[]) => JSON.stringify(prices.map((price, i) => ({ id: "i" + i, service: "s" + i, price })));
@@ -43,5 +46,20 @@ ok("התראה לצוות: תוכנית שחושפת שורה מוסתרת", () 
   assert.equal(planRevealsHidden({ money_items: mi([20000], [2000, false]), money_plan: undefined }), false); // אין תוכנית
   assert.equal(planRevealsHidden({ money_items: mi([20000], [500, true, ""], [2000, false]), money_plan: P(20500) }), true); // שורה בלי שם שירות לא נחשבת גלויה
   assert.equal(planRevealsHidden({ money_items: mi([20000], [500, true, ""], [2000, false]), money_plan: P(20000) }), false);
+});
+ok("עלות פנימית: לא משנה את מה שהלקוח משלם, ולא מגיעה לדף הלקוח בשני השרתים", () => {
+  const lead = L({ id: "c", name: "דנה ויובל", money_items: JSON.stringify([{ id: "i1", service: "צילום", supplier: "סטודיו", price: 9000, cost: 7777, cost_paid: { date: "2026-11-02", amount: 7777, method: "bit", note: "סוד-ספק" } }]), money_plan: plan([9000, "2026-12-01"]) });
+  const m = moneyOf(lead);
+  assert.deepEqual([m.total, m.remaining], [9000, 9000]);
+  const plan0 = { id: "c", portal_enabled: true } as EventPlan;
+  const db = { payments: [], docs: [], settings: [{ id: "main", business_name: "רבר" }], members: [] } as unknown as Pick<DB, "payments" | "docs" | "settings" | "members">;
+  const ctx: Record<string, unknown> = {};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx);
+  for (const v of [clientView({ lead, plan: plan0, db }), (ctx.clientView_ as (...a: unknown[]) => unknown)(lead, plan0, [], [], db.settings, [])]) {
+    const flat = JSON.stringify(v);
+    for (const secret of ["7777", "סוד-ספק", "cost", "bit"]) assert.ok(!flat.includes(secret), "דלף ללקוח: " + secret);
+    assert.ok(flat.includes("9000"));
+  }
 });
 console.log(`\nכל ${n} בדיקות הכספים עברו`);

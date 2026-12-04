@@ -40,7 +40,11 @@ export interface Lead {
   created_at: string;
 }
 export interface Contact { id: string; name: string; role?: string; phone?: string }
-export interface MoneyItem { id: string; service: string; supplier?: string; price: number; show_client?: boolean }
+/**
+ * שורת כסף בכרטיס הלקוח. price = מה שהלקוח משלם (ומה שהוא רואה).
+ * cost / cost_paid = כמה רבר משלמים לספק ומתי שולם: פנימי, מנהלים בלבד, לא נשלח ללקוח אף פעם.
+ */
+export interface MoneyItem { id: string; service: string; supplier?: string; price: number; show_client?: boolean; cost?: number; cost_paid?: MoneyPaid }
 export type PayMethod = "transfer" | "cash" | "check" | "bit" | "credit" | "other";
 export const PAY_METHODS: Record<PayMethod, string> = { transfer: "העברה", cash: "מזומן", check: "צ׳ק", bit: "ביט", credit: "אשראי", other: "אחר" };
 export interface MoneyPaid { date: string; amount: number; method: PayMethod; note?: string }

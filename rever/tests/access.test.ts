@@ -119,7 +119,7 @@ async function main() {
     assert.equal(tables.leads[0].contacts, c); assert.equal(tables.leads[0].price, 20000);
   });
   await ok("כספים בכרטיס: בלי מחירים לא מקבלים ולא משנים; מחירים בלי כספים לא מסמנים 'שולם'", async () => {
-    const MI = JSON.stringify([{ id: "i1", service: "אולם", price: 20000 }]);
+    const MI = JSON.stringify([{ id: "i1", service: "אולם", price: 20000, cost: 14000, cost_paid: { date: "2026-11-01", amount: 14000, method: "transfer" } }]);
     const MP = JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000, paid: { date: "2026-11-01", amount: 5000, method: "transfer" } }, { id: "p2", name: "סופי", amount: 15000 }]);
     Object.assign(tables.leads[0], { money_items: MI, money_plan: MP });
     const d = await readAll(pub("sapir"));

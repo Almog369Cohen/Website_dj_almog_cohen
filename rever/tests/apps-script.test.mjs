@@ -128,8 +128,8 @@ ok("אנשי קשר נוספים נשמרים בגיליון בעמודה משל
   assert.equal(ctx.readTable_("leads")[0].contacts, c);
   assert.ok(sheets["לידים"].rows[0].includes("אנשי קשר נוספים"));
 });
-ok("כספים בכרטיס: בלי מחירים לא מקבלים ולא משנים", () => {
-  const MI = JSON.stringify([{ id: "i1", service: "אולם", price: 20000 }]);
+ok("כספים בכרטיס (כולל עלות פנימית): עובד תפעול לא מקבל ולא משנה", () => {
+  const MI = JSON.stringify([{ id: "i1", service: "אולם", price: 20000, cost: 14000, cost_paid: { date: "2026-11-01", amount: 14000, method: "transfer" } }]);
   call({ action: "upsert", token: gal, table: "leads", row: { ...ctx.readTable_("leads")[0], money_items: MI } });
   const row = call({ action: "load", token: sapir }).db.leads[0];
   assert.equal(row.money_items, undefined);

@@ -14,6 +14,8 @@ export function MoneyPanel({ l }: { l: Lead }) {
   const { updateLead, log, can, toast } = useStore();
   const m = moneyOf(l);
   const [paying, setPaying] = useState<MoneyPay | null>(null);
+  const [payingCost, setPayingCost] = useState<MoneyItem | null>(null);
+  const totalCost = m.items.reduce((s, i) => s + (Number(i.cost) || 0), 0);
   const today = new Date().toISOString().slice(0, 10);
   const canMark = can("finance");
 
@@ -57,6 +59,8 @@ export function MoneyPanel({ l }: { l: Lead }) {
                 <th>שירות</th>
                 <th>ספק</th>
                 <th>מחיר</th>
+                {canMark && <th title="כמה רבר משלמים לספק. פנימי: הלקוח לא רואה">עלות (פנימי)</th>}
+                {canMark && <th>שולם לספק</th>}
                 <th title="להציג בדף הלקוח">ללקוח</th>
                 <th></th>
               </tr>
@@ -73,6 +77,33 @@ export function MoneyPanel({ l }: { l: Lead }) {
                   <td>
                     <input className="cell" type="number" inputMode="numeric" defaultValue={i.price || ""} onBlur={(e) => Number(e.target.value || 0) !== i.price && setItem(i.id, { price: Number(e.target.value) || 0 })} />
                   </td>
+                  {canMark && (
+                    <td>
+                      <input
+                        className="cell"
+                        type="number"
+                        inputMode="numeric"
+                        aria-label={`עלות ${i.service}`}
+                        defaultValue={i.cost || ""}
+                        onBlur={(e) => (Number(e.target.value) || undefined) !== (i.cost || undefined) && setItem(i.id, { cost: Number(e.target.value) || undefined })}
+                      />
+                    </td>
+                  )}
+                  {canMark && (
+                    <td>
+                      {i.cost_paid ? (
+                        <button className="tag t-green" title={`${PAY_METHODS[i.cost_paid.method]} · ${shortDate(i.cost_paid.date)}`} onClick={() => confirm("לבטל את הסימון ששולם לספק?") && setItem(i.id, { cost_paid: undefined })}>
+                          ✓ {nis(i.cost_paid.amount)}
+                        </button>
+                      ) : i.cost ? (
+                        <button className="btn sm" onClick={() => setPayingCost(i)}>
+                          סימון ששולם
+                        </button>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                  )}
                   <td>
                     <label className="switch">
                       <input type="checkbox" checked={i.show_client !== false} onChange={(e) => setItem(i.id, { show_client: e.target.checked })} />
@@ -96,6 +127,16 @@ export function MoneyPanel({ l }: { l: Lead }) {
                   <td>
                     <b>{nis(m.total)}</b>
                   </td>
+                  {canMark && (
+                    <td>
+                      <b>{nis(totalCost)}</b>
+                    </td>
+                  )}
+                  {canMark && (
+                    <td>
+                      <b style={{ color: m.total - totalCost >= 0 ? "var(--green)" : "var(--red)" }}>רווח {nis(m.total - totalCost)}</b>
+                    </td>
+                  )}
                   <td colSpan={2}></td>
                 </tr>
               </tfoot>
@@ -217,6 +258,17 @@ export function MoneyPanel({ l }: { l: Lead }) {
             if (paid) await log(l.id, "payment", `💳 נרשם תשלום: ${paying.name || "תשלום"} ${nis(paid.amount)} (${PAY_METHODS[paid.method]})`);
             toast(paid ? "התשלום נרשם ✓" : "הסימון בוטל");
             setPaying(null);
+          }}
+        />
+      )}
+      {payingCost && (
+        <PaidModal
+          pay={{ id: payingCost.id, name: `תשלום לספק: ${payingCost.supplier || payingCost.service}`, amount: Number(payingCost.cost) || 0, paid: payingCost.cost_paid }}
+          onClose={() => setPayingCost(null)}
+          onSave={async (paid) => {
+            await setItem(payingCost.id, { cost_paid: paid ?? undefined });
+            toast(paid ? "נרשם ששולם לספק ✓" : "הסימון בוטל");
+            setPayingCost(null);
           }}
         />
       )}
