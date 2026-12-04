@@ -44,7 +44,7 @@ export interface Contact { id: string; name: string; role?: string; phone?: stri
  * שורת כסף בכרטיס הלקוח. price = מה שהלקוח משלם (ומה שהוא רואה).
  * cost / cost_paid = כמה רבר משלמים לספק ומתי שולם: פנימי, מנהלים בלבד, לא נשלח ללקוח אף פעם.
  */
-export interface MoneyItem { id: string; service: string; supplier?: string; price: number; show_client?: boolean; cost?: number; cost_paid?: MoneyPaid }
+export interface MoneyItem { id: string; service: string; supplier?: string; supplier_id?: string; price: number; show_client?: boolean; cost?: number; cost_paid?: MoneyPaid }
 export type PayMethod = "transfer" | "cash" | "check" | "bit" | "credit" | "other";
 export const PAY_METHODS: Record<PayMethod, string> = { transfer: "העברה", cash: "מזומן", check: "צ׳ק", bit: "ביט", credit: "אשראי", other: "אחר" };
 export interface MoneyPaid { date: string; amount: number; method: PayMethod; note?: string }
@@ -212,7 +212,11 @@ export interface EventPlan {
   updated_at?: string;
 }
 export interface TimelineItem { id: string; time: string; title: string; who?: string; show_client?: boolean }
-export interface Supplier { id: string; role: string; name: string; phone?: string; cost?: number; confirmed?: boolean; category?: string; show_client?: boolean }
+/**
+ * ספק באירוע. supplier_id = הספק בקטלוג (להיסטוריה אמינה, לא לפי שם).
+ * cost / contract_url / contract_note: מנהלים בלבד (השרת מסיר ושומר אותם), והזוג לא מקבל אותם אף פעם.
+ */
+export interface Supplier { id: string; role: string; name: string; phone?: string; cost?: number; confirmed?: boolean; category?: string; show_client?: boolean; supplier_id?: string; contract_url?: string; contract_note?: string }
 export interface PlanPayment { id: string; name: string; amount: number; due?: string }
 export type PortalSection = "status" | "tasks" | "timeline" | "payments" | "suppliers" | "details";
 export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string }[] = [
@@ -238,7 +242,11 @@ export const SUPPLIER_CATEGORIES = [
  * ספק בקטלוג של רבר. phone ו-notes פנימיים (לצוות בלבד).
  * מה שהזוג רואה כשמציעים לו ספק (שם, קטגוריה, אינסטגרם) נקבע בדף הלקוח, לא כאן.
  */
-export interface CatalogSupplier { id: string; category: string; name: string; instagram?: string; phone?: string; notes?: string; active: boolean }
+export interface CatalogSupplier {
+  id: string; category: string; name: string; instagram?: string; phone?: string; notes?: string; active: boolean;
+  /** חוזה כללי (קישור ל-Drive/PDF), הערה ותוקף. מנהלים בלבד */
+  contract_url?: string; contract_note?: string; contract_until?: string;
+}
 
 export interface DB {
   leads: Lead[];

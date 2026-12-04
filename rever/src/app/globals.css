@@ -454,3 +454,13 @@ pre{max-width:100%;overflow-x:auto}
 .cat-name a{font-size:13px;text-decoration:none}
 .cat-name small{flex-basis:100%;font-size:12.5px}
 .cat-sw{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+
+/* כרטיס ספק וחוזים באירוע */
+.cat-link{color:inherit;text-decoration:none}
+.cat-link:hover b{text-decoration:underline}
+a.sup-row{text-decoration:none}
+.ev-links{margin-top:20px}
+.evl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line2)}
+.evl-name{flex:1;min-width:150px}
+.evl-contract{display:flex;gap:8px;align-items:center;flex-basis:100%;flex-wrap:wrap}
+.evl-contract input{flex:1;min-width:180px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:7px 10px}

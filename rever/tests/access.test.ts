@@ -229,13 +229,30 @@ async function main() {
   await ok("קטלוג ספקים: עובד תפעול מוסיף ורואה (כולל טלפון פנימי); מוחק רק עם הרשאת מחיקה; הצעה לזוג נשמרת", async () => {
     tables.suppliers = [];
     await writeRow(pub("sapir"), "suppliers", { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, hack: "x" });
-    assert.deepEqual(tables.suppliers[0], { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true });
+    assert.deepEqual(tables.suppliers[0], { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, contract_url: null, contract_note: null, contract_until: null }); // חוזה: רק מנהל כותב
     assert.equal((await readAll(pub("arad"))).suppliers[0].phone, "050-1");
     await denied(deleteRow(pub("sapir"), "suppliers", "sp1"));
     await writeRow(pub("arad"), "event_plans", { ...tables.event_plans[0], suggested_suppliers: "[\"sp1\"]" });
     assert.equal(tables.event_plans[0].suggested_suppliers, "[\"sp1\"]");
     await deleteRow(pub("gal"), "suppliers", "sp1");
     assert.equal(tables.suppliers.length, 0);
+  });
+  await ok("חוזים: רק מנהל רואה וכותב (קטלוג + ספקי האירוע); עובד תפעול לא מקבל ולא מוחק אותם", async () => {
+    tables.suppliers = [];
+    await writeRow(pub("gal"), "suppliers", { id: "sp9", category: "dj", name: "די ג'יי", active: true, contract_url: "https://drive/c", contract_note: "10% הנחה", contract_until: "2027-12-31" });
+    const ops = (await readAll(pub("arad"))).suppliers[0];
+    for (const k of ["contract_url", "contract_note", "contract_until"]) assert.equal(k in ops, false, k);
+    assert.equal((await readAll(pub("gal"))).suppliers[0].contract_url, "https://drive/c");
+    await writeRow(pub("arad"), "suppliers", { ...ops, name: "די ג'יי חדש", contract_url: "https://evil" });
+    assert.deepEqual([tables.suppliers[0].name, tables.suppliers[0].contract_url, tables.suppliers[0].contract_until], ["די ג'יי חדש", "https://drive/c", "2027-12-31"]);
+    // ספקי האירוע: חוזה + עלות
+    tables.event_plans = [{ id: "L1", suppliers: JSON.stringify([{ id: "s1", name: "די ג'יי", supplier_id: "sp9", cost: 8000, contract_url: "https://drive/e", contract_note: "מקדמה 30%" }]) }];
+    const seen = JSON.parse((await readAll(pub("sapir"))).event_plans[0].suppliers!)[0];
+    for (const k of ["cost", "contract_url", "contract_note"]) assert.equal(k in seen, false, k);
+    assert.equal(seen.supplier_id, "sp9");
+    await writeRow(pub("sapir"), "event_plans", { id: "L1", suppliers: JSON.stringify([{ ...seen, confirmed: true, contract_url: "https://evil" }]) });
+    const kept = JSON.parse(String(tables.event_plans[0].suppliers))[0];
+    assert.deepEqual([kept.confirmed, kept.cost, kept.contract_url, kept.contract_note], [true, 8000, "https://drive/e", "מקדמה 30%"]);
   });
   await ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) נזרקים", async () => {
     await writeRow(pub("gal"), "event_plans", { id: "L1", must_songs: "x", no_songs: "y", moments: "{}", equipment: "{}" });

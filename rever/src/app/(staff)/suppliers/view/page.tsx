@@ -1,0 +1,187 @@
+"use client";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useStore } from "@/lib/store";
+import { contractState, instagramUrl, supplierHistory } from "@/lib/catalog";
+import { nis, shortDate, todayYmd } from "@/lib/format";
+import { SUPPLIER_CATEGORIES } from "@/lib/types";
+import { SupplierModal } from "@/components/SupplierModal";
+
+export default function SupplierViewPage() {
+  return (
+    <Suspense>
+      <SupplierView />
+    </Suspense>
+  );
+}
+
+const STATUS_TAG = { נסגר: "t-green", הוצע: "t-gold", בוטל: "t-gray" } as const;
+
+/** כרטיס ספק: פרטים, חוזה כללי (מנהלים), וכל האירועים שהוצע או נסגר בהם */
+function SupplierView() {
+  const id = useSearchParams().get("id") ?? "";
+  const { db, can } = useStore();
+  const router = useRouter();
+  const admin = can("finance");
+  const [editing, setEditing] = useState(false);
+  const s = db.suppliers.find((x) => x.id === id);
+  if (!s)
+    return (
+      <div className="card empty">
+        הספק לא נמצא בקטלוג.{" "}
+        <Link className="link" href="/suppliers">
+          לקטלוג הספקים
+        </Link>
+      </div>
+    );
+  const cat = SUPPLIER_CATEGORIES.find((c) => c.id === s.category);
+  const h = supplierHistory(db, s);
+  const cs = contractState(s.contract_until, todayYmd());
+
+  return (
+    <>
+      <div className="crumb">
+        <Link href="/suppliers">קטלוג ספקים</Link> › {s.name}
+      </div>
+      <div className="top">
+        <div>
+          <h1>
+            {cat?.icon} {s.name} {!s.active && <span className="tag t-gray">לא פעיל</span>}
+          </h1>
+          <div className="sub">{cat?.label}</div>
+        </div>
+        <button className="btn ml" onClick={() => setEditing(true)}>
+          ✏️ עריכה
+        </button>
+      </div>
+
+      <div className="kpis kpis4">
+        <div className="kpi">
+          <div className="l">נסגר באירועים</div>
+          <div className="v">{h.closed}</div>
+          <small>{h.suggested ? `ועוד ${h.suggested} שהוצע בהם` : " "}</small>
+        </div>
+        {admin && (
+          <>
+            <div className="kpi">
+              <div className="l">סה״כ ללקוחות</div>
+              <div className="v">{nis(h.price)}</div>
+              <small>מאירועים שנסגרו</small>
+            </div>
+            <div className="kpi">
+              <div className="l">סה״כ שילמנו לו</div>
+              <div className="v">{nis(h.cost)}</div>
+              <small>עלות לרבר</small>
+            </div>
+            <div className="kpi">
+              <div className="l">רווח מעבודה איתו</div>
+              <div className="v" style={{ color: h.price - h.cost >= 0 ? "var(--green)" : "var(--red)" }}>{nis(h.price - h.cost)}</div>
+              <small>&nbsp;</small>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="bal-grid">
+        <div className="card">
+          <h2>🗂️ היסטוריה</h2>
+          {!h.rows.length && <div className="muted">עוד לא הוצע או נסגר באף אירוע.</div>}
+          {h.rows.length > 0 && (
+            <div className="tablewrap">
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>תאריך</th>
+                    <th>זוג / אירוע</th>
+                    <th>סטטוס</th>
+                    {admin && <th>מחיר ללקוח</th>}
+                    {admin && <th>עלות</th>}
+                    {admin && <th>חוזה</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {h.rows.map((r) => (
+                    <tr key={r.lead.id} className="clickrow" onClick={() => router.push(`/events/view?id=${r.lead.id}#suppliers`)}>
+                      <td>{r.date ? shortDate(r.date) : "—"}</td>
+                      <td>
+                        <Link className="link" href={`/events/view?id=${r.lead.id}#suppliers`} onClick={(e) => e.stopPropagation()}>
+                          {r.lead.name}
+                        </Link>{" "}
+                        <small className="muted">· {r.lead.event_type}</small>
+                      </td>
+                      <td>
+                        <span className={"tag " + STATUS_TAG[r.status]}>{r.status}</span>
+                      </td>
+                      {admin && <td>{r.price ? nis(r.price) : "—"}</td>}
+                      {admin && <td>{r.cost ? nis(r.cost) : "—"}</td>}
+                      {admin && (
+                        <td>
+                          {r.contract_url ? (
+                            <a className="link" href={r.contract_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                              📄 פתיחה
+                            </a>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          <div className="card">
+            <h2>📇 פרטים</h2>
+            {s.instagram && (
+              <div className="trow">
+                <span>אינסטגרם</span>
+                <a className="link ml" dir="ltr" href={instagramUrl(s.instagram)} target="_blank" rel="noreferrer">
+                  @{s.instagram}
+                </a>
+              </div>
+            )}
+            {s.phone && (
+              <div className="trow">
+                <span>טלפון (פנימי)</span>
+                <a className="link ml" dir="ltr" href={`tel:${s.phone}`}>
+                  {s.phone}
+                </a>
+              </div>
+            )}
+            {s.notes && <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>📝 {s.notes}</p>}
+            {!s.instagram && !s.phone && !s.notes && <div className="muted">אין פרטים נוספים.</div>}
+          </div>
+          {admin && (
+            <div className="card">
+              <h2>
+                📄 חוזה כללי <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>מנהלים בלבד</span>
+              </h2>
+              {s.contract_url ? (
+                <a className="btn" href={s.contract_url} target="_blank" rel="noreferrer">
+                  פתיחת החוזה
+                </a>
+              ) : (
+                <div className="muted">לא צורף חוזה. מוסיפים קישור ב"עריכה".</div>
+              )}
+              {s.contract_until && (
+                <div className="trow" style={{ marginTop: 8 }}>
+                  <span>בתוקף עד</span>
+                  <b className="ml" style={{ color: cs === "expired" ? "var(--red)" : cs === "soon" ? "var(--orange)" : undefined }}>
+                    {shortDate(s.contract_until)} {cs === "expired" ? "· פג תוקף" : cs === "soon" ? "· פג בקרוב" : ""}
+                  </b>
+                </div>
+              )}
+              {s.contract_note && <p className="muted" style={{ fontSize: 14, marginTop: 8 }}>{s.contract_note}</p>}
+            </div>
+          )}
+        </div>
+      </div>
+      {editing && <SupplierModal s={s} isNew={false} canDelete={can("delete")} onClose={() => setEditing(false)} onDeleted={() => router.push("/suppliers")} />}
+    </>
+  );
+}

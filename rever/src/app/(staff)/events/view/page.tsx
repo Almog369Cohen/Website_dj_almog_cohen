@@ -8,6 +8,7 @@ import { DOC_STATUS, DOC_TYPES, PORTAL_SECTIONS, SUPPLIER_CATEGORIES } from "@/l
 import { copyText, nis, relDay, shortDate, uid } from "@/lib/format";
 import { Checklist } from "@/components/Checklist";
 import { CatalogPanel } from "@/components/CatalogPanel";
+import { EventSupplierLinks } from "@/components/EventSupplierLinks";
 import { AFTER_STEPS, CHECKS, byTime, daysUntil, planOf, planView, readiness, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
 import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, DEFAULT_SECTIONS, allocatePlan, clientPath, newPortalCode, newPortalToken, portalPath } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
@@ -130,6 +131,7 @@ function EventCard({ l }: { l: Lead }) {
         <>
           <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
           <SuppliersTab v={v} onChange={(s) => savePlan({ suppliers: JSON.stringify(s) })} showCost={can("prices")} />
+          <EventSupplierLinks v={v} fresh={fresh} savePlan={savePlan} />
         </>
       )}
       {tab === "prep" && <PrepTab l={l} v={v} days={days} savePlan={savePlan} fresh={fresh} />}

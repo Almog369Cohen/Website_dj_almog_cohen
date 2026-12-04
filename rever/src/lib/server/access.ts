@@ -15,7 +15,7 @@ const COLUMNS: Record<Table, string[]> = {
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
   settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "active", "created_at"],
-  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active"],
+  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until"],
   event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at"],
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
@@ -36,19 +36,31 @@ export const staleAccess = (row: Record<string, unknown>, prev: Record<string, u
 };
 
 /** עלויות ספקים: מי שאין לו הרשאת מחירים לא מקבל ולא משנה אותן */
+/** שדות בספקי האירוע שרק מנהלים רואים: עלות וחוזה (חוזים מכילים מחירים) */
+const PRIVATE_SUPPLIER = ["cost", "contract_url", "contract_note"];
+/** שדות חוזה בקטלוג הספקים: מנהלים בלבד */
+const CATALOG_PRIVATE = ["contract_url", "contract_note", "contract_until"];
 function stripCosts(json: unknown): string | undefined {
   if (typeof json !== "string") return undefined;
   try {
-    return JSON.stringify((JSON.parse(json) as Record<string, unknown>[]).map(({ cost: _c, ...s }) => s));
+    return JSON.stringify((JSON.parse(json) as Record<string, unknown>[]).map((s) => omit(s, PRIVATE_SUPPLIER)));
   } catch {
     return json;
   }
 }
+/** מי שלא רואה עלות/חוזה ושומר את רשימת הספקים: הערכים הקיימים נשמרים לפי מזהה השורה */
 function keepCosts(next: unknown, prev: unknown): string | null {
   if (typeof next !== "string") return null;
   try {
-    const old = new Map(((prev ? JSON.parse(String(prev)) : []) as { id: string; cost?: number }[]).map((s) => [s.id, s.cost]));
-    return JSON.stringify((JSON.parse(next) as Record<string, unknown>[]).map((s) => ({ ...s, cost: old.get(String(s.id)) })));
+    const old = new Map(((prev ? JSON.parse(String(prev)) : []) as Record<string, unknown>[]).map((s) => [String(s.id), s]));
+    return JSON.stringify(
+      (JSON.parse(next) as Record<string, unknown>[]).map((s) => {
+        const o = old.get(String(s.id));
+        const out = omit(s, PRIVATE_SUPPLIER);
+        for (const k of PRIVATE_SUPPLIER) if (o?.[k] !== undefined) out[k] = o[k];
+        return out;
+      }),
+    );
   } catch {
     return null;
   }
@@ -114,6 +126,7 @@ export async function readAll(me: Member): Promise<DB> {
       if (t === "activities" && !prices) rows = rows.filter((r) => r.kind !== "payment").map((r) => ({ ...r, text: maskMoney(String(r.text)) }));
       if (t === "settings" && me.role !== "admin") rows = rows.map(({ make_webhook_url: _w, ...r }) => r);
       if (t === "event_plans" && !prices) rows = rows.map((r) => ({ ...r, suppliers: stripCosts(r.suppliers) }));
+      if (t === "suppliers" && !prices) rows = rows.map((r) => omit(r, CATALOG_PRIVATE));
       // תוכנית תשלומים בלי התשלומים עצמם נראית כמו "באיחור": רק למי שרואה מחירים וגם כספים
       if (t === "event_plans" && !(prices && finance)) rows = rows.map(({ payment_plan: _pp, ...r }) => r);
       if (t === "event_plans") rows = rows.map((r) => omit(r, memberCan(me, "portal") ? SERVER_ONLY : [...SERVER_ONLY, "portal_token", "portal_code"]));
@@ -163,6 +176,11 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     }
   }
   if (table === "settings" && !("make_webhook_url" in input)) delete row.make_webhook_url;
+  if (table === "suppliers" && !memberCan(me, "prices")) {
+    // חוזה של ספק: רק מנהלים. מי שלא רואה אותו לא יכול גם לשנות או למחוק אותו
+    const { data } = await db.from("suppliers").select("*").eq("id", row.id).maybeSingle();
+    for (const k of CATALOG_PRIVATE) row[k] = data?.[k] ?? null;
+  }
   const plans = memberCan(me, "prices") && memberCan(me, "finance");
   let resetLock = false;
   if (table === "event_plans") {

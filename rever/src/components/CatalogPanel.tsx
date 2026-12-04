@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal } from "./ui";
-import { byCategory, closeSupplier, instagramUrl, suggestedIds, toggleSuggested } from "@/lib/catalog";
+import { byCategory, closeSupplier, instagramUrl, isSame, suggestedIds, toggleSuggested } from "@/lib/catalog";
 import { moneyItems } from "@/lib/money";
 import type { PlanView } from "@/lib/events";
 import { SUPPLIER_CATEGORIES, type CatalogSupplier, type EventPlan, type Lead } from "@/lib/types";
@@ -17,7 +17,7 @@ export function CatalogPanel({ l, v, fresh, savePlan }: { l: Lead; v: PlanView; 
   const suggested = suggestedIds(v.plan);
   const groups = byCategory(db.suppliers, suggested);
   const [closing, setClosing] = useState<CatalogSupplier | null>(null);
-  const isClosed = (s: CatalogSupplier) => v.suppliers.some((x) => x.name === s.name && (x.category ?? "other") === s.category && x.confirmed);
+  const isClosed = (s: CatalogSupplier) => v.suppliers.some((x) => isSame(x, s) && x.confirmed);
 
   return (
     <div className="card cat-panel">
@@ -43,7 +43,9 @@ export function CatalogPanel({ l, v, fresh, savePlan }: { l: Lead; v: PlanView; 
             return (
               <div key={s.id} className="cat-row">
                 <div className="cat-name">
-                  <b>{s.name}</b>
+                  <Link className="cat-link" href={`/suppliers/view?id=${encodeURIComponent(s.id)}`}>
+                    <b>{s.name}</b>
+                  </Link>
                   {s.instagram && (
                     <a className="muted" href={instagramUrl(s.instagram)} target="_blank" rel="noreferrer" dir="ltr">
                       @{s.instagram}

@@ -1,8 +1,10 @@
 "use client";
+import Link from "next/link";
+import { SupplierModal } from "@/components/SupplierModal";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
-import { buildSuppliers, byCategory, instagramHandle, instagramUrl } from "@/lib/catalog";
+import { buildSuppliers, byCategory } from "@/lib/catalog";
 import { fetchSheet, parseCsv } from "@/lib/sheets";
 import { uid } from "@/lib/format";
 import { SUPPLIER_CATEGORIES, type CatalogSupplier } from "@/lib/types";
@@ -51,12 +53,12 @@ export default function SuppliersPage() {
               {g.icon} {g.label} <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>{g.items.length}</span>
             </h2>
             {g.items.map((s) => (
-              <button key={s.id} className={"sup-row" + (s.active ? "" : " off")} onClick={() => setEditing(s)}>
+              <Link key={s.id} href={`/suppliers/view?id=${encodeURIComponent(s.id)}`} className={"sup-row" + (s.active ? "" : " off")}>
                 <b>{s.name}</b>
                 {s.instagram && <span className="muted">@{s.instagram}</span>}
                 {s.phone && <span className="muted" dir="ltr">{s.phone}</span>}
                 {!s.active && <span className="tag t-gray">לא פעיל</span>}
-              </button>
+              </Link>
             ))}
           </div>
         ))}
@@ -64,81 +66,6 @@ export default function SuppliersPage() {
       {editing && <SupplierModal s={editing} isNew={!db.suppliers.some((x) => x.id === editing.id)} canDelete={can("delete")} onClose={() => setEditing(null)} />}
       {importing && <ImportModal onClose={() => setImporting(false)} />}
     </>
-  );
-}
-
-function SupplierModal({ s, isNew, canDelete, onClose }: { s: CatalogSupplier; isNew: boolean; canDelete: boolean; onClose(): void }) {
-  const { save, remove, toast } = useStore();
-  const [f, setF] = useState<CatalogSupplier>(s);
-  const ig = instagramHandle(f.instagram);
-  return (
-    <Modal title={isNew ? "ספק חדש" : `עריכה: ${s.name}`} onClose={onClose}>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          await save("suppliers", { ...f, name: f.name.trim(), instagram: ig, phone: f.phone?.trim() || undefined, notes: f.notes?.trim() || undefined });
-          toast("הספק נשמר");
-          onClose();
-        }}
-      >
-        <div className="form">
-          <div className="f">
-            <label>שם *</label>
-            <input required maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          </div>
-          <div className="f">
-            <label>קטגוריה</label>
-            <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
-              {SUPPLIER_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.icon} {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="f">
-            <label>אינסטגרם (מוצג לזוג)</label>
-            <input dir="ltr" placeholder="@name או קישור" value={f.instagram ?? ""} onChange={(e) => setF({ ...f, instagram: e.target.value })} />
-            {f.instagram && !ig && <small style={{ color: "var(--red)" }}>לא נראה כמו שם משתמש באינסטגרם</small>}
-            {ig && (
-              <a className="link" style={{ fontSize: 13 }} href={instagramUrl(ig)} target="_blank" rel="noreferrer">
-                instagram.com/{ig}
-              </a>
-            )}
-          </div>
-          <div className="f">
-            <label>טלפון (פנימי)</label>
-            <input dir="ltr" inputMode="tel" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} />
-          </div>
-          <div className="f full">
-            <label>הערות (פנימי, הזוג לא רואה)</label>
-            <textarea rows={2} maxLength={500} value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} />
-          </div>
-          <label className="f full row" style={{ gap: 8 }}>
-            <input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> פעיל (מופיע בכרטיסי האירוע)
-          </label>
-        </div>
-        <div className="row" style={{ marginTop: 14 }}>
-          <button className="btn pri">שמירה</button>
-          <button type="button" className="btn" onClick={onClose}>
-            ביטול
-          </button>
-          {!isNew && canDelete && (
-            <button
-              type="button"
-              className="btn danger ml"
-              onClick={async () => {
-                if (!confirm(`למחוק את ${s.name} מהקטלוג? (עדיף "לא פעיל" אם עבדתם איתו)`)) return;
-                await remove("suppliers", s.id);
-                onClose();
-              }}
-            >
-              מחיקה
-            </button>
-          )}
-        </div>
-      </form>
-    </Modal>
   );
 }
 

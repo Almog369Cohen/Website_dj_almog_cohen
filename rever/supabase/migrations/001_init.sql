@@ -186,6 +186,10 @@ create table if not exists suppliers (
   active boolean not null default true
 );
 alter table event_plans add column if not exists suggested_suppliers text;
+-- חוזה כללי עם ספק (קישור ל-Drive/PDF). מנהלים בלבד
+alter table suppliers add column if not exists contract_url text;
+alter table suppliers add column if not exists contract_note text;
+alter table suppliers add column if not exists contract_until date;
 
 -- שרת ה-Edge (rever-api) מריץ את Code.gs: הסוד לחתימת אסימונים נשמר כאן (כמו PropertiesService בגוגל)
 create table if not exists app_config (

@@ -75,7 +75,7 @@ export function demoDB(): DB {
     ],
     suppliers: [
       { id: "sp1", category: "venue", name: "אולם הגן", instagram: "example_venue", phone: "050-0000014", active: true },
-      { id: "sp2", category: "photo", name: "סטודיו לדוגמה", instagram: "example_studio", phone: "050-0000011", notes: "מחיר מיוחד ללקוחות רבר", active: true },
+      { id: "sp2", category: "photo", name: "סטודיו לדוגמה", instagram: "example_studio", phone: "050-0000011", notes: "מחיר מיוחד ללקוחות רבר", active: true, contract_url: "https://example.com/contract-studio.pdf", contract_note: "10% הנחה ללקוחות רבר", contract_until: day(20) },
       { id: "sp3", category: "photo", name: "צלם לדוגמה ב", instagram: "example_photo_b", active: true },
       { id: "sp4", category: "dj", name: "די ג׳יי לדוגמה", instagram: "example_dj", phone: "050-0000010", active: true },
       { id: "sp5", category: "design", name: "פרחים לדוגמה", instagram: "example_flowers", active: true },
@@ -113,7 +113,7 @@ export function demoDB(): DB {
         ]),
         suppliers: JSON.stringify([
           { id: "s1", category: "venue", role: "אולם וקייטרינג", name: "אולם הגן", phone: "050-0000014", confirmed: true, show_client: true },
-          { id: "s2", category: "photo", role: "צילום", name: "סטודיו לדוגמה", phone: "050-0000011", cost: 6000, confirmed: true, show_client: true },
+          { id: "s2", category: "photo", role: "צילום", name: "סטודיו לדוגמה", phone: "050-0000011", cost: 6000, confirmed: true, show_client: true, supplier_id: "sp2", contract_url: "https://example.com/contract-shiran-omer.pdf", contract_note: "מקדמה 30%" },
           { id: "s3", category: "dj", role: "DJ", name: "די ג'יי לדוגמה", phone: "050-0000010", cost: 8000, confirmed: true, show_client: true },
           { id: "s4", category: "light", role: "תאורה והגברה", name: "תאורה והגברה", phone: "050-0000012", cost: 5000, confirmed: false, show_client: false },
         ]),

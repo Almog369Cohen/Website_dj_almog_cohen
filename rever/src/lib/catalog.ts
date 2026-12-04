@@ -1,4 +1,4 @@
-import type { CatalogSupplier, EventPlan, MoneyItem, Supplier } from "./types";
+import type { CatalogSupplier, DB, EventPlan, Lead, MoneyItem, Supplier } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { uid } from "./format";
 
@@ -115,10 +115,71 @@ export function closeSupplier(
 ) {
   const label = SUPPLIER_CATEGORIES.find((c) => c.id === s.category)?.label ?? "";
   const service = input.service.trim() || label || s.name;
-  const exists = cur.suppliers.find((x) => x.name === s.name && (x.category ?? "other") === s.category);
+  const exists = cur.suppliers.find((x) => isSame(x, s));
   const suppliers = exists
-    ? cur.suppliers.map((x) => (x === exists ? { ...x, confirmed: true, phone: x.phone || s.phone } : x))
-    : [...cur.suppliers, { id: uid(), category: s.category, role: service, name: s.name, phone: s.phone, confirmed: true, show_client: input.showClient }];
-  const items = admin ? [...cur.items, { id: uid(), service, supplier: s.name, price: Number(input.price) || 0, show_client: input.showClient, ...(Number(input.cost) > 0 ? { cost: Number(input.cost) } : {}) }] : cur.items;
+    ? cur.suppliers.map((x) => (x === exists ? { ...x, confirmed: true, phone: x.phone || s.phone, supplier_id: s.id } : x))
+    : [...cur.suppliers, { id: uid(), supplier_id: s.id, category: s.category, role: service, name: s.name, phone: s.phone, confirmed: true, show_client: input.showClient }];
+  const items = admin ? [...cur.items, { id: uid(), service, supplier: s.name, supplier_id: s.id, price: Number(input.price) || 0, show_client: input.showClient, ...(Number(input.cost) > 0 ? { cost: Number(input.cost) } : {}) }] : cur.items;
   return { suppliers, items, moneyAdded: admin };
+}
+
+/* ───── כרטיס ספק: חיבור לקטלוג והיסטוריה ───── */
+
+/** ספק באירוע ↔ ספק בקטלוג: לפי supplier_id, ואם אין (שורות ישנות או ידניות) לפי שם וקטגוריה */
+export function isSame(ev: Pick<Supplier, "supplier_id" | "name" | "category">, s: Pick<CatalogSupplier, "id" | "name" | "category">) {
+  if (ev.supplier_id) return ev.supplier_id === s.id;
+  return norm(ev.name) === norm(s.name) && !!ev.name && (ev.category ?? "other") === s.category;
+}
+export const findInCatalog = (ev: Supplier, catalog: CatalogSupplier[]) => catalog.find((s) => isSame(ev, s));
+
+/** "הוסף לקטלוג": ספק שנוסף ידנית רק לאירוע → ספק בקטלוג (טלפון ושם עוברים; חוזה של האירוע נשאר באירוע) */
+export function catalogFromEvent(ev: Supplier): CatalogSupplier {
+  return { id: "sp_" + uid(), category: ev.category || categoryId(ev.role), name: ev.name.trim(), phone: ev.phone || undefined, active: true };
+}
+
+export type HistoryStatus = "הוצע" | "נסגר" | "בוטל";
+export interface HistoryRow { lead: Lead; status: HistoryStatus; date?: string; price: number; cost: number; contract_url?: string }
+
+const parseList = <X>(s: string | undefined): X[] => {
+  try {
+    const v = JSON.parse(s || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * כל האירועים שהספק הוצע בהם או נסגר בהם, מהחדש לישן.
+ * סטטוס: ליד שבוטל (lost) = "בוטל"; ספק מאושר באירוע = "נסגר"; אחרת "הוצע".
+ * price/cost: משורות הכסף של הלקוח שמשויכות לספק (לפי supplier_id, או לפי שם בשורות ישנות). מנהלים בלבד מציגים אותם.
+ */
+export function supplierHistory(db: Pick<DB, "leads" | "event_plans">, s: CatalogSupplier) {
+  const rows: HistoryRow[] = [];
+  for (const lead of db.leads) {
+    const plan = db.event_plans.find((p) => p.id === lead.id);
+    const suggested = plan ? suggestedIds(plan).includes(s.id) : false;
+    const ev = plan ? parseList<Supplier>(plan.suppliers).find((x) => isSame(x, s)) : undefined;
+    if (!suggested && !ev) continue;
+    const items = parseList<MoneyItem>(lead.money_items).filter((i) => (i.supplier_id ? i.supplier_id === s.id : !!i.supplier && norm(i.supplier) === norm(s.name)));
+    rows.push({
+      lead,
+      status: lead.status === "lost" ? "בוטל" : ev?.confirmed ? "נסגר" : "הוצע",
+      date: lead.event_date,
+      price: items.reduce((t, i) => t + (Number(i.price) || 0), 0),
+      cost: items.reduce((t, i) => t + (Number(i.cost) || 0), 0),
+      contract_url: ev?.contract_url,
+    });
+  }
+  rows.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  const closed = rows.filter((r) => r.status === "נסגר");
+  return { rows, closed: closed.length, suggested: rows.filter((r) => r.status === "הוצע").length, price: closed.reduce((t, r) => t + r.price, 0), cost: closed.reduce((t, r) => t + r.cost, 0) };
+}
+
+/** חוזה שתוקפו עבר (או עומד לפוג תוך 30 יום) */
+export function contractState(until: string | undefined, today: string) {
+  if (!until) return null;
+  if (until < today) return "expired" as const;
+  const days = Math.round((+new Date(until + "T12:00:00") - +new Date(today + "T12:00:00")) / 86400000);
+  return days <= 30 ? ("soon" as const) : ("ok" as const);
 }
