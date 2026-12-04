@@ -1,7 +1,7 @@
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { CHECKS, byTime } from "./events";
-import { moneyOf, planRevealsHidden } from "./money";
+import { isVisibleItem, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
 import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeDismissed, sanitizeTasks, viewTasks, type ClientTask } from "./tasks";
@@ -114,7 +114,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     // מכרטיס הלקוח: הסכומים שרבר מציגים + תוכנית התשלומים. בלי "איך שולם" ובלי הערות.
     // הסה"כ והיתרה רק מהשורות הגלויות: אחרת ההפרש חושף את הסכום של שורה מוסתרת
     const m = moneyOf(lead);
-    const items = m.items.filter((i) => i.show_client !== false && i.service).map((i) => ({ service: i.service, supplier: i.supplier || undefined, price: Number(i.price) || 0 }));
+    const items = m.items.filter(isVisibleItem).map((i) => ({ service: String(i.service ?? "").trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0 }));
     const total = m.items.length ? items.reduce((s, i) => s + i.price, 0) : Number(lead.price) || 0; // בלי שורות בכלל: מחיר הליד
     // תוכנית שלא תואמת לסכום הגלוי כשיש שורה מוסתרת: ההפרש (או מה ששולם) חושף אותה. שולחים רק שמות ותאריכים
     view.payments = planRevealsHidden(lead)

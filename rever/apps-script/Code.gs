@@ -336,6 +336,8 @@ function upsert_(me, table, input, base) {
     row.rev = nextGuestRev_(prev, input.rev); // הזוג ערך בינתיים = לא דורסים
   }
   if (table === "files") {
+    // מסמך קיים: השייכות והנתיב נשארים כמו שנשמרו (לא עובר לאירוע / ספק אחר, גם עם נתיב "מתאים")
+    if (prev) { row.lead_id = prev.lead_id || ""; row.supplier_id = prev.supplier_id || ""; row.path = prev.path || ""; }
     var bad = checkFileRow_(row);
     if (bad) throw err_(bad);
     row.uploaded_by = prev ? prev.uploaded_by : me.id; // מי העלה: קובע השרת
@@ -881,12 +883,14 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     if (!Array.isArray(items)) items = [];
     if (!Array.isArray(mplan)) mplan = [];
     // הסה"כ והיתרה רק מהשורות הגלויות (חייב להתאים ל-clientView ב-src/lib/portal.ts)
-    var visible = items.filter(function (i) { return i.show_client !== false && i.service; }).map(function (i) { return { service: i.service, supplier: i.supplier || undefined, price: Number(i.price) || 0 }; });
+    // כלל אחד (חייב להתאים ל-isVisibleItem / isHiddenItem ב-money.ts): גלויה = לא כבויה ויש שם או מחיר; מוסתרת = כבויה ויש מחיר
+    var visible = items.filter(function (i) { return i.show_client !== false && (String(i.service == null ? "" : i.service).trim() || (Number(i.price) || 0) !== 0); })
+      .map(function (i) { return { service: String(i.service == null ? "" : i.service).trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0 }; });
     var total = items.length ? visible.reduce(function (a, i) { return a + i.price; }, 0) : Number(lead.price) || 0;
     var paid = mplan.reduce(function (a, p) { return a + (p.paid ? Number(p.paid.amount) || 0 : 0); }, 0);
     // חייב להתאים ל-planRevealsHidden ב-src/lib/money.ts: תוכנית שחושפת שורה מוסתרת = רק שמות ותאריכים
     var planned = mplan.reduce(function (a, p) { return a + (Number(p.amount) || 0); }, 0);
-    var reveals = mplan.length > 0 && items.some(function (i) { return i.show_client === false; }) && Math.abs(planned - visible.reduce(function (a, i) { return a + i.price; }, 0)) > 0.5;
+    var reveals = mplan.length > 0 && items.some(function (i) { return i.show_client === false && (Number(i.price) || 0) !== 0; }) && Math.abs(planned - visible.reduce(function (a, i) { return a + i.price; }, 0)) > 0.5;
     if (reveals) {
       view.payments = { total: total, items: visible, plan: mplan.map(function (p) { return { name: p.name, due: p.due || undefined }; }), pending: true };
     } else view.payments = {

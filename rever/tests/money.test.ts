@@ -44,8 +44,11 @@ ok("התראה לצוות: תוכנית שחושפת שורה מוסתרת", () 
   assert.equal(planRevealsHidden({ money_items: mi([20000], [9500], [2000, false]), money_plan: P(10000, 19500) }), false); // תואמת לגלוי
   assert.equal(planRevealsHidden({ money_items: mi([20000], [9500]), money_plan: P(10000, 1) }), false); // אין שורה מוסתרת
   assert.equal(planRevealsHidden({ money_items: mi([20000], [2000, false]), money_plan: undefined }), false); // אין תוכנית
-  assert.equal(planRevealsHidden({ money_items: mi([20000], [500, true, ""], [2000, false]), money_plan: P(20500) }), true); // שורה בלי שם שירות לא נחשבת גלויה
-  assert.equal(planRevealsHidden({ money_items: mi([20000], [500, true, ""], [2000, false]), money_plan: P(20000) }), false);
+  // שורה עם מחיר ובלי שם שירות = גלויה (הזוג רואה אותה כ"שירות" ונספרת בסה"כ)
+  assert.equal(planRevealsHidden({ money_items: mi([20000], [500, true, ""], [2000, false]), money_plan: P(20500) }), false);
+  assert.equal(planRevealsHidden({ money_items: mi([20000], [500, true, ""], [2000, false]), money_plan: P(20000) }), true);
+  // מוסתרת עם מחיר 0 (עלות בלבד) לא מסתירה את התוכנית
+  assert.equal(planRevealsHidden({ money_items: mi([20000], [0, false]), money_plan: P(15000) }), false);
 });
 ok("עלות פנימית: לא משנה את מה שהלקוח משלם, ולא מגיעה לדף הלקוח בשני השרתים", () => {
   const lead = L({ id: "c", name: "דנה ויובל", money_items: JSON.stringify([{ id: "i1", service: "צילום", supplier: "סטודיו", price: 9000, cost: 7777, cost_paid: { date: "2026-11-02", amount: 7777, method: "bit", note: "סוד-ספק" } }]), money_plan: plan([9000, "2026-12-01"]) });

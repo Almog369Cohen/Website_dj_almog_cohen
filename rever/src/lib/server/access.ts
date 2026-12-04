@@ -237,9 +237,12 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   }
   if (table === "files") {
     const { checkFileRow } = await import("../files");
+    const { data } = await db.from("files").select("uploaded_by,created_at,path,lead_id,supplier_id").eq("id", row.id).maybeSingle();
+    // מסמך קיים: השייכות והנתיב נשארים כמו שנשמרו (לא עובר לאירוע / ספק אחר, גם עם נתיב "מתאים")
+    if (data) Object.assign(row, { lead_id: data.lead_id ?? null, supplier_id: data.supplier_id ?? null, path: data.path ?? null });
+    if (data && only) only.delete("lead_id"), only.delete("supplier_id");
     const bad = checkFileRow(row);
     if (bad) throw new Forbidden(bad);
-    const { data } = await db.from("files").select("uploaded_by,created_at,path").eq("id", row.id).maybeSingle();
     row.uploaded_by = data ? data.uploaded_by : me.id; // מי העלה: קובע השרת
     row.created_at = data ? data.created_at : new Date().toISOString();
     if (data) row.path = data.path ?? null; // קובץ קיים לא עובר לנתיב אחר

@@ -354,6 +354,16 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok((await post({ action: "upsert", token: gal, table: "files", row: { id: "S1", lead_id: "L2", kind: "contract", name: "סוד", path: up2.path } })).ok);
     assert.match((await post({ action: "upsert", token: arad, table: "files", row: { id: "S2", lead_id: "L1", kind: "other", name: "גניבה", path: up2.path } })).error, /נתיב/);
     assert.match((await post({ action: "upsert", token: arad, table: "files", row: { id: "S3", lead_id: "L2", kind: "other", name: "כפול", path: up2.path } })).error, /כבר משויך/);
+    // מסמך קיים לא עובר לאירוע / ספק אחר (הנתיב שלו נשאר של האירוע המקורי)
+    await post({ action: "upsert", token: gal, table: "leads", row: { id: "L3", name: "שלישי", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
+    const moved = await post({ action: "upsert", token: gal, table: "files", row: { ...fake.tables.files.find((f) => f.id === "S1"), lead_id: "L3" } });
+    assert.ok(moved.ok || moved.error, JSON.stringify(moved));
+    assert.equal(fake.tables.files.find((f) => f.id === "S1")!.lead_id, "L2", "מסמך עבר לאירוע אחר");
+    // וגם עם נתיב "מתאים" לאירוע החדש (השרת שומר את הנתיב הישן, אז השורה הייתה זזה עם קובץ של אירוע אחר)
+    await post({ action: "upsert", token: gal, table: "files", row: { ...fake.tables.files.find((f) => f.id === "S1"), lead_id: "L3", path: "events/L3/fake.pdf" } });
+    assert.equal(fake.tables.files.find((f) => f.id === "S1")!.lead_id, "L2", "מסמך עבר לאירוע אחר (עם נתיב מזויף)");
+    await post({ action: "upsert", token: gal, table: "files", row: { ...fake.tables.files.find((f) => f.id === "S1"), lead_id: null, supplier_id: "SPX" } });
+    assert.equal(fake.tables.files.find((f) => f.id === "S1")!.lead_id, "L2");
     // (ב) קובץ נמחק מ-Storage רק אם אף שורה לא מפנה אליו (שורה ישנה כפולה)
     fake.tables.files.push({ id: "S4", lead_id: "L2", kind: "other", name: "ישן", path: up2.path, uploaded_by: "gal" });
     assert.ok((await post({ action: "remove", token: gal, table: "files", id: "S4" })).ok);

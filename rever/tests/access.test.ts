@@ -587,6 +587,13 @@ async function main() {
     await denied(writeRow(pub("sapir"), "files", { id: "FZ", lead_id: "L1", kind: "other", name: "כפול", path: "events/L1/aaa-contract.pdf" }));
     await writeRow(pub("sapir"), "files", { id: "FW", lead_id: "LX", kind: "other", name: "תקין", path: "events/LX/bbb-x.pdf" });
     assert.ok(tables.files.some((f) => f.id === "FW"));
+    // מסמך קיים לא עובר לאירוע אחר (הנתיב שלו תחת LX)
+    await writeRow(pub("sapir"), "files", { ...tables.files.find((f) => f.id === "FW")!, lead_id: "L1", name: "שונה" }).catch(() => {});
+    const fw = tables.files.find((f) => f.id === "FW")!;
+    assert.equal(fw.lead_id, "LX", "מסמך עבר לאירוע אחר");
+    await writeRow(pub("sapir"), "files", { ...fw, lead_id: "L1", path: "events/L1/fake.pdf" }).catch(() => {});
+    const fw2 = tables.files.find((f) => f.id === "FW")!;
+    assert.deepEqual([fw2.lead_id, fw2.path], ["LX", "events/LX/bbb-x.pdf"], "מסמך עבר לאירוע אחר (עם נתיב מזויף)");
     tables.files = []; tables.leads = tables.leads.filter((l) => l.id !== "LX");
   });
 

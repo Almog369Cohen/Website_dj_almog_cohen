@@ -302,4 +302,25 @@ ok("תוכנית תשלומים שחושפת שורה מוסתרת: בלי סכ�
     assert.equal(pay.plan[1].amount, 17500);
   }
 });
+ok("כלל אחד לגלוי/מוסתר (שני השרתים): שורה עם מחיר ובלי שם שירות = גלויה ונספרת; מוסתרת עם מחיר 0 לא מסתירה את התוכנית", () => {
+  const ctx3: Record<string, unknown> = {};
+  vm.createContext(ctx3);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx3);
+  const both = (l: Lead) => [JSON.parse(JSON.stringify(clientView({ lead: l, plan, db }).payments)), JSON.parse(JSON.stringify((ctx3.clientView_ as (...a: unknown[]) => { payments: unknown })(l, plan, db.payments, db.docs, db.settings, db.members).payments))];
+  // (א) 1000 עם שם + 777 בלי שם שירות + מוסתרת; תוכנית 1777. קודם: total 1000 מול תוכנית 1777 = דליפה של 777
+  const a = { ...lead, money_items: JSON.stringify([{ id: "1", service: "אולם", price: 1000 }, { id: "2", service: "", supplier: "ספק", price: 777 }, { id: "3", service: "עמלה", price: 500, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 1777 }]) } as Lead;
+  for (const pay of both(a)) {
+    assert.equal(pay.total, 1777);
+    assert.equal(pay.pending, undefined); // התוכנית תואמת לגלוי (1777): אין מה להסתיר
+    assert.equal(pay.items.length, 2);
+    assert.ok(!JSON.stringify(pay).includes("500") && !JSON.stringify(pay).includes("עמלה"));
+  }
+  // (ב) מוסתרת עם מחיר 0 (נוצרת בהעברת עלויות): לא מפעילה הסתרה, גם כשהתוכנית לא תואמת
+  const b = { ...lead, money_items: JSON.stringify([{ id: "1", service: "אולם", price: 1000 }, { id: "mi_s3", service: "תאורה", price: 0, show_client: false, cost: 3000 }]), money_plan: JSON.stringify([{ id: "p", name: "מקדמה", amount: 400 }]) } as Lead;
+  for (const pay of both(b)) {
+    assert.equal(pay.pending, undefined);
+    assert.equal(pay.plan[0].amount, 400);
+    assert.ok(!JSON.stringify(pay).includes("3000"));
+  }
+});
 console.log(`\nכל ${n} בדיקות הקישור ללקוח עברו`);

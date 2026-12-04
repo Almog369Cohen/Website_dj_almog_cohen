@@ -34,10 +34,16 @@ export function moneyOf(l: Lead, now = today()) {
  * אם יש שורה מוסתרת והתוכנית לא תואמת לסכום הגלוי, אפשר לחשב ממנה את השורה המוסתרת.
  * "גלוי" כמו ב-clientView (src/lib/portal.ts): show_client לא כבוי ויש שם שירות.
  */
+/**
+ * כלל אחד, בכל מקום (clientView, Code.gs, ההתראה לצוות):
+ * מוסתרת = show_client כבוי ויש לה מחיר. גלויה = כל שורה אחרת שיש לה שם שירות או מחיר (גם בלי שם: מוצגת כ"שירות").
+ */
+export const isHiddenItem = (i: MoneyItem) => i.show_client === false && (Number(i.price) || 0) !== 0;
+export const isVisibleItem = (i: MoneyItem) => i.show_client !== false && (!!String(i.service ?? "").trim() || (Number(i.price) || 0) !== 0);
 export function planRevealsHidden(l: Pick<Lead, "money_items" | "money_plan">) {
   const items = moneyItems(l), plan = moneyPlan(l);
-  if (!plan.length || !items.some((i) => i.show_client === false)) return false;
-  const visible = items.filter((i) => i.show_client !== false && i.service).reduce((s, i) => s + (Number(i.price) || 0), 0);
+  if (!plan.length || !items.some(isHiddenItem)) return false;
+  const visible = items.filter(isVisibleItem).reduce((s, i) => s + (Number(i.price) || 0), 0);
   const planned = plan.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   return Math.abs(planned - visible) > 0.5;
 }
