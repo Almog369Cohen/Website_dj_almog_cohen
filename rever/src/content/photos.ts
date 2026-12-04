@@ -9,7 +9,7 @@ export const PHOTO_SIZES: Record<string, [number, number]> = {
   "ev-nye-6": [1600, 1067], "ev-nye-7": [1600, 1067], "ev-nye-8": [1600, 1066],
   "ev-stage-1": [2048, 1366], "ev-stage-2": [2048, 1366], "ev-stage-3": [2400, 3185], "ev-stage-4": [1600, 1067],
   gal: [440, 550], "gal-face": [300, 300], liel: [590, 738], "liel-face": [400, 400],
-  "night-4": [1366, 2048], "hero-poster": [720, 1280],
+  "night-2": [1067, 1600], "night-4": [1366, 2048], "hero-poster": [720, 1280],
   "service-day": [1600, 1067], "service-design": [1366, 2048], "service-location": [2048, 1366], "service-planning": [2400, 1600],
   "team-day": [2400, 1600], "team-group": [2400, 1600],
 };
