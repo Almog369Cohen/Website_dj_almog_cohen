@@ -306,6 +306,27 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok(burst.some((x) => /יותר מדי בקשות/.test(String(x.error))), "אין מגבלת קצב על set_pin");
   });
 
+  await ok("מגבלת קצב: לפני טעינת הנתונים, ולפי IP שהלקוח לא יכול לזייף (cf-connecting-ip, לא הראשון ב-x-forwarded-for)", async () => {
+    // מסד שקורס בכל טעינה: אם המגבלה רצה לפני הטעינה, מקבלים "יותר מדי בקשות" ולא "תקלה זמנית"
+    let loads = 0;
+    const db = { from: () => { loads++; throw new Error("db"); }, rpc: async () => ({ data: false, error: null }) };
+    const h = makeHandler(db, CODE, () => {});
+    const r = await (await h(new Request("https://x/f", { method: "POST", body: JSON.stringify({ action: "login", staff_id: "a", pin: "1111" }) }))).json();
+    assert.match(r.error, /יותר מדי בקשות/);
+    assert.equal(loads, 0, "הנתונים נטענו לפני מגבלת הקצב");
+    const any = await (await h(new Request("https://x/f", { method: "POST", body: JSON.stringify({ action: "load", token: "x" }) }))).json();
+    assert.match(any.error, /יותר מדי בקשות/, "בקשה כללית (בלי טוקן תקין) לא מוגבלת");
+    // זיוף: x-forwarded-for שונה בכל בקשה, אבל cf-connecting-ip אחד = אותו מונה
+    const fake = fakeSupabase();
+    const handle = makeHandler(fake, CODE, () => {});
+    const res = await Promise.all(Array.from({ length: 31 }, (_, i) => handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": `1.2.3.${i}, 9.9.9.9`, "cf-connecting-ip": "4.3.2.1" }, body: JSON.stringify({ action: "portal_login", portal_token: "tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", code: "111111" }) })).then((x) => x.json())));
+    assert.equal(res.filter((x) => /יותר מדי בקשות/.test(String(x.error))).length, 1, "x-forwarded-for מזויף עקף את המגבלה");
+    // בלי cf-connecting-ip: הכתובת האחרונה ב-x-forwarded-for (זו שהשער הוסיף), לא הראשונה
+    fake.hits.clear();
+    const res2 = await Promise.all(Array.from({ length: 31 }, (_, i) => handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": `1.2.3.${i}, 8.8.8.8` }, body: JSON.stringify({ action: "portal_login", portal_token: "tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", code: "111111" }) })).then((x) => x.json())));
+    assert.equal(res2.filter((x) => /יותר מדי בקשות/.test(String(x.error))).length, 1);
+  });
+
   await ok("קבצים: עובד תפעול מעלה ומוריד; בלי אסימון / אסימון של זוג = נדחה; נתיב מזויף נדחה; מחיקה מוחקת גם מ-Storage", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
@@ -383,6 +404,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok(fake.storage.bucketOpts.get("rever-files")?.allowedMimeTypes?.includes("application/pdf"));
     const mig = readFileSync(new URL("../supabase/migrations/001_init.sql", import.meta.url), "utf8");
     assert.match(mig, /file_size_limit/); assert.match(mig, /allowed_mime_types/);
+    assert.match(mig, /revoke all on rate_hits from anon, authenticated/); assert.match(mig, /revoke all on function rever_hit\(text, integer\) from public, anon, authenticated/);
   });
 
   console.log(`כל ${n} בדיקות שרת ה-Edge עברו`);

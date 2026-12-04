@@ -27,6 +27,8 @@ export const RATE: Record<string, { ip: number; all: number }> = {
   portal_login: { ip: 30, all: 1000 },
   setup_first: { ip: 10, all: 100 },
   set_pin: { ip: 30, all: 300 },
+  /** כל בקשה (כולל בלי טוקן תקין): מעל שימוש רגיל של משרד שלם מאותה כתובת */
+  any: { ip: 600, all: 20000 },
 };
 export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
 
@@ -148,7 +150,15 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     return [...new Set(all.filter((f) => dropped(f) && f.path && !keep.has(f.path)).map((f) => String(f.path)))];
   }
 
-  const clientIp = (req: Request) => (req.headers.get("x-forwarded-for") ?? req.headers.get("cf-connecting-ip") ?? "?").split(",")[0].trim().slice(0, 64);
+  /**
+   * כתובת הלקוח לצורך מגבלת קצב. הבקשות ל-Supabase עוברות דרך Cloudflare והשער, שקובעים cf-connecting-ip / x-real-ip
+   * (הלקוח לא יכול לקבוע אותם). הכתובת הראשונה ב-x-forwarded-for כן ניתנת לזיוף, ולכן אם אין את הקודמים: האחרונה, שהשער הוסיף.
+   */
+  const clientIp = (req: Request) => {
+    const h = (k: string) => req.headers.get(k)?.trim();
+    const xff = (h("x-forwarded-for") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    return (h("cf-connecting-ip") || h("x-real-ip") || xff[xff.length - 1] || "?").slice(0, 64);
+  };
   /** false = חרגו מהמגבלה. תקלה במונה = מאפשרים (ונרשם ביומן), כדי שהמערכת לא תיחסם בגלל המונה */
   async function allowed(action: string, ip: string, limit: { ip: number; all: number }) {
     const minute = Math.floor(Date.now() / 60000);
@@ -173,15 +183,17 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     if (req.method !== "POST") return json(JSON.stringify({ error: "בקשה לא תקינה" }), 405);
     try {
       const body = await req.text();
-      const [tables, config] = await Promise.all([loadTables(), loadConfig()]);
-      const store: Store = { tables, config };
       let parsed: Record<string, unknown> | null = null;
       try {
         parsed = JSON.parse(body);
       } catch {}
-      if (parsed && FILE_ACTIONS.includes(String(parsed.action))) return json(JSON.stringify(await fileAction(parsed, store)));
-      const limit = parsed && RATE[String(parsed.action)];
-      if (limit && !(await allowed(String(parsed!.action), clientIp(req), limit))) return json(JSON.stringify({ error: RATE_ERROR }));
+      // מגבלת קצב לפני טעינת הנתונים: לכל IP על כל בקשה, ומגבלה צמודה יותר לכניסות ולהחלפת קוד
+      const ip = clientIp(req), action = String(parsed?.action ?? "");
+      if (!(await allowed("any", ip, RATE.any))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      if (RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action]))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      const [tables, config] = await Promise.all([loadTables(), loadConfig()]);
+      const store: Store = { tables, config };
+      if (parsed && FILE_ACTIONS.includes(action)) return json(JSON.stringify(await fileAction(parsed, store)));
       const r = rt.post(store, body);
       try {
         await persist(db, r.changes, TABLE_ORDER);

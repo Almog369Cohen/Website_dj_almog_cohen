@@ -624,6 +624,14 @@ ok("טקסטים ערוכים: רק מנהל שומר, השרת מנקה (בלי
   assert.deepEqual(JSON.parse(JSON.stringify(v.labels)), { "client.status": "מה המצב" });
   call({ action: "upsert", token: gal, table: "settings", row: { ...ctx.readTable_("settings")[0], labels: "" } });
 });
+ok("תוכנית שחושפת שורה מוסתרת: לזוג רק שמות ותאריכים (pending), בשני ה-runtimes", () => {
+  const lead = { ...ctx.readTable_("leads")[0], money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 22000, due: "2027-01-01", paid: { date: "2026-12-01", amount: 22000 } }]) };
+  const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, { id: lead.id, portal_enabled: true }, [], [], ctx.readTable_("settings"), [], [])));
+  assert.equal(v.payments.pending, true);
+  assert.deepEqual(v.payments.plan, [{ name: "הכל", due: "2027-01-01" }]);
+  assert.equal(v.payments.paid, undefined); assert.equal(v.payments.balance, undefined);
+  for (const leak of ["22000", "2000,", "עמלה"]) assert.ok(!JSON.stringify(v).includes(leak), leak);
+});
 ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () => {
   for (const action of ["upsert", "remove", "set_pin", "load", "tasks_save"]) {
     assert.equal(call({ action, portal_token: TOK, table: "leads", row: { id: "x" } }).code, "auth");

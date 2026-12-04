@@ -291,7 +291,16 @@ create table if not exists rate_hits (
   n integer not null default 0,
   at timestamptz not null default now()
 );
-alter table rate_hits enable row level security;
+-- כמו שאר הטבלאות (הלולאה למעלה): RLS בלי מדיניות, ובלי גישה ל-anon / authenticated
+do $$
+declare p record;
+begin
+  alter table rate_hits enable row level security;
+  for p in select policyname from pg_policies where schemaname = 'public' and tablename = 'rate_hits' loop
+    execute format('drop policy %I on rate_hits', p.policyname);
+  end loop;
+  revoke all on rate_hits from anon, authenticated;
+end $$;
 create or replace function rever_hit(p_key text, p_limit integer) returns boolean
 language plpgsql security invoker as $$
 declare c integer;
