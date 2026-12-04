@@ -204,6 +204,21 @@ create table if not exists tasks (
   created_at timestamptz default now()
 );
 
+-- מסמכים: קבצים (ב-Storage, bucket פרטי rever-files, דרך rever-api) או קישורים. של אירוע או של ספק
+create table if not exists files (
+  id text primary key,
+  lead_id text references leads(id) on delete cascade,
+  supplier_id text references suppliers(id) on delete cascade,
+  kind text not null default 'other' check (kind in ('contract','quote','other')),
+  name text not null,
+  path text,
+  url text,
+  size bigint,
+  uploaded_by text,
+  created_at timestamptz default now()
+);
+insert into storage.buckets (id, name, public) values ('rever-files', 'rever-files', false) on conflict (id) do nothing;
+
 -- שרת ה-Edge (rever-api) מריץ את Code.gs: הסוד לחתימת אסימונים נשמר כאן (כמו PropertiesService בגוגל)
 create table if not exists app_config (
   key text primary key,
@@ -214,7 +229,7 @@ create table if not exists app_config (
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers','app_config','tasks'] loop
+  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers','app_config','tasks','files'] loop
     execute format('alter table %I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on %I', p.policyname, t);

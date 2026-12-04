@@ -190,6 +190,49 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.deepEqual(bad, { error: "תקלה זמנית בשרת. נסו שוב", code: "net" });
   });
 
+  await ok("קבצים: עובד תפעול מעלה ומוריד; בלי אסימון / אסימון של זוג = נדחה; נתיב מזויף נדחה; מחיקה מוחקת גם מ-Storage", async () => {
+    const fake = fakeSupabase();
+    const handle = makeHandler(fake, CODE, () => {});
+    const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
+    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" });
+    const arad = (await post({ action: "login", staff_id: "arad", pin: "3333" })).token;
+    await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה ויובל", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
+    await post({ action: "upsert", token: gal, table: "event_plans", row: { id: "L1", portal_token: "tok_fffffffffffffffffffffffffffffff", portal_enabled: true, portal_code: "482913", portal_code_ver: 1 } });
+    // העלאה: ה-bucket נוצר בפעם הראשונה; הנתיב תחת האירוע, בלי השם העברי
+    const up = await post({ action: "file_upload_url", token: arad, lead_id: "L1", name: "חוזה סופי.pdf", size: 1000 });
+    assert.ok(up.upload_url && /^events\/L1\/[0-9a-f-]{36}-_?\.?pdf$|^events\/L1\/[0-9a-f-]{36}-[A-Za-z0-9._-]+$/.test(up.path), JSON.stringify(up));
+    assert.ok(fake.storage.buckets.has("rever-files"));
+    const saved = await post({ action: "upsert", token: arad, table: "files", row: { id: "F1", lead_id: "L1", kind: "contract", name: "חוזה סופי.pdf", path: up.path, size: 1000, uploaded_by: "gal" } });
+    assert.ok(saved.ok, JSON.stringify(saved));
+    assert.equal(fake.tables.files[0].uploaded_by, "arad"); // לא ניתן לזייף מי העלה
+    const dl = await post({ action: "file_download_url", token: arad, file_id: "F1" });
+    assert.match(dl.url, /storage\.test\/sign\/rever-files\/events\/L1\/.*download=/);
+    // בלי אסימון, אסימון של זוג, אסימון מזויף: נדחה
+    assert.equal((await post({ action: "file_download_url", file_id: "F1" })).code, "auth");
+    const couple = (await post({ action: "portal_login", portal_token: "tok_fffffffffffffffffffffffffffffff", code: "482913" })).session;
+    assert.ok(couple);
+    assert.equal((await post({ action: "file_download_url", token: couple, file_id: "F1" })).code, "auth");
+    assert.equal((await post({ action: "file_upload_url", session: couple, lead_id: "L1", name: "x" })).code, "auth");
+    // דף הזוג לא מכיל קבצים
+    const view = JSON.stringify(await post({ action: "portal_view", session: couple }));
+    assert.ok(!view.includes("חוזה סופי") && !view.includes("events/L1"), "דלף לזוג");
+    // נתיב מזויף / קישור לא תקין / גדול מדי / שייכות לא ברורה
+    assert.match((await post({ action: "upsert", token: arad, table: "files", row: { id: "F2", lead_id: "L1", kind: "other", name: "x", path: "../../etc/passwd" } })).error, /נתיב/);
+    assert.match((await post({ action: "upsert", token: arad, table: "files", row: { id: "F3", lead_id: "L1", kind: "other", name: "x", url: "javascript:alert(1)" } })).error, /קישור/);
+    assert.match((await post({ action: "file_upload_url", token: arad, lead_id: "L1", name: "x", size: 50 * 1024 * 1024 })).error, /גדול/);
+    assert.match((await post({ action: "file_upload_url", token: arad, name: "x" })).error, /אירוע או לספק/);
+    assert.match((await post({ action: "file_upload_url", token: arad, lead_id: "NOPE", name: "x" })).error, /לא נמצא/);
+    // קישור כחלופה
+    assert.ok((await post({ action: "upsert", token: arad, table: "files", row: { id: "F4", lead_id: "L1", kind: "quote", name: "הצעה", url: "https://drive.google.com/x" } })).ok);
+    // מחיקה: גם מ-Storage
+    assert.ok(fake.storage.objects.has(up.path));
+    assert.ok((await post({ action: "remove", token: arad, table: "files", id: "F1" })).ok);
+    assert.ok(!fake.storage.objects.has(up.path));
+    assert.equal(fake.tables.files.length, 1);
+  });
+
   console.log(`כל ${n} בדיקות שרת ה-Edge עברו`);
 })().catch((e) => {
   console.error("✗", e);

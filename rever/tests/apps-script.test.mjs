@@ -442,6 +442,21 @@ ok("משימות צוות: כולם יוצרים ורואים; 'נוצר על י
   assert.equal(ctx.readTable_("tasks").length, 0);
   assert.ok(sheets["משימות צוות"].rows[0].includes("אחראי"));
 });
+ok("מסמכים: כולם מוסיפים; 'הועלה על ידי' נקבע בשרת; נתיב לא זז; מוחקים רק את שלך (בלי הרשאת מחיקה)", () => {
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const lead = ctx.readTable_("leads")[0].id;
+  assert.ok(call({ action: "upsert", token: arad, table: "files", row: { id: "F1", lead_id: lead, kind: "contract", name: "חוזה", path: "events/" + lead + "/abc-file.pdf", uploaded_by: "x" } }).ok);
+  let f = ctx.readTable_("files").find((x) => x.id === "F1");
+  assert.equal(f.uploaded_by, "arad");
+  call({ action: "upsert", token: arad, table: "files", row: { ...f, name: "חוזה חתום", path: "events/" + lead + "/other.pdf" } });
+  f = ctx.readTable_("files").find((x) => x.id === "F1");
+  assert.deepEqual([f.name, f.path], ["חוזה חתום", "events/" + lead + "/abc-file.pdf"]);
+  assert.match(call({ action: "upsert", token: arad, table: "files", row: { id: "F2", kind: "other", name: "x", url: "https://x" } }).error, /אירוע או לספק/);
+  assert.ok(call({ action: "upsert", token: gal, table: "files", row: { id: "F3", lead_id: lead, kind: "other", name: "של גל", url: "https://drive/x" } }).ok);
+  assert.match(call({ action: "remove", token: arad, table: "files", id: "F3" }).error, /אין הרשאה/);
+  assert.ok(call({ action: "remove", token: arad, table: "files", id: "F1" }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "files", id: "F3" }).ok);
+});
 ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) לא נשמרים, ועמודות ישנות נמחקות מהגיליון", () => {
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], must_songs: "x", equipment: "{}" } });
   const r = ctx.readTable_("event_plans")[0];

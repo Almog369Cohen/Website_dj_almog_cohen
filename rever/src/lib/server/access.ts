@@ -15,6 +15,7 @@ const COLUMNS: Record<Table, string[]> = {
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
   settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "active", "created_at"],
+  files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at"],
   suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until"],
   event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at"],
@@ -177,6 +178,16 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     }
   }
   if (table === "settings" && !("make_webhook_url" in input)) delete row.make_webhook_url;
+  if (table === "files") {
+    const { checkFileRow } = await import("../files");
+    const bad = checkFileRow(row);
+    if (bad) throw new Forbidden(bad);
+    const { data } = await db.from("files").select("uploaded_by,created_at,path").eq("id", row.id).maybeSingle();
+    row.uploaded_by = data ? data.uploaded_by : me.id; // מי העלה: קובע השרת
+    row.created_at = data ? data.created_at : new Date().toISOString();
+    if (data) row.path = data.path ?? null; // קובץ קיים לא עובר לנתיב אחר
+    if (only) only.delete("uploaded_by"), only.delete("created_at"), only.delete("path");
+  }
   if (table === "tasks") {
     // מי יצר: קובע השרת (חדשה = העובד המחובר; קיימת = לא משתנה)
     const { data } = await db.from("tasks").select("created_by,created_at").eq("id", row.id).maybeSingle();
@@ -221,6 +232,13 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
 }
 
 export async function deleteRow(me: Member, table: Table, id: string) {
+  if (table === "files" && !memberCan(me, "delete")) {
+    const { data } = await adminDb().from("files").select("uploaded_by").eq("id", id).maybeSingle();
+    if (data?.uploaded_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
+    const { error } = await adminDb().from("files").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return;
+  }
   if (table === "tasks" && !memberCan(me, "delete")) {
     // משימת צוות: מי שיצר אותה יכול למחוק גם בלי הרשאת מחיקה
     const { data } = await adminDb().from("tasks").select("created_by").eq("id", id).maybeSingle();

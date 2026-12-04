@@ -7,6 +7,7 @@ import { contractState, instagramUrl, supplierHistory } from "@/lib/catalog";
 import { nis, shortDate, todayYmd } from "@/lib/format";
 import { SUPPLIER_CATEGORIES } from "@/lib/types";
 import { SupplierModal } from "@/components/SupplierModal";
+import { FilesPanel } from "@/components/FilesPanel";
 
 export default function SupplierViewPage() {
   return (
@@ -133,6 +134,7 @@ function SupplierView() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          <FilesPanel supplierId={s.id} title="📎 חוזים וקבצים" />
           <div className="card">
             <h2>📇 פרטים</h2>
             {s.instagram && (

@@ -31,11 +31,12 @@ var TABLES = {
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
   settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"]]],
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"]]],
+  files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"]]],
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"]]]
 };
-var NUMBERS = { guests: 1, price: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1 };
+var NUMBERS = { size: 1, guests: 1, price: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1 };
 var PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 // נכתבים רק דרך מסלולים ייעודיים (צפייה, כניסה, שמירת משימות), לא בשמירה רגילה
@@ -166,6 +167,19 @@ function login_(staffId, pin) {
   });
 }
 
+/** כללי שורת מסמך (חייב להתאים ל-checkFileRow ב-src/lib/files.ts) */
+var FILE_PATH = /^(events|suppliers)\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9._-]{1,200}$/;
+function checkFileRow_(r) {
+  if (!String(r.name || "").trim() || String(r.name).length > 120) return "חסר שם למסמך";
+  if (["contract", "quote", "other"].indexOf(String(r.kind)) < 0) return "סוג מסמך לא תקין";
+  if (!!r.lead_id === !!r.supplier_id) return "מסמך שייך לאירוע או לספק";
+  var path = r.path ? String(r.path) : "", url = r.url ? String(r.url) : "";
+  if (!path && !url) return "חסר קובץ או קישור";
+  if (path && !FILE_PATH.test(path)) return "נתיב קובץ לא תקין";
+  if (url && !/^https?:\/\/\S+$/i.test(url)) return "קישור לא תקין (צריך להתחיל ב-https://)";
+  return null;
+}
+
 /** אחרי כל 5 טעויות: נעילה שמתארכת פי 2 בכל פעם, עד 24 שעות. 0 = לא ננעל עכשיו */
 function lockMinutes_(tries) {
   if (tries < MAX_TRIES || tries % MAX_TRIES !== 0) return 0;
@@ -286,6 +300,13 @@ function upsert_(me, table, input, base) {
   else if (table === "leads" && !can_(me, "finance")) row.money_plan = keepPaid_(row.money_plan, prev && prev.money_plan); // רישום "שולם" רק עם הרשאת כספים
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
   if (table === "event_plans" && !can_(me, "prices")) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
+  if (table === "files") {
+    var bad = checkFileRow_(row);
+    if (bad) throw err_(bad);
+    row.uploaded_by = prev ? prev.uploaded_by : me.id; // מי העלה: קובע השרת
+    row.created_at = prev ? prev.created_at : new Date().toISOString();
+    if (prev) row.path = prev.path || ""; // קובץ קיים לא עובר לנתיב אחר
+  }
   if (table === "tasks") {
     row.created_by = prev ? prev.created_by : me.id; // מי יצר: קובע השרת
     row.created_at = prev ? prev.created_at : new Date().toISOString();
@@ -313,6 +334,12 @@ function upsert_(me, table, input, base) {
 
 function remove_(me, table, id) {
   if (!TABLES[table]) throw err_("טבלה לא קיימת");
+  if (table === "files" && !can_(me, "delete")) {
+    var f0 = findRow_("files", id);
+    if (!f0 || f0.uploaded_by !== me.id) throw err_("אין הרשאה למחוק"); // מי שהעלה יכול למחוק
+    deleteRow_("files", id);
+    return;
+  }
   if (table === "tasks" && !can_(me, "delete")) {
     var t0 = findRow_("tasks", id);
     if (!t0 || t0.created_by !== me.id) throw err_("אין הרשאה למחוק"); // מי שיצר משימה יכול למחוק אותה

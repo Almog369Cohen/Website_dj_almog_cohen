@@ -252,12 +252,21 @@ export interface CatalogSupplier {
 export type TeamTaskStatus = "open" | "done";
 export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string }
 
+/**
+ * מסמך של אירוע (lead_id) או של ספק (supplier_id): קובץ שהועלה (path ב-Storage, דרך rever-api) או קישור (url).
+ * כל הצוות רואה; הזוג לא מקבל קבצים בכלל. uploaded_by / created_at נקבעים בשרת.
+ */
+export type FileKind = "contract" | "quote" | "other";
+export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה", quote: "הצעה", other: "אחר" };
+export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
+
 export interface DB {
   leads: Lead[];
   activities: Activity[];
   calendar_items: CalendarItem[];
   suppliers: CatalogSupplier[];
   tasks: TeamTask[];
+  files: FileDoc[];
   templates: Template[];
   payments: Payment[];
   expenses: Expense[];
@@ -268,4 +277,4 @@ export interface DB {
 }
 
 export type Table = keyof DB;
-export const TABLES: Table[] = ["leads", "activities", "calendar_items", "templates", "payments", "expenses", "docs", "settings", "members", "event_plans", "suppliers", "tasks"];
+export const TABLES: Table[] = ["leads", "activities", "calendar_items", "templates", "payments", "expenses", "docs", "settings", "members", "event_plans", "suppliers", "tasks", "files"];

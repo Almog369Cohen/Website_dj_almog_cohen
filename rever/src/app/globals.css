@@ -491,3 +491,14 @@ a.sup-row{text-decoration:none}
 .tt-row a.tag{text-decoration:none}
 .tt-empty{padding:10px 2px;font-size:14px}
 .tt-donebtn{margin-top:8px;font-size:13.5px}
+
+/* מסמכים */
+.file-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.file-ic{font-size:18px}
+.file-name{flex:1;min-width:140px;text-align:right;background:none;border:0;font:inherit;font-size:15px;color:var(--blue);cursor:pointer;padding:2px 0}
+.file-name:hover{text-decoration:underline}
+.file-meta{font-size:12.5px}
+.file-add{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.file-add select,.file-link input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:0 10px;height:40px;background:#fff}
+.file-link{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.file-link input{flex:1;min-width:160px}

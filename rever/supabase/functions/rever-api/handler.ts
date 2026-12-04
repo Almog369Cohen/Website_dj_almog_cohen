@@ -5,6 +5,11 @@ import { CasConflict, conflictBody, persist } from "./persist.ts";
 import { deps } from "./deps.ts";
 
 const PAGE = 1000;
+export const BUCKET = "rever-files";
+const MAX_BYTES = 20 * 1024 * 1024;
+const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
+/** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
+const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
 export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
 export function corsHeaders(origin: string | null): Record<string, string> {
@@ -59,6 +64,49 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     return cfg;
   }
 
+  /** Storage: יוצר את ה-bucket הפרטי בפעם הראשונה אם הוא חסר */
+  async function signedUpload(path: string) {
+    const go = () => db.storage.from(BUCKET).createSignedUploadUrl(path);
+    let r = await go();
+    if (r.error && /not found/i.test(r.error.message)) {
+      await db.storage.createBucket(BUCKET, { public: false, fileSizeLimit: MAX_BYTES });
+      r = await go();
+    }
+    if (r.error) throw new Error(`storage: ${r.error.message}`);
+    return r.data as { signedUrl: string; path: string; token: string };
+  }
+
+  /**
+   * קבצים (לפני Code.gs): רק עובד מחובר (אסימון עובד של Code.gs, דרך auth_). אסימון של זוג או בלי אסימון = נדחה.
+   * העלאה: מחזיר כתובת חתומה להעלאה ישירה ל-Storage + הנתיב, ואז המסך שומר שורה ב-files (דרך Code.gs).
+   * הורדה: לפי מזהה שורה ב-files, כתובת חתומה ל-5 דקות.
+   */
+  async function fileAction(body: Record<string, unknown>, store: Store): Promise<Record<string, unknown>> {
+    try {
+      rt.invoke(store, "auth_", [body.token]);
+    } catch (e) {
+      const x = e as { message: string; code?: string };
+      return { error: x.message, code: x.code ?? "auth" };
+    }
+    if (body.action === "file_upload_url") {
+      const lead = typeof body.lead_id === "string" ? body.lead_id : "", sup = typeof body.supplier_id === "string" ? body.supplier_id : "";
+      if (!!lead === !!sup) return { error: "מסמך שייך לאירוע או לספק" };
+      if (lead && !store.tables.leads.some((l) => l.id === lead)) return { error: "האירוע לא נמצא" };
+      if (sup && !store.tables.suppliers.some((x) => x.id === sup)) return { error: "הספק לא נמצא" };
+      if (Number(body.size) > MAX_BYTES) return { error: `קובץ גדול מדי (עד ${MAX_BYTES / 1024 / 1024}MB)` };
+      const owner = lead ? `events/${lead}` : `suppliers/${sup}`;
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(lead || sup)) return { error: "מזהה לא תקין" };
+      const path = `${owner}/${deps.uuid()}-${safeName(String(body.name ?? ""))}`;
+      const up = await signedUpload(path);
+      return { upload_url: up.signedUrl, path };
+    }
+    const f = store.tables.files.find((x) => x.id === body.file_id);
+    if (!f || !f.path) return { error: "הקובץ לא נמצא" };
+    const { data, error } = await db.storage.from(BUCKET).createSignedUrl(String(f.path), 300, { download: String(f.name ?? "file") });
+    if (error) throw new Error(`storage: ${error.message}`);
+    return { url: data.signedUrl };
+  }
+
   return async function handle(req: Request): Promise<Response> {
     const cors = corsHeaders(req.headers.get("origin"));
     const json = (body: string, status = 200) => new Response(body, { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -69,12 +117,23 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       const body = await req.text();
       const [tables, config] = await Promise.all([loadTables(), loadConfig()]);
       const store: Store = { tables, config };
+      let parsed: Record<string, unknown> | null = null;
+      try {
+        parsed = JSON.parse(body);
+      } catch {}
+      if (parsed && FILE_ACTIONS.includes(String(parsed.action))) return json(JSON.stringify(await fileAction(parsed, store)));
       const r = rt.post(store, body);
       try {
         await persist(db, r.changes, TABLE_ORDER);
       } catch (e) {
         if (e instanceof CasConflict) return json(conflictBody(e));
         throw e;
+      }
+      // מסמך שנמחק: גם הקובץ עצמו יוצא מ-Storage
+      const gone = r.changes.filter((c) => c.table === "files" && c.op === "delete").map((c) => store.tables.files.find((f) => f.id === c.id)?.path).filter(Boolean) as string[];
+      if (gone.length) {
+        const { error } = await db.storage.from(BUCKET).remove(gone);
+        if (error) log(error);
       }
       for (const k of r.configChanged) {
         const { error } = await db.from("app_config").upsert({ key: k, value: r.config[k] }, { onConflict: "key" });

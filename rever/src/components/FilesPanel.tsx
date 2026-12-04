@@ -1,0 +1,106 @@
+"use client";
+import { useRef, useState } from "react";
+import { useStore } from "@/lib/store";
+import { fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
+import { shortDate, uid } from "@/lib/format";
+import { FILE_KINDS, type FileDoc, type FileKind } from "@/lib/types";
+
+const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", other: "📎" };
+
+/**
+ * מסמכים של אירוע או של ספק: קבצים שהועלו (Supabase Storage) או קישורים (Drive/PDF).
+ * כל הצוות רואה ומוסיף; מחיקה: מי שהעלה, או מי שיש לו הרשאת מחיקה. הזוג לא מקבל קבצים.
+ */
+export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים" }: { leadId?: string; supplierId?: string; title?: string }) {
+  const { db, me, save, remove, can, toast } = useStore();
+  const [kind, setKind] = useState<FileKind>("contract");
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState({ name: "", url: "" });
+  const input = useRef<HTMLInputElement>(null);
+  const owner = leadId ? { lead_id: leadId } : { supplier_id: supplierId };
+  const list = db.files.filter((f) => (leadId ? f.lead_id === leadId : f.supplier_id === supplierId)).sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+  const who = (id?: string) => db.members.find((m) => m.id === id)?.name;
+  const canUpload = uploadsAvailable();
+  const add = (p: Partial<FileDoc>) => save("files", { id: "f_" + uid(), kind, name: "", ...owner, ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
+
+  return (
+    <div className="card files">
+      <h2>
+        {title} <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>{list.length ? list.length : ""}</span>
+      </h2>
+      {!list.length && <div className="muted" style={{ fontSize: 14, marginBottom: 8 }}>עוד אין מסמכים.</div>}
+      {list.map((f) => (
+        <div key={f.id} className="file-row">
+          <span className="file-ic">{ICON[f.kind] ?? "📎"}</span>
+          <button className="file-name" onClick={() => openFile(f).catch((e) => toast(e.message))}>
+            {f.name}
+            {f.url && !f.path && <small className="muted"> · קישור</small>}
+          </button>
+          <span className="tag t-gray">{FILE_KINDS[f.kind] ?? "אחר"}</span>
+          <small className="muted file-meta">
+            {[who(f.uploaded_by), f.created_at ? shortDate(f.created_at) : "", fileSize(f.size)].filter(Boolean).join(" · ")}
+          </small>
+          {(can("delete") || f.uploaded_by === me?.id) && (
+            <button className="muted" aria-label={`מחיקת ${f.name}`} onClick={() => confirm(`למחוק את "${f.name}"?`) && remove("files", f.id)}>
+              ✕
+            </button>
+          )}
+        </div>
+      ))}
+      <div className="file-add">
+        <select aria-label="סוג מסמך" value={kind} onChange={(e) => setKind(e.target.value as FileKind)}>
+          {(Object.keys(FILE_KINDS) as FileKind[]).map((k) => (
+            <option key={k} value={k}>
+              {FILE_KINDS[k]}
+            </option>
+          ))}
+        </select>
+        {canUpload && (
+          <>
+            <button className="btn" disabled={busy} onClick={() => input.current?.click()}>
+              {busy ? "מעלה…" : "⬆️ העלאת קובץ"}
+            </button>
+            <input
+              ref={input}
+              type="file"
+              hidden
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.heic"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (file.size > 20 * 1024 * 1024) return toast("קובץ גדול מדי (עד 20MB)");
+                setBusy(true);
+                try {
+                  const path = await uploadFile(file, owner);
+                  await add({ name: file.name.slice(0, 120), path, size: file.size });
+                  toast("הקובץ הועלה ✓");
+                } catch (x) {
+                  toast(x instanceof Error ? x.message : "ההעלאה נכשלה");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          </>
+        )}
+      </div>
+      <form
+        className="file-link"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!/^https?:\/\/\S+$/i.test(link.url.trim())) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
+          await add({ name: (link.name.trim() || "קישור").slice(0, 120), url: link.url.trim() });
+          setLink({ name: "", url: "" });
+        }}
+      >
+        <input placeholder="שם (למשל: חוזה חתום)" value={link.name} maxLength={120} onChange={(e) => setLink({ ...link, name: e.target.value })} />
+        <input dir="ltr" type="url" placeholder="או קישור: https://drive.google.com/…" value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} />
+        <button className="btn" disabled={!link.url.trim()}>
+          + קישור
+        </button>
+      </form>
+      {!canUpload && <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>העלאת קבצים זמינה כשהמערכת מחוברת לשרת. בינתיים: קישור ל-Drive או ל-PDF.</p>}
+    </div>
+  );
+}

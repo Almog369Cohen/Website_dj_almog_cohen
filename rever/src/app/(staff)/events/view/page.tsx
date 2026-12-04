@@ -8,6 +8,7 @@ import { DOC_STATUS, DOC_TYPES, PORTAL_SECTIONS, SUPPLIER_CATEGORIES } from "@/l
 import { copyText, nis, relDay, shortDate, uid } from "@/lib/format";
 import { Checklist } from "@/components/Checklist";
 import { TeamTasks } from "@/components/TeamTasks";
+import { FilesPanel } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSupplierLinks } from "@/components/EventSupplierLinks";
 import { AFTER_STEPS, CHECKS, byTime, daysUntil, planOf, planView, readiness, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
@@ -17,7 +18,7 @@ import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } fro
 import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
 
-type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "payments" | "portal";
+type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "docs" | "payments" | "portal";
 
 export default function EventPage() {
   return (
@@ -55,7 +56,7 @@ function EventCard({ l }: { l: Lead }) {
   useEffect(() => {
     const read = () => {
       const h = window.location.hash.slice(1) as Tab;
-      if (["timeline", "suppliers", "prep", "tasks", "payments", "portal"].includes(h)) setTab(h);
+      if (["timeline", "suppliers", "prep", "tasks", "docs", "payments", "portal"].includes(h)) setTab(h);
     };
     read();
     window.addEventListener("hashchange", read);
@@ -79,6 +80,7 @@ function EventCard({ l }: { l: Lead }) {
     { id: "suppliers", label: "🤝 ספקים", show: true },
     { id: "prep", label: "✅ הכנה", show: true },
     { id: "tasks", label: "📝 משימות הזוג", show: l.status === "won" },
+    { id: "docs", label: "📎 מסמכים", show: true },
     { id: "payments", label: "💳 כספים", show: can("prices") },
     { id: "portal", label: "🔗 קישור ללקוח", show: can("portal") },
   ];
@@ -135,6 +137,7 @@ function EventCard({ l }: { l: Lead }) {
           <EventSupplierLinks v={v} fresh={fresh} savePlan={savePlan} />
         </>
       )}
+      {tab === "docs" && <FilesPanel leadId={l.id} />}
       {tab === "prep" && <PrepTab l={l} v={v} days={days} savePlan={savePlan} fresh={fresh} />}
       {tab === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
       {tab === "payments" && can("prices") && <MoneyPanel l={l} />}

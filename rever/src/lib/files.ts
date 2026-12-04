@@ -1,0 +1,18 @@
+import type { FileDoc } from "./types";
+
+/**
+ * כללי שורת מסמך, זהים בשרת Next (access.ts) ובגיליון/Edge (Code.gs, checkFileRow_).
+ * מחזיר הודעת שגיאה, או null אם תקין.
+ */
+export const FILE_PATH = /^(events|suppliers)\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9._-]{1,200}$/;
+export const MAX_FILE_MB = 20;
+export function checkFileRow(r: Partial<Record<keyof FileDoc, unknown>>): string | null {
+  if (!String(r.name ?? "").trim() || String(r.name).length > 120) return "חסר שם למסמך";
+  if (!["contract", "quote", "other"].includes(String(r.kind))) return "סוג מסמך לא תקין";
+  if (!!r.lead_id === !!r.supplier_id) return "מסמך שייך לאירוע או לספק";
+  const path = r.path ? String(r.path) : "", url = r.url ? String(r.url) : "";
+  if (!path && !url) return "חסר קובץ או קישור";
+  if (path && !FILE_PATH.test(path)) return "נתיב קובץ לא תקין";
+  if (url && !/^https?:\/\/\S+$/i.test(url)) return "קישור לא תקין (צריך להתחיל ב-https://)";
+  return null;
+}

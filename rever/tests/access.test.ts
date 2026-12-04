@@ -269,6 +269,19 @@ async function main() {
     await deleteRow(pub("gal"), "tasks", "t2");
     assert.equal(tables.tasks.length, 0);
   });
+  await ok("מסמכים: 'הועלה על ידי' נקבע בשרת; נתיב לא זז; נתיב מזויף נדחה; מוחקים רק את שלך", async () => {
+    tables.files = [];
+    await writeRow(pub("sapir"), "files", { id: "F1", lead_id: "L1", kind: "contract", name: "חוזה", path: "events/L1/abc-file.pdf", uploaded_by: "gal" });
+    assert.equal(tables.files[0].uploaded_by, "sapir");
+    await writeRow(pub("sapir"), "files", { ...tables.files[0], path: "events/L1/other.pdf", name: "חוזה חתום" });
+    assert.deepEqual([tables.files[0].name, tables.files[0].path], ["חוזה חתום", "events/L1/abc-file.pdf"]);
+    await denied(writeRow(pub("sapir"), "files", { id: "F2", lead_id: "L1", kind: "other", name: "x", path: "../../secret" }));
+    await writeRow(pub("gal"), "files", { id: "F3", supplier_id: "sp1", kind: "quote", name: "הצעה", url: "https://drive/x" });
+    await denied(deleteRow(pub("sapir"), "files", "F3"));
+    await deleteRow(pub("sapir"), "files", "F1");
+    await deleteRow(pub("gal"), "files", "F3");
+    assert.equal(tables.files.length, 0);
+  });
   await ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) נזרקים", async () => {
     await writeRow(pub("gal"), "event_plans", { id: "L1", must_songs: "x", no_songs: "y", moments: "{}", equipment: "{}" });
     const r = tables.event_plans[0];

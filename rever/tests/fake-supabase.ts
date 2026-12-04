@@ -2,9 +2,25 @@
 type Row = Record<string, unknown>;
 export function fakeSupabase(tables: Record<string, Row[]> = {}) {
   const ops: { op: string; table: string; values?: Row }[] = [];
+  // Storage מדומה: buckets ו"קבצים" (נתיב → true). כתובות חתומות מזויפות לבדיקה
+  const buckets = new Set<string>();
+  const objects = new Set<string>();
+  const storage = {
+    buckets,
+    objects,
+    createBucket: async (b: string) => (buckets.add(b), { data: { name: b }, error: null }),
+    from: (b: string) => ({
+      createSignedUploadUrl: async (path: string) =>
+        buckets.has(b) ? (objects.add(path), { data: { signedUrl: `https://storage.test/upload/${b}/${path}?token=t`, path, token: "t" }, error: null }) : { data: null, error: { message: "Bucket not found" } },
+      createSignedUrl: async (path: string, exp: number, o?: { download?: string }) =>
+        objects.has(path) ? { data: { signedUrl: `https://storage.test/sign/${b}/${path}?exp=${exp}&download=${encodeURIComponent(o?.download ?? "")}` }, error: null } : { data: null, error: { message: "Object not found" } },
+      remove: async (paths: string[]) => (paths.forEach((p) => objects.delete(p)), { data: null, error: null }),
+    }),
+  };
   return {
     tables,
     ops,
+    storage,
     from(table: string) {
       const filters: [string, unknown][] = [];
       let op = "select", values: Row | undefined, cols: string[] | null = null, range: [number, number] | null = null, opts: { onConflict?: string; ignoreDuplicates?: boolean } = {};

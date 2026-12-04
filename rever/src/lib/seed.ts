@@ -73,6 +73,10 @@ export function demoDB(): DB {
       { id: "a3", lead_id: "l3", by: "m-gal", kind: "status", text: 'סטטוס שונה ל"נסגר"', at: at(-45) },
       { id: "a4", lead_id: "l3", by: "m-gal", kind: "payment", text: "💳 נרשם תשלום: מקדמה ₪10,000 (העברה)", at: at(-45) },
     ],
+    files: [
+      { id: "f1", lead_id: "l3", kind: "contract", name: "חוזה שירן ועומר", url: "https://example.com/contract-shiran-omer.pdf", uploaded_by: "m-gal", created_at: at(-20, 11) },
+      { id: "f2", supplier_id: "sp2", kind: "quote", name: "הצעת מחיר 2027", url: "https://example.com/studio-quote.pdf", uploaded_by: "m-liel", created_at: at(-9, 15) },
+    ],
     tasks: [
       { id: "tk1", title: "לשלוח לשירן ועומר את הלו״ז הסופי", assignee: "m-arad", due: day(2), status: "open", lead_id: "l3", created_by: "m-gal", created_at: at(-2, 10) },
       { id: "tk2", title: "לאשר שעת הגעה עם התאורה", assignee: "m-arad", due: day(-1), status: "open", lead_id: "l3", notes: "האולם מבקש לא לפני 16:00", created_by: "m-gal", created_at: at(-4, 9) },
@@ -177,7 +181,7 @@ export const DEMO_MEMBERS: Member[] = [
 
 export function emptyDB(): DB {
   return {
-    leads: [], activities: [], calendar_items: [], suppliers: [], tasks: [], templates: DEFAULT_TEMPLATES, payments: [], expenses: [], docs: [],
+    leads: [], activities: [], calendar_items: [], suppliers: [], tasks: [], files: [], templates: DEFAULT_TEMPLATES, payments: [], expenses: [], docs: [],
     settings: [{ id: "main", business_name: "רבר הפקות", owner_name: "", whatsapp_mode: "link", vat_rate: 18 }],
     members: [],
     event_plans: [],
