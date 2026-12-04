@@ -451,4 +451,33 @@ ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () 
     assert.equal(call({ action, token: session, table: "leads", row: { id: "x" } }).code, "auth");
   }
 });
+if (!EDGE) ok("מסלול הזוג: קישור לא קיים לא תופס את המנעול; שגיאה פנימית חוזרת בעברית; מגבלת קצב; צפייה לא כותבת בכל רענון", () => {
+  const T2 = "tok_live_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_token: T2, portal_enabled: true, portal_code: "482913", portal_fails: 0, portal_locked_until: "" });
+  ctx.writeRow_("leads", { ...ctx.readTable_("leads").find((l) => l.id === ctx.readTable_("event_plans")[0].id), status: "won" });
+  const realLock = ctx.LockService;
+  ctx.LockService = { getScriptLock: () => ({ waitLock() { throw new Error("Lock timeout"); }, releaseLock() {} }) };
+  const bad = call({ action: "portal_login", portal_token: "tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", code: "482913" });
+  assert.match(bad.error, /הקישור לא פעיל/); // לא נגע במנעול
+  const busy = call({ action: "portal_login", portal_token: T2, code: "000000" });
+  assert.equal(busy.error, "משהו השתבש. נסו שוב בעוד רגע"); // בלי "Lock timeout" באנגלית
+  ctx.LockService = realLock;
+  // צפייה: פעם ראשונה נרשמת, רענון אחרי דקה לא כותב
+  const s = call({ action: "portal_login", portal_token: T2, code: "482913" }).session;
+  const p0 = ctx.readTable_("event_plans")[0];
+  ctx.writeRow_("event_plans", { ...p0, portal_seen_at: new Date(Date.now() - 60e3).toISOString() });
+  const before = ctx.readTable_("event_plans")[0].portal_seen_at;
+  assert.ok(call({ action: "portal_view", session: s }).view);
+  assert.equal(ctx.readTable_("event_plans")[0].portal_seen_at, before);
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_seen_at: new Date(Date.now() - 11 * 60e3).toISOString() });
+  call({ action: "portal_view", session: s });
+  assert.notEqual(ctx.readTable_("event_plans")[0].portal_seen_at, before);
+  // מגבלת קצב: יותר מ-60 ניסיונות כניסה בדקה (לכל הזוגות יחד) נחסמים
+  const cache = {};
+  ctx.CacheService = { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => (cache[k] = v) }) };
+  for (let i = 0; i < 60; i++) call({ action: "portal_login", portal_token: "tok_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyy", code: "111111" });
+  assert.match(call({ action: "portal_login", portal_token: T2, code: "111111" }).error, /יותר מדי בקשות/);
+  assert.ok(call({ action: "portal_view", session: s }).view); // צפייה נספרת בנפרד
+  delete ctx.CacheService;
+});
 console.log(`\nכל ${n} בדיקות השרת ${EDGE ? "ב-Supabase Edge (Code.gs)" : "בגוגל שיטס"} עברו`);

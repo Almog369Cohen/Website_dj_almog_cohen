@@ -338,8 +338,11 @@ export async function portalView(session: unknown) {
   const db = adminDb();
   const now = new Date().toISOString();
   const prev = plan.portal_seen_at;
-  await db.from("event_plans").update({ portal_seen_at: now }).eq("id", plan.id);
-  if (seenLogDue(prev, now)) await db.from("activities").insert({ id: crypto.randomUUID(), lead_id: plan.id, kind: "note", text: SEEN_TEXT, at: now });
+  // "נצפה לאחרונה" לכל היותר פעם ב-10 דקות (כמו Code.gs), כדי שרענון לא יכתוב בכל פעם
+  if (!prev || +new Date(now) - +new Date(String(prev)) >= 10 * 60e3) {
+    await db.from("event_plans").update({ portal_seen_at: now }).eq("id", plan.id);
+    if (seenLogDue(prev, now)) await db.from("activities").insert({ id: crypto.randomUUID(), lead_id: plan.id, kind: "note", text: SEEN_TEXT, at: now });
+  }
   return view;
 }
 
