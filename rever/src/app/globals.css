@@ -436,3 +436,21 @@ pre{max-width:100%;overflow-x:auto}
 .clickrow:hover td{background:#fafbfc}
 @media (max-width:900px){.bal-grid{grid-template-columns:1fr}.bal-barcol{display:none}}
 .kpis.kpis4{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:900px){.kpis.kpis4{grid-template-columns:1fr 1fr}}
+
+/* קטלוג ספקים */
+.sup-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.sup-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;width:100%;text-align:right;background:none;border:0;border-bottom:1px solid var(--line2);padding:10px 2px;font:inherit;cursor:pointer;color:inherit}
+.sup-row:hover{background:#fafbfc}
+.sup-row.off b{color:var(--muted)}
+.sup-preview{margin-top:8px;display:flex;flex-direction:column;gap:4px;font-size:14px;max-height:220px;overflow:auto}
+.cat-panel{margin-bottom:20px}
+.cat-acc{border-top:1px solid var(--line2)}
+.cat-acc summary{cursor:pointer;padding:10px 2px;font-weight:700;display:flex;gap:8px;align-items:center;list-style:none}
+.cat-acc summary::-webkit-details-marker{display:none}
+.cat-acc summary::after{content:"▾";margin-inline-start:auto;color:var(--dim);transition:transform .15s}
+.cat-acc:not([open]) summary::after{transform:rotate(90deg)}
+.cat-row{display:flex;align-items:center;gap:10px;padding:8px 2px 8px 0;border-top:1px dashed var(--line2);flex-wrap:wrap}
+.cat-name{flex:1;min-width:160px;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline}
+.cat-name a{font-size:13px;text-decoration:none}
+.cat-name small{flex-basis:100%;font-size:12.5px}
+.cat-sw{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}

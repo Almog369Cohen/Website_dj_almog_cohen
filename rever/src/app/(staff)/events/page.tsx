@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -26,7 +27,10 @@ export default function EventsPage() {
           <h1>אירועים</h1>
           <div className="sub">כל אירוע שנסגר מקבל כרטיס אירוע: לו"ז, ספקים וצ'קליסט הכנה</div>
         </div>
-        <span className="seg ml">
+        <Link className="btn ml" href="/suppliers">
+          📇 קטלוג ספקים
+        </Link>
+        <span className="seg">
           <button className={!past ? "on" : ""} onClick={() => setPast(false)}>
             קרובים
           </button>

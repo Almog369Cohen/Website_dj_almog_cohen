@@ -73,6 +73,15 @@ export function demoDB(): DB {
       { id: "a3", lead_id: "l3", by: "m-gal", kind: "status", text: 'סטטוס שונה ל"נסגר"', at: at(-45) },
       { id: "a4", lead_id: "l3", by: "m-gal", kind: "payment", text: "💳 נרשם תשלום: מקדמה ₪10,000 (העברה)", at: at(-45) },
     ],
+    suppliers: [
+      { id: "sp1", category: "venue", name: "אולם הגן", instagram: "example_venue", phone: "050-0000014", active: true },
+      { id: "sp2", category: "photo", name: "סטודיו לדוגמה", instagram: "example_studio", phone: "050-0000011", notes: "מחיר מיוחד ללקוחות רבר", active: true },
+      { id: "sp3", category: "photo", name: "צלם לדוגמה ב", instagram: "example_photo_b", active: true },
+      { id: "sp4", category: "dj", name: "די ג׳יי לדוגמה", instagram: "example_dj", phone: "050-0000010", active: true },
+      { id: "sp5", category: "design", name: "פרחים לדוגמה", instagram: "example_flowers", active: true },
+      { id: "sp6", category: "attraction", name: "עמדת צילום לדוגמה", instagram: "example_booth", active: true },
+      { id: "sp7", category: "catering", name: "קייטרינג לדוגמה", active: false },
+    ],
     calendar_items: [
       { id: "c1", kind: "meeting", title: "פגישה: משפחת לוי", start: at(1, 18), ends_at: at(1, 19), location: "במשרד", lead_id: "l2" },
       { id: "c2", kind: "event", title: "סיור באולם הגן עם שירן ועומר", start: at(1, 17, 30), ends_at: at(1, 18, 30), location: "אולם הגן", lead_id: "l3", cat: "k_tour" },
@@ -125,6 +134,7 @@ export function demoDB(): DB {
         requests: "בלי עשן כבד · הפתעה לחתן ברחבה אחרי הריקוד הראשון",
         contract_status: "signed",
         internal_notes: "לתאם הכל דרך הכלה. האולם מבקש הגעת ספקים לא לפני 16:00.",
+        suggested_suppliers: JSON.stringify(["sp2", "sp5", "sp6"]),
         portal_token: "demo-shiran-omer-xxxxxxxxxxxxxxx",
         portal_enabled: true,
         portal_code: "482913",
@@ -160,7 +170,7 @@ export const DEMO_MEMBERS: Member[] = [
 
 export function emptyDB(): DB {
   return {
-    leads: [], activities: [], calendar_items: [], templates: DEFAULT_TEMPLATES, payments: [], expenses: [], docs: [],
+    leads: [], activities: [], calendar_items: [], suppliers: [], templates: DEFAULT_TEMPLATES, payments: [], expenses: [], docs: [],
     settings: [{ id: "main", business_name: "רבר הפקות", owner_name: "", whatsapp_mode: "link", vat_rate: 18 }],
     members: [],
     event_plans: [],

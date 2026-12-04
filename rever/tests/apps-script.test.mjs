@@ -346,6 +346,15 @@ ok("יומן: קטגוריה, שעת סיום ומזהה גוגל נשמרים; 
   assert.equal(call({ action: "load", token: arad }).db.settings[0].calendar_cats, cats);
   for (const h of ["עד", "קטגוריה", "מזהה ביומן גוגל"]) assert.ok(sheets["יומן"].rows[0].includes(h));
 });
+ok("קטלוג ספקים: עובד תפעול מוסיף ורואה; לשונית משלו; הצעה לזוג נשמרת", () => {
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  assert.ok(call({ action: "upsert", token: arad, table: "suppliers", row: { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", active: true } }).ok);
+  const s = call({ action: "load", token: arad }).db.suppliers.find((x) => x.id === "sp1");
+  assert.deepEqual([s.name, s.phone, s.active], ["סטודיו", "050-1", true]);
+  assert.ok(sheets["קטלוג ספקים"].rows[0].includes("טלפון (פנימי)"));
+  assert.ok(call({ action: "upsert", token: arad, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], suggested_suppliers: '["sp1"]' } }).ok);
+  assert.equal(ctx.readTable_("event_plans")[0].suggested_suppliers, '["sp1"]');
+});
 ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) לא נשמרים, ועמודות ישנות נמחקות מהגיליון", () => {
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], must_songs: "x", equipment: "{}" } });
   const r = ctx.readTable_("event_plans")[0];

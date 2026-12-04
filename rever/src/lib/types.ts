@@ -208,6 +208,7 @@ export interface EventPlan {
   partner_a?: string;
   partner_b?: string;
   dismissed_suggestions?: string; // JSON: string[]
+  suggested_suppliers?: string; // JSON: string[] מזהי ספקים מהקטלוג שמוצעים לזוג
   updated_at?: string;
 }
 export interface TimelineItem { id: string; time: string; title: string; who?: string; show_client?: boolean }
@@ -233,10 +234,17 @@ export const SUPPLIER_CATEGORIES = [
   { id: "other", label: "אחר", icon: "🤝" },
 ];
 
+/**
+ * ספק בקטלוג של רבר. phone ו-notes פנימיים (לצוות בלבד).
+ * מה שהזוג רואה כשמציעים לו ספק (שם, קטגוריה, אינסטגרם) נקבע בדף הלקוח, לא כאן.
+ */
+export interface CatalogSupplier { id: string; category: string; name: string; instagram?: string; phone?: string; notes?: string; active: boolean }
+
 export interface DB {
   leads: Lead[];
   activities: Activity[];
   calendar_items: CalendarItem[];
+  suppliers: CatalogSupplier[];
   templates: Template[];
   payments: Payment[];
   expenses: Expense[];
@@ -247,4 +255,4 @@ export interface DB {
 }
 
 export type Table = keyof DB;
-export const TABLES: Table[] = ["leads", "activities", "calendar_items", "templates", "payments", "expenses", "docs", "settings", "members", "event_plans"];
+export const TABLES: Table[] = ["leads", "activities", "calendar_items", "templates", "payments", "expenses", "docs", "settings", "members", "event_plans", "suppliers"];

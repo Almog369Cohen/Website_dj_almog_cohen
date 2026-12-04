@@ -226,6 +226,17 @@ async function main() {
     assert.equal(tables.settings[0].calendar_cats, cats);
     assert.equal((await readAll(pub("sapir"))).settings[0].calendar_cats, cats); // כולם רואים
   });
+  await ok("קטלוג ספקים: עובד תפעול מוסיף ורואה (כולל טלפון פנימי); מוחק רק עם הרשאת מחיקה; הצעה לזוג נשמרת", async () => {
+    tables.suppliers = [];
+    await writeRow(pub("sapir"), "suppliers", { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, hack: "x" });
+    assert.deepEqual(tables.suppliers[0], { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true });
+    assert.equal((await readAll(pub("arad"))).suppliers[0].phone, "050-1");
+    await denied(deleteRow(pub("sapir"), "suppliers", "sp1"));
+    await writeRow(pub("arad"), "event_plans", { ...tables.event_plans[0], suggested_suppliers: "[\"sp1\"]" });
+    assert.equal(tables.event_plans[0].suggested_suppliers, "[\"sp1\"]");
+    await deleteRow(pub("gal"), "suppliers", "sp1");
+    assert.equal(tables.suppliers.length, 0);
+  });
   await ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) נזרקים", async () => {
     await writeRow(pub("gal"), "event_plans", { id: "L1", must_songs: "x", no_songs: "y", moments: "{}", equipment: "{}" });
     const r = tables.event_plans[0];

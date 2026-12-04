@@ -175,11 +175,23 @@ alter table event_plans drop column if exists no_songs;
 alter table event_plans drop column if exists moments;
 alter table event_plans drop column if exists equipment;
 
+-- קטלוג ספקים (טלפון והערות פנימיים) + הספקים שמוצעים לזוג בכל אירוע
+create table if not exists suppliers (
+  id text primary key,
+  category text not null default 'other',
+  name text not null,
+  instagram text,
+  phone text,
+  notes text,
+  active boolean not null default true
+);
+alter table event_plans add column if not exists suggested_suppliers text;
+
 -- RLS: נעילה מלאה לדפדפן. רק השרת (service role) ניגש.
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans'] loop
+  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers'] loop
     execute format('alter table %I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on %I', p.policyname, t);
