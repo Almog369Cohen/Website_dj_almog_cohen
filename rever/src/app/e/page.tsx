@@ -215,12 +215,32 @@ function Portal() {
 
           {v.suppliers && v.suppliers.length > 0 && (
             <section className="sec">
-              <h2 className="serif"><span className="ic">🤝</span>הצוות של הערב שלכם</h2>
-              {v.suppliers.map((s, i) => (
-                <div key={i} className="sup">
-                  <span className="si">{s.icon}</span>
-                  <div><b>{s.name}</b><span>{s.category}</span></div>
-                </div>
+              <h2 className="serif"><span className="ic">🤝</span>הספקים שלכם</h2>
+              {v.suppliers.map((g, i) => (
+                // אקורדיון לפי קטגוריה. הקטגוריה הראשונה שעוד לא נסגרה פתוחה מההתחלה
+                <details key={g.category} className="supg" open={i === v.suppliers!.findIndex((x) => !x.closed)}>
+                  <summary>
+                    <span className="si">{g.icon}</span>
+                    <span className="sl">
+                      <b>{g.category}</b>
+                      <span>{g.closed ? "סגור ✓" : g.items.length === 1 ? "הצעה אחת" : `${g.items.length} הצעות`}</span>
+                    </span>
+                    <span className="chev" aria-hidden="true">⌄</span>
+                  </summary>
+                  <ul>
+                    {g.items.map((it) => (
+                      <li key={it.name} className={it.closed ? "closed" : ""}>
+                        <b>{it.name}</b>
+                        {it.closed && <span className="ok">סגור ✓</span>}
+                        {it.instagram && (
+                          <a href={`https://instagram.com/${it.instagram}`} target="_blank" rel="noopener noreferrer" aria-label={`${it.name} באינסטגרם (נפתח בחלון חדש)`}>
+                            <bdi dir="ltr">@{it.instagram}</bdi> ↗
+                          </a>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               ))}
             </section>
           )}

@@ -55,9 +55,49 @@ ok("לא נשלחים: עלויות ספקים, רווח, הערות פנימי�
 ok("לו\"ז: רק שורות שמוצגות ללקוח, ממוין, בלי 'מי אחראי'", () => {
   assert.deepEqual(view.timeline, [{ time: "19:30", title: "קבלת פנים" }, { time: "21:00", title: "חופה" }]);
 });
-ok("ספקים: רק מי שסומן להציג, בלי מחיר ובלי טלפון", () => {
-  assert.deepEqual(view.suppliers, [{ category: "DJ", icon: "🎧", name: "די ג'יי" }]);
+ok("ספקים: רק מי שסומן להציג, בלי מחיר ובלי טלפון; מסומן מאושר = סגור", () => {
+  assert.deepEqual(view.suppliers, [{ category: "DJ", icon: "🎧", closed: true, items: [{ name: "די ג'יי", closed: true }] }]);
   assert.ok(!JSON.stringify(view.suppliers).includes("phone"));
+});
+ok("ספקים מוצעים מהקטלוג: באקורדיון לפי קטגוריה, שם + אינסטגרם בלבד, סגור, בלי דליפה; זהה בשני השרתים", () => {
+  const ctx: Record<string, unknown> = {};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx);
+  const catalog = [
+    { id: "sp1", category: "photo", name: "סטודיו אור", instagram: "studio.or", phone: "054-1111111", notes: "סוד-ספק-1", active: true },
+    { id: "sp2", category: "photo", name: "רגעים", instagram: "https://www.instagram.com/regaim.il/?igsh=abc", phone: "054-2222222", active: true },
+    { id: "sp3", category: "design", name: "פרחי בר", instagram: "javascript:alert(1)", notes: "סוד-ספק-3", active: false }, // הושבת אבל הוצע: נשאר
+    { id: "sp4", category: "dj", name: "לא הוצע", instagram: "nope", phone: "054-4444444", active: true },
+    { id: "sp5", category: "mystery", name: "בלי קטגוריה", active: true },
+  ];
+  const p2 = {
+    ...plan,
+    suggested_suppliers: JSON.stringify(["sp2", "sp1", "sp3", "sp5", "sp-missing", 42]),
+    suppliers: JSON.stringify([
+      { id: "e1", role: "צילום", name: "סטודיו אור", category: "photo", phone: "054-1111111", cost: 6000, confirmed: true, show_client: false }, // נסגר מהקטלוג
+      { id: "e2", role: "DJ", name: "די ג'יי", category: "dj", phone: "050", cost: 8000, confirmed: false, show_client: true },
+      { id: "e3", role: "פנימי", name: "ספק פנימי", category: "light", phone: "059", show_client: false },
+    ]),
+  };
+  const ts = clientView({ lead, plan: p2, db: { ...db, suppliers: catalog } as never });
+  const gs = (ctx.clientView_ as (...a: unknown[]) => unknown)(lead, p2, db.payments, db.docs, db.settings, db.members, catalog);
+  const J = (x: unknown) => JSON.parse(JSON.stringify(x));
+  assert.deepEqual(J(gs), J(ts));
+  assert.deepEqual(ts.suppliers, [
+    { category: "עיצוב ופרחים", icon: "💐", closed: false, items: [{ name: "פרחי בר", closed: false }] }, // אינסטגרם לא תקין לא נשלח
+    { category: "צילום", icon: "📸", closed: true, items: [{ name: "סטודיו אור", closed: true, instagram: "studio.or" }, { name: "רגעים", closed: false, instagram: "regaim.il" }] },
+    { category: "DJ", icon: "🎧", closed: false, items: [{ name: "די ג'יי", closed: false }] },
+    { category: "אחר", icon: "🤝", closed: false, items: [{ name: "בלי קטגוריה", closed: false }] },
+  ]);
+  const f = JSON.stringify(ts);
+  for (const secret of ["054-", "סוד-ספק", "6000", "8000", "javascript", "igsh", "לא הוצע", "ספק פנימי"]) assert.ok(!f.includes(secret), "דלף: " + secret);
+  const fs = JSON.stringify(ts.suppliers); // שמות שדות פנימיים (בשאר הדף יש "phone" של איש הקשר, וזה מכוון)
+  for (const k of ["phone", "notes", "cost", "active", "role", "id"]) assert.ok(!fs.includes(`"${k}"`), "שדה פנימי: " + k);
+  // חלק ספקים כבוי: כלום לא נשלח
+  const off = clientView({ lead, plan: { ...p2, portal_sections: JSON.stringify({ suppliers: false }) }, db: { ...db, suppliers: catalog } as never });
+  assert.equal(off.suppliers, undefined);
+  // גיליון ישן בלי קטלוג: רק ספקי האירוע
+  assert.deepEqual(J((ctx.clientView_ as (...a: unknown[]) => unknown)(lead, p2, db.payments, db.docs, db.settings, db.members)).suppliers, J(clientView({ lead, plan: p2, db }).suppliers));
 });
 ok("דליפה: שדות לא מוכרים במשימות ובהצעות שנסגרו לא נשלחים ללקוח, בשני השרתים", () => {
   const ctx: Record<string, unknown> = {};

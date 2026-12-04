@@ -1,7 +1,8 @@
-import type { DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
+import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { CHECKS, byTime } from "./events";
 import { moneyOf } from "./money";
+import { instagramHandle, suggestedIds } from "./catalog";
 import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeDismissed, sanitizeTasks, viewTasks, type ClientTask } from "./tasks";
 
 /**
@@ -24,6 +25,8 @@ export const CLIENT_STEP_LABELS: Record<string, string> = {
 export const DEFAULT_CLIENT_STEPS = ["contract", "deposit", "meeting", "suppliers", "timeline"];
 export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, timeline: true, payments: true, suppliers: true, details: true };
 
+export interface ClientSupplier { name: string; instagram?: string; closed: boolean }
+
 export interface ClientView {
   business: string;
   event: { name: string; type: string; date?: string; venue?: string; guests?: number };
@@ -38,7 +41,8 @@ export interface ClientView {
     items: { service: string; supplier?: string; price: number }[];
     plan: { name: string; amount: number; due?: string; paid: boolean }[];
   };
-  suppliers?: { category: string; icon: string; name: string }[];
+  /** לפי קטגוריה. לכל ספק: שם, אינסטגרם (handle בלבד) ו"סגור". בלי טלפון, בלי הערות ובלי מחיר */
+  suppliers?: { category: string; icon: string; closed: boolean; items: ClientSupplier[] }[];
   details?: { venue?: string; arrival?: string; guests?: number; day_contact?: string; requests?: string };
   contact: { name: string; phone?: string };
   tasks?: { list: ClientTask[]; rev: number; partners: { a: string; b: string }; dismissed: string[] };
@@ -63,7 +67,7 @@ export function allocatePlan(plan: PlanPayment[], paid: number) {
   });
 }
 
-export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> }): ClientView {
+export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram">[] } }): ClientView {
   const { lead, plan, db } = input;
   const sections = { ...DEFAULT_SECTIONS, ...(parse<Partial<Record<PortalSection, boolean>> | null>(plan.portal_sections, {}) ?? {}) };
   const checklist = parse<Record<string, boolean>>(plan.checklist, {});
@@ -113,15 +117,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
       plan: m.plan.map((p) => ({ name: p.name, amount: Number(p.amount) || 0, due: p.due || undefined, paid: !!p.paid })),
     };
   }
-  if (sections.suppliers) {
-    view.suppliers = parse<Supplier[]>(plan.suppliers, [])
-      .filter((s) => s.show_client && s.name)
-      .map((s) => {
-        const c = SUPPLIER_CATEGORIES.find((x) => x.id === s.category);
-        // בלי טלפון ובלי מחיר: הלקוח לא פונה לספקים ישירות
-        return { category: c?.label || s.role || "", icon: c?.icon || "🤝", name: s.name };
-      });
-  }
+  if (sections.suppliers) view.suppliers = clientSuppliers(plan, db.suppliers ?? []);
   if (sections.details) {
     const tl = view.timeline ?? [];
     view.details = {
@@ -133,6 +129,43 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     };
   }
   return view;
+}
+
+/**
+ * הספקים שהזוג רואה, לפי קטגוריה:
+ * - הספקים מהקטלוג שהוצעו לזוג (event_plans.suggested_suppliers), גם אם הושבתו בקטלוג.
+ * - ספקי האירוע שסומנו "ללקוח" (event_plans.suppliers) ולא הופיעו כבר.
+ * "סגור" = ספק האירוע באותו שם וקטגוריה סומן מאושר (כך "נסגר" בכרטיס האירוע שומר אותו).
+ * רשימה סגורה של שדות: שם, אינסטגרם (רק handle תקין), סגור. חייב להתאים ל-clientSuppliers_ ב-apps-script/Code.gs.
+ */
+export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_suppliers">, catalog: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram">[]) {
+  const key = (name: unknown, cat: unknown) => String(name ?? "").trim().toLowerCase() + "|" + (typeof cat === "string" && cat ? cat : "other");
+  const known = (cat: unknown) => (SUPPLIER_CATEGORIES.some((c) => c.id === cat) ? (cat as string) : "other");
+  const raw = parse<unknown>(plan.suppliers, []);
+  const own = (Array.isArray(raw) ? raw : []).filter((x): x is Supplier => !!x && typeof x === "object");
+  const closedKeys = new Set(own.filter((x) => x.confirmed && x.name).map((x) => key(x.name, x.category)));
+  const igOf = (name: string, cat: string) => catalog.find((c) => key(c.name, c.category) === key(name, cat))?.instagram;
+  const rows: { cat: string; k: string; item: ClientSupplier }[] = [];
+  const push = (name: unknown, cat: unknown, ig: unknown) => {
+    const n = String(name ?? "").trim().slice(0, 80);
+    if (!n) return;
+    const c = known(cat), k = key(n, c);
+    if (rows.some((r) => r.k === k)) return;
+    const item: ClientSupplier = { name: n, closed: closedKeys.has(k) };
+    const h = instagramHandle(ig);
+    if (h) item.instagram = h;
+    rows.push({ cat: c, k, item });
+  };
+  for (const id of suggestedIds(plan)) {
+    const s = catalog.find((c) => c.id === id);
+    if (s) push(s.name, s.category, s.instagram);
+  }
+  for (const x of own) if (x.show_client && x.name) push(x.name, x.category, igOf(String(x.name), known(x.category)));
+  return SUPPLIER_CATEGORIES.map((c) => {
+    const items = rows.filter((r) => r.cat === c.id).map((r) => r.item);
+    items.sort((a, b) => Number(b.closed) - Number(a.closed)); // יציב: סגורים קודם, אחר כך לפי הסדר
+    return { category: c.label, icon: c.icon, closed: items.some((i) => i.closed), items };
+  }).filter((g) => g.items.length);
 }
 
 /** 32 תווים אקראיים לקישור */

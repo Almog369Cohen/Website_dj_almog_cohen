@@ -67,6 +67,24 @@
 .portal .sup .acts{margin-right:auto;display:flex;gap:8px}
 .portal .cb{color:inherit;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;line-height:1;border:1px solid var(--line);background:#fff;font-size:16px}
 .portal .cb.wa{background:var(--wa);border:none;color:#fff}
+ .portal .supg{border-top:1px solid var(--line)}
+.portal .supg:first-of-type{border-top:none}
+.portal .supg summary{list-style:none;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;cursor:pointer}
+.portal .supg summary::-webkit-details-marker{display:none}
+.portal .supg summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:12px}
+.portal .supg .si{width:44px;height:44px;border-radius:13px;background:#f6f1e7;display:grid;place-items:center;font-size:20px;flex:none}
+.portal .supg .sl{flex:1;min-width:0}
+.portal .supg .sl b{display:block;font-size:16px;font-weight:600}
+.portal .supg .sl span{display:block;font-size:13px;color:#6f665a}
+.portal .supg .chev{color:#6f665a;font-size:18px;transition:transform .2s}
+.portal .supg[open] .chev{transform:rotate(180deg)}
+.portal .supg ul{list-style:none;padding:0 56px 10px 0;margin:0}
+.portal .supg li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.portal .supg li:first-child{border-top:none}
+.portal .supg li b{font-size:15.5px;font-weight:600}
+.portal .supg li .ok{font-size:12.5px;font-weight:600;color:#1f7a50}
+.portal .supg li a{flex-basis:100%;font-size:14px;color:#8a6420;text-decoration:underline;text-decoration-color:rgba(138,100,32,.35);text-underline-offset:4px;min-height:24px}
+@media (prefers-reduced-motion:reduce){.portal .supg .chev{transition:none}}
  .portal .det{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .portal .det div{background:#fbf7f0;border-radius:14px;padding:12px}
 .portal .det small{display:block;color:var(--muted);font-size:12.5px}

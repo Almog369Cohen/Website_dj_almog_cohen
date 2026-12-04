@@ -370,7 +370,13 @@ function planBySession_(session) {
   if (!lead || lead.status !== "won") return null;
   return { plan: plan, lead: lead };
 }
-function viewOf_(lead, plan) { return clientView_(lead, plan, readTable_("payments"), readTable_("docs"), readTable_("settings"), readTable_("members")); }
+function viewOf_(lead, plan) { return clientView_(lead, plan, readTable_("payments"), readTable_("docs"), readTable_("settings"), readTable_("members"), catalogForClient_()); }
+/** קטלוג הספקים לדף הלקוח: רק מזהה, קטגוריה, שם ואינסטגרם. גיליון ישן בלי הלשונית = רשימה ריקה */
+function catalogForClient_() {
+  try {
+    return readTable_("suppliers").map(function (s) { return { id: s.id, category: s.category, name: s.name, instagram: s.instagram }; });
+  } catch (x) { return []; }
+}
 
 /** הזוג נכנס מהקישור האישי שלו + קוד. 5 טעויות נועלות את האירוע לרבע שעה */
 function portalLogin_(token, code) {
@@ -531,7 +537,51 @@ function partners_(lead, plan) {
 function parse_(s, d) { if (!s) return d; try { return JSON.parse(s); } catch (x) { return d; } }
 function timeKey_(t) { var p = String(t || "").split(":"); var h = Number(p[0]) || 0, m = Number(p[1]) || 0; return (h < 6 ? h + 24 : h) * 60 + m; }
 
-function clientView_(lead, plan, payments, docs, settingsRows, members) {
+/** "@name" / instagram.com/name → "name", אחרת undefined (חייב להתאים ל-instagramHandle ב-src/lib/catalog.ts) */
+function igHandle_(raw) {
+  var s = String(raw == null ? "" : raw).trim();
+  if (!s) return undefined;
+  var m = s.match(/instagram\.com\/([A-Za-z0-9._]+)/i);
+  var h = (m ? m[1] : s.replace(/^@/, "")).replace(/\/+$/, "");
+  return /^[A-Za-z0-9._]{1,30}$/.test(h) ? h : undefined;
+}
+/** הספקים שהזוג רואה, לפי קטגוריה (חייב להתאים ל-clientSuppliers ב-src/lib/portal.ts) */
+function clientSuppliers_(plan, catalog) {
+  var key = function (name, cat) { return String(name == null ? "" : name).trim().toLowerCase() + "|" + (typeof cat === "string" && cat ? cat : "other"); };
+  var known = function (cat) { return SUP_CATS[cat] ? cat : "other"; };
+  var raw = parse_(plan.suppliers, []);
+  var own = (Array.isArray(raw) ? raw : []).filter(function (x) { return x && typeof x === "object"; });
+  var closed = {};
+  own.forEach(function (x) { if (x.confirmed && x.name) closed[key(x.name, x.category)] = 1; });
+  var rows = [];
+  var push = function (name, cat, ig) {
+    var n = String(name == null ? "" : name).trim().slice(0, 80);
+    if (!n) return;
+    var c = known(cat), k = key(n, c);
+    if (rows.some(function (r) { return r.k === k; })) return;
+    var item = { name: n, closed: !!closed[k] };
+    var h = igHandle_(ig);
+    if (h) item.instagram = h;
+    rows.push({ cat: c, k: k, item: item });
+  };
+  var ids = parse_(plan.suggested_suppliers, []);
+  (Array.isArray(ids) ? ids : []).forEach(function (id) {
+    if (typeof id !== "string") return;
+    var s = catalog.filter(function (c) { return c.id === id; })[0];
+    if (s) push(s.name, s.category, s.instagram);
+  });
+  own.forEach(function (x) {
+    if (!x.show_client || !x.name) return;
+    var m = catalog.filter(function (c) { return key(c.name, c.category) === key(x.name, known(x.category)); })[0];
+    push(x.name, x.category, m && m.instagram);
+  });
+  return Object.keys(SUP_CATS).map(function (id) {
+    var items = rows.filter(function (r) { return r.cat === id; }).map(function (r) { return r.item; });
+    items = items.filter(function (i) { return i.closed; }).concat(items.filter(function (i) { return !i.closed; }));
+    return { category: SUP_CATS[id][0], icon: SUP_CATS[id][1], closed: items.some(function (i) { return i.closed; }), items: items };
+  }).filter(function (g) { return g.items.length; });
+}
+function clientView_(lead, plan, payments, docs, settingsRows, members, catalog) {
   var sections = { status: true, tasks: true, timeline: true, payments: true, suppliers: true, details: true };
   var s = parse_(plan.portal_sections, {}) || {};
   Object.keys(s).forEach(function (k) { sections[k] = s[k]; });
@@ -573,12 +623,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members) {
       plan: mplan.map(function (p) { return { name: p.name, amount: Number(p.amount) || 0, due: p.due || undefined, paid: !!p.paid }; })
     };
   }
-  if (sections.suppliers) {
-    view.suppliers = parse_(plan.suppliers, []).filter(function (x) { return x.show_client && x.name; }).map(function (x) {
-      var c = SUP_CATS[x.category];
-      return { category: (c && c[0]) || x.role || "", icon: (c && c[1]) || "🤝", name: x.name }; // בלי טלפון ובלי מחיר
-    });
-  }
+  if (sections.suppliers) view.suppliers = clientSuppliers_(plan, catalog || []);
   if (sections.details) {
     var tl = view.timeline || [], arrival;
     tl.forEach(function (t) { if (!arrival && /קבלת פנים|הגעת אורחים/.test(t.title)) arrival = t.time; });

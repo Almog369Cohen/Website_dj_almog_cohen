@@ -224,19 +224,23 @@ export const seenLogDue = (prev: unknown, now: string) => !prev || +new Date(now
 async function buildView(plan: Record<string, unknown>) {
   const { clientView } = await import("../portal");
   const db = adminDb();
-  const [{ data: lead }, { data: payments }, { data: docs }, { data: settings }, { data: members }] = await Promise.all([
+  const [{ data: lead }, { data: payments }, { data: docs }, { data: settings }, { data: members }, { data: catalog }] = await Promise.all([
     db.from("leads").select("*").eq("id", plan.id).maybeSingle(),
     db.from("payments").select("*").eq("lead_id", plan.id),
     db.from("docs").select("*").eq("lead_id", plan.id),
     db.from("settings").select("*"),
     db.from("members").select("id,name,phone"),
+    db.from("suppliers").select("id,category,name,instagram"), // בלי טלפון והערות
   ]);
   if (!lead || lead.status !== "won") return null;
   const clean = (rows: Record<string, unknown>[] | null) => (rows ?? []).map(stripNulls);
   return clientView({
     lead: stripNulls(lead) as never,
     plan: stripNulls(plan) as never,
-    db: { payments: clean(payments) as never, docs: clean(docs) as never, settings: clean(settings) as never, members: clean(members) as never },
+    db: {
+      payments: clean(payments) as never, docs: clean(docs) as never, settings: clean(settings) as never, members: clean(members) as never,
+      suppliers: clean(catalog).map((c) => ({ id: c.id, category: c.category, name: c.name, instagram: c.instagram })) as never,
+    },
   });
 }
 

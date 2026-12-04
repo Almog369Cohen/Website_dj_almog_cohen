@@ -218,6 +218,15 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   assert.equal(mv.payments.balance, 24500);
   assert.ok(!JSON.stringify(mv).includes("31500") && !JSON.stringify(mv).includes("עמלה") && !JSON.stringify(mv).includes("26500"));
   ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], ...keepLead });
+  // ספקים מוצעים מהקטלוג: שם + אינסטגרם + סגור. טלפון והערות של הקטלוג לא יוצאים
+  ctx.writeRow_("suppliers", { id: "spA", category: "photo", name: "סטודיו בדיקה", instagram: "studio.test", phone: "054-7654321", notes: "סוד-קטלוג", active: true });
+  const pS = ctx.readTable_("event_plans")[0], keepSug = pS.suggested_suppliers;
+  ctx.writeRow_("event_plans", { ...pS, suggested_suppliers: JSON.stringify(["spA"]) });
+  const sv = call({ action: "portal_view", session }).view;
+  const photo = sv.suppliers.find((g) => g.category === "צילום");
+  assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", closed: false, instagram: "studio.test" }]);
+  assert.ok(!JSON.stringify(sv).includes("054-7654321") && !JSON.stringify(sv).includes("סוד-קטלוג"));
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], suggested_suppliers: keepSug });
   assert.equal(call({ action: "portal_view", portal_token: TOK }).code, "auth"); // הקישור הסודי לא מספיק לכניסה
   assert.equal(call({ action: "portal_view", session: session.slice(0, -2) + "xx" }).code, "auth");
   assert.equal(call({ action: "portal_view", session: gal }).code, "auth"); // אסימון עובד לא נכנס כלקוח

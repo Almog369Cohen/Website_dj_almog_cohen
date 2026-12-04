@@ -302,6 +302,15 @@ async function main() {
     assert.equal(mv.payments!.balance, 24500);
     assert.ok(!JSON.stringify(mv).includes("31500") && !JSON.stringify(mv).includes("עמלה") && !JSON.stringify(mv).includes("26500"));
     Object.assign(tables.leads[0], keepLead);
+    // ספקים מוצעים מהקטלוג: שם + אינסטגרם + סגור. טלפון והערות של הקטלוג לא יוצאים
+    const keepCat = tables.suppliers, keepSug = tables.event_plans[0].suggested_suppliers;
+    tables.suppliers = [{ id: "spA", category: "photo", name: "סטודיו בדיקה", instagram: "studio.test", phone: "054-7654321", notes: "סוד-קטלוג", active: true }];
+    tables.event_plans[0].suggested_suppliers = JSON.stringify(["spA"]);
+    const sv = (await portalView(session))!;
+    const photo = sv.suppliers!.find((g) => g.category === "צילום")!;
+    assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", closed: false, instagram: "studio.test" }]);
+    assert.ok(!JSON.stringify(sv).includes("054-7654321") && !JSON.stringify(sv).includes("סוד-קטלוג"));
+    tables.suppliers = keepCat; tables.event_plans[0].suggested_suppliers = keepSug;
     assert.equal(await portalView("tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), null); // הקישור הסודי לא מספיק
     assert.equal(await portalView(session.slice(0, -2) + "xx"), null); // חתימה מזויפת
     const { makeSession } = await import("../src/lib/server/session");
