@@ -550,3 +550,23 @@ a.sup-row{text-decoration:none}
   .gl-staff .gl-row{grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) auto;grid-template-areas:"n m r"}
 }
 .gl-vis{color:#8a5a14;font-weight:600}
+
+/* ───── ספקי האירוע + עלויות ספקים (כרטיסים, נקרא גם בטלפון) ───── */
+.evs-card{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px}
+.evs-top{display:flex;align-items:center;gap:8px}
+.evs-cat{flex:1;min-width:0}
+.evs-x{width:32px;height:32px;flex:none}
+.evs-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.evs-two .cell,.evs-top .cell{border:1px solid var(--line);background:#fff;height:38px}
+.evs-sw{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.evs-l{display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.sc-row{display:grid;grid-template-columns:minmax(0,1fr) 120px 120px auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2,#eef0f3)}
+.sc-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sc-f{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sc-f small{color:var(--muted);font-size:11.5px}
+.sc-f .cell{border:1px solid var(--line);background:#fff;height:36px}
+@media (max-width:640px){
+  .evs-two{grid-template-columns:1fr}
+  .sc-row{grid-template-columns:1fr 1fr;grid-template-areas:"n n" "a b" "t t"}
+  .sc-row .sc-name{grid-column:1/-1}
+}

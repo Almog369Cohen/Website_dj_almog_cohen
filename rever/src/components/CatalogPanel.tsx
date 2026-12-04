@@ -22,7 +22,7 @@ export function CatalogPanel({ l, v, fresh, savePlan }: { l: Lead; v: PlanView; 
   return (
     <div className="card cat-panel">
       <h2>
-        📇 ספקים מהקטלוג
+        🤝 ספקים
         <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
           {suggested.length ? `${suggested.length} מוצעים לזוג · ` : ""}
           <Link className="link" href="/suppliers">

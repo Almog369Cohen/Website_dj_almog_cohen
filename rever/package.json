@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p ${PORT:-3100}",
     "typecheck": "tsc --noEmit",
-    "test": "NODE_ENV=test SESSION_SECRET=test-secret-test-secret-test-secret-1234 node --require ./tests/setup.cjs --import tsx tests/access.test.ts && node --import tsx tests/sheets.test.ts && node --import tsx tests/portal.test.ts && node --import tsx tests/leads.test.ts && node --import tsx tests/money.test.ts && node --import tsx tests/checklist.test.ts && node --import tsx tests/store.test.ts && node --import tsx tests/agenda.test.ts && node --import tsx tests/catalog.test.ts && node --import tsx tests/team-tasks.test.ts && node --import tsx tests/guests.test.ts && node tests/apps-script.test.mjs && REVER_RUNTIME=edge node --import tsx tests/apps-script.test.mjs && node --import tsx tests/edge.test.ts",
+    "test": "NODE_ENV=test SESSION_SECRET=test-secret-test-secret-test-secret-1234 node --require ./tests/setup.cjs --import tsx tests/access.test.ts && node --import tsx tests/sheets.test.ts && node --import tsx tests/portal.test.ts && node --import tsx tests/leads.test.ts && node --import tsx tests/money.test.ts && node --import tsx tests/checklist.test.ts && node --import tsx tests/store.test.ts && node --import tsx tests/agenda.test.ts && node --import tsx tests/catalog.test.ts && node --import tsx tests/team-tasks.test.ts && node --import tsx tests/guests.test.ts && node --import tsx tests/supplier-costs.test.ts && node tests/apps-script.test.mjs && REVER_RUNTIME=edge node --import tsx tests/apps-script.test.mjs && node --import tsx tests/edge.test.ts",
     "edge": "node scripts/build-edge.mjs"
   },
   "dependencies": {

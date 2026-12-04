@@ -67,17 +67,17 @@ function SupplierView() {
           <>
             <div className="kpi">
               <div className="l">סה״כ ללקוחות</div>
-              <div className="v">{nis(h.price)}</div>
-              <small>מאירועים שנסגרו</small>
+              <div className="v">{h.price ? nis(h.price) : "—"}</div>
+              <small>{h.closed && !h.price ? "אין שורת כסף באירועים שנסגרו" : "מאירועים שנסגרו"}</small>
             </div>
             <div className="kpi">
               <div className="l">סה״כ שילמנו לו</div>
-              <div className="v">{nis(h.cost)}</div>
-              <small>עלות לרבר</small>
+              <div className="v">{h.cost ? nis(h.cost) : "—"}</div>
+              <small>{h.closed && !h.cost ? "לא הוזנה עלות" : "עלות לרבר"}</small>
             </div>
             <div className="kpi">
               <div className="l">רווח מעבודה איתו</div>
-              <div className="v" style={{ color: h.price - h.cost >= 0 ? "var(--green)" : "var(--red)" }}>{nis(h.price - h.cost)}</div>
+              <div className="v" style={{ color: h.price - h.cost >= 0 ? "var(--green)" : "var(--red)" }}>{h.price || h.cost ? nis(h.price - h.cost) : "—"}</div>
               <small>&nbsp;</small>
             </div>
           </>

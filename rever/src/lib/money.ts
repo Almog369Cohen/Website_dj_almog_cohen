@@ -177,3 +177,40 @@ export function openBalances(leads: Lead[]) {
   const byDate = (a: { lead: Lead }, b: { lead: Lead }) => (a.lead.event_date ?? "9").localeCompare(b.lead.event_date ?? "9");
   return { owedToUs: owedToUs.sort(byDate), weOwe: weOwe.sort(byDate) };
 }
+
+/* ───── מקור עלות אחד: שורות הכסף (money_items.cost / cost_paid) ───── */
+
+const normName = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * העברה חד-פעמית: עלות שהוזנה בטבלת הספקים הישנה של האירוע (event_plans.suppliers[].cost) עוברת לשורת הכסף של אותו ספק.
+ * - יש שורת כסף לספק (לפי supplier_id, ואם אין, לפי שם): העלות נכנסת רק אם לשורה עוד אין עלות (לא כופלים, לא דורסים).
+ * - אין שורה: נוצרת שורה חדשה (מחיר 0, לא מוצגת לזוג) עם מזהה קבוע, כך שהרצה חוזרת לא יוצרת שורה שנייה.
+ * - העלות יוצאת מטבלת הספקים. מחזיר null אם אין מה להעביר.
+ */
+export function migrateSupplierCosts(lead: Pick<Lead, "money_items">, suppliersJson: string | undefined, label: (s: { role?: string; category?: string; name: string }) => string = (s) => s.role || s.name) {
+  let list: { id: string; name: string; role?: string; category?: string; supplier_id?: string; cost?: number }[];
+  try {
+    list = JSON.parse(suppliersJson || "[]");
+    if (!Array.isArray(list)) return null;
+  } catch {
+    return null;
+  }
+  const withCost = list.filter((s) => Number(s.cost) > 0);
+  if (!withCost.length) return null;
+  const items = moneyItems(lead).map((i) => ({ ...i }));
+  let moved = 0, kept = 0;
+  for (const s of withCost) {
+    const id = "mi_" + s.id;
+    const hit = items.find((i) => i.id === id) ?? items.find((i) => (s.supplier_id && i.supplier_id ? i.supplier_id === s.supplier_id : !!s.name && normName(i.supplier) === normName(s.name)));
+    if (hit) {
+      if (Number(hit.cost) > 0) kept++;
+      else (hit.cost = Number(s.cost)), moved++;
+    } else {
+      items.push({ id, service: label(s), supplier: s.name || undefined, ...(s.supplier_id ? { supplier_id: s.supplier_id } : {}), price: 0, show_client: false, cost: Number(s.cost) });
+      moved++;
+    }
+  }
+  const suppliers = list.map(({ cost: _c, ...s }) => s);
+  return { money_items: JSON.stringify(items), suppliers: JSON.stringify(suppliers), moved, kept };
+}

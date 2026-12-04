@@ -1,0 +1,199 @@
+"use client";
+import Link from "next/link";
+import { useStore } from "@/lib/store";
+import { catalogFromEvent, findInCatalog } from "@/lib/catalog";
+import { migrateSupplierCosts, moneyItems } from "@/lib/money";
+import type { PlanView } from "@/lib/events";
+import { nis, uid } from "@/lib/format";
+import { waLink } from "@/lib/whatsapp";
+import { SUPPLIER_CATEGORIES, type EventPlan, type Lead, type MoneyItem, type Supplier } from "@/lib/types";
+import { safeUrl } from "./SupplierModal";
+
+export const catLabel = (s: { role?: string; category?: string; name: string }) => s.role || SUPPLIER_CATEGORIES.find((c) => c.id === s.category)?.label || s.name;
+
+/**
+ * ספקי האירוע (event_plans.suppliers): איש קשר, אישר, מוצג לזוג, כרטיס ספק וחוזה לאירוע.
+ * בלי עלות: העלות נמצאת בשורות הכסף (money_items) בלבד, ב"עלויות ספקים" למטה.
+ * כרטיסים ולא טבלה: נקרא גם בטלפון. כל הצוות רואה ועורך.
+ */
+export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
+  const { db, save, toast } = useStore();
+  const setAll = (list: Supplier[]) => savePlan({ suppliers: JSON.stringify(list) });
+  const set = (id: string, patch: Partial<Supplier>) => setAll(fresh().suppliers.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  const confirmed = v.suppliers.filter((s) => s.confirmed).length;
+
+  return (
+    <div className="card evs">
+      <h2>
+        📋 ספקי האירוע
+        <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
+          {v.suppliers.length ? `${confirmed}/${v.suppliers.length} אישרו` : ""}
+        </span>
+      </h2>
+      {!v.suppliers.length && <div className="muted" style={{ fontSize: 14 }}>עוד אין ספקים באירוע. "נסגר" בקטלוג למעלה מוסיף ספק, או מוסיפים ידנית.</div>}
+      {v.suppliers.map((s) => {
+        const c = s.name?.trim() ? findInCatalog(s, db.suppliers) : undefined;
+        return (
+          <div key={s.id} className="evs-card">
+            <div className="evs-top">
+              <select
+                className="cell evs-cat"
+                aria-label="קטגוריה"
+                value={s.category ?? ""}
+                onChange={(e) => set(s.id, { category: e.target.value || undefined, role: SUPPLIER_CATEGORIES.find((x) => x.id === e.target.value)?.label ?? s.role })}
+              >
+                <option value="">{s.role || "קטגוריה"}</option>
+                {SUPPLIER_CATEGORIES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.icon} {x.label}
+                  </option>
+                ))}
+              </select>
+              <button className="muted evs-x" title="הסרה מהאירוע" aria-label={`הסרה: ${s.name || "ספק"}`} onClick={() => setAll(fresh().suppliers.filter((x) => x.id !== s.id))}>
+                ✕
+              </button>
+            </div>
+            <div className="evs-two">
+              <input className="cell" aria-label="שם" placeholder="שם הספק" defaultValue={s.name} onBlur={(e) => e.target.value !== s.name && set(s.id, { name: e.target.value })} />
+              <input className="cell" aria-label="טלפון" placeholder="טלפון" dir="ltr" type="tel" defaultValue={s.phone ?? ""} onBlur={(e) => e.target.value !== (s.phone ?? "") && set(s.id, { phone: e.target.value })} />
+            </div>
+            <div className="evs-sw">
+              <label className="evs-l">
+                <span className="switch">
+                  <input type="checkbox" checked={!!s.confirmed} onChange={(e) => set(s.id, { confirmed: e.target.checked })} />
+                  <span />
+                </span>
+                אישר
+              </label>
+              <label className="evs-l" title="שם הספק מוצג בדף הזוג (בלי טלפון ובלי מחיר)">
+                <span className="switch">
+                  <input type="checkbox" checked={!!s.show_client} onChange={(e) => set(s.id, { show_client: e.target.checked })} />
+                  <span />
+                </span>
+                הזוג רואה
+              </label>
+              {s.phone && (
+                <a className="btn sm" href={waLink(s.phone, `היי ${s.name}, `)} target="_blank" rel="noreferrer">
+                  💬 וואטסאפ
+                </a>
+              )}
+              {s.name?.trim() &&
+                (c ? (
+                  <Link className="btn sm" href={`/suppliers/view?id=${encodeURIComponent(c.id)}`}>
+                    כרטיס ספק
+                  </Link>
+                ) : (
+                  <button
+                    className="btn sm"
+                    title="הספק נוסף רק לאירוע הזה. הוספה לקטלוג תחבר אותו לכרטיס ולהיסטוריה"
+                    onClick={async () => {
+                      const n = catalogFromEvent(s);
+                      await save("suppliers", n);
+                      set(s.id, { supplier_id: n.id, category: n.category });
+                      toast(`${n.name} נוסף לקטלוג`);
+                    }}
+                  >
+                    + לקטלוג
+                  </button>
+                ))}
+            </div>
+            <div className="evs-two">
+              <input
+                className="cell"
+                dir="ltr"
+                type="url"
+                aria-label={`חוזה לאירוע: ${s.name}`}
+                placeholder="📄 קישור לחוזה לאירוע"
+                defaultValue={s.contract_url ?? ""}
+                onBlur={(e) => {
+                  const u = safeUrl(e.target.value);
+                  if (e.target.value.trim() && !u) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
+                  if (u !== (s.contract_url || undefined)) set(s.id, { contract_url: u });
+                }}
+              />
+              <input className="cell" aria-label={`הערת חוזה: ${s.name}`} maxLength={300} placeholder="הערה לחוזה" defaultValue={s.contract_note ?? ""} onBlur={(e) => e.target.value.trim() !== (s.contract_note ?? "") && set(s.id, { contract_note: e.target.value.trim() || undefined })} />
+            </div>
+            {s.contract_url && (
+              <a className="link" href={s.contract_url} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>
+                פתיחת החוזה
+              </a>
+            )}
+          </div>
+        );
+      })}
+      <button className="link" style={{ marginTop: 8 }} onClick={() => setAll([...fresh().suppliers, { id: uid(), role: "", name: "", confirmed: false, show_client: true }])}>
+        + ספק ידני
+      </button>
+    </div>
+  );
+}
+
+/**
+ * עלויות ספקים: מבוסס על שורות הכסף של הלקוח (money_items), מקור העלות היחיד.
+ * מחירים: מי שרואה מחירים. עלות ומה שולם לספק: רק כספים. סימון תשלום לספק: בלשונית "כספים".
+ */
+export function SupplierCosts({ l, v, fresh, savePlan, onOpenMoney }: { l: Lead; v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void>; onOpenMoney(): void }) {
+  const { can, updateLead, toast } = useStore();
+  const finance = can("finance");
+  const items = moneyItems(l);
+  const setItem = (id: string, patch: Partial<MoneyItem>) => updateLead(l, { money_items: JSON.stringify(items.map((i) => (i.id === id ? { ...i, ...patch } : i))) });
+  const pending = finance ? migrateSupplierCosts(l, v.plan.suppliers, catLabel) : null;
+  const cost = items.reduce((s, i) => s + (Number(i.cost) || 0), 0);
+  const unpaid = items.filter((i) => Number(i.cost) > 0 && !i.cost_paid).reduce((s, i) => s + (Number(i.cost) || 0), 0);
+
+  return (
+    <div className="card sc">
+      <h2>
+        💸 עלויות ספקים
+        <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
+          {finance && cost ? `עלות ${nis(cost)}${unpaid ? ` · לשלם ${nis(unpaid)}` : ""}` : ""}
+        </span>
+      </h2>
+      {pending && (
+        <div className="banner" role="status" style={{ marginBottom: 10 }}>
+          יש עלויות שהוזנו בטבלת הספקים הישנה. מעבירים אותן לכאן (מקור אחד, בלי כפילות):
+          <button
+            className="btn sm pri"
+            style={{ marginInlineStart: 8 }}
+            onClick={async () => {
+              const r = migrateSupplierCosts(l, fresh().plan.suppliers, catLabel);
+              if (!r) return;
+              await updateLead(l, { money_items: r.money_items });
+              await savePlan({ suppliers: r.suppliers });
+              toast(`הועברו ${r.moved} עלויות${r.kept ? ` · ${r.kept} כבר היו בשורת הכסף ולא נכפלו` : ""}`);
+            }}
+          >
+            העברה
+          </button>
+        </div>
+      )}
+      {!items.length && <div className="muted" style={{ fontSize: 14 }}>עוד אין שורות כסף. "נסגר" בקטלוג (מנהל) או לשונית "כספים" מוסיפים.</div>}
+      {items.map((i) => (
+        <div key={i.id} className="sc-row">
+          <div className="sc-name">
+            <b>{i.supplier || i.service}</b>
+            {i.supplier && <small className="muted"> · {i.service}</small>}
+          </div>
+          <label className="sc-f">
+            <small>מחיר ללקוח</small>
+            <input className="cell" type="number" inputMode="numeric" defaultValue={i.price || ""} onBlur={(e) => (Number(e.target.value) || 0) !== (Number(i.price) || 0) && setItem(i.id, { price: Number(e.target.value) || 0 })} />
+          </label>
+          {finance && (
+            <label className="sc-f">
+              <small>עלות</small>
+              <input className="cell" type="number" inputMode="numeric" defaultValue={i.cost || ""} onBlur={(e) => (Number(e.target.value) || undefined) !== (i.cost || undefined) && setItem(i.id, { cost: Number(e.target.value) || undefined })} />
+            </label>
+          )}
+          {finance && Number(i.cost) > 0 && (
+            <span className={"tag " + (i.cost_paid ? "t-green" : "t-gray")}>{i.cost_paid ? `שולם ${nis(i.cost_paid.amount)}` : "לא שולם"}</span>
+          )}
+        </div>
+      ))}
+      {finance && (
+        <button className="link" style={{ marginTop: 8 }} onClick={onOpenMoney}>
+          סימון תשלום לספק, ושורה חדשה: בלשונית "כספים" ←
+        </button>
+      )}
+    </div>
+  );
+}

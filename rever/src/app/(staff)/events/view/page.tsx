@@ -10,7 +10,7 @@ import { Checklist } from "@/components/Checklist";
 import { TeamTasks } from "@/components/TeamTasks";
 import { FilesPanel } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
-import { EventSupplierLinks } from "@/components/EventSupplierLinks";
+import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
 import { AFTER_STEPS, CHECKS, byTime, daysUntil, planOf, planView, readiness, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
 import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, DEFAULT_SECTIONS, allocatePlan, clientPath, newPortalCode, newPortalToken, portalPath } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
@@ -136,8 +136,8 @@ function EventCard({ l }: { l: Lead }) {
       {tab === "suppliers" && (
         <>
           <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
-          <SuppliersTab v={v} onChange={(s) => savePlan({ suppliers: JSON.stringify(s) })} showCost={can("prices")} />
-          <EventSupplierLinks v={v} fresh={fresh} savePlan={savePlan} />
+          <EventSuppliers v={v} fresh={fresh} savePlan={savePlan} />
+          {can("prices") && <SupplierCosts l={l} v={v} fresh={fresh} savePlan={savePlan} onOpenMoney={() => (setTab("payments"), history.replaceState(null, "", "#payments"))} />}
         </>
       )}
       {tab === "docs" && <FilesPanel leadId={l.id} />}
@@ -224,103 +224,6 @@ function TimelineTab({ l, v, onChange }: { l: Lead; v: PlanView; onChange: (t: T
 }
 
 /* ---------------- ספקים ---------------- */
-function SuppliersTab({ v, onChange, showCost }: { v: PlanView; onChange: (s: Supplier[]) => void; showCost: boolean }) {
-  const set = (id: string, patch: Partial<Supplier>) => onChange(v.suppliers.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-  const total = v.suppliers.reduce((s, x) => s + (x.cost || 0), 0);
-  return (
-    <div className="card" style={{ padding: 0 }}>
-      <h2 style={{ padding: "18px 20px 0" }}>
-        🤝 ספקים
-        <span className="r muted" style={{ fontSize: 14, fontWeight: 500 }}>
-          {v.suppliers.filter((s) => s.confirmed).length}/{v.suppliers.length} אישרו
-          {showCost && total ? ` · עלות ${nis(total)}` : ""}
-        </span>
-      </h2>
-      <div className="tablewrap">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>קטגוריה</th>
-              <th>שם</th>
-              <th>טלפון</th>
-              {showCost && <th>עלות</th>}
-              <th>אישר</th>
-              <th title="להציג בקישור ללקוח (בלי מחיר)">ללקוח</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {v.suppliers.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <select
-                    className="cell"
-                    style={{ width: "auto", minWidth: 130 }}
-                    value={s.category ?? ""}
-                    onChange={(e) => set(s.id, { category: e.target.value || undefined, role: SUPPLIER_CATEGORIES.find((c) => c.id === e.target.value)?.label ?? s.role })}
-                  >
-                    <option value="">{s.role || "—"}</option>
-                    {SUPPLIER_CATEGORIES.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.icon} {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input className="cell" defaultValue={s.name} onBlur={(e) => e.target.value !== s.name && set(s.id, { name: e.target.value })} />
-                </td>
-                <td>
-                  <input className="cell" dir="ltr" defaultValue={s.phone ?? ""} onBlur={(e) => e.target.value !== (s.phone ?? "") && set(s.id, { phone: e.target.value })} />
-                </td>
-                {showCost && (
-                  <td>
-                    <input
-                      className="cell"
-                      type="number"
-                      defaultValue={s.cost ?? ""}
-                      onBlur={(e) => Number(e.target.value || 0) !== (s.cost || 0) && set(s.id, { cost: e.target.value ? Number(e.target.value) : undefined })}
-                    />
-                  </td>
-                )}
-                <td>
-                  <label className="switch">
-                    <input type="checkbox" checked={!!s.confirmed} onChange={(e) => set(s.id, { confirmed: e.target.checked })} />
-                    <span />
-                  </label>
-                </td>
-                <td>
-                  <label className="switch">
-                    <input type="checkbox" checked={!!s.show_client} onChange={(e) => set(s.id, { show_client: e.target.checked })} />
-                    <span />
-                  </label>
-                </td>
-                <td>
-                  <div className="row" style={{ gap: 6 }}>
-                    {s.phone && (
-                      <a className="ib wa" style={{ width: 34, height: 34 }} href={waLink(s.phone, `היי ${s.name}, `)} target="_blank" rel="noreferrer">
-                        💬
-                      </a>
-                    )}
-                    <button className="muted" title="הסרה" onClick={() => onChange(v.suppliers.filter((x) => x.id !== s.id))}>
-                      ✕
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div style={{ padding: "10px 20px 16px" }}>
-        <button className="link" onClick={() => onChange([...v.suppliers, { id: uid(), role: "", name: "", confirmed: false, show_client: true }])}>
-          + ספק
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /* ---------------- הכנה ---------------- */
 function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: number | null; savePlan: (p: Partial<EventPlan>) => void; fresh: () => PlanView }) {
   const { db, settings } = useStore();

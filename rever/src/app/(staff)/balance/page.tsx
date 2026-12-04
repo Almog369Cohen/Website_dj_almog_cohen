@@ -5,7 +5,8 @@ import { useStore } from "@/lib/store";
 import { VaultTabs } from "@/components/VaultTabs";
 import { Modal } from "@/components/ui";
 import { MONTHS, nis, shortDate, todayYmd, uid } from "@/lib/format";
-import { balanceOf, monthlyBalance, openBalances } from "@/lib/money";
+import { balanceOf, migrateSupplierCosts, monthlyBalance, openBalances } from "@/lib/money";
+import { catLabel } from "@/components/EventSuppliers";
 import type { Expense } from "@/lib/types";
 
 const EXPENSE_CATS = ["שכירות", "שיווק ופרסום", "רכב ודלק", "משכורות", "ציוד", "תוכנות ומנויים", "הנהלת חשבונות", "אחר"];
@@ -16,7 +17,9 @@ const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.s
  * הכנסות ועלויות ספקים מכרטיסי הלקוחות (מחיר ועלות בכל שורה). הוצאות העסק מהטבלה שכאן.
  */
 export default function BalancePage() {
-  const { db } = useStore();
+  const { db, updateLead, save, toast } = useStore();
+  // עלויות שעוד נמצאות בטבלת הספקים הישנה של אירועים: מעבירים לשורות הכסף (מקור עלות אחד)
+  const toMigrate = db.event_plans.map((p) => ({ p, l: db.leads.find((x) => x.id === p.id) })).filter((x) => x.l && migrateSupplierCosts(x.l, x.p.suppliers, catLabel));
   const years = [...new Set([new Date().getFullYear(), ...db.leads.filter((l) => l.status === "won" && l.event_date).map((l) => Number(l.event_date!.slice(0, 4))), ...db.expenses.map((e) => Number(String(e.date).slice(0, 4)))])]
     .filter((y) => y > 2000)
     .sort();
@@ -38,6 +41,28 @@ export default function BalancePage() {
   return (
     <>
       <VaultTabs />
+      {toMigrate.length > 0 && (
+        <div className="banner" role="status" style={{ marginBottom: 12 }}>
+          ב-{toMigrate.length} אירועים יש עלויות בטבלת הספקים הישנה. מעבירים אותן לשורות הכסף (בלי כפילות), כדי שהמאזן יחשב מכל העלויות:
+          <button
+            className="btn sm pri"
+            style={{ marginInlineStart: 8 }}
+            onClick={async () => {
+              let moved = 0;
+              for (const { p, l } of toMigrate) {
+                const r = migrateSupplierCosts(l!, p.suppliers, catLabel);
+                if (!r) continue;
+                await updateLead(l!, { money_items: r.money_items });
+                await save("event_plans", { ...p, suppliers: r.suppliers });
+                moved += r.moved;
+              }
+              toast(`הועברו ${moved} עלויות`);
+            }}
+          >
+            העברה
+          </button>
+        </div>
+      )}
       <div className="top">
         <div>
           <h1>מאזן</h1>
