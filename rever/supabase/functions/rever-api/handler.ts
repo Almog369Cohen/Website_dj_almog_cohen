@@ -17,7 +17,9 @@ export const ALLOWED_MIME = [
 const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
-export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/];
+/** localhost רק בפיתוח (REVER_DEV_ORIGINS=1 בסביבה). בייצור: רק האתר */
+export const DEV_ORIGINS = [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
 /** מגבלת קצב לכניסות (ב-Apps Script זה CacheService; כאן מונה ב-Postgres, rever_hit). לכל IP ובסך הכל, לדקה */
 export const RATE: Record<string, { ip: number; all: number }> = {
@@ -27,9 +29,9 @@ export const RATE: Record<string, { ip: number; all: number }> = {
 };
 export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
 
-export function corsHeaders(origin: string | null): Record<string, string> {
+export function corsHeaders(origin: string | null, dev = false): Record<string, string> {
   const h: Record<string, string> = { Vary: "Origin" };
-  if (origin && ALLOWED_ORIGINS.some((r) => r.test(origin))) {
+  if (origin && [...ALLOWED_ORIGINS, ...(dev ? DEV_ORIGINS : [])].some((r) => r.test(origin))) {
     h["Access-Control-Allow-Origin"] = origin;
     h["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
     h["Access-Control-Allow-Headers"] = "content-type, authorization, apikey, x-client-info";
@@ -41,7 +43,7 @@ export function corsHeaders(origin: string | null): Record<string, string> {
 // deno-lint-ignore no-explicit-any
 type Client = any;
 
-export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error) {
+export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean } = {}) {
   const rt = createRuntime(source, deps);
   const TABLE_ORDER = rt.tables();
 
@@ -163,7 +165,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
   }
 
   return async function handle(req: Request): Promise<Response> {
-    const cors = corsHeaders(req.headers.get("origin"));
+    const cors = corsHeaders(req.headers.get("origin"), !!opts.devOrigins);
     const json = (body: string, status = 200) => new Response(body, { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method === "GET") return json(rt.get());
@@ -198,7 +200,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       return json(r.body);
     } catch (e) {
       log(e);
-      return json(JSON.stringify({ error: "תקלה זמנית בשרת. נסו שוב", code: "net" }));
+      return json(JSON.stringify({ error: "תקלה זמנית בשרת. נסו שוב", code: "net" }), 500); // הגוף זהה: המסך מציג את ההודעה
     }
   };
 }

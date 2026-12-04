@@ -1,0 +1,4 @@
+# Supabase CLI: הגדרות פריסה של הפונקציה (supabase functions deploy rever-api)
+# rever-api מזהה עובדים וזוגות באסימונים של Code.gs עצמו, לא ב-JWT של Supabase
+[functions.rever-api]
+verify_jwt = false

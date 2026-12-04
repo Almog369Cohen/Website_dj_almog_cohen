@@ -6,4 +6,5 @@ import source from "./code.ts";
 import { makeHandler } from "./handler.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-Deno.serve(makeHandler(db, source));
+// localhost מורשה רק כשמגדירים REVER_DEV_ORIGINS=1 (פיתוח). בייצור: רק האתר
+Deno.serve(makeHandler(db, source, console.error, { devOrigins: Deno.env.get("REVER_DEV_ORIGINS") === "1" }));

@@ -179,15 +179,21 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.equal(fake.tables.app_config.length, 1); // לא נוצר סוד שני
     assert.match((await post({ action: "load", token: "זיוף" })).j.code, /auth/);
     assert.equal(corsHeaders("https://evil.example")["Access-Control-Allow-Origin"], undefined);
-    assert.equal(corsHeaders("http://localhost:3000")["Access-Control-Allow-Origin"], "http://localhost:3000");
+    assert.equal(corsHeaders("http://localhost:3000")["Access-Control-Allow-Origin"], undefined); // בייצור: בלי localhost
+    assert.equal(corsHeaders("http://localhost:3000", true)["Access-Control-Allow-Origin"], "http://localhost:3000"); // REVER_DEV_ORIGINS=1
+    assert.match(readFileSync(new URL("../supabase/config.toml", import.meta.url), "utf8"), /\[functions\.rever-api\][\s\S]*verify_jwt = false/);
+    const idx = readFileSync(new URL("../supabase/functions/rever-api/index.ts", import.meta.url), "utf8");
+    assert.match(idx, /import source from "\.\/code\.ts"/);
+    assert.ok(!/github|raw\.githubusercontent|fetch\(/i.test(idx), "index.ts מושך קוד מבחוץ");
     const pre = await handle(new Request("https://x/f", { method: "OPTIONS", headers: { origin: "https://almog369cohen.github.io" } }));
     assert.equal(pre.status, 204);
     const get = await handle(new Request("https://x/f"));
     assert.equal((await get.json()).app, "rever");
     // תקלה במסד: תשובה מסודרת, בלי לחשוף פרטים
     const broken = makeHandler({ from: () => { throw new Error("db down secret-detail"); } }, CODE, () => {});
-    const bad = await (await broken(new Request("https://x/f", { method: "POST", body: "{}" }))).json();
-    assert.deepEqual(bad, { error: "תקלה זמנית בשרת. נסו שוב", code: "net" });
+    const badRes = await broken(new Request("https://x/f", { method: "POST", body: "{}" }));
+    assert.equal(badRes.status, 500);
+    assert.deepEqual(await badRes.json(), { error: "תקלה זמנית בשרת. נסו שוב", code: "net" });
   });
 
   await ok("טעינה בדפים: סדר יציב (בלי שורות כפולות/חסרות), ושמירה על שורה בדף השני לא הולכת לאיבוד", async () => {
