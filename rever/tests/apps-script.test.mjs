@@ -128,6 +128,18 @@ ok("5 ניסיונות שגויים נועלים את העובד", () => {
   call({ action: "set_pin", token: gal, staff_id: "temp", pin: "5555" });
   for (let i = 0; i < 5; i++) call({ action: "login", staff_id: "temp", pin: "0000" });
   assert.match(call({ action: "login", staff_id: "temp", pin: "5555" }).error, /ניסיונות/);
+  // נעילה שמתארכת: אחרי שהנעילה פגה, עוד 5 טעויות = 20 דקות (ולא שוב 10). כניסה נכונה מאפסת
+  const minsLeft = () => Math.round((new Date(ctx.readTable_("members").find((m) => m.id === "temp").locked_until) - Date.now()) / 60000);
+  assert.ok(Math.abs(minsLeft() - 10) <= 1);
+  const expire = () => { const m = ctx.readTable_("members").find((x) => x.id === "temp"); m.locked_until = new Date(Date.now() - 1000).toISOString(); ctx.writeRow_("members", m); };
+  expire();
+  for (let i = 0; i < 4; i++) assert.match(call({ action: "login", staff_id: "temp", pin: "0000" }).error, /קוד שגוי/);
+  assert.match(call({ action: "login", staff_id: "temp", pin: "0000" }).error, /ננעל ל-20 דקות/);
+  assert.ok(Math.abs(minsLeft() - 20) <= 1);
+  assert.equal(ctx.lockMinutes_(50), 24 * 60); // תקרה: יממה
+  expire();
+  assert.ok(call({ action: "login", staff_id: "temp", pin: "5555" }).token);
+  assert.equal(ctx.readTable_("members").find((m) => m.id === "temp").failed_attempts, 0);
 });
 ok("סשן מזויף נדחה", () => {
   const [p] = sapir.split(".");

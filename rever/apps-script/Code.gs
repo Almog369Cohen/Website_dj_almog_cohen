@@ -150,19 +150,27 @@ function login_(staffId, pin) {
   return withLock_(function () {
     var m = findRow_("members", staffId);
     if (!m || !m.active) throw err_("העובד לא נמצא");
-    if (m.locked_until && new Date(m.locked_until) > new Date()) throw err_("יותר מדי ניסיונות. נסו שוב בעוד " + LOCK_MIN + " דקות");
+    if (m.locked_until && new Date(m.locked_until) > new Date()) throw err_("יותר מדי ניסיונות. נסו שוב בעוד " + lockText_(Math.ceil((new Date(m.locked_until) - new Date()) / 60000)));
     if (!checkPin_(pin, m.pin_hash)) {
-      var tries = (Number(m.failed_attempts) || 0) + 1;
-      if (tries >= MAX_TRIES) { m.failed_attempts = 0; m.locked_until = new Date(Date.now() + LOCK_MIN * 60000).toISOString(); }
-      else m.failed_attempts = tries;
+      // המונה לא מתאפס בנעילה, רק בכניסה נכונה: כל נעילה כפולה מהקודמת (10 דק׳, 20, 40… עד יממה). ניחוש של קוד בן 4 ספרות = שנים
+      var tries = (Number(m.failed_attempts) || 0) + 1, mins = lockMinutes_(tries);
+      m.failed_attempts = tries;
+      if (mins) m.locked_until = new Date(Date.now() + mins * 60000).toISOString();
       writeRow_("members", m);
-      throw err_(tries >= MAX_TRIES ? "הקוד ננעל ל-" + LOCK_MIN + " דקות" : "קוד שגוי");
+      throw err_(mins ? "הקוד ננעל ל-" + lockText_(mins) : "קוד שגוי");
     }
     m.failed_attempts = 0; m.locked_until = ""; m.last_login = new Date().toISOString();
     writeRow_("members", m);
     return { ok: true, token: makeToken_(m.id) };
   });
 }
+
+/** אחרי כל 5 טעויות: נעילה שמתארכת פי 2 בכל פעם, עד 24 שעות. 0 = לא ננעל עכשיו */
+function lockMinutes_(tries) {
+  if (tries < MAX_TRIES || tries % MAX_TRIES !== 0) return 0;
+  return Math.min(LOCK_MIN * Math.pow(2, tries / MAX_TRIES - 1), 24 * 60);
+}
+function lockText_(mins) { return mins >= 60 ? Math.round(mins / 60) + " שעות" : mins + " דקות"; }
 
 function auth_(token) {
   var sid = verifyToken_(token);
