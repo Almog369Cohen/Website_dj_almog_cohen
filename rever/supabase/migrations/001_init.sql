@@ -187,11 +187,17 @@ create table if not exists suppliers (
 );
 alter table event_plans add column if not exists suggested_suppliers text;
 
+-- שרת ה-Edge (rever-api) מריץ את Code.gs: הסוד לחתימת אסימונים נשמר כאן (כמו PropertiesService בגוגל)
+create table if not exists app_config (
+  key text primary key,
+  value text not null
+);
+
 -- RLS: נעילה מלאה לדפדפן. רק השרת (service role) ניגש.
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers'] loop
+  foreach t in array array['leads','activities','calendar_items','templates','payments','expenses','docs','settings','members','event_plans','suppliers','app_config'] loop
     execute format('alter table %I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
       execute format('drop policy %I on %I', p.policyname, t);

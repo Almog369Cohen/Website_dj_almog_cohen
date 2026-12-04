@@ -1,0 +1,55 @@
+// לקוח supabase-js מדומה בזיכרון: רק מה ששרת ה-Edge משתמש בו (select+range, insert, upsert, update/delete עם eq/is)
+type Row = Record<string, unknown>;
+export function fakeSupabase(tables: Record<string, Row[]> = {}) {
+  const ops: { op: string; table: string; values?: Row }[] = [];
+  return {
+    tables,
+    ops,
+    from(table: string) {
+      const filters: [string, unknown][] = [];
+      let op = "select", values: Row | undefined, cols: string[] | null = null, range: [number, number] | null = null, opts: { onConflict?: string; ignoreDuplicates?: boolean } = {};
+      const rows = () => (tables[table] ??= []);
+      const hit = () => rows().filter((r) => filters.every(([k, v]) => (v === null ? r[k] == null : r[k] === v)));
+      const exec = () => {
+        if (op !== "select") ops.push({ op, table, values });
+        if (op === "select") {
+          let out = hit().map((r) => (cols ? Object.fromEntries(cols.map((c) => [c, r[c] ?? null])) : { ...r }));
+          if (range) out = out.slice(range[0], range[1] + 1);
+          return { data: out, error: null };
+        }
+        if (op === "insert") {
+          if (rows().some((r) => r.id === values!.id)) return { data: null, error: { message: "duplicate key" } };
+          rows().push({ ...values });
+          return { data: null, error: null };
+        }
+        if (op === "upsert") {
+          const key = opts.onConflict ?? "id";
+          const cur = rows().find((r) => r[key] === values![key]);
+          if (cur && !opts.ignoreDuplicates) Object.assign(cur, values);
+          else if (!cur) rows().push({ ...values });
+          return { data: null, error: null };
+        }
+        if (op === "delete") {
+          const gone = hit();
+          tables[table] = rows().filter((r) => !gone.includes(r));
+          return { data: null, error: null };
+        }
+        const h = hit();
+        h.forEach((r) => Object.assign(r, values));
+        return { data: h.map((r) => ({ id: r.id })), error: null };
+      };
+      const b = {
+        select(c?: string) { if (op === "select" && c) cols = c.split(","); return b; },
+        range(a: number, z: number) { range = [a, z]; return b; },
+        insert(v: Row) { op = "insert"; values = v; return b; },
+        upsert(v: Row, o: typeof opts = {}) { op = "upsert"; values = v; opts = o; return b; },
+        update(v: Row) { op = "update"; values = v; return b; },
+        delete() { op = "delete"; return b; },
+        eq(k: string, v: unknown) { filters.push([k, v]); return b; },
+        is(k: string, _v: null) { filters.push([k, null]); return b; },
+        then(res: (x: unknown) => void, rej: (e: unknown) => void) { try { res(exec()); } catch (e) { rej(e); } },
+      };
+      return b;
+    },
+  };
+}

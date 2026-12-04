@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Settings } from "@/lib/types";
 import { Field } from "@/components/ui";
-import { supabase } from "@/lib/repo";
+import { sheetsUrl, supabase } from "@/lib/repo";
 import Team from "@/components/Team";
 import ImportSheet from "@/components/ImportSheet";
 import { relDay } from "@/lib/format";
@@ -88,7 +88,7 @@ export default function SettingsPage() {
                 {mode === "supabase" ? (
                   <span className="tag t-green">Supabase מחובר</span>
                 ) : mode === "sheets" ? (
-                  <span className="tag t-green">גוגל שיטס מחובר</span>
+                  <span className="tag t-green">{/\/functions\/v1\/rever-api/.test(sheetsUrl() ?? "") ? "השרת מחובר" : "גוגל שיטס מחובר"}</span>
                 ) : (
                   <span className="tag t-gold">מצב דמו (דפדפן)</span>
                 )}

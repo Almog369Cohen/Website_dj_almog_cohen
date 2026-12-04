@@ -1,0 +1,197 @@
+// שרת ה-Edge של Supabase (rever-api): Code.gs מול Postgres. מה שלא נבדק ב-apps-script.test.mjs (שרץ גם על ה-Edge):
+// שמירה של עמודות שהשתנו בלבד, השווה-והחלף בשמירה מקבילה, התאמה לסכמה ב-Supabase, ו-code.ts מעודכן.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRuntime, type Row, type Store } from "../supabase/functions/rever-api/runtime.ts";
+import { CasConflict, conflictBody, persist, type DbLike } from "../supabase/functions/rever-api/persist.ts";
+import { deps } from "../supabase/functions/rever-api/deps.ts";
+import generatedSource from "../supabase/functions/rever-api/code.ts";
+import { corsHeaders, makeHandler } from "../supabase/functions/rever-api/handler.ts";
+import { fakeSupabase } from "./fake-supabase.ts";
+
+const CODE = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8");
+const rt = createRuntime(CODE, deps);
+let n = 0;
+const ok = async (name: string, fn: () => unknown) => (await fn(), console.log(`✓ ${++n}. ${name}`));
+
+/** Postgres מדומה: מחקה את מה ש-supabase-js עושה ב-update/insert/delete עם eq/is, ורושם כל פעולה */
+function fakeDb(tables: Record<string, Row[]>) {
+  const log: { op: string; table: string; values?: Row; filters: [string, unknown][] }[] = [];
+  const db: DbLike = {
+    from(table: string) {
+      const filters: [string, unknown][] = [];
+      let op = "", values: Row | undefined;
+      const hit = () => (tables[table] ??= []).filter((r) => filters.every(([k, v]) => (v === null ? r[k] == null : r[k] === v)));
+      const exec = () => {
+        log.push({ op, table, values, filters: [...filters] });
+        if (op === "insert") return (tables[table] ??= []).push({ ...values }), { data: null, error: null };
+        if (op === "delete") return (tables[table] = tables[table].filter((r) => !hit().includes(r))), { data: null, error: null };
+        const rows = hit();
+        rows.forEach((r) => Object.assign(r, values));
+        return { data: rows.map((r) => ({ id: r.id })), error: null };
+      };
+      const b = {
+        update(v: Row) { op = "update"; values = v; return b; },
+        insert(v: Row) { op = "insert"; values = v; return b; },
+        delete() { op = "delete"; return b; },
+        eq(k: string, v: unknown) { filters.push([k, v]); return b; },
+        is(k: string, _v: null) { filters.push([k, null]); return b; },
+        select() { return b; },
+        then(res: (x: unknown) => void, rej: (e: unknown) => void) { try { res(exec()); } catch (e) { rej(e); } },
+      };
+      return b;
+    },
+  };
+  return { db, log };
+}
+
+/** בקשה מלאה כמו ב-index.ts: טעינה (מהמסד המדומה) → Code.gs → שמירה */
+async function request(pg: Record<string, Row[]>, config: Record<string, string>, body: object, db: DbLike) {
+  const store: Store = { tables: rt.normalize(pg), config };
+  const r = rt.post(store, JSON.stringify(body));
+  try {
+    await persist(db, r.changes, rt.tables());
+  } catch (e) {
+    if (e instanceof CasConflict) return { res: JSON.parse(conflictBody(e)), changes: r.changes };
+    throw e;
+  }
+  return { res: JSON.parse(r.body), changes: r.changes };
+}
+
+(async () => {
+  const config = { SECRET: "test-secret" };
+  const pg: Record<string, Row[]> = Object.fromEntries(rt.tables().map((t) => [t, []]));
+  const { db, log } = fakeDb(pg);
+
+  await ok("התקנה ראשונה: מאסטר נוצר דרך ה-Edge, הקוד נשמר מוצפן, ונכנסים איתו", async () => {
+    const r = await request(pg, config, { action: "setup_first", name: "גל", pin: "1111" }, db);
+    assert.ok(r.res.token, JSON.stringify(r.res));
+    assert.equal(pg.members.length, 1);
+    assert.ok(pg.members[0].pin_hash && !String(pg.members[0].pin_hash).includes("1111"));
+    const again = await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "1111" }, db);
+    assert.ok(again.res.token);
+  });
+
+  let token = "";
+  await ok("שמירה: רק העמודות שהשתנו נכתבות (שאר הכרטיס לא נוגע)", async () => {
+    token = (await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "1111" }, db)).res.token;
+    await request(pg, config, { action: "upsert", token, table: "leads", row: { id: "L1", name: "דנה ויובל", phone: "050", status: "won", event_type: "חתונה", source: "אתר", created_at: "2026-01-01" } }, db);
+    await request(pg, config, { action: "upsert", token, table: "event_plans", row: { id: "L1", requests: "ישן", notes: "ישן", internal_notes: "סודי" } }, db);
+    log.length = 0;
+    const cur = rt.normalize(pg).event_plans[0];
+    const r = await request(pg, config, { action: "upsert", token, table: "event_plans", row: { ...cur, requests: "בלי עשן" }, base: cur }, db);
+    assert.ok(r.res.ok, JSON.stringify(r.res));
+    const updates = log.filter((x) => x.op === "update" && x.table === "event_plans");
+    assert.equal(updates.length, 1);
+    assert.deepEqual(Object.keys(updates[0].values!), ["requests"]);
+    assert.equal(pg.event_plans[0].internal_notes, "סודי");
+    // כניסה (last_login) = עדכון של עמודה אחת בעובד, לא של כל השורה
+    log.length = 0;
+    await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "1111" }, db);
+    const m = log.filter((x) => x.table === "members");
+    assert.ok(m.length === 1 && !("pin_hash" in m[0].values!) && !("name" in m[0].values!), JSON.stringify(m));
+  });
+
+  await ok("משימות הזוג: שתי שמירות מאותה גרסה במקביל: אחת נשמרת, השנייה מקבלת התנגשות ולא כותבת כלום", async () => {
+    const T = (id: string, title: string) => ({ id, title, owner: "both", category: "guests", status: "todo", done: false, section: "before", order: 0 });
+    const store: Store = { tables: rt.normalize(pg), config }; // שתי הבקשות קראו את אותו מצב
+    const a = rt.post(store, JSON.stringify({ action: "tasks_save", token, id: "L1", tasks: [T("k1", "טבעות")], rev: 0 }));
+    const b = rt.post(store, JSON.stringify({ action: "tasks_save", token, id: "L1", tasks: [T("k2", "רבנות")], rev: 0 }));
+    assert.ok(JSON.parse(a.body).rev === 1 && JSON.parse(b.body).rev === 1); // כל אחת לבד חושבת שהצליחה
+    assert.ok(a.changes.some((c) => c.expect && "client_tasks_rev" in c.expect));
+    await persist(db, a.changes, rt.tables());
+    const actsBefore = pg.activities.length;
+    let conflict: CasConflict | null = null;
+    try {
+      await persist(db, b.changes, rt.tables());
+    } catch (e) {
+      conflict = e as CasConflict;
+    }
+    assert.ok(conflict instanceof CasConflict);
+    assert.deepEqual(JSON.parse(conflictBody(conflict!)), { error: "הרשימה עודכנה בינתיים. טוענים מחדש", code: "conflict" });
+    assert.match(String(pg.event_plans[0].client_tasks), /טבעות/);
+    assert.doesNotMatch(String(pg.event_plans[0].client_tasks), /רבנות/);
+    assert.equal(pg.activities.length, actsBefore); // שום כתיבה אחרת של הבקשה שנכשלה
+  });
+
+  await ok("כניסת עובד: ניסיונות שגויים במקביל לא נבלעים (השווה-והחלף על המונה)", async () => {
+    const id = pg.members[0].id as string;
+    const store: Store = { tables: rt.normalize(pg), config };
+    const a = rt.post(store, JSON.stringify({ action: "login", staff_id: id, pin: "0000" }));
+    const b = rt.post(store, JSON.stringify({ action: "login", staff_id: id, pin: "0000" }));
+    await persist(db, a.changes, rt.tables());
+    await assert.rejects(persist(db, b.changes, rt.tables()), CasConflict);
+    assert.equal(pg.members[0].failed_attempts, 1);
+    pg.members[0].failed_attempts = 0;
+  });
+
+  await ok("סדר שמירה: שורות חדשות לפי סדר הטבלאות (ליד לפני ההיסטוריה שלו), מחיקות בסדר הפוך", async () => {
+    log.length = 0;
+    await persist(db, [
+      { table: "activities", op: "insert", id: "A9", values: { id: "A9", lead_id: "L9" } },
+      { table: "leads", op: "insert", id: "L9", values: { id: "L9", name: "x" } },
+      { table: "leads", op: "delete", id: "L9" },
+      { table: "activities", op: "delete", id: "A9" },
+    ], rt.tables());
+    assert.deepEqual(log.map((x) => x.op + ":" + x.table), ["insert:leads", "insert:activities", "delete:activities", "delete:leads"]);
+  });
+
+  await ok("כל עמודה ש-Code.gs מכיר קיימת בטבלה המתאימה ב-Supabase (001_init.sql), ויש app_config", () => {
+    const sql = readFileSync(new URL("../supabase/migrations/001_init.sql", import.meta.url), "utf8");
+    const cols: Record<string, Set<string>> = {};
+    for (const m of sql.matchAll(/create table if not exists (\w+) \(([\s\S]*?)\n\);/g)) {
+      cols[m[1]] = new Set([...m[2].matchAll(/^\s*"?(\w+)"?\s+\w/gm)].map((x) => x[1]));
+    }
+    for (const m of sql.matchAll(/alter table (\w+) add column if not exists "?(\w+)"?/g)) (cols[m[1]] ??= new Set()).add(m[2]);
+    for (const m of sql.matchAll(/alter table (\w+) drop column if exists "?(\w+)"?/g)) cols[m[1]]?.delete(m[2]);
+    for (const t of rt.tables()) {
+      assert.ok(cols[t], `חסרה טבלה ${t}`);
+      const missing = rt.columns(t).filter((c) => !cols[t].has(c));
+      assert.deepEqual(missing, [], `${t}: חסרות עמודות ב-Supabase`);
+    }
+    assert.ok(cols.app_config?.has("key") && cols.app_config.has("value"));
+  });
+
+  await ok("code.ts מעודכן מול Code.gs (אחרי שינוי: npm run edge)", () => {
+    assert.equal(generatedSource, CODE);
+  });
+
+  await ok("GET מחזיר את doGet של Code.gs", () => {
+    assert.equal(JSON.parse(rt.get()).app, "rever");
+  });
+
+  await ok("בקשת HTTP מלאה: סוד נוצר פעם אחת ב-app_config, מאסטר ראשון, טעינה; CORS רק לאתר ול-localhost", async () => {
+    const fake = fakeSupabase();
+    const handle = makeHandler(fake, CODE, () => {});
+    const post = async (body: object, origin = "https://almog369cohen.github.io") => {
+      const r = await handle(new Request("https://x.supabase.co/functions/v1/rever-api", { method: "POST", headers: { "content-type": "text/plain;charset=utf-8", origin }, body: JSON.stringify(body) }));
+      return { r, j: await r.json() };
+    };
+    const { r, j } = await post({ action: "staff" });
+    assert.equal(r.headers.get("access-control-allow-origin"), "https://almog369cohen.github.io");
+    assert.deepEqual([j.setup, j.staff.length], [true, 0]);
+    assert.equal(fake.tables.app_config.length, 1);
+    const setup = (await post({ action: "setup_first", name: "גל", pin: "1111" })).j;
+    assert.ok(setup.token);
+    const load = (await post({ action: "load", token: setup.token })).j;
+    assert.equal(load.db.members[0].name, "גל");
+    assert.equal(load.db.members[0].pin_hash, undefined); // לא נשלח לדפדפן
+    assert.equal(fake.tables.app_config.length, 1); // לא נוצר סוד שני
+    assert.match((await post({ action: "load", token: "זיוף" })).j.code, /auth/);
+    assert.equal(corsHeaders("https://evil.example")["Access-Control-Allow-Origin"], undefined);
+    assert.equal(corsHeaders("http://localhost:3000")["Access-Control-Allow-Origin"], "http://localhost:3000");
+    const pre = await handle(new Request("https://x/f", { method: "OPTIONS", headers: { origin: "https://almog369cohen.github.io" } }));
+    assert.equal(pre.status, 204);
+    const get = await handle(new Request("https://x/f"));
+    assert.equal((await get.json()).app, "rever");
+    // תקלה במסד: תשובה מסודרת, בלי לחשוף פרטים
+    const broken = makeHandler({ from: () => { throw new Error("db down secret-detail"); } }, CODE, () => {});
+    const bad = await (await broken(new Request("https://x/f", { method: "POST", body: "{}" }))).json();
+    assert.deepEqual(bad, { error: "תקלה זמנית בשרת. נסו שוב", code: "net" });
+  });
+
+  console.log(`כל ${n} בדיקות שרת ה-Edge עברו`);
+})().catch((e) => {
+  console.error("✗", e);
+  process.exit(1);
+});

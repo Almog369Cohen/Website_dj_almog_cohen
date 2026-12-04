@@ -1,4 +1,5 @@
 // מריץ את apps-script/Code.gs מול גוגל שיטס מדומה, ובודק כניסה, הרשאות ושמירה.
+// REVER_RUNTIME=edge: אותן בדיקות בדיוק, על שרת ה-Edge של Supabase (rever-api/runtime.ts) במקום גוגל שיטס.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
@@ -34,7 +35,7 @@ const ss = {
   getUrl: () => "https://docs.google.com/spreadsheets/d/TEST",
 };
 const props = {};
-const ctx = {
+let ctx = {
   SpreadsheetApp: { getActive: () => ss },
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => (props[k] = v) }) },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
@@ -51,10 +52,39 @@ const ctx = {
     formatDate: (d) => d.toISOString().slice(0, 10),
   },
 };
-vm.createContext(ctx);
-vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx);
-const call = (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).s);
-
+const EDGE = process.env.REVER_RUNTIME === "edge";
+let call;
+if (!EDGE) {
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx);
+  call = (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).s);
+} else {
+  // ---- שרת ה-Edge: Code.gs רץ מול "מסד" בזיכרון. כל קריאה מחושבת כשינויים ונשמרת כמו ב-Postgres (כולל השווה-והחלף) ----
+  const { createRuntime } = await import("../supabase/functions/rever-api/runtime.ts");
+  const { deps } = await import("../supabase/functions/rever-api/deps.ts");
+  const rt = createRuntime(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), deps);
+  let store = { tables: Object.fromEntries(rt.tables().map((t) => [t, []])), config: {} };
+  const commit = (r) => {
+    for (const c of r.changes.filter((c) => c.expect)) {
+      const row = store.tables[c.table].find((x) => String(x.id) === c.id) ?? {};
+      for (const [k, v] of Object.entries(c.expect)) if ((row[k] ?? null) !== v) throw new Error("CAS conflict " + k);
+    }
+    store = rt.apply(store, r.changes, r.config);
+  };
+  call = (body) => { const r = rt.post(store, JSON.stringify(body)); commit(r); return JSON.parse(r.body); };
+  const fn = (name) => (...args) => { const r = rt.invoke(store, name, args); commit(r); return r.result; };
+  // התקנה ב-Supabase = המיגרציה (הגדרות + תבניות) + הסוד שנוצר בבקשה הראשונה
+  const setup = () => {
+    if (!fn("readTable_")("settings").length) fn("writeRow_")("settings", { id: "main", business_name: "רבר הפקות", owner_name: "", whatsapp_mode: "link", vat_rate: 18 });
+    if (!fn("readTable_")("templates").length) for (const r of fn("DEFAULT_TEMPLATES")()) fn("writeRow_")("templates", { id: r[0], name: r[1], description: r[2], body: r[3], sort: r[4] });
+    store.config.SECRET ??= deps.uuid() + deps.uuid();
+  };
+  ctx = new Proxy({}, { get: (_, name) => (name === "setup" ? setup : fn(name)) });
+  // "לשוניות": הכותרות בעברית מ-TABLES, והשורות מהמסד (לבדיקות שמסתכלות על הגיליון)
+  const T = fn("TABLES")();
+  for (const [t, [heb, cols]] of Object.entries(T))
+    Object.defineProperty(sheets, heb, { enumerable: true, get: () => ({ rows: [cols.map((c) => c[1]), ...store.tables[t].map((r) => cols.map((c) => r[c[0]] ?? ""))] }) });
+}
 let n = 0;
 const ok = (name, fn) => { fn(); console.log(`✓ ${++n}. ${name}`); };
 
@@ -368,6 +398,7 @@ ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) לא נש
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], must_songs: "x", equipment: "{}" } });
   const r = ctx.readTable_("event_plans")[0];
   assert.equal(r.must_songs, undefined); assert.equal(r.equipment, undefined);
+  if (EDGE) return; // ב-Supabase אין עמודות ישנות בגיליון: המיגרציה מוחקת אותן
   const sh = sheets["אירועים"]; const c = sh.getLastColumn() + 1;
   sh.set(1, c, "שירי חובה"); sh.set(1, c + 1, "ציוד");
   ctx.setup();
@@ -402,4 +433,4 @@ ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () 
     assert.equal(call({ action, token: session, table: "leads", row: { id: "x" } }).code, "auth");
   }
 });
-console.log(`\nכל ${n} בדיקות השרת בגוגל שיטס עברו`);
+console.log(`\nכל ${n} בדיקות השרת ${EDGE ? "ב-Supabase Edge (Code.gs)" : "בגוגל שיטס"} עברו`);
