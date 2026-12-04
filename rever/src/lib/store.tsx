@@ -24,6 +24,8 @@ interface Store {
   remove(table: Table, id: string): Promise<void>;
   /** המשימות של הזוג: נשמרות במסלול נפרד עם גרסה */
   saveTasks(planId: string, tasks: ClientTask[], dismissed: string[]): Promise<void>;
+  /** מוזמנים באצווה אחת. שגיאה עוברת למסך (לא נבלעת), והנתונים נטענים מחדש בכל מקרה */
+  saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }): Promise<void>;
   log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
   setStatus(lead: Lead, status: LeadStatus): Promise<void>;
   updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
@@ -177,6 +179,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const me = db.members.find((m) => m.id === staffId && m.active);
+  const saveGuests = useCallback(
+    async (leadId: string, input: { upserts: unknown[]; deletes: string[] }) => {
+      pending.current++;
+      writeSeq.current++;
+      try {
+        await repoRef.current!.saveGuests(leadId, input, me?.name ?? "");
+      } finally {
+        pending.current--;
+        await load();
+      }
+    },
+    [load, me?.name],
+  );
   const can = useCallback((perm: Perm) => memberCan(me, perm), [me]);
 
   const log = useCallback(
@@ -210,6 +225,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       save,
       remove,
       saveTasks,
+      saveGuests,
       log,
       setStatus,
       updateLead,
@@ -237,7 +253,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toast,
       toastMsg,
     }),
-    [db, ready, error, save, remove, saveTasks, log, setStatus, updateLead, toast, toastMsg, me, can, load],
+    [db, ready, error, save, remove, saveTasks, saveGuests, log, setStatus, updateLead, toast, toastMsg, me, can, load],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

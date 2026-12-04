@@ -667,7 +667,7 @@ function normTime(raw: string) {
 
 /** "מוזמנים": מה שהזוג העלה, וכל הצוות רואה ועורך. שמירה שורה-שורה דרך השרת */
 function GuestsTab({ l }: { l: Lead }) {
-  const { db, save, remove, me } = useStore();
+  const { db, saveGuests } = useStore();
   const list = (db.guests ?? []).filter((g) => g.lead_id === l.id);
   return (
     <div className="card">
@@ -677,15 +677,8 @@ function GuestsTab({ l }: { l: Lead }) {
         list={list}
         max={MAX_GUESTS}
         eventName={`${l.event_type} ${l.name}`.trim()}
-        onSave={async ({ upserts, deletes }) => {
-          for (const g of upserts) {
-            const prev = list.find((x) => x.id === g.id);
-            // added_by / created_at: השרת קובע אותם (כאן רק לתצוגה בדמו)
-            const ok = await save("guests", { ...prev, ...g, lead_id: l.id, added_by: prev?.added_by ?? me?.name, created_at: prev?.created_at ?? new Date().toISOString() } as Guest);
-            if (ok === false) throw new Error("לא נשמר. אם הזוג ערך את המוזמן בינתיים, הגרסה החדשה כבר מוצגת"); // הודעת השרת הופיעה למעלה
-          }
-          for (const id of deletes) await remove("guests", id);
-        }}
+        canImport
+        onSave={(input) => saveGuests(l.id, input)} // אצווה אחת; שגיאה מוצגת בטופס
       />
     </div>
   );

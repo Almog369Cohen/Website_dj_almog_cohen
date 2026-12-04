@@ -554,6 +554,18 @@ async function main() {
     tables.event_plans = tables.event_plans.filter((p) => p.id !== "GA" && p.id !== "GB");
   });
 
+  await ok("מוזמנים מהצוות באצווה אחת (ייבוא): נוסף על ידי = העובד, 1501 נדחה, אירוע לא קיים נדחה", async () => {
+    const { staffGuestsSave } = await import("../src/lib/server/access");
+    tables.guests = [];
+    const many = (n: number, p = "s") => Array.from({ length: n }, (_, i) => ({ id: p + i, name: "אורח " + i, lead_id: "OTHER", added_by: "x" }));
+    const r = await staffGuestsSave(pub("sapir"), "L1", { upserts: many(1500) });
+    assert.equal(r.count, 1500);
+    assert.ok(tables.guests.every((g) => g.lead_id === "L1" && g.added_by === "sapir"));
+    await denied(staffGuestsSave(pub("sapir"), "L1", { upserts: many(1, "x") }));
+    await denied(staffGuestsSave(pub("sapir"), "NOPE", { upserts: many(1, "y") }));
+    tables.guests = [];
+  });
+
   await ok("מחיקת אירוע / תוכנית אירוע (מוחקת גם תשלומים ומסמכים ב-cascade): צריך גם הרשאת כספים", async () => {
     tables.members.push(M({ id: "deleter", role: "team", can_delete: true }));
     tables.leads.push({ ...tables.leads[0], id: "LD" });
@@ -581,9 +593,11 @@ async function main() {
   // ---- כניסת עובד (Next): ניסיונות במקביל לא עוקפים את הנעילה ----
   await ok("כניסת עובד במקביל: 100 ניחושים + הקוד הנכון בסבב אחד = ניסיון אחד נבדק; אחרי 5 טעויות גם הנכון נחסם", async () => {
     process.env.ALLOWED_GOOGLE_EMAILS = "office@example.com";
-    const { POST } = await import("../src/app/api/session/route");
+    // נתיב דינמי: בבנייה הסטטית (דמו) תיקיית api לא קיימת, וזה לא צריך לשבור את בדיקת הטיפוסים
+    const routePath = "../src/app/api/session/route";
+    const { POST } = (await import(routePath)) as { POST(req: Request): Promise<Response> };
     tables.members.push({ ...M({ id: "pinuser", role: "team" }), pin_hash: hashPin("2580"), failed_attempts: 0 });
-    const login = (pin: string) => POST(new Request("http://x/api/session", { method: "POST", headers: { authorization: "Bearer google-ok", "content-type": "application/json" }, body: JSON.stringify({ staff_id: "pinuser", pin }) })).then(async (r) => ({ status: r.status, ok: r.status === 200, j: await r.json() }));
+    const login = (pin: string) => POST(new Request("http://x/api/session", { method: "POST", headers: { authorization: "Bearer google-ok", "content-type": "application/json" }, body: JSON.stringify({ staff_id: "pinuser", pin }) })).then(async (r: Response) => ({ status: r.status, ok: r.status === 200, j: await r.json() }));
     const round = (good: string) => Promise.all([...Array.from({ length: 100 }, (_, k) => login(String(1000 + k))), login(good)]);
     const r1 = await round("2580");
     assert.equal(r1.filter((x) => x.ok).length, 0, "הקוד הנכון עבר בסבב מקבילי");

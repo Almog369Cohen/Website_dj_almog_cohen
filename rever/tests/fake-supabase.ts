@@ -52,8 +52,9 @@ export function fakeSupabase(tables: Record<string, Row[]> = {}, opts0: { unorde
           return { data: out, error: null };
         }
         if (op === "insert") {
-          if (rows().some((r) => r.id === values!.id)) return { data: null, error: { message: "duplicate key" } };
-          rows().push({ ...values });
+          const list = (Array.isArray(values) ? values : [values]) as Row[];
+          if (list.some((v) => rows().some((r) => r.id === v.id))) return { data: null, error: { message: "duplicate key" } };
+          list.forEach((v) => rows().push({ ...v }));
           return { data: null, error: null };
         }
         if (op === "upsert") {

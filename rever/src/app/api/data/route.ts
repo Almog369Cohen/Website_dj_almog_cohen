@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { Conflict, currentMember, deleteRow, Forbidden, isTable, readAll, staffTasksSave, writeRow } from "@/lib/server/access";
+import { Conflict, currentMember, deleteRow, Forbidden, isTable, readAll, staffGuestsSave, staffTasksSave, writeRow } from "@/lib/server/access";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
       if (typeof body.id !== "string" || !body.id) return NextResponse.json({ error: "חסר id" }, { status: 400 });
       return NextResponse.json(await staffTasksSave(me, body.id, { tasks: body.tasks, dismissed: body.dismissed, rev: body.rev }));
     }
+    if (body?.action === "guests") return NextResponse.json(await staffGuestsSave(me, body.lead_id, { upserts: body.upserts, deletes: body.deletes }));
     const { table, row, base } = body;
     if (!isTable(table)) return NextResponse.json({ error: "טבלה לא קיימת" }, { status: 400 });
     await writeRow(me, table, row, base && typeof base === "object" ? base : null); // base: רק מה שהשתנה נכתב

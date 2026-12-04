@@ -24,7 +24,7 @@ function fakeDb(tables: Record<string, Row[]>) {
       const hit = () => (tables[table] ??= []).filter((r) => filters.every(([k, v]) => (v === null ? r[k] == null : r[k] === v)));
       const exec = () => {
         log.push({ op, table, values, filters: [...filters] });
-        if (op === "insert") return (tables[table] ??= []).push({ ...values }), { data: null, error: null };
+        if (op === "insert") return ((Array.isArray(values) ? values : [values]) as Row[]).forEach((v) => (tables[table] ??= []).push({ ...v })), { data: null, error: null };
         if (op === "delete") return (tables[table] = tables[table].filter((r) => !hit().includes(r))), { data: null, error: null };
         const rows = hit();
         rows.forEach((r) => Object.assign(r, values));
@@ -134,6 +134,27 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
       { table: "activities", op: "delete", id: "A9" },
     ], rt.tables());
     assert.deepEqual(log.map((x) => x.op + ":" + x.table), ["insert:leads", "insert:activities", "delete:activities", "delete:leads"]);
+    // הרבה שורות חדשות באותה טבלה: בקשה אחת לכל 500
+    log.length = 0;
+    await persist(db, Array.from({ length: 1200 }, (_, i) => ({ table: "guests", op: "insert" as const, id: "G" + i, values: { id: "G" + i, lead_id: "L1", name: "x" } })), rt.tables());
+    assert.deepEqual(log.map((x) => x.op + ":" + x.table + ":" + (x.values as unknown as Row[]).length), ["insert:guests:500", "insert:guests:500", "insert:guests:200"]);
+  });
+
+  await ok("מוזמנים מהצוות: ייבוא 1500 בבקשה אחת (Edge), שגיאה חוזרת למסך; 1501 נדחה", async () => {
+    const fake = fakeSupabase();
+    const handle = makeHandler(fake, CODE, () => {});
+    const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
+    const many = (n: number, p = "g") => Array.from({ length: n }, (_, i) => ({ id: p + i, name: "אורח " + i }));
+    fake.ops.length = 0;
+    const r = await post({ action: "guests_save", token: gal, lead_id: "L1", upserts: many(1500), deletes: [] });
+    assert.equal(r.count, 1500, JSON.stringify(r));
+    assert.equal(fake.ops.filter((o) => o.table === "guests" && o.op === "insert").length, 3);
+    assert.ok(fake.tables.guests.every((g) => g.added_by === "גל" && g.lead_id === "L1"));
+    assert.match((await post({ action: "guests_save", token: gal, lead_id: "L1", upserts: many(1, "x"), deletes: [] })).error, /1500/);
+    assert.match((await post({ action: "guests_save", token: gal, lead_id: "NOPE", upserts: many(1, "y"), deletes: [] })).error, /לא נמצא/);
+    assert.equal((await post({ action: "guests_save", lead_id: "L1", upserts: many(1, "z"), deletes: [] })).code, "auth");
   });
 
   await ok("כל עמודה ש-Code.gs מכיר קיימת בטבלה המתאימה ב-Supabase (001_init.sql), ויש app_config", () => {

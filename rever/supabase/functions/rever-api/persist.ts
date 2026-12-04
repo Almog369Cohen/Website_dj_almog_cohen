@@ -23,6 +23,7 @@ export interface DbLike {
   from(table: string): Q;
 }
 
+export const INSERT_CHUNK = 500;
 export async function persist(db: DbLike, changes: Change[], tableOrder: string[]) {
   const rank = (t: string) => tableOrder.indexOf(t);
   const fail = (t: string, error: { message: string } | null) => {
@@ -35,9 +36,14 @@ export async function persist(db: DbLike, changes: Change[], tableOrder: string[
     fail(c.table, error);
     if (!(data ?? []).length) throw new CasConflict(c.table, Object.keys(c.expect as Row));
   }
-  for (const c of changes.filter((c) => c.op === "insert").sort((a, b) => rank(a.table) - rank(b.table))) {
-    const { error } = await db.from(c.table).insert(c.values);
-    fail(c.table, error);
+  // שורות חדשות: בקשה אחת לכל טבלה (ייבוא של 1500 מוזמנים = 3 בקשות, לא 1500), בחלקים של 500
+  const inserts = changes.filter((c) => c.op === "insert");
+  for (const t of [...new Set(inserts.map((c) => c.table))].sort((a, b) => rank(a) - rank(b))) {
+    const rows = inserts.filter((c) => c.table === t).map((c) => c.values);
+    for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+      const { error } = await db.from(t).insert(rows.slice(i, i + INSERT_CHUNK));
+      fail(t, error);
+    }
   }
   for (const c of changes.filter((c) => c.op === "update" && !c.expect)) {
     const { error } = await db.from(c.table).update(c.values).eq("id", c.id);

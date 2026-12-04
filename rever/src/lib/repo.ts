@@ -19,6 +19,8 @@ export interface Repo {
   restore?(db: DB): Promise<DB>;
   /** המשימות של הזוג (מסלול נפרד עם גרסה, כדי לא לדרוס שינוי של הזוג) */
   saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }): Promise<{ rev: number }>;
+  /** מוזמנים של אירוע: באצווה אחת (ייבוא / עריכה / מחיקה), עם בדיקת גרסה בשרת */
+  saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }, by: string): Promise<unknown>;
 }
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -119,6 +121,21 @@ class LocalRepo implements Repo {
     else list.push(row as { id: string });
     this.write(db);
   }
+  async saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }, by: string) {
+    const db = this.read();
+    if (!db.leads.some((l) => l.id === leadId)) throw new Error("האירוע לא נמצא");
+    const { applyGuestBatch } = await import("./guests");
+    const all = (db.guests ??= []);
+    const r = applyGuestBatch(all.filter((g) => g.lead_id === leadId), all, leadId, input, new Date().toISOString(), by);
+    for (const g of r.upserts) {
+      const i = all.findIndex((x) => x.id === g.id);
+      if (i >= 0) all[i] = g;
+      else all.push(g);
+    }
+    db.guests = all.filter((g) => !r.deletes.includes(g.id));
+    this.write(db);
+    return { ok: true };
+  }
   async saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }) {
     const db = this.read();
     let plan = db.event_plans.find((p) => p.id === id);
@@ -175,6 +192,9 @@ class ApiRepo implements Repo {
   }
   async saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }) {
     return (await this.call("POST", "/api/data", { action: "tasks", id, ...input })) as { rev: number };
+  }
+  async saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }) {
+    return this.call("POST", "/api/data", { action: "guests", lead_id: leadId, ...input });
   }
   async remove(table: Table, id: string) {
     await this.call("DELETE", `/api/data?table=${table}&id=${encodeURIComponent(id)}`);
@@ -280,6 +300,9 @@ class SheetsRepo implements Repo {
   }
   async saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }) {
     return sheetsCall<{ rev: number }>("tasks_save", { id, ...input });
+  }
+  async saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }) {
+    return sheetsCall("guests_save", { lead_id: leadId, ...input });
   }
   async remove(table: Table, id: string) {
     await sheetsCall("remove", { table, id });

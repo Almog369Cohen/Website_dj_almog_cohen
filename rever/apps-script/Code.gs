@@ -135,6 +135,7 @@ function handle_(req) {
   if (a === "remove") return withLock_(function () { remove_(me, req.table, req.id); return { ok: true }; });
   if (a === "set_pin") return withLock_(function () { setPin_(me, req.staff_id, req.pin); return { ok: true }; });
   if (a === "portal_preview") { var pv = portalPreview_(req.portal_token); if (!(can_(me, "prices") && can_(me, "finance"))) { delete pv.view.payments; pv.view.sections.payments = false; } return pv; } // תצוגה מקדימה: רק עובד מחובר
+  if (a === "guests_save") return staffGuestsSave_(me, req);
   if (a === "tasks_save") return withLock_(function () { return saveTasks_(findRow_("event_plans", req.id) || { id: req.id }, req, false); });
   throw err_("פעולה לא מוכרת");
 }
@@ -596,7 +597,7 @@ function sanitizeGuest_(x) {
   var notes = gstr_(o.notes, 200); if (notes) g.notes = notes;
   return g;
 }
-function applyGuestBatch_(existing, all, leadId, input, now) {
+function applyGuestBatch_(existing, all, leadId, input, now, addedBy) {
   var ups = Array.isArray(input.upserts) ? input.upserts : [];
   var dels = Array.isArray(input.deletes) ? input.deletes.map(String) : [];
   if (ups.length > MAX_GUESTS || dels.length > MAX_GUESTS) throw err_("עד " + MAX_GUESTS + " מוזמנים לאירוע");
@@ -608,7 +609,7 @@ function applyGuestBatch_(existing, all, leadId, input, now) {
     if (all.some(function (x) { return x.id === g.id && x.lead_id !== leadId; })) throw err_("מוזמן לא נמצא");
     var prev = mine[g.id];
     g.rev = nextGuestRev_(prev, u && u.rev);
-    g.lead_id = leadId; g.added_by = prev && prev.added_by ? prev.added_by : "couple"; g.created_at = prev && prev.created_at ? prev.created_at : now;
+    g.lead_id = leadId; g.added_by = prev && prev.added_by ? prev.added_by : addedBy || "couple"; g.created_at = prev && prev.created_at ? prev.created_at : now;
     return g;
   });
   var after = {};
@@ -639,15 +640,26 @@ function portalGuestsSave_(session, req) {
     var d = planBySession_(session);
     if (!d) throw err_("נדרשת כניסה מחדש", "auth");
     if (!guestsSectionOn_(d.plan)) throw err_("רשימת המוזמנים לא פתוחה");
-    var all = readTable_("guests"), existing = all.filter(function (g) { return g.lead_id === d.plan.id; });
-    var r = applyGuestBatch_(existing, all, d.plan.id, req, new Date().toISOString());
-    var known = {}; existing.forEach(function (g) { known[g.id] = 1; });
-    var fresh = r.upserts.filter(function (g) { return !known[g.id]; });
-    r.upserts.filter(function (g) { return known[g.id]; }).forEach(function (g) { writeRow_("guests", g); });
-    if (fresh.length) appendRows_("guests", fresh);
-    r.deletes.forEach(function (id) { deleteRow_("guests", id); });
-    return { ok: true, count: existing.length + fresh.length - r.deletes.length };
+    return saveGuestBatch_(d.plan.id, req, "couple");
   });
+}
+/** הצוות: אותה שמירה באצווה (ייבוא / עריכה), באירוע אחד. נוסף על ידי = העובד */
+function staffGuestsSave_(me, req) {
+  return withLock_(function () {
+    var lead = findRow_("leads", String(req.lead_id || ""));
+    if (!lead) throw err_("האירוע לא נמצא");
+    return saveGuestBatch_(lead.id, req, me.name);
+  });
+}
+function saveGuestBatch_(leadId, req, addedBy) {
+  var all = readTable_("guests"), existing = all.filter(function (g) { return g.lead_id === leadId; });
+  var r = applyGuestBatch_(existing, all, leadId, req, new Date().toISOString(), addedBy);
+  var known = {}; existing.forEach(function (g) { known[g.id] = 1; });
+  var fresh = r.upserts.filter(function (g) { return !known[g.id]; });
+  r.upserts.filter(function (g) { return known[g.id]; }).forEach(function (g) { writeRow_("guests", g); });
+  if (fresh.length) appendRows_("guests", fresh);
+  r.deletes.forEach(function (id) { deleteRow_("guests", id); });
+  return { ok: true, count: existing.length + fresh.length - r.deletes.length };
 }
 
 /* ───── המשימות של הזוג: ולידציה ושמירה (חייב להתאים ל-src/lib/tasks.ts + portal.ts) ───── */

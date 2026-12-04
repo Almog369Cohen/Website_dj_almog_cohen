@@ -55,7 +55,7 @@ export function sanitizeGuest(x: unknown): Omit<Guest, "lead_id" | "added_by" | 
  * שמירה של הזוג (או ייבוא): הוספות/עדכונים ומחיקות, רק באירוע שלהם.
  * מזהה שקיים באירוע אחר = נדחה. lead_id ו-added_by נקבעים כאן, לא ממה שנשלח. עד MAX_GUESTS שורות לאירוע.
  */
-export function applyGuestBatch(existing: Guest[], all: { id: string; lead_id?: string }[], leadId: string, input: { upserts?: unknown; deletes?: unknown }, now: string) {
+export function applyGuestBatch(existing: Guest[], all: { id: string; lead_id?: string }[], leadId: string, input: { upserts?: unknown; deletes?: unknown }, now: string, addedBy = "couple") {
   const ups = Array.isArray(input.upserts) ? input.upserts : [];
   const dels = Array.isArray(input.deletes) ? input.deletes.map(String) : [];
   if (ups.length > MAX_GUESTS || dels.length > MAX_GUESTS) throw new Error(`עד ${MAX_GUESTS} מוזמנים לאירוע`);
@@ -68,7 +68,7 @@ export function applyGuestBatch(existing: Guest[], all: { id: string; lead_id?: 
     if (other) throw new Error("מוזמן לא נמצא");
     const prev = mine.get(g.id);
     const rev = nextGuestRev(prev, (u as { rev?: unknown })?.rev);
-    rows.push({ ...g, lead_id: leadId, added_by: prev?.added_by ?? "couple", created_at: prev?.created_at ?? now, rev });
+    rows.push({ ...g, lead_id: leadId, added_by: prev?.added_by ?? addedBy, created_at: prev?.created_at ?? now, rev });
   }
   const after = new Set([...existing.map((g) => g.id), ...rows.map((g) => g.id)]);
   dels.forEach((id) => after.delete(id));

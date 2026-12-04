@@ -448,21 +448,28 @@ export async function portalGuests(session: unknown) {
 }
 export async function portalGuestsSave(session: unknown, input: { upserts?: unknown; deletes?: unknown }) {
   const plan = await guestsPlan(session);
-  const { applyGuestBatch } = await import("../guests");
+  return saveGuestBatch(String(plan.id), input, "couple");
+}
+/** הצוות: שמירה באצווה (ייבוא / עריכה) באירוע אחד. נוסף על ידי = העובד */
+export async function staffGuestsSave(me: Member, leadId: unknown, input: { upserts?: unknown; deletes?: unknown }) {
+  const { data: lead } = await adminDb().from("leads").select("id").eq("id", String(leadId ?? "")).maybeSingle();
+  if (!lead) throw new Forbidden("האירוע לא נמצא");
+  return saveGuestBatch(String(lead.id), input, me.name);
+}
+async function saveGuestBatch(leadId: string, input: { upserts?: unknown; deletes?: unknown }, addedBy: string) {
+  const { applyGuestBatch, GuestConflict } = await import("../guests");
   const db = adminDb();
-  const { data: mine } = await db.from("guests").select("*").eq("lead_id", plan.id);
+  const { data: mine } = await db.from("guests").select("*").eq("lead_id", leadId);
   const ids = (Array.isArray(input.upserts) ? input.upserts : []).map((u) => String((u as { id?: unknown })?.id ?? "")).filter(Boolean);
   // מזהה שכבר קיים באירוע אחר: נדחה (בודקים רק את המזהים שנשלחו)
   const others: { id: string; lead_id: string }[] = [];
   for (let i = 0; i < ids.length; i += 200) {
-    const chunk = ids.slice(i, i + 200);
-    const { data } = await db.from("guests").select("id,lead_id").in("id", chunk);
+    const { data } = await db.from("guests").select("id,lead_id").in("id", ids.slice(i, i + 200));
     others.push(...((data ?? []) as { id: string; lead_id: string }[]));
   }
-  const { GuestConflict } = await import("../guests");
   let r;
   try {
-    r = applyGuestBatch((mine ?? []).map(stripNulls) as never, others, String(plan.id), input, new Date().toISOString());
+    r = applyGuestBatch((mine ?? []).map(stripNulls) as never, others, leadId, input, new Date().toISOString(), addedBy);
   } catch (e) {
     if (e instanceof GuestConflict) throw new Conflict(e.message);
     throw new Forbidden((e as Error).message);
@@ -473,14 +480,14 @@ export async function portalGuestsSave(session: unknown, input: { upserts?: unkn
     const { error } = await db.from("guests").insert(fresh.slice(i, i + 500));
     if (error) throw new Error(error.message);
   }
-  // קיימים: השווה והחלף לפי גרסה (הצוות שמר בינתיים = לא דורסים)
+  // קיימים: השווה והחלף לפי גרסה (מישהו אחר שמר בינתיים = לא דורסים)
   for (const g of r.upserts.filter((g) => known.has(g.id))) {
-    const { data, error } = await db.from("guests").update(g).eq("id", g.id).eq("lead_id", plan.id).eq("rev", known.get(g.id)!).select("id");
+    const { data, error } = await db.from("guests").update(g).eq("id", g.id).eq("lead_id", leadId).eq("rev", known.get(g.id)!).select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) throw new Conflict(GUEST_CONFLICT_MSG);
   }
-  for (const id of r.deletes) await db.from("guests").delete().eq("id", id).eq("lead_id", plan.id);
-  return { ok: true, count: (mine ?? []).length + r.upserts.filter((g) => !(mine ?? []).some((m) => m.id === g.id)).length - r.deletes.length };
+  for (const id of r.deletes) await db.from("guests").delete().eq("id", id).eq("lead_id", leadId);
+  return { ok: true, count: known.size + fresh.length - r.deletes.length };
 }
 
 /** הדף של הזוג (אחרי כניסה). רושם צפייה. */
