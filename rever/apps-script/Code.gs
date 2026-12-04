@@ -51,6 +51,7 @@ function staleAccess_(row, prev) {
   return inV < cur || (accessChanged_(row, prev) && inV !== cur + 1);
 }
 var FINANCE = { payments: 1, expenses: 1, docs: 1 };
+var ADMIN_ONLY = { expenses: 1 }; // הוצאות העסק = מאזן: מנהלים בלבד
 var PRIVATE_MEMBER = { pin_hash: 1, failed_attempts: 1, locked_until: 1, last_login: 1 };
 
 var DEFAULT_TEMPLATES = [
@@ -239,7 +240,9 @@ function checkPin_(pin, stored) {
 function can_(m, perm) {
   if (!m || !m.active) return false;
   if (m.role === "admin") return true;
-  if (perm === "prices" || perm === "finance") return false; // כסף: מנהלים בלבד (חייב להתאים ל-memberCan ב-src/lib/types.ts)
+  // חייב להתאים ל-memberCan ב-src/lib/types.ts. מאזן והוצאות העסק: מנהלים בלבד, בלי מתג
+  if (perm === "prices") return !!(m.can_prices || m.can_finance);
+  if (perm === "finance") return !!m.can_finance;
   if (perm === "delete") return !!m.can_delete;
   if (perm === "templates") return !!m.can_templates;
   if (perm === "portal") return !!m.can_portal;
@@ -262,12 +265,16 @@ function loadAll_(me) {
   var prices = can_(me, "prices"), finance = can_(me, "finance"), out = {};
   Object.keys(TABLES).forEach(function (t) {
     if (FINANCE[t] && !finance) return (out[t] = []);
+    if (ADMIN_ONLY[t] && me.role !== "admin") return (out[t] = []);
     var rows = readTable_(t);
     if (t === "members") rows = rows.map(publicMember_);
     if (t === "leads" && !prices) rows.forEach(function (r) { delete r.price; delete r.money_items; delete r.money_plan; });
-    if (t === "activities" && !prices) rows = rows.filter(function (r) { return r.kind !== "payment"; }).map(function (r) { r.text = String(r.text).replace(/₪\s?[\d,.]+/g, "₪•••"); return r; });
+    // מחירים בלי כספים: המחיר והשורות, בלי עלויות ובלי תוכנית התשלומים
+    if (t === "leads" && prices && !finance) rows.forEach(function (r) { delete r.money_plan; r.money_items = stripItemCosts_(r.money_items); });
+    if (t === "activities" && !finance) rows = rows.filter(function (r) { return r.kind !== "payment"; });
+    if (t === "activities" && !prices) rows = rows.map(function (r) { r.text = String(r.text).replace(/₪\s?[\d,.]+/g, "₪•••"); return r; });
     if (t === "settings" && me.role !== "admin") rows.forEach(function (r) { delete r.make_webhook_url; });
-    if (t === "event_plans" && !prices) rows.forEach(function (r) { r.suppliers = stripCosts_(r.suppliers); });
+    if (t === "event_plans" && !finance) rows.forEach(function (r) { r.suppliers = stripCosts_(r.suppliers); });
     if (t === "suppliers" && !prices) rows.forEach(function (r) { CATALOG_PRIVATE.forEach(function (k) { delete r[k]; }); });
     if (t === "event_plans" && !(prices && finance)) rows.forEach(function (r) { delete r.payment_plan; }); // תוכנית בלי תשלומים = "באיחור" מזויף
     if (t === "event_plans") rows.forEach(function (r) {
@@ -287,6 +294,7 @@ function upsert_(me, table, input, base) {
   if (!TABLES[table]) throw err_("טבלה לא קיימת");
   if (!input || typeof input.id !== "string" || !input.id) throw err_("חסר מזהה");
   if (FINANCE[table] && !can_(me, "finance")) throw err_("אין הרשאת כספים");
+  if (ADMIN_ONLY[table] && me.role !== "admin") throw err_("רק מנהלים");
   if (table === "templates" && !can_(me, "templates")) throw err_("אין הרשאה לערוך תבניות");
   if ((table === "settings" || table === "members") && me.role !== "admin") throw err_("רק מנהלים");
   var row = {};
@@ -297,9 +305,9 @@ function upsert_(me, table, input, base) {
     Object.keys(row).forEach(function (k) { if (k !== "id" && changed.indexOf(k) < 0) row[k] = prev[k] === undefined ? "" : prev[k]; });
   }
   if (table === "leads" && !can_(me, "prices")) { row.price = prev ? prev.price : ""; row.money_items = prev ? prev.money_items : ""; row.money_plan = prev ? prev.money_plan : ""; }
-  else if (table === "leads" && !can_(me, "finance")) row.money_plan = keepPaid_(row.money_plan, prev && prev.money_plan); // רישום "שולם" רק עם הרשאת כספים
+  else if (table === "leads" && !can_(me, "finance")) { row.money_plan = prev ? prev.money_plan : ""; row.money_items = keepItemCosts_(row.money_items, prev && prev.money_items); } // מחירים בלי כספים: תוכנית ועלויות נשארות
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
-  if (table === "event_plans" && !can_(me, "prices")) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
+  if (table === "event_plans" && !can_(me, "finance")) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
   if (table === "files") {
     var bad = checkFileRow_(row);
     if (bad) throw err_(bad);
@@ -349,6 +357,7 @@ function remove_(me, table, id) {
   var ok = table === "templates" ? can_(me, "templates")
     : table === "members" ? me.role === "admin" && id !== me.id
     : table === "settings" ? false
+    : ADMIN_ONLY[table] ? me.role === "admin" && can_(me, "delete")
     : FINANCE[table] ? can_(me, "finance") && can_(me, "delete")
     : can_(me, "delete");
   if (!ok) throw err_("אין הרשאה למחוק");
@@ -371,6 +380,25 @@ function setPin_(me, staffId, pin) {
 // שדות בספקי האירוע שרק מנהלים רואים ("הכספת"): עלות. חוזים גלויים לכל הצוות (חייב להתאים ל-PRIVATE_SUPPLIER ב-access.ts)
 var PRIVATE_SUPPLIER = ["cost"];
 var CATALOG_PRIVATE = [];
+/** שורות הכסף בלי עלות ו"שולם לספק" (חייב להתאים ל-stripItemCosts / keepItemCosts ב-money.ts) */
+function stripItemCosts_(json) {
+  if (!json) return json;
+  try { return JSON.stringify(JSON.parse(json).map(function (i) { delete i.cost; delete i.cost_paid; return i; })); } catch (x) { return json; }
+}
+function keepItemCosts_(next, prev) {
+  if (!next) return prev || "";
+  try {
+    var old = {};
+    (prev ? JSON.parse(prev) : []).forEach(function (i) { old[i.id] = i; });
+    return JSON.stringify(JSON.parse(next).map(function (i) {
+      var o = old[i.id] || {};
+      delete i.cost; delete i.cost_paid;
+      if (o.cost !== undefined) i.cost = o.cost;
+      if (o.cost_paid) i.cost_paid = o.cost_paid;
+      return i;
+    }));
+  } catch (x) { return prev || ""; }
+}
 function stripCosts_(json) {
   if (!json) return json;
   try { return JSON.stringify(JSON.parse(json).map(function (s) { PRIVATE_SUPPLIER.forEach(function (k) { delete s[k]; }); return s; })); } catch (x) { return json; }

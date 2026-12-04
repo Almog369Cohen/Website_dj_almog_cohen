@@ -175,8 +175,8 @@ const M = (p: Partial<Member> & Pick<Member, "id" | "name" | "role">): Member =>
 export const DEMO_MEMBERS: Member[] = [
   M({ id: "m-gal", name: "גל", title: "בעלים", phone: "050-0000101", role: "admin", pin: "1111" }),
   M({ id: "m-liel", name: "ליאל", title: "בעלים", phone: "050-0000102", role: "admin", pin: "2222" }),
-  M({ id: "m-arad", name: "ארד", title: "עוזר ומנהל תפעול · חזרה ללקוחות", phone: "050-0000103", role: "team", can_templates: true, can_portal: true, pin: "3333" }),
-  M({ id: "m-sapir", name: "ספיר", title: "מזכירה", phone: "050-0000104", role: "team", pin: "4444" }),
+  M({ id: "m-arad", name: "ארד", title: "עוזר ומנהל תפעול · חזרה ללקוחות", phone: "050-0000103", role: "team", can_prices: true, can_finance: true, can_templates: true, can_portal: true, pin: "3333" }),
+  M({ id: "m-sapir", name: "ספיר", title: "מזכירה", phone: "050-0000104", role: "team", can_prices: true, can_finance: true, pin: "4444" }),
 ];
 
 export function emptyDB(): DB {

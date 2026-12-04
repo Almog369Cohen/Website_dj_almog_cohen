@@ -35,14 +35,18 @@ export function MoneyPanel({ l }: { l: Lead }) {
           <small>סה״כ ללקוח</small>
           <b>{nis(m.total)}</b>
         </div>
-        <div>
-          <small>שולם</small>
-          <b style={{ color: "var(--green)" }}>{nis(m.paid)}</b>
-        </div>
-        <div>
-          <small>נותר לתשלום</small>
-          <b className={m.remaining > 0 ? "late" : ""}>{nis(m.remaining)}</b>
-        </div>
+        {canMark && (
+          <>
+            <div>
+              <small>שולם</small>
+              <b style={{ color: "var(--green)" }}>{nis(m.paid)}</b>
+            </div>
+            <div>
+              <small>נותר לתשלום</small>
+              <b className={m.remaining > 0 ? "late" : ""}>{nis(m.remaining)}</b>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="card">
@@ -149,6 +153,8 @@ export function MoneyPanel({ l }: { l: Lead }) {
         {m.items.length === 0 && l.price ? <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>כרגע הסכום הוא מחיר הליד ({nis(l.price)}). אפשר לפרט אותו כאן לשורות.</div> : null}
       </div>
 
+      {canMark && (
+        <>
       {planRevealsHidden(l) && (
         <div className="banner err" role="alert" style={{ marginBottom: 12 }}>
           ⚠️ שימו לב: הזוג רואה את תוכנית התשלומים. היא לא תואמת לסכום הגלוי, ואפשר להסיק ממנה את השורה המוסתרת.
@@ -249,6 +255,8 @@ export function MoneyPanel({ l }: { l: Lead }) {
         </div>
       </div>
 
+        </>
+      )}
       {paying && (
         <PaidModal
           pay={paying}

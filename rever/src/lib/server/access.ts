@@ -1,6 +1,7 @@
 import "server-only";
 import type { DB, Member, Table } from "../types";
 import { memberCan, TABLES } from "../types";
+import { stripItemCosts } from "../money";
 import { adminDb } from "./db";
 import { makeClientSession, readSession, verifyClientSession } from "./session";
 
@@ -67,7 +68,9 @@ function keepCosts(next: unknown, prev: unknown): string | null {
     return null;
   }
 }
+/** טבלאות כספים (הרשאת כספים). הוצאות העסק = מאזן: מנהלים בלבד */
 const FINANCE: Table[] = ["payments", "expenses", "docs"];
+const ADMIN_ONLY: Table[] = ["expenses"];
 
 const omit = (r: Record<string, unknown>, keys: string[]) => {
   const o = { ...r };
@@ -120,14 +123,18 @@ export async function readAll(me: Member): Promise<DB> {
   await Promise.all(
     TABLES.map(async (t) => {
       if (FINANCE.includes(t) && !finance) return void (out[t] = []);
+      if (ADMIN_ONLY.includes(t) && me.role !== "admin") return void (out[t] = []);
       const { data, error } = await db.from(t).select("*");
       if (error) throw new Error(`${t}: ${error.message}`);
       let rows = (data ?? []).map(stripNulls);
       if (t === "members") rows = (data ?? []).map((r) => publicMember(r) as unknown as Record<string, unknown>);
       if (t === "leads" && !prices) rows = rows.map(({ price: _p, money_items: _i, money_plan: _m, ...r }) => r);
-      if (t === "activities" && !prices) rows = rows.filter((r) => r.kind !== "payment").map((r) => ({ ...r, text: maskMoney(String(r.text)) }));
+      // מחירים בלי כספים: המחיר והשורות, בלי עלויות ובלי תוכנית התשלומים (מה ששולם / נותר)
+      if (t === "leads" && prices && !finance) rows = rows.map(({ money_plan: _m, ...r }) => ({ ...r, money_items: stripItemCosts(r.money_items) }));
+      if (t === "activities" && !finance) rows = rows.filter((r) => r.kind !== "payment");
+      if (t === "activities" && !prices) rows = rows.map((r) => ({ ...r, text: maskMoney(String(r.text)) }));
       if (t === "settings" && me.role !== "admin") rows = rows.map(({ make_webhook_url: _w, ...r }) => r);
-      if (t === "event_plans" && !prices) rows = rows.map((r) => ({ ...r, suppliers: stripCosts(r.suppliers) }));
+      if (t === "event_plans" && !finance) rows = rows.map((r) => ({ ...r, suppliers: stripCosts(r.suppliers) }));
       if (t === "suppliers" && !prices) rows = rows.map((r) => omit(r, CATALOG_PRIVATE));
       // תוכנית תשלומים בלי התשלומים עצמם נראית כמו "באיחור": רק למי שרואה מחירים וגם כספים
       if (t === "event_plans" && !(prices && finance)) rows = rows.map(({ payment_plan: _pp, ...r }) => r);
@@ -162,6 +169,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   }
 
   if (FINANCE.includes(table) && !memberCan(me, "finance")) throw new Forbidden("אין הרשאת כספים");
+  if (ADMIN_ONLY.includes(table) && me.role !== "admin") throw new Forbidden("רק מנהלים");
   if (table === "templates" && !memberCan(me, "templates")) throw new Forbidden("אין הרשאה לערוך תבניות");
   if ((table === "settings" || table === "members") && me.role !== "admin") throw new Forbidden("רק מנהלים");
 
@@ -173,8 +181,10 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
       row.money_items = data?.money_items ?? null;
       row.money_plan = data?.money_plan ?? null;
     } else {
-      const { keepPaid } = await import("../money");
-      row.money_plan = keepPaid(row.money_plan, data?.money_plan); // רישום "שולם" רק עם הרשאת כספים
+      // מחירים בלי כספים: תוכנית התשלומים ועלויות הספקים נשארות כמו שהיו (הוא גם לא מקבל אותן)
+      const { keepItemCosts } = await import("../money");
+      row.money_plan = data?.money_plan ?? null;
+      row.money_items = keepItemCosts(row.money_items, data?.money_items);
     }
   }
   if (table === "settings" && !("make_webhook_url" in input)) delete row.make_webhook_url;
@@ -205,7 +215,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   let resetLock = false;
   if (table === "event_plans") {
     const { data } = await db.from("event_plans").select("*").eq("id", row.id).maybeSingle();
-    if (!memberCan(me, "prices")) row.suppliers = keepCosts(row.suppliers, data?.suppliers);
+    if (!memberCan(me, "finance")) row.suppliers = keepCosts(row.suppliers, data?.suppliers);
     if (!plans) row.payment_plan = data?.payment_plan ?? null; // תוכנית תשלומים = סכומים
     const keepPortal = !memberCan(me, "portal") || (data && staleAccess(row, data)); // אין הרשאה / עותק ישן של הדף
     if (keepPortal) for (const k of PORTAL_FIELDS) row[k] = data?.[k] ?? null;
@@ -254,7 +264,9 @@ export async function deleteRow(me: Member, table: Table, id: string) {
         ? me.role === "admin" && id !== me.id
         : table === "settings"
           ? false
-          : FINANCE.includes(table)
+          : ADMIN_ONLY.includes(table)
+            ? me.role === "admin" && memberCan(me, "delete")
+            : FINANCE.includes(table)
             ? memberCan(me, "finance") && memberCan(me, "delete")
             : table === "activities"
               ? memberCan(me, "delete")

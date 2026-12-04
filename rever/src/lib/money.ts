@@ -72,6 +72,30 @@ export function byMonth(leads: Lead[]) {
   return [...m.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
+/** מי שרואה מחירים בלי כספים: עלות ו"שולם לספק" בכל שורה נשארים כמו שהיו (לפי מזהה השורה) */
+export function keepItemCosts(next: unknown, prev: unknown): string | null {
+  if (typeof next !== "string") return typeof prev === "string" ? prev : null;
+  try {
+    const old = new Map(parse<MoneyItem[]>(typeof prev === "string" ? prev : undefined, []).map((i) => [i.id, i]));
+    return JSON.stringify(
+      parse<MoneyItem[]>(next, []).map(({ cost: _c, cost_paid: _p, ...i }) => {
+        const o = old.get(i.id);
+        return { ...i, ...(o?.cost !== undefined ? { cost: o.cost } : {}), ...(o?.cost_paid ? { cost_paid: o.cost_paid } : {}) };
+      }),
+    );
+  } catch {
+    return typeof prev === "string" ? prev : null;
+  }
+}
+export const stripItemCosts = (json: unknown) => {
+  if (typeof json !== "string") return json;
+  try {
+    return JSON.stringify(parse<MoneyItem[]>(json, []).map(({ cost: _c, cost_paid: _p, ...i }) => i));
+  } catch {
+    return json;
+  }
+};
+
 /** שומר רישומי "שולם" קיימים כשמי שאין לו הרשאת כספים עורך את התוכנית */
 export function keepPaid(next: unknown, prev: unknown): string | null {
   if (typeof next !== "string") return typeof prev === "string" ? prev : null;

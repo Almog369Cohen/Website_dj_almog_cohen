@@ -55,7 +55,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const due = db.leads.filter((l) => !["won", "lost"].includes(l.status) && isDueToday(l.next_followup)).length;
   const navItem = NAV.find((n) => isOn(path, n));
-  const blocked = navItem?.perm && !can(navItem.perm);
+  // מאזן (בתוך הכספת): מנהלים בלבד, גם למי שיש לו הרשאת כספים
+  const blocked = (navItem?.perm && !can(navItem.perm)) || (path.startsWith("/balance") && me.role !== "admin");
 
   return (
     <>
@@ -102,7 +103,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {error && <div className="banner err">לא הצלחתי לטעון נתונים: {error}</div>}
           {blocked ? (
             <div className="card empty">
-              {navItem?.perm === "finance" || navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}
+              {path.startsWith("/balance") || navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}
               <div style={{ marginTop: 12 }}>
                 <Link className="link" href="/today">
                   חזרה למסך היום
