@@ -19,6 +19,8 @@ interface Store {
   me?: Member;
   can(perm: Perm): boolean;
   reload(): Promise<void>;
+  /** מסך שבו עובדים יחד (כרטיס אירוע): רענון מהיר (15 שניות) כל עוד הוא פתוח. מחזיר פונקציית ביטול */
+  watch(): () => void;
   /** false = השמירה נכשלה (כבר הוצגה הודעה והנתונים נטענו מחדש) */
   save<T extends Table>(table: T, row: DB[T][number]): Promise<boolean | void>;
   remove(table: Table, id: string): Promise<void>;
@@ -29,7 +31,12 @@ interface Store {
   log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
   setStatus(lead: Lead, status: LeadStatus): Promise<void>;
   updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
+  /** כולל לידים בארכיון (לכרטיס הליד, לשחזור) */
   lead(id?: string): Lead | undefined;
+  /** לידים שהועברו לארכיון: מוסתרים מכל הרשימות (db.leads בלעדיהם), רק במסך הארכיון */
+  archived: Lead[];
+  /** כל הנתונים כולל הארכיון: לגיבוי */
+  allDb: DB;
   resetDemo?: () => Promise<void>;
   setPin?: (staffId: string, pin: string, oldPin?: string) => Promise<void>;
   cleanDemo?: () => Promise<void>;
@@ -90,17 +97,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     load();
   }, [load]);
 
-  // גוגל שיטס / Supabase: רענון אוטומטי כדי לראות שינויים של שאר הצוות (כל דקה + כשחוזרים לחלון)
+  // גוגל שיטס / Supabase: רענון אוטומטי כדי לראות שינויים של שאר הצוות
+  // (כל דקה, כל 15 שניות כשכרטיס אירוע פתוח, + כשחוזרים לחלון)
+  const [watchers, setWatchers] = useState(0);
+  const watch = useCallback(() => {
+    setWatchers((n) => n + 1);
+    return () => setWatchers((n) => n - 1);
+  }, []);
   useEffect(() => {
     if (!repoRef.current || repoRef.current.mode === "demo") return;
     const tick = () => document.visibilityState === "visible" && load(true);
-    const id = setInterval(tick, 60_000);
+    const id = setInterval(tick, watchers > 0 ? 15_000 : 60_000);
     window.addEventListener("focus", tick);
     return () => {
       clearInterval(id);
       window.removeEventListener("focus", tick);
     };
-  }, [load, ready]);
+  }, [load, ready, watchers]);
 
   const queues = useRef(new Map<string, Promise<unknown>>());
   const save = useCallback(
@@ -120,11 +133,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // תור לכל שורה: שמירה מחכה לקודמת של אותה שורה (שתי עריכות מהירות לא מגיעות בסדר הפוך / כפולות)
       const key = table + ":" + id;
       const send = async () => {
+        let r;
         try {
-          await repoRef.current!.upsert(table, row, base);
+          r = await repoRef.current!.upsert(table, row, base);
         } catch (e) {
           if (errorCode(e) !== "conflict") throw e;
-          await repoRef.current!.upsert(table, row, base); // מישהו שמר בדיוק עכשיו: שולחים שוב, השרת ממזג מול מה שנשמר
+          r = await repoRef.current!.upsert(table, row, base); // מישהו שמר בדיוק עכשיו: שולחים שוב, השרת ממזג מול מה שנשמר
+        }
+        if (r && r.notice) {
+          toast(r.notice); // שניים שינו את אותו פרט: השינוי שלי נשמר, ומתעדכנים במה שהשני עשה
+          load();
         }
       };
       try {
@@ -228,12 +246,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [updateLead, log],
   );
 
+  // ארכיון: ליד שהועבר לארכיון לא מופיע באף רשימה (לידים, אירועים, יומן, היום, כספים, ספקים)
+  const visible = useMemo(() => (db.leads.some((l) => l.archived_at) ? { ...db, leads: db.leads.filter((l) => !l.archived_at) } : db), [db]);
+  const archived = useMemo(() => db.leads.filter((l) => l.archived_at), [db]);
   const value = useMemo<Store>(
     () => ({
       me,
       can,
       reload: () => load(),
-      db,
+      watch,
+      db: visible,
+      allDb: db,
+      archived,
       ready,
       error,
       mode: repoRef.current?.mode ?? "demo",
@@ -270,7 +294,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toast,
       toastMsg,
     }),
-    [db, ready, error, save, remove, saveTasks, saveGuests, log, setStatus, updateLead, toast, toastMsg, me, can, load],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, log, setStatus, updateLead, toast, toastMsg, me, can, load, watch],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

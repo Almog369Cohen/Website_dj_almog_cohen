@@ -225,10 +225,10 @@ export function checkLoginInput(token: unknown, code: unknown): { token: string;
 }
 
 /** האירוע לפי הקישור האישי: רק כשהדף פעיל והליד נסגר */
-export function findByToken(leads: Pick<Lead, "id" | "status">[], plans: EventPlan[], token: string) {
+export function findByToken(leads: Pick<Lead, "id" | "status" | "archived_at">[], plans: EventPlan[], token: string) {
   const plan = plans.find((p) => p.portal_token && p.portal_token === token);
   const lead = plan && leads.find((l) => l.id === plan.id);
-  return plan && plan.portal_enabled && lead && lead.status === "won" ? plan : null;
+  return plan && plan.portal_enabled && lead && lead.status === "won" && !lead.archived_at ? plan : null;
 }
 
 /* ───────── שמירת משימות מהלקוח (אותה לוגיקה בשרת ובדמו) ───────── */

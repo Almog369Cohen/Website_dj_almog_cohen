@@ -37,7 +37,6 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
-          if (f.status === "won" && !f.event_date) return setErr("לקוח סגור צריך תאריך אירוע (כדי שיופיע באירועים וביומן)");
           if (f.status === "lost" && lead?.status !== "lost" && !confirm("לסמן כלא רלוונטי? אם נשלח לזוג קישור, הוא יפסיק לעבוד.")) return;
           setBusy(true);
           setErr("");
@@ -297,7 +296,7 @@ export function CalendarModal({
   );
 }
 
-/* ---------------- "לקוח סגור": תאריך (חובה), מי מטפל, מחיר ---------------- */
+/* ---------------- "לקוח סגור": תאריך (אפשר לדלג), מי מטפל, מחיר ---------------- */
 export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const { db, updateLead, log, can, me } = useStore();
   const [date, setDate] = useState(lead.event_date ?? "");
@@ -312,6 +311,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
         <p style={{ marginBottom: 12 }}>
           {lead.name} עכשיו לקוח סגור. בכרטיס האירוע: לו״ז, ספקים, מוזמנים, הכנה וקישור לזוג.
         </p>
+        {!date && <div className="banner warn" style={{ marginBottom: 12 }}>⏳ עדיין אין תאריך. האירוע מחכה ברשימת האירועים תחת "ממתינים לתאריך" עד שתקבעו.</div>}
         <div className="mfoot">
           <Link className="btn pri" href={`/events/view?id=${encodeURIComponent(lead.id)}`} onClick={onClose}>
             לכרטיס האירוע
@@ -329,10 +329,9 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
-          if (!date) return setErr("צריך תאריך אירוע: בלעדיו האירוע לא יופיע באירועים וביומן");
           setBusy(true);
           setErr("");
-          const patch: Partial<Lead> = { status: "won", event_date: date, assigned_to: owner || undefined };
+          const patch: Partial<Lead> = { status: "won", event_date: date || undefined, assigned_to: owner || undefined };
           if (can("prices") && price !== "") patch.price = Number(price) || 0;
           const ok = await updateLead(lead, patch);
           setBusy(false);
@@ -341,8 +340,8 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           setDone(true);
         }}
       >
-        <Field label="תאריך האירוע *">
-          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+        <Field label="תאריך האירוע (אפשר לקבוע אחר כך)">
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
         <Field label="מי מטפל">
           <select value={owner} onChange={(e) => setOwner(e.target.value)}>

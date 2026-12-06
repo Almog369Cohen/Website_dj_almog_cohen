@@ -56,6 +56,7 @@ export default function TodayPage() {
     const d = l.status === "won" ? daysUntil(l.event_date) : null;
     return d !== null && d >= 0 && d <= 30;
   }).length;
+  const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date).length;
   const myOpen = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id).length;
   const hour = now.getHours();
   const hello = hour < 12 ? "בוקר טוב" : hour < 17 ? "צהריים טובים" : "ערב טוב";
@@ -82,6 +83,11 @@ export default function TodayPage() {
         </button>
       </div>
 
+      {noDate > 0 && (
+        <Link href="/events" className="banner nodate-alert" role="status">
+          ⏳ <b>{noDate === 1 ? "אירוע אחד בלי תאריך" : `${noDate} אירועים בלי תאריך`}</b> · לקביעת תאריך ←
+        </Link>
+      )}
       <nav className="hub" aria-label="קיצורים">
         <Link href="/leads">
           <span className="e">👥</span>

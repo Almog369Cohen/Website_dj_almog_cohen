@@ -1,4 +1,5 @@
 "use client";
+import { useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -21,13 +22,14 @@ export default function LeadsPage() {
 }
 
 function Leads() {
-  const { db, me, can } = useStore();
+  const { db, me, can, archived } = useStore();
   const pipe = pipeline(db.leads);
   const [mine, setMine] = useState(false);
   const nameOf = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const router = useRouter();
   const params = useSearchParams();
   const status = (params.get("status") as LeadStatus | null) ?? "all";
+  const inArchive = params.get("view") === "archive";
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -85,16 +87,25 @@ function Leads() {
           👤 שלי<i>{db.leads.filter((l) => l.assigned_to === me?.id && l.status !== "lost").length}</i>
         </button>
         <span style={{ width: 1, background: "var(--line)", margin: "0 4px" }} />
-        <button className={"fl" + (status === "all" ? " on" : "")} onClick={() => setStatus("all")}>
+        <button className={"fl" + (!inArchive && status === "all" ? " on" : "")} onClick={() => setStatus("all")}>
           הכל<i>{db.leads.filter((l) => l.status !== "lost").length}</i>
         </button>
         {STATUSES.map((s) => (
-          <button key={s.id} className={"fl" + (status === s.id ? " on" : "")} onClick={() => setStatus(s.id)}>
+          <button key={s.id} className={"fl" + (!inArchive && status === s.id ? " on" : "")} onClick={() => setStatus(s.id)}>
             {s.label}
             <i>{db.leads.filter((l) => l.status === s.id).length}</i>
           </button>
         ))}
+        {(archived.length > 0 || can("delete")) && (
+          <button className={"fl" + (inArchive ? " on" : "")} onClick={() => router.replace(inArchive ? "/leads" : "/leads?view=archive")}>
+            🗄️ ארכיון<i>{archived.length}</i>
+          </button>
+        )}
       </div>
+      {inArchive ? (
+        <ArchiveList q={q} />
+      ) : (
+      <>
       <div className="card tablewrap" style={{ padding: 0 }}>
         <table className="tbl">
           <thead>
@@ -161,8 +172,54 @@ function Leads() {
         </table>
         {rows.length === 0 && <div className="empty">אין לידים להצגה</div>}
       </div>
+      </>
+      )}
       {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
     </>
+  );
+}
+
+/* ---------------- ארכיון: לידים שהוסתרו. שחזור (הרשאת מחיקה), מחיקה סופית (מנהל) ---------------- */
+function ArchiveList({ q }: { q: string }) {
+  const { archived, allDb } = useStore();
+  const router = useRouter();
+  const { canArchive, isAdmin, restore, deleteForever } = useArchive();
+  const rows = archived
+    .filter((l) => !q || (l.name + l.phone + (l.event_type ?? "")).includes(q.trim()))
+    .sort((a, b) => +new Date(b.archived_at!) - +new Date(a.archived_at!));
+  const by = (id: string) => allDb.activities.find((a) => a.lead_id === id && a.text === "הועבר לארכיון");
+  return (
+    <div className="card">
+      <h2>🗄️ ארכיון</h2>
+      <p className="muted" style={{ fontSize: 13.5, marginBottom: 8 }}>
+        לידים שהועברו לארכיון לא מופיעים באף רשימה, והקישור של הזוג לא פעיל. שום דבר לא נמחק עד שמנהל מוחק סופית.
+      </p>
+      {rows.map((l) => (
+        <div key={l.id} className="row" style={{ justifyContent: "space-between", padding: "8px 0", borderTop: "1px solid var(--line2)", flexWrap: "wrap", gap: 8 }}>
+          <span>
+            <b className="click" onClick={() => router.push(`/leads/view?id=${l.id}`)}>{l.name}</b>
+            <small className="muted">
+              {" "}
+              · {l.event_type ?? ""} · בארכיון מ-{shortDate(l.archived_at!.slice(0, 10))}
+              {by(l.id)?.by ? ` · ${allDb.members.find((m) => m.id === by(l.id)!.by)?.name ?? ""}` : ""}
+            </small>
+          </span>
+          {canArchive && (
+            <span className="row" style={{ gap: 6 }}>
+              <button className="btn sm pri" onClick={() => restore(l)}>
+                ↩️ שחזור
+              </button>
+              {isAdmin && (
+                <button className="btn sm danger" onClick={() => deleteForever(l)}>
+                  מחיקה סופית
+                </button>
+              )}
+            </span>
+          )}
+        </div>
+      ))}
+      {rows.length === 0 && <div className="empty">הארכיון ריק</div>}
+    </div>
   );
 }

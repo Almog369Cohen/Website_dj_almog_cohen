@@ -11,7 +11,7 @@ import { relDay } from "@/lib/format";
 import type { DB } from "@/lib/types";
 
 export default function SettingsPage() {
-  const { db, settings, save, mode, resetDemo, cleanDemo, restoreDemo, toast, me } = useStore();
+  const { db, allDb, settings, save, mode, resetDemo, cleanDemo, restoreDemo, toast, me } = useStore();
   const [importing, setImporting] = useState(false);
   const sheet = db.settings[0];
   const [f, setF] = useState<Settings>(db.settings[0] ?? settings);
@@ -195,7 +195,7 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
               <button
                 className="btn sm"
                 onClick={() => {
-                  const blob = new Blob([JSON.stringify(db, null, 1)], { type: "application/json" });
+                  const blob = new Blob([JSON.stringify(allDb, null, 1)], { type: "application/json" });
                   const a = document.createElement("a");
                   a.href = URL.createObjectURL(blob);
                   a.download = `rever-backup-${new Date().toISOString().slice(0, 10)}.json`;

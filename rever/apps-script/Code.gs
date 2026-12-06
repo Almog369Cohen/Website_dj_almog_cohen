@@ -22,7 +22,7 @@ var LOCK_MIN = 10;
 
 /** טבלה → [שם הלשונית, [[מפתח, כותרת בעברית], ...]] */
 var TABLES = {
-  leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"]]],
+  leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["archived_at", "בארכיון"]]],
   activities: ["היסטוריה", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["text", "תיאור"], ["at", "מתי"], ["by", "מי"]]],
   calendar_items: ["יומן", [["id", "מזהה"], ["kind", "סוג"], ["title", "כותרת"], ["start", "מתי"], ["location", "מקום"], ["lead_id", "ליד"], ["ends_at", "עד"], ["cat", "קטגוריה"], ["gcal_id", "מזהה ביומן גוגל"]]],
   templates: ["תבניות", [["id", "מזהה"], ["name", "שם"], ["description", "מתי משתמשים"], ["body", "הודעה"], ["sort", "סדר"]]],
@@ -35,7 +35,7 @@ var TABLES = {
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"]]],
-  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"]]]
+  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"]]]
 };
 var NUMBERS = { count: 1, size: 1, guests: 1, price: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, row_rev: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1 };
@@ -138,7 +138,7 @@ function handle_(req) {
     var tk = verifyToken_(req.token), renew = tk && tk.exp - Date.now() < SESSION_HOURS * 1800000 ? makeToken_(me.id, me.pin_ver) : undefined;
     return { db: loadAll_(me), sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null, renew: renew };
   }
-  if (a === "upsert") return withLock_(function () { upsert_(me, req.table, req.row, req.base); return { ok: true }; });
+  if (a === "upsert") return withLock_(function () { var r = upsert_(me, req.table, req.row, req.base); return { ok: true, notice: r && r.notice }; });
   if (a === "remove") return withLock_(function () { remove_(me, req.table, req.id); return { ok: true }; });
   if (a === "set_pin") return withLock_(function () { return setPin_(me, req.staff_id, req.pin, req.old_pin); });
   if (a === "portal_preview") { var pv = portalPreview_(req.portal_token); if (!(can_(me, "prices") && can_(me, "finance"))) { delete pv.view.payments; pv.view.sections.payments = false; } return pv; } // תצוגה מקדימה: רק עובד מחובר
@@ -310,59 +310,63 @@ function loadAll_(me) {
 
 /** שמירה בלי דריסה (חייב להתאים ל-src/lib/merge.ts): השדות שלא השתנו מול מה שהמסך טען נשארים כמו בגיליון */
 function normVal_(v) { return v === undefined || v === null || v === "" ? null : typeof v === "object" ? JSON.stringify(v) : String(v); }
-/** מיזוג שלושה-כיווני של שדה (חייב להתאים ל-merge3 ב-src/lib/merge.ts). null = התנגשות */
+/** מיזוג שלושה-כיווני של שדה, לא נכשל (חייב להתאים ל-merge3 ב-src/lib/merge.ts). clash = שנינו שינינו אותו דבר, השינוי שלי נשמר */
 function merge3_(base, mine, theirs) {
   var n = normVal_;
-  if (n(mine) === n(theirs) || n(theirs) === n(base)) return { value: mine };
-  if (n(mine) === n(base)) return { value: theirs };
+  if (n(mine) === n(theirs) || n(theirs) === n(base)) return { value: mine, clash: false };
+  if (n(mine) === n(base)) return { value: theirs, clash: false };
   function parse(v) {
     if (v === undefined || v === null || v === "") return undefined;
     if (typeof v !== "string") return v;
     try { return JSON.parse(v); } catch (x) { return null; }
   }
-  var B = parse(base), M = parse(mine), T = parse(theirs);
-  function out(v) { return { value: JSON.stringify(v) }; }
+  var B = parse(base), M = parse(mine), T = parse(theirs), clash = false;
   function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
   function idList(x) { return Array.isArray(x) && x.every(function (i) { return isObj(i) && typeof i.id === "string"; }); }
   function primList(x) { return Array.isArray(x) && x.every(function (i) { return !i || typeof i !== "object"; }); }
-  function und(x) { return x === undefined; }
-  if ((und(M) || idList(M)) && (und(T) || idList(T)) && (und(B) || idList(B)) && (idList(M) || idList(T))) {
+  function ok(x, f) { return x === undefined || f(x); }
+  function objMerge(b, m, t, deep) {
+    var res = {}, keys = [], seen = {};
+    Object.keys(t).forEach(function (k) { res[k] = t[k]; });
+    Object.keys(b).concat(Object.keys(m)).forEach(function (k) { if (!seen[k]) { seen[k] = 1; keys.push(k); } });
+    keys.forEach(function (k) {
+      if (n(m[k]) === n(b[k])) return;
+      if (n(t[k]) !== n(b[k]) && n(t[k]) !== n(m[k])) {
+        if (deep && isObj(m[k]) && isObj(t[k]) && (b[k] === undefined || isObj(b[k]))) { res[k] = objMerge(b[k] || {}, m[k], t[k], true); return; }
+        clash = true;
+      }
+      if (m[k] === undefined) delete res[k]; else res[k] = m[k];
+    });
+    return res;
+  }
+  function out(v) { return { value: JSON.stringify(v), clash: clash }; }
+  if (ok(M, idList) && ok(T, idList) && ok(B, idList) && (idList(M) || idList(T))) {
     var bm = {}, mm = {}, bIds = [], mIds = [];
     (B || []).forEach(function (i) { bm[i.id] = i; bIds.push(i.id); });
     (M || []).forEach(function (i) { mm[i.id] = i; mIds.push(i.id); });
-    var res = (T || []).slice(), clash = false;
+    var res = (T || []).slice();
     bIds.forEach(function (id) {
-      if (clash) return;
-      var mi = mm[id], bi = bm[id];
-      if (!mi) { res = res.filter(function (x) { return x.id !== id; }); return; }
-      if (n(mi) === n(bi)) return;
-      var ti = null; res.forEach(function (x) { if (x.id === id) ti = x; });
-      if (!ti) return;
-      if (n(ti) !== n(bi) && n(ti) !== n(mi)) { clash = true; return; }
-      res = res.map(function (x) { return x.id === id ? mi : x; });
+      var mi = mm[id], bi = bm[id], ti = null;
+      res.forEach(function (x) { if (x.id === id) ti = x; });
+      if (!mi) {
+        if (ti && n(ti) !== n(bi)) clash = true;
+        res = res.filter(function (x) { return x.id !== id; });
+      } else if (n(mi) !== n(bi)) {
+        if (!ti) { clash = true; res.push(mi); }
+        else res = res.map(function (x) { return x.id === id ? (n(ti) === n(bi) ? mi : objMerge(bi, mi, ti, false)) : x; });
+      }
     });
-    if (clash) return null;
     mIds.forEach(function (id) { if (!bm[id] && !res.some(function (x) { return x.id === id; })) res.push(mm[id]); });
     return out(res);
   }
-  if ((und(B) || primList(B)) && (und(M) || primList(M)) && (und(T) || primList(T)) && (primList(M) || primList(T))) {
+  if (ok(B, primList) && ok(M, primList) && ok(T, primList) && (primList(M) || primList(T))) {
     var b = (B || []).map(String), m = (M || []).map(String);
     var r = (T || []).map(String).filter(function (x) { return !(b.indexOf(x) >= 0 && m.indexOf(x) < 0); });
     m.forEach(function (x) { if (b.indexOf(x) < 0 && r.indexOf(x) < 0) r.push(x); });
     return out(r);
   }
-  if ((und(B) || isObj(B)) && (und(M) || isObj(M)) && (und(T) || isObj(T)) && (isObj(M) || isObj(T))) {
-    var bo = B || {}, mo = M || {}, to = T || {}, ro = {}, keys = {}, bad = false;
-    Object.keys(to).forEach(function (k) { ro[k] = to[k]; });
-    Object.keys(bo).concat(Object.keys(mo)).forEach(function (k) { keys[k] = 1; });
-    Object.keys(keys).forEach(function (k) {
-      if (bad || n(mo[k]) === n(bo[k])) return;
-      if (n(to[k]) !== n(bo[k]) && n(to[k]) !== n(mo[k])) { bad = true; return; }
-      if (mo[k] === undefined) delete ro[k]; else ro[k] = mo[k];
-    });
-    return bad ? null : out(ro);
-  }
-  return null;
+  if (ok(B, isObj) && ok(M, isObj) && ok(T, isObj) && (isObj(M) || isObj(T))) return out(objMerge(B || {}, M || {}, T || {}, true));
+  return { value: mine, clash: true };
 }
 function changedKeys_(row, base) { return Object.keys(row).filter(function (k) { return k !== "id" && normVal_(row[k]) !== normVal_(base[k]); }); }
 
@@ -375,18 +379,22 @@ function upsert_(me, table, input, base) {
   if ((table === "settings" || table === "members") && me.role !== "admin") throw err_("רק מנהלים");
   var row = {};
   TABLES[table][1].forEach(function (c) { var k = c[0]; if (!PRIVATE_MEMBER[k]) row[k] = input[k] === undefined ? "" : input[k]; });
-  var prev = findRow_(table, input.id);
+  var prev = findRow_(table, input.id), clashed = false;
   if (prev && base && typeof base === "object") {
     var changed = changedKeys_(row, base);
     Object.keys(row).forEach(function (k) { if (k !== "id" && changed.indexOf(k) < 0) row[k] = prev[k] === undefined ? "" : prev[k]; });
-    // שדה ששנינו שינינו מאז שנטען: מיזוג (רשימות לפי פריט). התנגשות אמיתית = לא דורסים, מבקשים לטעון מחדש
+    // שדה ששנינו שינינו מאז שנטען: מיזוג (רשימות לפי פריט, בתוך פריט לפי שדה). אותו דבר ממש: השינוי שלי נשמר + הודעה עדינה
     changed.forEach(function (k) {
       if (LWW_FIELDS[k] || normVal_(prev[k]) === normVal_(base[k])) return; // חותמת זמן: האחרון קובע, לא התנגשות
       var m = merge3_(base[k], row[k], prev[k]);
-      if (!m) throw err_("מישהו אחר עדכן את אותו פרט בדיוק עכשיו. טוענים מחדש", "conflict");
       row[k] = m.value;
+      if (m.clash) clashed = true;
     });
   }
+  var notice = clashed ? (prev.updated_by && prev.updated_by !== me.name ? prev.updated_by + " עדכן את זה עכשיו. השינוי שלך נשמר" : "עודכן גם בחלון אחר. השינוי שלך נשמר") : undefined;
+  // ארכיון: להעביר לארכיון / לשחזר = רק מי שיש לו הרשאת מחיקה (חייב להתאים ל-access.ts)
+  if (table === "leads" && normVal_(row.archived_at) !== normVal_(prev ? prev.archived_at : "") && !can_(me, "delete")) throw err_("אין הרשאה להעביר לארכיון");
+  if (table === "leads" || table === "event_plans") row.updated_by = me.name; // מי עדכן אחרון (להודעה "X עדכן את זה עכשיו")
   // טקסט חופשי: עד 5,000 תווים (חייב להתאים ל-TEXT_LIMITS ב-access.ts); שדות JSON ארוכים: עד 200,000
   Object.keys(row).forEach(function (k) {
     var lim = TEXT_LIMITS[k] || 200000, v = row[k];
@@ -442,6 +450,7 @@ function upsert_(me, table, input, base) {
     if (prev) Object.keys(PRIVATE_MEMBER).forEach(function (k) { row[k] = prev[k]; }); // הקוד לא משתנה מכאן
   }
   writeRow_(table, row);
+  return { notice: notice };
 }
 
 function remove_(me, table, id) {
@@ -470,6 +479,7 @@ function remove_(me, table, id) {
     : table === "settings" ? false
     : ADMIN_ONLY[table] ? me.role === "admin" && can_(me, "delete")
     : table === "leads" || table === "event_plans" ? me.role === "admin" // ליד / אירוע נמחק עם הכרטיס, המוזמנים, המסמכים והתשלומים: רק מנהל
+      && (table !== "leads" || !!(findRow_("leads", id) || {}).archived_at) // מחיקה סופית רק מהארכיון
     : FINANCE[table] ? can_(me, "finance") && can_(me, "delete")
     : can_(me, "delete");
   if (!ok) throw err_("אין הרשאה למחוק");
@@ -571,7 +581,7 @@ function planBySession_(session) {
   if (!plan || !plan.portal_enabled || (Number(plan.portal_code_ver) || 0) !== s.v) return null;
   var lead = findRow_("leads", plan.id);
   if (!lead) return null;
-  if (lead.status !== "won") throw err_(CLIENT_PAGE_INACTIVE, "inactive"); // לא רלוונטי: הודעה, לא חזרה למסך הקוד
+  if (lead.status !== "won" || lead.archived_at) throw err_(CLIENT_PAGE_INACTIVE, "inactive"); // לא רלוונטי: הודעה, לא חזרה למסך הקוד
   return { plan: plan, lead: lead };
 }
 function viewOf_(lead, plan) { return clientView_(lead, plan, readTable_("payments"), readTable_("docs"), readTable_("settings"), readTable_("members"), catalogForClient_()); }
@@ -618,7 +628,7 @@ function portalLogin_(token, code) {
     if (plan && plan.portal_token !== t) plan = null;
     var lead = plan && findRow_("leads", plan.id);
     if (!plan || !plan.portal_enabled || !lead) throw err_(CLIENT_LINK_INACTIVE);
-    if (lead.status !== "won") throw err_(CLIENT_PAGE_INACTIVE, "inactive");
+    if (lead.status !== "won" || lead.archived_at) throw err_(CLIENT_PAGE_INACTIVE, "inactive");
     if (plan.portal_locked_until && new Date(plan.portal_locked_until).getTime() > now) throw err_(CLIENT_LOCKED_ERROR);
     plan.portal_seq = (Number(plan.portal_seq) || 0) + 1; // כמו login_: ניסיון אחד לכל מצב, גם כשהקוד נכון
     if (!plan.portal_code || String(plan.portal_code) !== c) {
@@ -657,7 +667,7 @@ function portalPreview_(token) {
   readTable_("event_plans").forEach(function (p) { if (p.portal_token === token) plan = p; });
   if (!plan || !plan.portal_enabled) throw err_("הקישור לא פעיל");
   var lead = findRow_("leads", plan.id);
-  if (!lead || lead.status !== "won") throw err_("הקישור לא פעיל");
+  if (!lead || lead.status !== "won" || lead.archived_at) throw err_("הקישור לא פעיל");
   return { view: viewOf_(lead, plan) };
 }
 

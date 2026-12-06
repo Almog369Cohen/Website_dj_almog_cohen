@@ -35,7 +35,8 @@ export default function EventPage() {
 
 function EventById() {
   const id = useSearchParams().get("id") ?? "";
-  const { lead } = useStore();
+  const { lead, watch } = useStore();
+  useEffect(() => watch(), [watch]); // עובדים יחד על הכרטיס: רענון כל 15 שניות
   const l = lead(id);
   if (!l)
     return (
@@ -56,7 +57,8 @@ const parse = <X,>(s: string | undefined, d: X): X => {
 };
 
 function EventCard({ l }: { l: Lead }) {
-  const { db, save, can } = useStore();
+  const { db, save, can, updateLead } = useStore();
+  const [date, setDate] = useState("");
   const [tab, setTab] = useState<Tab>("timeline");
   useEffect(() => {
     const read = () => {
@@ -104,11 +106,30 @@ function EventCard({ l }: { l: Lead }) {
             {l.status === "lost" && <span className="tag t-red" style={{ marginInlineStart: 8, fontSize: 14 }}>⛔ לא רלוונטי · הקישור של הזוג לא פעיל</span>}
           </h1>
           <div className="sub">
-            📅 {shortDate(l.event_date)}
+            📅 {l.event_date ? shortDate(l.event_date) : "אין תאריך עדיין"}
             {days !== null && (days >= 0 ? ` · בעוד ${days} ימים` : " · האירוע עבר")}
             {l.venue ? ` · 📍 ${l.venue}` : ""}
             {l.guests ? ` · 👥 ${l.guests}` : ""}
           </div>
+          <label className="row owner-pick" style={{ gap: 6, marginTop: 8, fontSize: 14 }}>
+            <span className="muted">מי מטפל באירוע:</span>
+            <select
+              className="inline-select"
+              aria-label="מי מטפל באירוע"
+              value={l.assigned_to ?? ""}
+              onChange={(e) => updateLead(l, { assigned_to: e.target.value || undefined })}
+            >
+              <option value="">—</option>
+              {db.members
+                .filter((m) => m.active || m.id === l.assigned_to)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+            </select>
+            <small className="muted">(זה איש הקשר שהזוג רואה)</small>
+          </label>
         </div>
         <div className="ml" style={{ minWidth: 170 }}>
           <div className="row" style={{ justifyContent: "space-between", fontSize: 14, fontWeight: 600 }}>
@@ -129,6 +150,23 @@ function EventCard({ l }: { l: Lead }) {
         )}
       </div>
 
+      {!l.event_date && (
+        <form
+          className="banner nodate-banner row"
+          style={{ gap: 10, flexWrap: "wrap", marginBottom: 14 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (date) updateLead(l, { event_date: date }).then(() => setDate(""));
+          }}
+        >
+          <b>⏳ עדיין אין תאריך</b>
+          <span>עד שיהיה תאריך האירוע לא מופיע ביומן.</span>
+          <input type="date" aria-label="תאריך האירוע" value={date} onChange={(e) => setDate(e.target.value)} />
+          <button className="btn sm pri" disabled={!date}>
+            קביעת תאריך
+          </button>
+        </form>
+      )}
       <div className="tabs ev-tabs">
         {TABS.filter((t) => t.show).map((t) => (
           <button key={t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => (setTab(t.id), history.replaceState(null, "", "#" + t.id))}>

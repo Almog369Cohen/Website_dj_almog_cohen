@@ -402,6 +402,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok(fake.storage.objects.has(up2.path), "נמחק קובץ שעוד בשימוש");
     // (ג) מחיקת אירוע / ספק: גם הקבצים שלו יוצאים מ-Storage (השורות נמחקות ב-cascade)
     fake.tables.members.find((m) => m.id !== "arad")!.can_finance = true;
+    fake.tables.leads.find((l) => l.id === "L2")!.archived_at = "2027-01-01T00:00:00.000Z"; // מחיקה סופית רק מהארכיון
     const delLead = await post({ action: "remove", token: gal, table: "leads", id: "L2" });
     assert.ok(delLead.ok, JSON.stringify(delLead));
     assert.ok(!fake.storage.objects.has(up2.path), "קובץ של אירוע שנמחק נשאר ב-Storage");

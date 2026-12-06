@@ -11,7 +11,8 @@ export interface Repo {
   setPin?(staffId: string, pin: string, oldPin?: string): Promise<void>;
   loadAll(): Promise<DB>;
   /** base = השורה כפי שנטענה. השרת כותב רק את השדות שהשתנו מולה (שמירות במקביל לא דורסות) */
-  upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]): Promise<void>;
+  /** notice: שניים שינו את אותו פרט, השינוי שלי נשמר ("גל עדכן את זה עכשיו") */
+  upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]): Promise<{ notice?: string } | void>;
   remove(table: Table, id: string): Promise<void>;
   reset?(): Promise<DB>;
   /** מצב דמו: מחיקת נתוני הדוגמה (שומר צוות, תבניות והגדרות) */
@@ -193,7 +194,7 @@ class ApiRepo implements Repo {
     return (await this.call("GET", "/api/data")) as DB;
   }
   async upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]) {
-    await this.call("POST", "/api/data", { table, row, base });
+    return (await this.call("POST", "/api/data", { table, row, base })) as { notice?: string };
   }
   async saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }) {
     return (await this.call("POST", "/api/data", { action: "tasks", id, ...input })) as { rev: number };
@@ -323,7 +324,7 @@ class SheetsRepo implements Repo {
     return r.db;
   }
   async upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]) {
-    await sheetsCall("upsert", { table, row, base });
+    return sheetsCall<{ notice?: string }>("upsert", { table, row, base });
   }
   async saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }) {
     return sheetsCall<{ rev: number }>("tasks_save", { id, ...input });

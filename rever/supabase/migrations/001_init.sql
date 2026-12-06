@@ -162,6 +162,10 @@ alter table settings add column if not exists labels text;
 -- גרסת שורה ללידים ולכרטיסי אירוע: עולה בכל שמירה של הצוות ונשמרת ב"השווה והחלף" (שמירות במקביל לא דורסות)
 alter table leads add column if not exists row_rev integer not null default 0;
 alter table event_plans add column if not exists row_rev integer not null default 0;
+-- מי עדכן אחרון (הודעה עדינה "גל עדכן את זה עכשיו" כששניים שינו אותו פרט), וארכיון של לידים (במקום מחיקה)
+alter table leads add column if not exists updated_by text;
+alter table event_plans add column if not exists updated_by text;
+alter table leads add column if not exists archived_at timestamptz;
 alter table event_plans add column if not exists portal_locked_until timestamptz;
 alter table event_plans add column if not exists client_tasks text;
 alter table event_plans add column if not exists client_tasks_rev integer default 0;

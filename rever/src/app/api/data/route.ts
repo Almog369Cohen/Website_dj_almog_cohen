@@ -29,8 +29,8 @@ export async function POST(req: Request) {
     if (body?.action === "guests") return NextResponse.json(await staffGuestsSave(me, body.lead_id, { upserts: body.upserts, deletes: body.deletes }));
     const { table, row, base } = body;
     if (!isTable(table)) return NextResponse.json({ error: "טבלה לא קיימת" }, { status: 400 });
-    await writeRow(me, table, row, base && typeof base === "object" ? base : null); // base: רק מה שהשתנה נכתב
-    return NextResponse.json({ ok: true });
+    const r = await writeRow(me, table, row, base && typeof base === "object" ? base : null); // base: רק מה שהשתנה נכתב
+    return NextResponse.json({ ok: true, notice: r?.notice });
   } catch (e) {
     return fail(e);
   }

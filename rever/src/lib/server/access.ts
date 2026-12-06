@@ -7,7 +7,7 @@ import { makeClientSession, readSession, verifyClientSession } from "./session";
 
 /** העמודות שמותר לכתוב לכל טבלה (כל השאר נזרק). */
 const COLUMNS: Record<Table, string[]> = {
-  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev"],
+  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at"],
   activities: ["id", "lead_id", "kind", "text", "at", "by"],
   calendar_items: ["id", "kind", "title", "start", "location", "lead_id", "ends_at", "cat", "gcal_id"],
   templates: ["id", "name", "description", "body", "sort"],
@@ -20,7 +20,7 @@ const COLUMNS: Record<Table, string[]> = {
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at"],
   suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until"],
-  event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev"],
+  event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by"],
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 /** נכתבים רק דרך מסלולים ייעודיים (צפייה של הלקוח, כניסה, שמירת משימות), לא בשמירה רגילה */
@@ -172,23 +172,32 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   const versioned = table === "leads" || table === "event_plans"; // גרסת שורה: שמירות במקביל לא דורסות
   let curRev: number | null = null;
   let revNull = false; // שורה ישנה בלי גרסה
+  let notice: string | undefined;
   if (base && typeof base === "object") {
     const { data: cur } = await db.from(table).select("*").eq("id", row.id).maybeSingle();
     if (cur) {
       const { changedKeys, merge3, sameValue } = await import("../merge");
       only = new Set(changedKeys(row, base));
       for (const k of Object.keys(row)) if (k !== "id" && !only.has(k)) row[k] = cur[k] ?? null; // השאר: הערך העדכני מהמסד
-      // שדה ששנינו שינינו מאז שנטען: מיזוג (רשימות לפי פריט). התנגשות אמיתית = לא דורסים
+      // שדה ששנינו שינינו מאז שנטען: מיזוג (רשימות לפי פריט, בתוך פריט לפי שדה). אותו דבר ממש: השינוי שלי נשמר + הודעה עדינה
       for (const k of only) {
         if (LWW_FIELDS.includes(k) || sameValue(cur[k], base[k])) continue; // חותמת זמן: האחרון קובע, לא התנגשות
         const m = merge3(base[k], row[k], cur[k]);
-        if (!m) throw new Conflict("מישהו אחר עדכן את אותו פרט בדיוק עכשיו. טוענים מחדש");
         row[k] = m.value;
+        if (m.clash) notice = cur.updated_by && cur.updated_by !== me.name ? `${cur.updated_by} עדכן את זה עכשיו. השינוי שלך נשמר` : "עודכן גם בחלון אחר. השינוי שלך נשמר";
       }
       if (versioned) (curRev = Number(cur.row_rev) || 0), (revNull = cur.row_rev == null);
     }
   }
+  // ארכיון: להעביר לארכיון / לשחזר = רק מי שיש לו הרשאת מחיקה (חייב להתאים ל-Code.gs)
+  if (table === "leads" && !memberCan(me, "delete") && (!only || only.has("archived_at"))) {
+    const { data } = await db.from("leads").select("archived_at").eq("id", row.id).maybeSingle();
+    const { sameValue } = await import("../merge");
+    if (!sameValue(row.archived_at, data?.archived_at)) throw new Forbidden("אין הרשאה להעביר לארכיון");
+  }
   if (versioned) {
+    row.updated_by = me.name; // מי עדכן אחרון (להודעה "X עדכן את זה עכשיו")
+    if (only) only.add("updated_by");
     if (curRev === null) {
       const { data: cur } = await db.from(table).select("row_rev").eq("id", row.id).maybeSingle();
       curRev = cur ? Number(cur.row_rev) || 0 : null;
@@ -314,13 +323,13 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   if (only) {
     // רק מה שהשתנה (אחרי כל הבדיקות למעלה, שיכולות להחזיר שדה לערך הקיים)
     const patch = Object.fromEntries([...only].filter((k) => k in row).map((k) => [k, row[k]]));
-    if (!Object.keys(patch).filter((k) => k !== "row_rev").length) return;
+    if (!Object.keys(patch).filter((k) => k !== "row_rev" && k !== "updated_by").length) return {};
     let q = db.from(table).update(patch).eq("id", row.id);
     if (versioned && curRev !== null) q = revNull ? q.is("row_rev", null) : q.eq("row_rev", curRev); // השווה והחלף: מישהו שמר בינתיים = התנגשות, המסך שולח שוב
     const { data, error } = await q.select("id");
     if (error) throw dbError(error);
     if (versioned && !(data ?? []).length) throw new Conflict("מישהו אחר עדכן בדיוק עכשיו. נסו שוב");
-    return;
+    return { notice };
   }
   if (versioned && curRev !== null) {
     // שורה קיימת בלי בסיס (עותק ישן של המסך): עדיין בהשווה והחלף
@@ -328,10 +337,11 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     const { data, error } = await (revNull ? q0.is("row_rev", null) : q0.eq("row_rev", curRev)).select("id");
     if (error) throw dbError(error);
     if (!(data ?? []).length) throw new Conflict("מישהו אחר עדכן בדיוק עכשיו. נסו שוב");
-    return;
+    return { notice };
   }
   const { error } = await db.from(table).upsert(row);
   if (error) throw dbError(error);
+  return { notice };
 }
 
 export async function deleteRow(me: Member, table: Table, id: string) {
@@ -367,8 +377,10 @@ export async function deleteRow(me: Member, table: Table, id: string) {
           ? false
           : ADMIN_ONLY.includes(table)
             ? me.role === "admin" && memberCan(me, "delete")
-            : table === "leads" || table === "event_plans"
-            ? me.role === "admin" // ליד / אירוע נמחק עם הכרטיס, המוזמנים, המסמכים והתשלומים: רק מנהל
+            : table === "event_plans"
+            ? me.role === "admin"
+            : table === "leads"
+            ? me.role === "admin" && !!(await adminDb().from("leads").select("archived_at").eq("id", id).maybeSingle()).data?.archived_at // ליד נמחק עם הכרטיס, המוזמנים, המסמכים והתשלומים: רק מנהל, ורק מהארכיון
             : FINANCE.includes(table)
             ? memberCan(me, "finance") && memberCan(me, "delete")
             : table === "activities"
@@ -400,7 +412,7 @@ async function buildView(plan: Record<string, unknown>) {
     db.from("members").select("id,name,phone"),
     db.from("suppliers").select("id,category,name,instagram"), // בלי טלפון והערות
   ]);
-  if (!lead || lead.status !== "won") return null;
+  if (!lead || lead.status !== "won" || lead.archived_at) return null;
   const clean = (rows: Record<string, unknown>[] | null) => (rows ?? []).map(stripNulls);
   return clientView({
     lead: stripNulls(lead) as never,
@@ -457,9 +469,9 @@ export async function portalLogin(token: unknown, code: unknown) {
   }
   const db = adminDb();
   const { data: row } = await db.from("event_plans").select("*").eq("portal_token", t).maybeSingle();
-  const { data: lead } = row ? await db.from("leads").select("id,status").eq("id", row.id).maybeSingle() : { data: null };
+  const { data: lead } = row ? await db.from("leads").select("id,status,archived_at").eq("id", row.id).maybeSingle() : { data: null };
   const plan = row && findByToken(lead ? [lead as never] : [], [stripNulls(row) as never], t);
-  if (!plan && row?.portal_enabled && lead && lead.status !== "won") throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
+  if (!plan && row?.portal_enabled && lead && (lead.status !== "won" || lead.archived_at)) throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
   if (!plan) throw new Forbidden(CLIENT_LINK_INACTIVE);
   let reserved = false;
   for (let i = 0; i < 10 && !reserved; i++) {
@@ -484,9 +496,9 @@ export async function portalLogin(token: unknown, code: unknown) {
 async function guestsPlan(session: unknown) {
   const plan = await planBySession(session);
   if (!plan) throw new Forbidden("נדרשת כניסה מחדש");
-  const { data: lead } = await adminDb().from("leads").select("id,status").eq("id", plan.id).maybeSingle();
+  const { data: lead } = await adminDb().from("leads").select("id,status,archived_at").eq("id", plan.id).maybeSingle();
   if (!lead) throw new Forbidden("נדרשת כניסה מחדש");
-  if (lead.status !== "won") throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
+  if (lead.status !== "won" || lead.archived_at) throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
   let sec: Record<string, unknown> = {};
   try {
     sec = JSON.parse(String(plan.portal_sections || "{}")) ?? {};
@@ -552,8 +564,8 @@ async function saveGuestBatch(leadId: string, input: { upserts?: unknown; delete
 /** הדף של הזוג (אחרי כניסה). רושם צפייה. */
 /** ליד שסומן "לא רלוונטי": הודעה ("הדף אינו פעיל"), לא חזרה למסך הקוד */
 async function assertWon(planId: unknown) {
-  const { data: lead } = await adminDb().from("leads").select("status").eq("id", planId).maybeSingle();
-  if (lead && lead.status !== "won") throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
+  const { data: lead } = await adminDb().from("leads").select("status,archived_at").eq("id", planId).maybeSingle();
+  if (lead && (lead.status !== "won" || lead.archived_at)) throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
 }
 export async function portalView(session: unknown) {
   const plan = await planBySession(session);
@@ -576,9 +588,9 @@ export async function portalView(session: unknown) {
 export async function portalTasksSave(session: unknown, input: { tasks: unknown; dismissed?: unknown; rev: unknown }) {
   const plan = await planBySession(session);
   if (!plan) throw new Forbidden("נדרשת כניסה מחדש");
-  const { data: lead } = await adminDb().from("leads").select("id,status").eq("id", plan.id).maybeSingle();
+  const { data: lead } = await adminDb().from("leads").select("id,status,archived_at").eq("id", plan.id).maybeSingle();
   if (!lead) throw new Forbidden("נדרשת כניסה מחדש");
-  if (lead.status !== "won") throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
+  if (lead.status !== "won" || lead.archived_at) throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
   return saveTasks(plan, input, { client: true });
 }
 

@@ -19,6 +19,10 @@ export const LOST_REASONS = ["מחיר", "תאריך תפוס", "בחרו מיש
 export const SOURCES = ["פייסבוק", "אינסטגרם", "וואטסאפ", "אתר", "המלצה", "אחר"];
 
 export interface Lead {
+  /** בארכיון: מוסתר מכל הרשימות, ואפשר לשחזר (במקום מחיקה) */
+  archived_at?: string;
+  updated_by?: string;
+  row_rev?: number;
   id: string;
   name: string;
   phone: string;
@@ -187,6 +191,8 @@ export function memberCan(m: Member | undefined, perm: Perm): boolean {
 /** כרטיס אירוע (לליד שנסגר). id = מזהה הליד. רשימות נשמרות כ-JSON כדי שיעבדו גם בגוגל שיטס */
 export interface EventPlan {
   id: string;
+  updated_by?: string; // מי שמר אחרון (להודעה "X עדכן את זה עכשיו")
+  row_rev?: number;
   timeline?: string; // JSON: TimelineItem[]
   suppliers?: string; // JSON: Supplier[]
   checklist?: string; // JSON: Record<string, boolean>

@@ -1,4 +1,5 @@
 "use client";
+import { ArchiveActions } from "@/components/Archive";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -42,7 +43,7 @@ function LeadById() {
 }
 
 function LeadView({ l }: { l: Lead }) {
-  const { db, settings, setStatus, updateLead, log, remove, toast, can, me } = useStore();
+  const { db, settings, setStatus, updateLead, log, toast, can, me } = useStore();
   const router = useRouter();
   const [modal, setModal] = useState<null | "edit" | "followup" | "meeting" | "payment" | "doc" | "won" | "lost">(null);
   const [tplId, setTplId] = useState<string | null>(null);
@@ -138,6 +139,12 @@ function LeadView({ l }: { l: Lead }) {
 
   return (
     <>
+      {l.archived_at && (
+        <div className="banner" role="status" style={{ marginBottom: 12 }}>
+          🗄️ הליד הזה בארכיון: הוא לא מופיע באף רשימה, והקישור של הזוג לא פעיל. <Link className="link" href="/leads?view=archive">לארכיון</Link>
+          <ArchiveActions l={l} />
+        </div>
+      )}
       <div className="top">
         <div>
           <div className="crumb">
@@ -326,21 +333,7 @@ function LeadView({ l }: { l: Lead }) {
               </div>
             </div>
           ))}
-          {me?.role === "admin" && <button
-            className="btn sm danger"
-            style={{ marginTop: 14 }}
-            onClick={async () => {
-              const plan = db.event_plans.find((p) => p.id === l.id);
-              const guests = (db.guests ?? []).filter((g) => g.lead_id === l.id).length;
-              const files = db.files.filter((f) => f.lead_id === l.id).length;
-              const what = [plan && "כרטיס האירוע (לו״ז, ספקים, הכנה, קישור לזוג)", guests && `${guests} מוזמנים`, files && `${files} מסמכים`, "ההיסטוריה והתשלומים"].filter(Boolean).join(", ");
-              if (!confirm(`למחוק את ${l.name}?\n\nיימחקו גם: ${what}.\nאין דרך לשחזר.`)) return;
-              await remove("leads", l.id);
-              router.push("/leads");
-            }}
-          >
-            מחיקת ליד
-          </button>}
+          {!l.archived_at && <ArchiveActions l={l} />}
         </div>
 
         {/* ---- וואטסאפ ---- */}

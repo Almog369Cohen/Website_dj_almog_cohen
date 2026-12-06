@@ -412,6 +412,31 @@ ok("שמירה במקביל: שני עובדים משנים שדות שונים 
   call({ action: "upsert", token: gal, table: "calendar_items", row: { id: "C9", kind: "meeting", title: "פגישה", start: "2027-01-01T10:00" }, base: { id: "C9" } });
   assert.equal(ctx.readTable_("calendar_items").find((c) => c.id === "C9").title, "פגישה");
 });
+ok("עבודה במקביל על רשימות: שתי הוספות נשמרות; מחיקה + עריכת פריט אחר נשמרות; אותו שדה = האחרון + הודעה עם השם", () => {
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const J = JSON.stringify, P = () => ctx.readTable_("event_plans")[0];
+  const tl = [{ id: "t1", time: "19:00", title: "קבלת פנים" }, { id: "t2", time: "20:00", title: "חופה" }];
+  const base = { ...P(), timeline: J(tl), requests: "ישן" };
+  ctx.writeRow_("event_plans", base);
+  // שניהם מוסיפים שורה שונה מאותה גרסה
+  const r1 = call({ action: "upsert", token: gal, table: "event_plans", row: { ...base, timeline: J([...tl, { id: "g", time: "21:00", title: "ריקודים" }]) }, base });
+  const r2 = call({ action: "upsert", token: arad, table: "event_plans", row: { ...base, timeline: J([...tl, { id: "a", time: "23:00", title: "אפטר" }]) }, base });
+  assert.ok(r1.ok && r2.ok && !r2.notice, J(r2));
+  assert.deepEqual(JSON.parse(P().timeline).map((x) => x.id), ["t1", "t2", "g", "a"]);
+  // אחד מוחק פריט, השני עורך פריט אחר: שניהם נשמרים, בלי הודעה
+  const b2 = { ...P() }, cur = JSON.parse(b2.timeline);
+  call({ action: "upsert", token: gal, table: "event_plans", row: { ...b2, timeline: J(cur.filter((x) => x.id !== "t1")) }, base: b2 });
+  const r3 = call({ action: "upsert", token: arad, table: "event_plans", row: { ...b2, timeline: J(cur.map((x) => (x.id === "t2" ? { ...x, time: "20:30" } : x))) }, base: b2 });
+  assert.ok(r3.ok && !r3.notice, J(r3));
+  assert.deepEqual(JSON.parse(P().timeline).map((x) => x.id + x.time), ["t220:30", "g21:00", "a23:00"]);
+  // אותו שדה טקסט ממש: האחרון נשמר, והוא מקבל "גל עדכן את זה עכשיו"
+  const b3 = { ...P() };
+  call({ action: "upsert", token: gal, table: "event_plans", row: { ...b3, requests: "בלי עשן" }, base: b3 });
+  const r4 = call({ action: "upsert", token: arad, table: "event_plans", row: { ...b3, requests: "עשן רק בכניסה" }, base: b3 });
+  assert.ok(r4.ok); assert.equal(P().requests, "עשן רק בכניסה");
+  assert.match(r4.notice, /^גל עדכן את זה עכשיו/);
+  assert.equal(P().updated_by, "ארד");
+});
 ok("יומן: קטגוריה, שעת סיום ומזהה גוגל נשמרים; קטגוריות היומן בהגדרות רק למנהל", () => {
   const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
   assert.ok(call({ action: "upsert", token: arad, table: "calendar_items", row: { id: "C7", kind: "meeting", title: "סיור", start: "2027-01-01T10:00:00.000Z", ends_at: "2027-01-01T11:30:00.000Z", cat: "k1", gcal_id: "g1" } }).ok);
@@ -590,7 +615,7 @@ ok("מוזמנים בצוות: כל עובד רואה, מוסיף, עורך ומ
   assert.equal(st(), undefined);
   for (const id of ["GA", "GB"]) { ctx.deleteRow_("event_plans", id); ctx.deleteRow_("leads", id); }
 });
-ok("מחיקת ליד / אירוע: רק מנהל (גם לא עם מחיקה + כספים)", () => {
+ok("ארכיון ומחיקה: ארכיון/שחזור = הרשאת מחיקה; מחיקה סופית = רק מנהל ורק מהארכיון", () => {
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", can_delete: true, active: true } });
   call({ action: "set_pin", token: gal, staff_id: "deleter", pin: "5555" });
   const d = call({ action: "login", staff_id: "deleter", pin: "5555" }).token;
@@ -603,6 +628,21 @@ ok("מחיקת ליד / אירוע: רק מנהל (גם לא עם מחיקה + �
   const d2 = call({ action: "login", staff_id: "deleter", pin: "5555" }).token;
   assert.match(call({ action: "remove", token: d2, table: "leads", id: "LD" }).error, /אין הרשאה/); // גם עם כספים: רק מנהל
   assert.ok(call({ action: "remove", token: gal, table: "event_plans", id: "LD" }).ok);
+  // ארכיון: מי שיש לו הרשאת מחיקה מעביר לארכיון ומשחזר; עובד בלי הרשאה לא
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token; // צוות בלי הרשאת מחיקה
+  const lead = () => ctx.readTable_("leads").find((l) => l.id === "LD");
+  assert.match(call({ action: "upsert", token: arad, table: "leads", row: { ...lead(), archived_at: "2027-01-01T00:00:00.000Z" }, base: lead() }).error, /ארכיון/);
+  assert.ok(!lead().archived_at);
+  assert.match(call({ action: "remove", token: gal, table: "leads", id: "LD" }).error, /אין הרשאה/); // מנהל: מחיקה סופית רק מהארכיון
+  assert.ok(call({ action: "upsert", token: d2, table: "leads", row: { ...lead(), archived_at: "2027-01-01T00:00:00.000Z" }, base: lead() }).ok);
+  assert.ok(lead().archived_at);
+  // עובד בלי הרשאת מחיקה עורך שדה אחר בליד שבארכיון: הארכיון נשאר
+  assert.ok(call({ action: "upsert", token: arad, table: "leads", row: { ...lead(), notes: "x" }, base: lead() }).ok);
+  assert.ok(lead().archived_at);
+  assert.ok(call({ action: "upsert", token: d2, table: "leads", row: { ...lead(), archived_at: "" }, base: lead() }).ok); // שחזור
+  assert.ok(!lead().archived_at);
+  assert.ok(call({ action: "upsert", token: d2, table: "leads", row: { ...lead(), archived_at: "2027-01-02T00:00:00.000Z" }, base: lead() }).ok);
+  assert.match(call({ action: "remove", token: d2, table: "leads", id: "LD" }).error, /אין הרשאה/); // גם מהארכיון: רק מנהל
   assert.ok(call({ action: "remove", token: gal, table: "leads", id: "LD" }).ok);
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", active: false } });
 });
@@ -661,6 +701,12 @@ ok("לפני הניסיון: מחיקת מוזמן לפי הרשאה; מי מל�
   assert.equal(call({ action: "portal_login", portal_token: "tok_inactiveinactiveinactive123", code: "445566" }).code, "inactive");
   ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], status: "won" });
   assert.ok(call({ action: "portal_view", session: s }).view); // חזרה ל"נסגר": הדף חוזר לעבוד
+  // ליד בארכיון: "הדף אינו פעיל" (גם לסשן פתוח וגם בכניסה); שחזור = חוזר לעבוד
+  ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], archived_at: "2027-01-01T00:00:00.000Z" });
+  assert.equal(call({ action: "portal_view", session: s }).code, "inactive");
+  assert.equal(call({ action: "portal_login", portal_token: "tok_inactiveinactiveinactive123", code: "445566" }).code, "inactive");
+  ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], archived_at: "" });
+  assert.ok(call({ action: "portal_view", session: s }).view);
   ctx.writeRow_("event_plans", P);
 });
 ok("מגבלות אורך: הערות / בקשות עד 5,000 תווים", () => {

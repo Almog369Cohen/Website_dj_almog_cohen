@@ -40,19 +40,17 @@ export default function EventsPage() {
       </div>
       {noDate.length > 0 && (
         <div className="card nodate" style={{ marginBottom: 14 }}>
-          <h2>⚠️ בלי תאריך</h2>
-          <p className="muted" style={{ fontSize: 13.5, marginBottom: 6 }}>לקוחות סגורים שעוד אין להם תאריך אירוע. בלי תאריך הם לא מופיעים ביומן.</p>
+          <h2>⏳ ממתינים לתאריך ({noDate.length})</h2>
+          <p className="muted" style={{ fontSize: 13.5, marginBottom: 6 }}>אירועים סגורים שעוד לא נקבע להם תאריך. עד שיהיה תאריך הם לא מופיעים ביומן.</p>
           {noDate.map((l) => (
             <div key={l.id} className="row" style={{ justifyContent: "space-between", padding: "6px 0", borderTop: "1px solid var(--line2)" }}>
-              <b>{l.name}</b>
-              <span className="row" style={{ gap: 6 }}>
-                <button className="btn sm" onClick={() => router.push(`/leads/view?id=${encodeURIComponent(l.id)}`)}>
-                  הוספת תאריך
-                </button>
-                <button className="btn sm" onClick={() => router.push(`/events/view?id=${encodeURIComponent(l.id)}`)}>
-                  לכרטיס
-                </button>
+              <span className="row" style={{ gap: 8 }}>
+                <b>{l.name}</b>
+                <span className="tag nodate-tag">⏳ אין תאריך</span>
               </span>
+              <button className="btn sm" onClick={() => router.push(`/events/view?id=${encodeURIComponent(l.id)}`)}>
+                לכרטיס ולקביעת תאריך
+              </button>
             </div>
           ))}
         </div>

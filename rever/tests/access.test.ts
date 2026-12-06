@@ -239,11 +239,12 @@ async function main() {
     assert.equal(tables.leads[0].venue, "אולם הגן");
     assert.equal(tables.leads[0].guests, 400);
     assert.equal(tables.leads[0].price, baseLead.price); // ספיר לא מחקה את המחיר
-    // אותו שדה טקסט ששניהם שינו מאותו בסיס: התנגשות, לא דריסה שקטה
+    // אותו שדה ממש ששניהם שינו מאותו בסיס: האחרון נשמר, והוא מקבל הודעה עדינה עם שם מי שעדכן
     const b2 = { ...tables.leads[0] };
     await writeRow(pub("gal"), "leads", { ...b2, venue: "א" }, b2);
-    await assert.rejects(writeRow(pub("arad"), "leads", { ...b2, venue: "ב" }, b2), (e) => e instanceof ConflictErr);
-    assert.equal(tables.leads[0].venue, "א");
+    const r2 = await writeRow(pub("arad"), "leads", { ...b2, venue: "ב" }, b2);
+    assert.equal(tables.leads[0].venue, "ב");
+    assert.match(String(r2?.notice), /^gal עדכן את זה עכשיו/);
     // לו"ז: שני עובדים מוסיפים שורה במקביל = שתיהן נשמרות
     // כמו המסך: כל שמירה של הכרטיס מעדכנת גם updated_at. זה לא נחשב התנגשות
     const p0 = { ...tables.event_plans[0], updated_at: "2026-01-01T00:00:00.000Z", timeline: JSON.stringify([{ id: "t1", time: "19:00", title: "קבלת פנים" }]) };
@@ -253,6 +254,12 @@ async function main() {
       retry(() => writeRow(pub("arad"), "event_plans", { ...p0, updated_at: "2026-01-02T10:00:01.000Z", timeline: JSON.stringify([...JSON.parse(p0.timeline as string), { id: "tb", time: "23:00", title: "ריקודים" }]) }, p0)),
     ]);
     assert.deepEqual(JSON.parse(String(tables.event_plans[0].timeline)).map((x: { id: string }) => x.id).sort(), ["t1", "ta", "tb"]);
+    // אחד מוחק פריט, השני עורך פריט אחר: שניהם נשמרים, בלי הודעה
+    const p1 = { ...tables.event_plans[0] }, tl1 = JSON.parse(String(p1.timeline)) as { id: string; time: string }[];
+    await writeRow(pub("gal"), "event_plans", { ...p1, timeline: JSON.stringify(tl1.filter((x) => x.id !== "t1")) }, p1);
+    const r3 = await writeRow(pub("arad"), "event_plans", { ...p1, timeline: JSON.stringify(tl1.map((x) => (x.id === "ta" ? { ...x, time: "21:30" } : x))) }, p1);
+    assert.equal(r3?.notice, undefined);
+    assert.deepEqual(JSON.parse(String(tables.event_plans[0].timeline)).map((x: { id: string; time: string }) => x.id + x.time).sort(), ["ta21:30", "tb23:00"]);
     // שורה חדשה עם בסיס: נשמרת במלואה
     await writeRow(pub("gal"), "calendar_items", { id: "C9", kind: "meeting", title: "פגישה", start: "2027-01-01T10:00" }, { id: "C9" });
     assert.equal(tables.calendar_items.find((c) => c.id === "C9")!.title, "פגישה");
@@ -359,6 +366,10 @@ async function main() {
     tables.event_plans[0].portal_enabled = true; tables.leads[0].status = "lost";
     await assert.rejects(portalLogin(TOKA, "482913"), /הדף אינו פעיל כרגע/);
     tables.leads[0].status = "won";
+    // ליד בארכיון: גם "הדף אינו פעיל כרגע"
+    tables.leads[0].archived_at = "2027-01-01T00:00:00.000Z";
+    await assert.rejects(portalLogin(TOKA, "482913"), /הדף אינו פעיל כרגע/);
+    tables.leads[0].archived_at = null;
   });
   await ok("צפייה: רק עם אסימון תקף; נרשמת פעם אחת; טלפון המטפל; בלי הערות פנימיות", async () => {
     const { portalView } = await import("../src/lib/server/access");
@@ -595,6 +606,16 @@ async function main() {
     tables.members.find((m) => m.id === "deleter")!.can_finance = true;
     await denied(deleteRow(pub("deleter"), "leads", "LD")); // גם עם כספים: רק מנהל מוחק ליד / אירוע
     await deleteRow(pub("gal"), "event_plans", "LD");
+    // ארכיון: עם הרשאת מחיקה מעבירים ומשחזרים; בלי הרשאה לא. מחיקה סופית: רק מנהל ורק מהארכיון
+    const L = () => tables.leads.find((l) => l.id === "LD")!;
+    await denied(writeRow(pub("sapir"), "leads", { ...L(), archived_at: "2027-01-01T00:00:00.000Z" }, { ...L() }));
+    assert.ok(!L().archived_at);
+    await denied(deleteRow(pub("gal"), "leads", "LD"));
+    await writeRow(pub("deleter"), "leads", { ...L(), archived_at: "2027-01-01T00:00:00.000Z" }, { ...L() });
+    assert.ok(L().archived_at);
+    await writeRow(pub("sapir"), "leads", { ...L(), notes: "x" }, { ...L() }); // עריכת שדה אחר: הארכיון נשאר
+    assert.ok(L().archived_at);
+    await denied(deleteRow(pub("deleter"), "leads", "LD"));
     await deleteRow(pub("gal"), "leads", "LD");
     assert.ok(!tables.leads.some((l) => l.id === "LD"));
     tables.members = tables.members.filter((m) => m.id !== "deleter");
