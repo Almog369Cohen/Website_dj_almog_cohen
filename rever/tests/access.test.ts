@@ -245,11 +245,12 @@ async function main() {
     await assert.rejects(writeRow(pub("arad"), "leads", { ...b2, venue: "ב" }, b2), (e) => e instanceof ConflictErr);
     assert.equal(tables.leads[0].venue, "א");
     // לו"ז: שני עובדים מוסיפים שורה במקביל = שתיהן נשמרות
-    const p0 = { ...tables.event_plans[0], timeline: JSON.stringify([{ id: "t1", time: "19:00", title: "קבלת פנים" }]) };
+    // כמו המסך: כל שמירה של הכרטיס מעדכנת גם updated_at. זה לא נחשב התנגשות
+    const p0 = { ...tables.event_plans[0], updated_at: "2026-01-01T00:00:00.000Z", timeline: JSON.stringify([{ id: "t1", time: "19:00", title: "קבלת פנים" }]) };
     tables.event_plans[0] = { ...p0 };
     await Promise.all([
-      retry(() => writeRow(pub("gal"), "event_plans", { ...p0, timeline: JSON.stringify([...JSON.parse(p0.timeline as string), { id: "ta", time: "21:00", title: "חופה" }]) }, p0)),
-      retry(() => writeRow(pub("arad"), "event_plans", { ...p0, timeline: JSON.stringify([...JSON.parse(p0.timeline as string), { id: "tb", time: "23:00", title: "ריקודים" }]) }, p0)),
+      retry(() => writeRow(pub("gal"), "event_plans", { ...p0, updated_at: "2026-01-02T10:00:00.000Z", timeline: JSON.stringify([...JSON.parse(p0.timeline as string), { id: "ta", time: "21:00", title: "חופה" }]) }, p0)),
+      retry(() => writeRow(pub("arad"), "event_plans", { ...p0, updated_at: "2026-01-02T10:00:01.000Z", timeline: JSON.stringify([...JSON.parse(p0.timeline as string), { id: "tb", time: "23:00", title: "ריקודים" }]) }, p0)),
     ]);
     assert.deepEqual(JSON.parse(String(tables.event_plans[0].timeline)).map((x: { id: string }) => x.id).sort(), ["t1", "ta", "tb"]);
     // שורה חדשה עם בסיס: נשמרת במלואה

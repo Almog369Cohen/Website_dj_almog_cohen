@@ -24,6 +24,8 @@ const COLUMNS: Record<Table, string[]> = {
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 /** נכתבים רק דרך מסלולים ייעודיים (צפייה של הלקוח, כניסה, שמירת משימות), לא בשמירה רגילה */
+/** שדות שבהם "האחרון קובע" (חותמות זמן שכל שמירה מעדכנת): לא נחשבים התנגשות. חייב להתאים ל-LWW_FIELDS ב-Code.gs */
+const LWW_FIELDS = ["updated_at", "last_contact"];
 const TEXT_LIMITS: Record<string, number> = { notes: 5000, requests: 5000, internal_notes: 5000, followup_note: 1000, pending_message: 5000, name: 200, venue: 200, contact_name: 120, body: 5000, title: 300, description: 1000 };
 const GUARDED = ["portal_seen_at", "portal_fails", "portal_locked_until", "portal_seq", "client_tasks", "client_tasks_rev", "dismissed_suggestions"];
 const SERVER_ONLY = ["portal_fails", "portal_locked_until", "portal_seq"];
@@ -178,7 +180,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
       for (const k of Object.keys(row)) if (k !== "id" && !only.has(k)) row[k] = cur[k] ?? null; // השאר: הערך העדכני מהמסד
       // שדה ששנינו שינינו מאז שנטען: מיזוג (רשימות לפי פריט). התנגשות אמיתית = לא דורסים
       for (const k of only) {
-        if (sameValue(cur[k], base[k])) continue;
+        if (LWW_FIELDS.includes(k) || sameValue(cur[k], base[k])) continue; // חותמת זמן: האחרון קובע, לא התנגשות
         const m = merge3(base[k], row[k], cur[k]);
         if (!m) throw new Conflict("מישהו אחר עדכן את אותו פרט בדיוק עכשיו. טוענים מחדש");
         row[k] = m.value;

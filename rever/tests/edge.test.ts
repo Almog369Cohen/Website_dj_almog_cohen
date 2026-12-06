@@ -88,8 +88,8 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.equal(pg.event_plans[0].internal_notes, "סודי");
     // שמירה מקבילה מאותו מצב (שני עובדים, שתי שורות לו"ז): השנייה מקבלת התנגשות, נשלחת שוב, ושתי השורות נשמרות
     const c0 = rt.normalize(pg).event_plans[0];
-    const s1 = rt.post({ tables: rt.normalize(pg), config }, JSON.stringify({ action: "upsert", token, table: "event_plans", row: { ...c0, timeline: JSON.stringify([{ id: "a", time: "21:00", title: "חופה" }]) }, base: c0 }));
-    const s2body = JSON.stringify({ action: "upsert", token, table: "event_plans", row: { ...c0, timeline: JSON.stringify([{ id: "b", time: "23:00", title: "ריקודים" }]) }, base: c0 });
+    const s1 = rt.post({ tables: rt.normalize(pg), config }, JSON.stringify({ action: "upsert", token, table: "event_plans", row: { ...c0, updated_at: "2026-02-01T10:00:00.000Z", timeline: JSON.stringify([{ id: "a", time: "21:00", title: "חופה" }]) }, base: c0 }));
+    const s2body = JSON.stringify({ action: "upsert", token, table: "event_plans", row: { ...c0, updated_at: "2026-02-01T10:00:01.000Z", timeline: JSON.stringify([{ id: "b", time: "23:00", title: "ריקודים" }]) }, base: c0 });
     const s2 = rt.post({ tables: rt.normalize(pg), config }, s2body);
     await persist(db, s1.changes, rt.tables());
     await assert.rejects(persist(db, s2.changes, rt.tables()), CasConflict);

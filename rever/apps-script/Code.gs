@@ -41,6 +41,8 @@ var NUMBERS = { count: 1, size: 1, guests: 1, price: 1, amount: 1, vat_rate: 1, 
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1 };
 var PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 // נכתבים רק דרך מסלולים ייעודיים (צפייה, כניסה, שמירת משימות), לא בשמירה רגילה
+/** שדות שבהם "האחרון קובע" (חותמות זמן שכל שמירה מעדכנת): לא נחשבים התנגשות. חייב להתאים ל-LWW_FIELDS ב-access.ts */
+var LWW_FIELDS = { updated_at: 1, last_contact: 1 };
 var TEXT_LIMITS = { notes: 5000, requests: 5000, internal_notes: 5000, followup_note: 1000, pending_message: 5000, name: 200, venue: 200, contact_name: 120, body: 5000, title: 300, description: 1000 };
 var GUARDED = ["portal_seen_at", "portal_fails", "portal_locked_until", "portal_seq", "client_tasks", "client_tasks_rev", "dismissed_suggestions"];
 var SERVER_ONLY = ["portal_fails", "portal_locked_until", "portal_seq"];
@@ -379,7 +381,7 @@ function upsert_(me, table, input, base) {
     Object.keys(row).forEach(function (k) { if (k !== "id" && changed.indexOf(k) < 0) row[k] = prev[k] === undefined ? "" : prev[k]; });
     // שדה ששנינו שינינו מאז שנטען: מיזוג (רשימות לפי פריט). התנגשות אמיתית = לא דורסים, מבקשים לטעון מחדש
     changed.forEach(function (k) {
-      if (normVal_(prev[k]) === normVal_(base[k])) return;
+      if (LWW_FIELDS[k] || normVal_(prev[k]) === normVal_(base[k])) return; // חותמת זמן: האחרון קובע, לא התנגשות
       var m = merge3_(base[k], row[k], prev[k]);
       if (!m) throw err_("מישהו אחר עדכן את אותו פרט בדיוק עכשיו. טוענים מחדש", "conflict");
       row[k] = m.value;
