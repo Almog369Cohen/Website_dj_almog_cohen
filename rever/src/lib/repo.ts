@@ -333,6 +333,10 @@ export async function sheetsCall<T = Record<string, unknown>>(action: string, pa
   return data as T;
 }
 
+/** ערוץ "המשרד" (מגיע עם הטעינה, לעובד מחובר): נקישה כשמישהו שומר ברשימות שאינן כרטיס */
+let officeRt: { url: string; key: string; topic: string } | null = null;
+export const getOfficeRt = () => officeRt;
+
 export interface CardLoad {
   lead: Lead | null;
   plan: EventPlan | null;
@@ -345,8 +349,9 @@ class SheetsRepo implements Repo {
   loadCard = onServer() ? (id: string) => sheetsCall<CardLoad>("load_card", { id }) : undefined;
   patch = onServer() ? (table: string, id: string, ops: Op[]) => sheetsCall<{ ok: boolean; row_rev: number | null; results: OpResult[]; by: string }>("patch", { table, id, ops }) : undefined;
   async loadAll() {
-    const r = await sheetsCall<{ db: DB; renew?: string }>("load");
+    const r = await sheetsCall<{ db: DB; renew?: string; rt?: { url: string; key: string; topic: string } }>("load");
     if (r.renew) sheetsToken.set(r.renew); // הסשן מתארך כל עוד עובדים
+    if (r.rt) officeRt = r.rt; // ערוץ המשרד (נקישה כששומרים ברשימות)
     return r.db;
   }
   async upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]) {

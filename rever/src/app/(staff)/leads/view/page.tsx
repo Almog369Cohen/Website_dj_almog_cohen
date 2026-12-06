@@ -1,4 +1,5 @@
 "use client";
+import { LiveCard, LivePeers } from "@/components/LiveCard";
 import { ArchiveActions } from "@/components/Archive";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -138,7 +139,7 @@ function LeadView({ l }: { l: Lead }) {
   };
 
   return (
-    <>
+    <LiveCard leadId={l.id} by={l.updated_by}>
       {l.archived_at && (
         <div className="banner" role="status" style={{ marginBottom: 12 }}>
           🗄️ הליד הזה בארכיון: הוא לא מופיע באף רשימה, והקישור של הזוג לא פעיל. <Link className="link" href="/leads?view=archive">לארכיון</Link>
@@ -150,6 +151,7 @@ function LeadView({ l }: { l: Lead }) {
           <div className="crumb">
             <Link href="/leads">לידים</Link> ‹ כרטיס לקוח
           </div>
+          <LivePeers />
           <h1 className="row" style={{ flexWrap: "wrap" }}>
             {l.name}
             <select
@@ -402,7 +404,7 @@ function LeadView({ l }: { l: Lead }) {
       {modal === "lost" && <LostModal lead={l} onClose={() => setModal(null)} />}
       {modal === "followup" && <FollowupModal lead={l} onClose={() => setModal(null)} />}
       {modal === "meeting" && <CalendarModal leadId={l.id} onClose={() => setModal(null)} />}
-    </>
+    </LiveCard>
   );
 }
 

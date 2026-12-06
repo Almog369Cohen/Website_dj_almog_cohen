@@ -270,7 +270,7 @@ function ExpenseModal({ exp, isNew, onClose }: { exp: Expense; isNew: boolean; o
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          await save("expenses", { ...f, amount: Number(f.amount) || 0, supplier: f.supplier.trim(), note: f.note?.trim() || undefined });
+          await save("expenses", { ...f, amount: Number(f.amount) || 0, supplier: f.supplier.trim(), note: f.note?.trim() || undefined }, isNew ? undefined : exp);
           toast("ההוצאה נשמרה");
           onClose();
         }}

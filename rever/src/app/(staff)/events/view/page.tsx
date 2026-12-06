@@ -20,7 +20,7 @@ import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
 import { GuestList } from "@/components/GuestList";
 import { T } from "@/components/Labels";
-import { CommitInput } from "@/components/ui";
+import { CommitArea, CommitInput } from "@/components/ui";
 import type { LabelKey } from "@/lib/labels";
 import { MAX_GUESTS } from "@/lib/guests";
 
@@ -343,11 +343,13 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
               הלקוח לא רואה
             </span>
           </h2>
-          <textarea maxLength={5000}
+          <CommitArea
+            live="plan:internal_notes"
+            maxLength={5000}
             className="internal-notes"
-            defaultValue={v.plan.internal_notes ?? ""}
+            value={v.plan.internal_notes ?? ""}
             placeholder="מה הצוות צריך לדעת, ולא הלקוח"
-            onBlur={(e) => e.target.value !== (v.plan.internal_notes ?? "") && savePlan({ internal_notes: e.target.value || undefined })}
+            onCommit={(val) => savePlan({ internal_notes: val || undefined })}
           />
         </div>
 
@@ -356,15 +358,15 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
           <div className="form">
             <div className="f">
               <label>איש קשר</label>
-              <input defaultValue={v.plan.contact_name ?? ""} onBlur={(e) => e.target.value !== (v.plan.contact_name ?? "") && savePlan({ contact_name: e.target.value || undefined })} />
+              <CommitInput live="plan:contact_name" value={v.plan.contact_name ?? ""} onCommit={(val) => savePlan({ contact_name: val || undefined })} />
             </div>
             <div className="f">
               <label>טלפון</label>
-              <input dir="ltr" defaultValue={v.plan.contact_phone ?? ""} onBlur={(e) => e.target.value !== (v.plan.contact_phone ?? "") && savePlan({ contact_phone: e.target.value || undefined })} />
+              <CommitInput live="plan:contact_phone" dir="ltr" value={v.plan.contact_phone ?? ""} onCommit={(val) => savePlan({ contact_phone: val || undefined })} />
             </div>
             <div className="f full">
               <label>מה שסיכמנו עם הלקוח (מוצג ללקוח בפרטי האירוע)</label>
-              <textarea maxLength={5000} defaultValue={v.plan.requests ?? ""} onBlur={(e) => e.target.value !== (v.plan.requests ?? "") && savePlan({ requests: e.target.value || undefined })} />
+              <CommitArea live="plan:requests" maxLength={5000} value={v.plan.requests ?? ""} onCommit={(val) => savePlan({ requests: val || undefined })} />
             </div>
           </div>
         </div>
@@ -442,11 +444,11 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
           <div className="form">
             <div className="f">
               <label>שם א׳</label>
-              <input defaultValue={v.plan.partner_a ?? ""} placeholder={partners.a} onBlur={(e) => e.target.value !== (v.plan.partner_a ?? "") && savePlan({ partner_a: e.target.value.trim() || undefined })} />
+              <CommitInput live="plan:partner_a" value={v.plan.partner_a ?? ""} placeholder={partners.a} onCommit={(val) => savePlan({ partner_a: val.trim() || undefined })} />
             </div>
             <div className="f">
               <label>שם ב׳</label>
-              <input defaultValue={v.plan.partner_b ?? ""} placeholder={partners.b} onBlur={(e) => e.target.value !== (v.plan.partner_b ?? "") && savePlan({ partner_b: e.target.value.trim() || undefined })} />
+              <CommitInput live="plan:partner_b" value={v.plan.partner_b ?? ""} placeholder={partners.b} onCommit={(val) => savePlan({ partner_b: val.trim() || undefined })} />
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 "use client";
+import { CommitInput } from "./ui";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
 import { catalogFromEvent, findInCatalog } from "@/lib/catalog";
@@ -55,8 +56,8 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
               </button>
             </div>
             <div className="evs-two">
-              <input className="cell" aria-label="שם" placeholder="שם הספק" defaultValue={s.name} onBlur={(e) => e.target.value !== s.name && set(s.id, { name: e.target.value })} />
-              <input className="cell" aria-label="טלפון" placeholder="טלפון" dir="ltr" type="tel" defaultValue={s.phone ?? ""} onBlur={(e) => e.target.value !== (s.phone ?? "") && set(s.id, { phone: e.target.value })} />
+              <CommitInput live={`suppliers:${s.id}:name`} className="cell" aria-label="שם" placeholder="שם הספק" value={s.name} onCommit={(val) => set(s.id, { name: val })} />
+              <CommitInput live={`suppliers:${s.id}:phone`} className="cell" aria-label="טלפון" placeholder="טלפון" dir="ltr" type="tel" value={s.phone ?? ""} onCommit={(val) => set(s.id, { phone: val })} />
             </div>
             <div className="evs-sw">
               <label className="evs-l">
@@ -99,20 +100,21 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
                 ))}
             </div>
             <div className="evs-two">
-              <input
+              <CommitInput
+                live={`suppliers:${s.id}:contract_url`}
                 className="cell"
                 dir="ltr"
                 type="url"
                 aria-label={`חוזה לאירוע: ${s.name}`}
                 placeholder="📄 קישור לחוזה לאירוע"
-                defaultValue={s.contract_url ?? ""}
-                onBlur={(e) => {
-                  const u = safeUrl(e.target.value);
-                  if (e.target.value.trim() && !u) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
+                value={s.contract_url ?? ""}
+                onCommit={(val) => {
+                  const u = safeUrl(val);
+                  if (val.trim() && !u) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
                   if (u !== (s.contract_url || undefined)) set(s.id, { contract_url: u });
                 }}
               />
-              <input className="cell" aria-label={`הערת חוזה: ${s.name}`} maxLength={300} placeholder="הערה לחוזה" defaultValue={s.contract_note ?? ""} onBlur={(e) => e.target.value.trim() !== (s.contract_note ?? "") && set(s.id, { contract_note: e.target.value.trim() || undefined })} />
+              <CommitInput live={`suppliers:${s.id}:contract_note`} className="cell" aria-label={`הערת חוזה: ${s.name}`} maxLength={300} placeholder="הערה לחוזה" value={s.contract_note ?? ""} onCommit={(val) => val.trim() !== (s.contract_note ?? "") && set(s.id, { contract_note: val.trim() || undefined })} />
             </div>
             {s.contract_url && (
               <a className="link" href={s.contract_url} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>
@@ -177,12 +179,12 @@ export function SupplierCosts({ l, v, fresh, savePlan, onOpenMoney }: { l: Lead;
           </div>
           <label className="sc-f">
             <small>מחיר ללקוח</small>
-            <input className="cell" type="number" inputMode="numeric" defaultValue={i.price || ""} onBlur={(e) => (Number(e.target.value) || 0) !== (Number(i.price) || 0) && setItem(i.id, { price: Number(e.target.value) || 0 })} />
+            <CommitInput live={`money:${i.id}:price`} className="cell" type="number" inputMode="numeric" value={i.price ? String(i.price) : ""} onCommit={(val) => (Number(val) || 0) !== (Number(i.price) || 0) && setItem(i.id, { price: Number(val) || 0 })} />
           </label>
           {finance && (
             <label className="sc-f">
               <small>עלות</small>
-              <input className="cell" type="number" inputMode="numeric" defaultValue={i.cost || ""} onBlur={(e) => (Number(e.target.value) || undefined) !== (i.cost || undefined) && setItem(i.id, { cost: Number(e.target.value) || undefined })} />
+              <CommitInput live={`money:${i.id}:cost`} className="cell" type="number" inputMode="numeric" value={i.cost ? String(i.cost) : ""} onCommit={(val) => (Number(val) || undefined) !== (i.cost || undefined) && setItem(i.id, { cost: Number(val) || undefined })} />
             </label>
           )}
           {finance && Number(i.cost) > 0 && (

@@ -1,4 +1,5 @@
 "use client";
+import { CommitInput } from "./ui";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { DEFAULT_LABELS, L, LABEL_GROUPS, LABEL_MAX, cleanLabel, isEdited, parseLabels, setLabelOverrides, type LabelKey } from "@/lib/labels";
@@ -148,7 +149,7 @@ export function LabelsSettings() {
             .filter((k) => k.startsWith(g.prefix))
             .map((k) => (
               <div key={k + L(k)} className="lbl-row">
-                <input aria-label={DEFAULT_LABELS[k]} maxLength={LABEL_MAX} defaultValue={L(k)} onBlur={(e) => e.target.value.trim() !== L(k) && saveLabel(k, e.target.value)} />
+                <CommitInput live={`labels:${k}`} aria-label={DEFAULT_LABELS[k]} maxLength={LABEL_MAX} value={L(k)} onCommit={(val) => val.trim() !== L(k) && saveLabel(k, val)} />
                 {isEdited(k) ? (
                   <button className="btn sm" title={`ברירת מחדל: ${DEFAULT_LABELS[k]}`} onClick={() => saveLabel(k, null)}>
                     החזר לברירת מחדל

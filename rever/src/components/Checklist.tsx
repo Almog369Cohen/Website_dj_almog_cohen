@@ -1,4 +1,5 @@
 "use client";
+import { CommitArea, CommitInput } from "./ui";
 import { useEffect, useRef, useState } from "react";
 import type { EventPlan } from "@/lib/types";
 import { checkItems, checkLate, checkOps, readiness, todayISO, CHECK_LIMITS, type CheckItem, type CheckSection, type PlanView } from "@/lib/events";
@@ -93,15 +94,15 @@ function Row(p: {
         <div className="ck-edit">
           <label>
             שם
-            <input defaultValue={it.label} maxLength={CHECK_LIMITS.label} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== it.label && p.onChange({ label: e.target.value })} />
+            <CommitInput live={`checks:${it.id}:label`} value={it.label} maxLength={CHECK_LIMITS.label} onCommit={(val) => val.trim() && val.trim() !== it.label && p.onChange({ label: val })} />
           </label>
           <label>
             תאריך יעד
-            <input type="date" dir="ltr" defaultValue={it.due ?? ""} onChange={(e) => p.onChange({ due: e.target.value || undefined })} />
+            <input type="date" dir="ltr" value={it.due ?? ""} onChange={(e) => p.onChange({ due: e.target.value || undefined })} />
           </label>
           <label className="wide">
             הערות
-            <textarea defaultValue={it.note ?? ""} maxLength={CHECK_LIMITS.note} rows={2} placeholder="למשל: לבקש מהאולם את מספר הספק" onBlur={(e) => e.target.value !== (it.note ?? "") && p.onChange({ note: e.target.value })} />
+            <CommitArea live={`checks:${it.id}:note`} value={it.note ?? ""} maxLength={CHECK_LIMITS.note} rows={2} placeholder="למשל: לבקש מהאולם את מספר הספק" onCommit={(val) => p.onChange({ note: val })} />
           </label>
           <div className="ck-actions wide">
             <button className="btn sm" onClick={p.onMove}>

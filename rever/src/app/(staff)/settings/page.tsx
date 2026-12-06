@@ -15,6 +15,7 @@ export default function SettingsPage() {
   const [importing, setImporting] = useState(false);
   const sheet = db.settings[0];
   const [f, setF] = useState<Settings>(db.settings[0] ?? settings);
+  const [opened] = useState<Settings>(db.settings[0] ?? settings); // כפי שהיה כשנפתח: נשמר רק מה ששיניתי
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
   const set = (p: Partial<Settings>) => setF((x) => ({ ...x, ...p }));
@@ -35,7 +36,7 @@ export default function SettingsPage() {
           className="card form"
           onSubmit={async (e) => {
             e.preventDefault();
-            await save("settings", { ...f, labels: db.settings[0]?.labels }); // הטקסטים נשמרים בנפרד: לא דורסים אותם מעותק ישן
+            await save("settings", { ...f, labels: db.settings[0]?.labels }, { ...opened, labels: db.settings[0]?.labels }); // הטקסטים נשמרים בנפרד: לא דורסים אותם מעותק ישן
             toast("ההגדרות נשמרו");
           }}
         >

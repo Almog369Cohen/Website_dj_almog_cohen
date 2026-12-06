@@ -1,6 +1,7 @@
 "use client";
 import type { CardLoad } from "./repo";
 import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
+import { sameValue } from "./merge";
 import { applyOp, diffOps, type Op, type Row } from "../../supabase/functions/rever-api/patchOps";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, ActivityKind, DB, EventPlan, Lead, LeadStatus, Member, Perm, Settings, Table } from "./types";
@@ -22,10 +23,16 @@ interface Store {
   me?: Member;
   can(perm: Perm): boolean;
   reload(): Promise<void>;
+  /** רענון ברקע (לא מחכה, לא דורס שמירות): אחרי נקישה בערוץ המשרד */
+  refreshAll(): void;
   /** מסך שבו עובדים יחד (כרטיס אירוע): רענון מהיר (15 שניות) כל עוד הוא פתוח. מחזיר פונקציית ביטול */
   watch(): () => void;
   /** false = השמירה נכשלה (כבר הוצגה הודעה והנתונים נטענו מחדש) */
-  save<T extends Table>(table: T, row: DB[T][number]): Promise<boolean | void>;
+  /**
+   * from = השורה כפי שהייתה כשהמשתמש התחיל לערוך (חלון עריכה). אז נשלחים רק השדות שהוא שינה מאז, על גבי
+   * השורה העדכנית, ו"מה שראיתי" לכל שדה הוא מה שהיה בחלון: שדה שמישהו אחר שינה בינתיים לא נדרס בשקט
+   */
+  save<T extends Table>(table: T, row: DB[T][number], from?: DB[T][number]): Promise<boolean | void>;
   remove(table: Table, id: string): Promise<void>;
   /** המשימות של הזוג: נשמרות במסלול נפרד עם גרסה */
   saveTasks(planId: string, tasks: ClientTask[], dismissed: string[]): Promise<void>;
@@ -350,12 +357,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [flushAll, load]);
 
   const save = useCallback(
-    async <T extends Table>(table: T, row: DB[T][number]) => {
+    async <T extends Table>(table: T, row0: DB[T][number], from?: DB[T][number]) => {
       // הבסיס: השורה כפי שהמסך מכיר אותה לפני השינוי. השרת כותב רק את מה שהשתנה מולו
-      const id = (row as { id: string }).id;
+      const id = (row0 as { id: string }).id;
       // שורה שהמסך עוד לא מכיר (כרטיס אירוע חדש): בסיס ריק {id}, לא "בלי בסיס". אחרת השרת דורס במקום למזג,
       // ושני עובדים שמוסיפים שורה ראשונה לכרטיס חדש באותו זמן מוחקים זה לזה
-      const base = ((dbRef.current[table] as { id: string }[]).find((r) => r.id === id) ?? { id }) as DB[T][number];
+      const current = ((dbRef.current[table] as { id: string }[]).find((r) => r.id === id) ?? { id }) as Row;
+      let base = current as unknown as DB[T][number];
+      let row = row0;
+      if (from) {
+        // חלון עריכה: רק מה שהמשתמש שינה מאז שפתח, על גבי העדכני. "מה שראה" = מה שהיה בחלון
+        const changed = Object.keys(row0 as unknown as Row).filter((k) => k !== "id" && !sameValue((row0 as unknown as Row)[k], (from as unknown as Row)[k]));
+        row = { ...current, ...Object.fromEntries(changed.map((k) => [k, (row0 as unknown as Row)[k]])) } as unknown as DB[T][number];
+        base = { ...current, ...Object.fromEntries(changed.map((k) => [k, (from as unknown as Row)[k]])) } as unknown as DB[T][number];
+        if (!changed.length) return true; // לא שינו כלום
+      }
       const others = (dbRef.current[table] as { id: string }[]).filter((r) => r.id !== id);
       dbRef.current = { ...dbRef.current, [table]: [...others, row] }; // שמירה נוספת לפני שהמסך התרענן תשתמש בזה כבסיס
       setDb((prev) => {
@@ -498,6 +514,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       me,
       can,
       reload: () => load(),
+      refreshAll: () => void load(true),
       watch,
       db: visible,
       allDb: db,

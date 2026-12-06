@@ -4,7 +4,7 @@ import { useStore } from "@/lib/store";
 import { PERMS } from "@/lib/types";
 import type { Member, Role } from "@/lib/types";
 import { initials, uid } from "@/lib/format";
-import { Field, Modal } from "./ui";
+import { CommitInput, Field, Modal } from "./ui";
 import { useCardLabels } from "./cardTable";
 import { onServer } from "@/lib/repo";
 import { copyText } from "@/lib/format";
@@ -101,19 +101,21 @@ export default function Team() {
                           {m.name}
                           {m.id === me?.id ? " (את/ה)" : ""}
                         </b>
-                        <input
+                        <CommitInput
+                          live={`members:${m.id}:title`}
                           className="titleinput"
-                          defaultValue={m.title ?? ""}
+                          value={m.title ?? ""}
                           placeholder="תפקיד"
-                          onBlur={(e) => e.target.value !== (m.title ?? "") && update(m, { title: e.target.value || undefined })}
+                          onCommit={(val) => update(m, { title: val || undefined })}
                         />
-                        <input
+                        <CommitInput
+                          live={`members:${m.id}:phone`}
                           className="titleinput"
                           dir="ltr"
                           style={{ textAlign: "right" }}
-                          defaultValue={m.phone ?? ""}
+                          value={m.phone ?? ""}
                           placeholder="טלפון (מוצג ללקוחות שלו)"
-                          onBlur={(e) => e.target.value !== (m.phone ?? "") && update(m, { phone: e.target.value || undefined })}
+                          onCommit={(val) => update(m, { phone: val || undefined })}
                         />
                       </div>
                     </div>
