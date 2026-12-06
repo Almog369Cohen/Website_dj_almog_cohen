@@ -10,8 +10,16 @@ export function makeGoogleMock(base = "https://google.test") {
   const U = { auth: base + "/o/oauth2/v2/auth", token: base + "/token", api: base + "/calendar/v3", revoke: base + "/revoke" };
   let clock = Date.parse("2026-12-01T08:00:00Z");
   let seq = 0, ver = 0, accessN = 0;
-  const cals = new Map<string, { id: string; summary: string; events: Map<string, MockEvent> }>();
-  cals.set("primary", { id: "primary", summary: "owner", events: new Map() });
+  type Cal = { id: string; summary: string; color: string; access: string; events: Map<string, MockEvent> };
+  const cals = new Map<string, Cal>();
+  // החשבון של רבר: יומן אישי (ראשי), ארבעת היומנים של העסק, ימי הולדת (קריאה בלבד)
+  const seedCal = (id: string, summary: string, color: string, access = "owner") => cals.set(id, { id, summary, color, access, events: new Map() });
+  seedCal("primary", "אלמוג (אישי)", "#9fe1e7");
+  seedCal("prod@group.calendar.google.com", "רבר הפקה", "#16a765");
+  seedCal("newc@group.calendar.google.com", "פגישה עם לקוח חדש", "#a47ae2");
+  seedCal("supp@group.calendar.google.com", "פגישת לקוח & ספק", "#4986e7");
+  seedCal("tour@group.calendar.google.com", "סבב אולמות\\פגישת לקוח", "#fad165");
+  seedCal("bday@group.v.calendar.google.com", "ימי הולדת", "#92e1c0", "reader");
   let refresh = "", access = "", accessValid = true, refreshRevoked = false, tokenEpoch = 0;
   const log: { method: string; path: string; query: string }[] = [];
   const writes = () => log.filter((l) => l.method !== "GET" && l.path.includes("/events")).length;
@@ -55,13 +63,9 @@ export function makeGoogleMock(base = "https://google.test") {
     const auth = new Headers(init.headers).get("authorization");
     if (!accessValid || auth !== `Bearer ${access}`) return json({ error: { code: 401, message: "Invalid Credentials" } }, 401);
     const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
-    // /calendars
-    if (parts[0] === "calendars" && parts.length === 1 && method === "POST") {
-      const b = JSON.parse(body) as Row;
-      const id = `cal${cals.size}@group.calendar.google.com`;
-      cals.set(id, { id, summary: String(b.summary), events: new Map() });
-      return json({ id, summary: b.summary, timeZone: b.timeZone });
-    }
+    if (parts[0] === "users" && parts[2] === "calendarList" && method === "GET")
+      return json({ items: [...cals.values()].map((c) => ({ id: c.id === "primary" ? "owner@example.com" : c.id, summary: c.summary, backgroundColor: c.color, accessRole: c.access, ...(c.id === "primary" ? { primary: true } : {}) })) });
+    if (parts[0] === "calendars" && parts.length === 1) return json({ error: { code: 403, message: "not allowed in test" } }, 403);
     const c = cal(parts[1] ?? "");
     if (!c) return json({ error: { code: 404, message: "Not Found" } }, 404);
     if (parts.length === 2 && method === "GET") return json({ id: c.id === "primary" ? "owner@example.com" : c.id, summary: c.summary, timeZone: "Asia/Jerusalem" });
@@ -84,6 +88,7 @@ export function makeGoogleMock(base = "https://google.test") {
       const more = offset + size < list.length;
       return json({ items: pageItems.map(strip), ...(more ? { nextPageToken: String(offset + size) } : { nextSyncToken: `s:${syncEpoch}:${seq}` }) });
     }
+    if (method !== "GET" && c.access === "reader") return json({ error: { code: 403, message: "Forbidden" } }, 403);
     if (parts.length === 3 && method === "POST") {
       const b = JSON.parse(body) as Row;
       const e = { id: "ev" + ++seq + Math.random().toString(36).slice(2, 6), status: "confirmed", ...b } as unknown as MockEvent;
@@ -125,7 +130,8 @@ export function makeGoogleMock(base = "https://google.test") {
       return access;
     },
     calendars: () => [...cals.values()],
-    sysCal: () => [...cals.values()].find((x) => x.summary === "רבר · מערכת"),
+    /** כל קריאה ל-API שנגעה ביומן הזה */
+    touched: (calId: string) => log.filter((l) => decodeURIComponent(l.path).startsWith(`/calendars/${calId}/`) || decodeURIComponent(l.path) === `/calendars/${calId}`),
     events: (calId: string) => [...(cal(calId)?.events.values() ?? [])].filter((e) => e.status !== "cancelled"),
     /** אדם עורך / יוצר / מוחק בגוגל */
     human: {

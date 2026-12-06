@@ -1,6 +1,5 @@
 import type { CalendarKind, DB, Settings } from "./types";
-import { DEFAULT_EXTRA_CATS, validGcalColor } from "../../supabase/functions/_shared/calCats";
-export { GCAL_COLORS } from "../../supabase/functions/_shared/calCats";
+import { DEFAULT_EXTRA_CATS } from "../../supabase/functions/_shared/calCats";
 
 export interface AgendaItem {
   key: string;
@@ -21,7 +20,16 @@ export interface AgendaItem {
  */
 export const CAL_COLORS = ["green", "violet", "orange", "blue", "red", "gold", "teal", "pink", "gray"] as const;
 export type CalColor = (typeof CAL_COLORS)[number];
-export interface CalendarCat { id: string; label: string; color: CalColor; /** הצבע בגוגל ("1".."11" / "default"): לסנכרון */ gcal_color_id?: string }
+export interface CalendarCat {
+  id: string;
+  label: string;
+  color: CalColor;
+  /** היומן ב-Google שהקטגוריה מסתנכרנת איתו (rever-gcal). בלי = לא מסונכרנת */
+  gcal_calendar_id?: string;
+  gcal_calendar_name?: string;
+  /** פגישה בקטגוריה בלי יומן משלה נכתבת ליומן של הקטגוריה הזו */
+  gcal_default?: boolean;
+}
 export const BUILTIN_CATS: CalendarCat[] = [
   { id: "event", label: "אירוע", color: "green" },
   { id: "meeting", label: "פגישה", color: "violet" },
@@ -44,8 +52,9 @@ export function sanitizeCats(raw: unknown): CalendarCat[] {
     const id = String(c?.id ?? fallback?.id ?? "").slice(0, 40);
     const label = String(c?.label ?? "").trim().slice(0, 50) || fallback?.label || "";
     const color = (CAL_COLORS as readonly string[]).includes(String(c?.color)) ? (c.color as CalColor) : fallback?.color || "gray";
-    const gcal = validGcalColor(c?.gcal_color_id);
-    return id && label ? { id, label, color, ...(gcal ? { gcal_color_id: gcal } : {}) } : null;
+    const cal = typeof c?.gcal_calendar_id === "string" && c.gcal_calendar_id.length <= 300 ? c.gcal_calendar_id : "";
+    const gcal = cal ? { gcal_calendar_id: cal, gcal_calendar_name: String(c?.gcal_calendar_name ?? "").slice(0, 100), ...(c?.gcal_default === true ? { gcal_default: true } : {}) } : {};
+    return id && label ? { id, label, color, ...gcal } : null;
   };
   const builtins = BUILTIN_CATS.map((b) => clean(list.find((c) => c?.id === b.id) ?? {}, b)!);
   const seen = new Set(builtins.map((b) => b.id));

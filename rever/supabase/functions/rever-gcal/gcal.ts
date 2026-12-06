@@ -5,9 +5,12 @@
 // הטוקן לא נשלח לדפדפן ולא נכתב ליומן. Client ID / Secret: מ-Edge secrets (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).
 //
 // סנכרון (כל 5 דקות מ-pg_cron + "סנכרן עכשיו"), בנעילה אחת:
-//  גוגל → מערכת: היומן הראשי + "רבר · מערכת", עם syncToken (410 = סנכרון מלא). אירוע = פריט ביומן (source=google),
-//    הקטגוריה לפי colorId (settings.calendar_cats). בוטל בגוגל = נמחק במערכת.
-//  מערכת → גוגל: פגישות שנוצרו במערכת ותאריכי חתונה של אירועים סגורים נכתבים ליומן "רבר · מערכת" בצבע הקטגוריה.
+//  אצל רבר כל סוג הוא יומן נפרד בחשבון: קטגוריה ↔ יומן (settings.calendar_cats[].gcal_calendar_id, נבחר בהגדרות).
+//  רק היומנים שנבחרו מסונכרנים; יומנים אישיים, ימי הולדת וכל השאר: לא נוגעים בהם בכלל.
+//  גוגל → מערכת: כל יומן מסונכרן עם syncToken משלו (410 = סנכרון מלא). אירוע = פריט ביומן (source=google)
+//    בקטגוריה של היומן. בוטל בגוגל = נמחק במערכת.
+//  מערכת → גוגל: פגישה נכתבת ליומן של הקטגוריה שלה (בלי יומן משלה: יומן ברירת המחדל, אם נבחר; אחרת לא לגוגל);
+//    תאריכי חתונה של אירועים סגורים ליומן של קטגוריית "אירוע" (ברירת מחדל: "רבר הפקה"). החלפת קטגוריה = עובר יומן.
 //    פריט שהגיע מגוגל ונערך / נמחק במערכת = מתעדכן / נמחק באותו יומן בגוגל.
 //  בלי לולאות: gcal_map שומר את ה-etag האחרון (שלנו או שראינו) ואת התוכן האחרון שסונכרן. אותו etag = לא נוגעים;
 //    אותו תוכן = לא כותבים. התנגשות (שני הצדדים השתנו מאז הסנכרון): המאוחר (updated) גובר, ונרשם בהיסטוריה.
@@ -16,13 +19,12 @@
 import { createRuntime, type Store } from "../rever-api/runtime.ts";
 import { deps } from "../rever-api/deps.ts";
 import { corsHeaders, officeTopicOf, type RealtimeOpts } from "../rever-api/handler.ts";
-import { gcalColorMap } from "../_shared/calCats.ts";
+import { DEFAULT_EXTRA_CATS, gcalCalMap, nearestCalColor, suggestCat } from "../_shared/calCats.ts";
 
 type Row = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
 type Client = any; // supabase-js (Deno) / מתאם pglite (בדיקות)
 
-export const SYS_CAL_NAME = "רבר · מערכת";
 export const SCOPE = "https://www.googleapis.com/auth/calendar";
 const TZ = "Asia/Jerusalem";
 const FULL_DAYS_BACK = 90; // סנכרון מלא: מ-90 יום אחורה
@@ -188,53 +190,90 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
 
   /* ───────── המרות ───────── */
   type Item = Row & { id: string };
-  /** אירוע בגוגל → שדות של פריט ביומן */
-  function fromEvent(e: Row, catOf: (c?: string) => string) {
+  /** אירוע בגוגל → שדות של פריט ביומן. הקטגוריה = הקטגוריה של היומן שהאירוע בו */
+  function fromEvent(e: Row, cat: string) {
     const s = (e.start ?? {}) as Row, en = (e.end ?? {}) as Row;
     const allDay = !!s.date;
     const start = allDay ? israelMidnight(String(s.date)) : iso(s.dateTime);
     const end = allDay ? (en.date ? israelMidnight(String(en.date)) : "") : iso(en.dateTime);
-    return { title: String(e.summary ?? "").slice(0, 300) || "(ללא כותרת)", start, ends_at: end || null, all_day: allDay, location: String(e.location ?? "").slice(0, 300) || null, cat: catOf(e.colorId ? String(e.colorId) : undefined) };
+    return { title: String(e.summary ?? "").slice(0, 300) || "(ללא כותרת)", start, ends_at: end || null, all_day: allDay, location: String(e.location ?? "").slice(0, 300) || null, cat };
   }
-  /** פריט ביומן → גוף אירוע בגוגל (גם הבסיס ל"התוכן שסונכרן") */
-  function itemBody(it: Row, colorOf: (c: string) => string | undefined): Row {
+  /** פריט ביומן → גוף אירוע בגוגל (גם הבסיס ל"התוכן שסונכרן"). בלי צבע: הצבע הוא של היומן */
+  function itemBody(it: Row): Row {
     const start = iso(it.start);
     const allDay = it.all_day === true || it.all_day === "TRUE";
     const endIso = iso(it.ends_at) && +new Date(iso(it.ends_at)) > +new Date(start) ? iso(it.ends_at) : new Date(+new Date(start) + (allDay ? 86400000 : 3600000)).toISOString();
-    const color = colorOf(String(it.cat || it.kind || "meeting"));
     return {
       summary: String(it.title ?? ""),
       location: it.location ? String(it.location) : "",
-      ...(color ? { colorId: color } : {}),
       start: allDay ? { date: israelDay(start) } : { dateTime: start, timeZone: TZ },
       end: allDay ? { date: israelDay(endIso) } : { dateTime: endIso, timeZone: TZ },
     };
   }
   /** תאריך חתונה של אירוע סגור → אירוע של יום שלם */
-  function leadBody(l: Row, colorOf: (c: string) => string | undefined): Row {
+  function leadBody(l: Row): Row {
     const day = String(l.event_date).slice(0, 10);
-    const color = colorOf("event");
     return {
       summary: `${l.event_type || "אירוע"}: ${l.name}`,
       location: l.venue ? String(l.venue) : "",
       description: `כרטיס האירוע במערכת: ${opts.siteUrl.replace(/\/$/, "")}/events/view?id=${encodeURIComponent(String(l.id))}`,
-      ...(color ? { colorId: color } : {}),
       start: { date: day },
       end: { date: nextDay(day) },
     };
   }
   const bodyHash = (b: Row) => sha(JSON.stringify(b));
+  const tokenKey = (cal: string) => "gcal_sync:" + sha("cal:" + cal).slice(0, 16);
+
+  /* ───────── היומנים בחשבון + הבחירה (יומן → קטגוריה) ───────── */
+  async function calendarList(cfg: Record<string, string>) {
+    const out: Row[] = [];
+    let page = "";
+    do {
+      const j = ok(await g(cfg, "GET", `/users/me/calendarList?maxResults=250${page ? "&pageToken=" + enc(page) : ""}`), "calendarList");
+      out.push(...((j.items as Row[]) ?? []));
+      page = String(j.nextPageToken ?? "");
+    } while (page);
+    return out.map((c) => ({ id: String(c.id), summary: String(c.summaryOverride ?? c.summary ?? ""), color: String(c.backgroundColor ?? ""), access: String(c.accessRole ?? ""), primary: !!c.primary }));
+  }
+  /**
+   * שמירת הבחירה בהגדרות (settings.calendar_cats): לכל קטגוריה היומן שלה (או בלי), השם והצבע של היומן.
+   * mapping: מזהה יומן → מזהה קטגוריה ("" = לא לסנכרן). defaultCat: לאן נכתבות פגישות בקטגוריה בלי יומן
+   */
+  async function saveMapping(cfg: Record<string, string>, mapping: Record<string, string>, defaultCat?: string) {
+    const cals = await calendarList(cfg);
+    const settingsRow = (await all("settings", "id,calendar_cats"))[0] ?? { id: "main" };
+    let cats: Row[] = [];
+    try {
+      cats = JSON.parse(String(settingsRow.calendar_cats || "[]"));
+    } catch {
+      cats = [];
+    }
+    if (!Array.isArray(cats) || !cats.length) cats = [{ id: "event", label: "אירוע", color: "green" }, { id: "meeting", label: "פגישה", color: "violet" }, { id: "followup", label: "פולואפ", color: "orange" }, ...DEFAULT_EXTRA_CATS];
+    const used = new Set<string>();
+    cats = cats.map((c) => {
+      const { gcal_calendar_id: _a, gcal_calendar_name: _b, gcal_default: _d, ...rest } = c;
+      void _a, _b, _d;
+      const cal = cals.find((x) => mapping[x.id] === c.id && !used.has(x.id) && (x.access === "owner" || x.access === "writer"));
+      if (!cal) return rest;
+      used.add(cal.id);
+      return { ...rest, color: nearestCalColor(cal.color), gcal_calendar_id: cal.id, gcal_calendar_name: cal.summary.slice(0, 100), ...(defaultCat === c.id ? { gcal_default: true } : {}) };
+    });
+    const { error } = await db.from("settings").update({ calendar_cats: JSON.stringify(cats) }).eq("id", String(settingsRow.id));
+    if (error) throw new Error(`settings: ${error.message}`);
+    return cats;
+  }
 
   /* ───────── הסנכרון ───────── */
   async function sync(trigger: string) {
     if (!(await db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: 120 })).data) return { busy: true };
-    const stats = { pulled: { created: 0, updated: 0, deleted: 0 }, pushed: { created: 0, updated: 0, deleted: 0 }, conflicts: [] as string[], trigger };
+    const stats = { pulled: { created: 0, updated: 0, deleted: 0 }, pushed: { created: 0, updated: 0, deleted: 0 }, conflicts: [] as string[], skipped: [] as string[], trigger };
     let cfg: Record<string, string> = {};
     try {
       cfg = await config();
       if (!cfg.SECRET) throw new GcalAuthError("לא מחובר ליומן Google");
       const settings = (await all("settings", "id,calendar_cats"))[0] ?? {};
-      const colors = gcalColorMap(String(settings.calendar_cats ?? ""));
+      const cm = gcalCalMap(String(settings.calendar_cats ?? ""));
+      const synced = new Set(cm.calendars);
       const items = new Map((await all("calendar_items", "id,kind,title,start,ends_at,location,lead_id,cat,gcal_id,row_rev,source,all_day,updated_at")).map((r) => [String(r.id), r as Item]));
       const leads = await all("leads", "id,name,event_type,status,event_date,venue,archived_at");
       const map = new Map((await all("gcal_map", "key,cal,gcal_id,etag,local_hash")).map((m) => [String(m.key), m]));
@@ -267,29 +306,27 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         stats.conflicts.push(text);
         if (it?.lead_id) await db.from("activities").insert({ id: deps.uuid(), lead_id: it.lead_id, kind: "note", text: "📅 " + text, at: now().toISOString() });
       };
-
-      // היומן של המערכת: קיים? אחרת נוצר (ו-מה שמופה ליומן הישן נמחק מהמיפוי)
-      let sysCal = cfg.gcal_sys_cal || "";
-      if (sysCal) {
-        const r = await g(cfg, "GET", `/calendars/${enc(sysCal)}`);
-        if (r.status === 404 || r.status === 410) sysCal = "";
-        else ok(r, "calendar");
-      }
-      if (!sysCal) {
-        const old = cfg.gcal_sys_cal;
-        sysCal = String(ok(await g(cfg, "POST", "/calendars", { summary: SYS_CAL_NAME, timeZone: TZ, description: "נוצר ומנוהל על ידי מערכת רבר. פגישות מהמערכת ותאריכי חתונה של אירועים סגורים" }), "create calendar").id);
-        for (const m of [...map.values()]) if (m.cal === old) await mapDel(String(m.key));
-        await setConfig({ gcal_sys_cal: sysCal, gcal_sync_sys: null });
-        cfg.gcal_sys_cal = sysCal;
-        delete cfg.gcal_sync_sys;
-      }
-
-      // ── גוגל → מערכת ──
       let localChanged = false;
-      for (const [cal, tokenKey] of [["primary", "gcal_sync_primary"], [sysCal, "gcal_sync_sys"]] as const) {
-        let token = cfg[tokenKey] || "";
+
+      // יומן שהפסיקו לסנכרן: מה שנמשך ממנו יוצא מהמערכת, והמיפוי נמחק. ביומן עצמו בגוגל לא נוגעים
+      for (const m of [...map.values()]) {
+        if (synced.has(String(m.cal))) continue;
+        const it = String(m.key).startsWith("item:") ? items.get(String(m.key).slice(5)) : undefined;
+        if (it && it.source === "google") {
+          await itemDel(it.id);
+          localChanged = true;
+        }
+        await mapDel(String(m.key));
+      }
+
+      // ── גוגל → מערכת: כל יומן מסונכרן, עם syncToken משלו ──
+      for (const cal of cm.calendars) {
+        const cat = cm.catOfCal(cal)!;
+        const tk = tokenKey(cal);
+        let token = cfg[tk] || "";
         let events: Row[] = [];
         let next = "";
+        let missing = false;
         const fullFrom = new Date(now().getTime() - FULL_DAYS_BACK * 86400000).toISOString();
         for (let round = 0; round < 2; round++) {
           events = [];
@@ -305,13 +342,21 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
               gone = true; // syncToken פג: סנכרון מלא
               break;
             }
+            if (r.status === 404 || r.status === 403) {
+              missing = true; // היומן נמחק / השיתוף הוסר
+              break;
+            }
             const j = ok(r, "events");
             events.push(...((j.items as Row[]) ?? []));
             page = String(j.nextPageToken ?? "");
             next = String(j.nextSyncToken ?? next);
           } while (page);
-          if (!gone) break;
+          if (!gone || missing) break;
           token = "";
+        }
+        if (missing) {
+          stats.skipped.push(cal);
+          continue;
         }
         const full = !token;
         const seen = new Set<string>();
@@ -340,7 +385,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
               localChanged = true;
               continue;
             }
-            const localEdited = bodyHash(itemBody(it, colors.colorOf)) !== m.local_hash;
+            const localEdited = bodyHash(itemBody(it)) !== m.local_hash;
             if (localEdited) {
               const googleLater = Date.parse(String(e.updated ?? 0)) > Date.parse(String(it.updated_at ?? 0));
               await conflict(it, `"${it.title}" השתנה גם ביומן Google וגם במערכת. נשמרה הגרסה ${googleLater ? "של Google" : "של המערכת"} (המאוחרת)`);
@@ -349,17 +394,18 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
                 continue;
               }
             }
-            const row = await itemSave(id, { ...fromEvent(e, colors.catOf), updated_at: String(e.updated ?? now().toISOString()) }, false);
-            await mapPut({ ...m, etag: String(e.etag ?? ""), local_hash: bodyHash(itemBody(row, colors.colorOf)) });
+            // פריט מהמערכת שנערך בגוגל: הקטגוריה שלו נשארת (אולי נכתב ליומן ברירת המחדל); מגוגל: הקטגוריה של היומן
+            const row = await itemSave(id, { ...fromEvent(e, it.source === "google" ? cat : String(it.cat || cat)), updated_at: String(e.updated ?? now().toISOString()) }, false);
+            await mapPut({ ...m, etag: String(e.etag ?? ""), local_hash: bodyHash(itemBody(row)) });
             stats.pulled.updated++;
             localChanged = true;
             continue;
           }
           if (cancelled) continue;
-          // אירוע חדש בגוגל (ביומן הראשי, או שמישהו הוסיף ידנית ליומן המערכת)
+          // אירוע חדש ביומן המסונכרן
           const id = "g" + sha(cal + "|" + gid).slice(0, 20);
-          const row = await itemSave(id, { kind: "meeting", ...fromEvent(e, colors.catOf), lead_id: null, source: "google", gcal_id: gid, updated_at: String(e.updated ?? now().toISOString()) }, !items.has(id));
-          await mapPut({ key: "item:" + id, cal, gcal_id: gid, etag: String(e.etag ?? ""), local_hash: bodyHash(itemBody(row, colors.colorOf)) });
+          const row = await itemSave(id, { kind: "meeting", ...fromEvent(e, cat), lead_id: null, source: "google", gcal_id: gid, updated_at: String(e.updated ?? now().toISOString()) }, !items.has(id));
+          await mapPut({ key: "item:" + id, cal, gcal_id: gid, etag: String(e.etag ?? ""), local_hash: bodyHash(itemBody(row)) });
           stats.pulled.created++;
           localChanged = true;
         }
@@ -376,26 +422,43 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           }
         }
         if (next) {
-          cfg[tokenKey] = next;
-          await setConfig({ [tokenKey]: next });
+          cfg[tk] = next;
+          await setConfig({ [tk]: next });
         }
       }
 
-      // ── מערכת → גוגל ──
+      // ── מערכת → גוגל: כל פריט ליומן של הקטגוריה שלו; תאריכי חתונה ליומן של "אירוע" ──
       const wanted = new Map<string, { cal: string; body: Row }>();
       for (const it of items.values()) {
         const m = map.get("item:" + it.id);
-        if (it.source === "google" && !m) continue; // הגיע מגוגל בלי מיפוי (לא אמור לקרות): לא משכפלים
-        wanted.set("item:" + it.id, { cal: m ? String(m.cal) : sysCal, body: itemBody(it, colors.colorOf) });
+        if (it.source === "google") {
+          if (m) wanted.set("item:" + it.id, { cal: String(m.cal), body: itemBody(it) }); // נשאר ביומן שהגיע ממנו
+          continue;
+        }
+        const cal = cm.calOfCat(String(it.cat || it.kind || "meeting"));
+        if (cal) wanted.set("item:" + it.id, { cal, body: itemBody(it) });
       }
-      for (const l of leads) {
-        if (l.status !== "won" || !l.event_date || l.archived_at) continue;
-        wanted.set("lead:" + l.id, { cal: sysCal, body: leadBody(l, colors.colorOf) });
+      const wedCal = cm.calOfCat("event");
+      if (wedCal) {
+        for (const l of leads) {
+          if (l.status !== "won" || !l.event_date || l.archived_at) continue;
+          wanted.set("lead:" + l.id, { cal: wedCal, body: leadBody(l) });
+        }
       }
+      const gDelete = async (m: Row) => {
+        const r = await g(cfg, "DELETE", `/calendars/${enc(String(m.cal))}/events/${enc(String(m.gcal_id))}`);
+        if (r.status >= 300 && r.status !== 404 && r.status !== 410) ok(r, "delete event");
+      };
       for (const [key, w] of wanted) {
-        const m = map.get(key);
+        let m = map.get(key);
         const h = bodyHash(w.body);
-        if (m && m.local_hash === h) continue; // בלי שינוי מאז הסנכרון האחרון
+        if (m && m.local_hash === h && m.cal === w.cal) continue; // בלי שינוי מאז הסנכרון האחרון
+        if (m && m.cal !== w.cal) {
+          // הקטגוריה הוחלפה: עובר ליומן של הקטגוריה החדשה (נמחק מהקודם, שגם הוא מסונכרן)
+          await gDelete(m);
+          await mapDel(key);
+          m = undefined;
+        }
         const body = { ...w.body, extendedProperties: { private: { rever: key } } };
         let res: Row | null = null;
         if (m) {
@@ -414,18 +477,17 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
             localChanged = true;
           }
         }
-        await mapPut({ key, cal: m && map.has(key) ? String(m.cal) : w.cal, gcal_id: String(res.id), etag: String(res.etag ?? ""), local_hash: h });
+        await mapPut({ key, cal: w.cal, gcal_id: String(res.id), etag: String(res.etag ?? ""), local_hash: h });
       }
-      // נמחק במערכת / האירוע כבר לא סגור / בלי תאריך / בארכיון = נמחק בגוגל
+      // נמחק במערכת / הקטגוריה כבר לא מסונכרנת / האירוע כבר לא סגור / בלי תאריך / בארכיון = נמחק בגוגל
       for (const m of [...map.values()]) {
         if (wanted.has(String(m.key))) continue;
-        const r = await g(cfg, "DELETE", `/calendars/${enc(String(m.cal))}/events/${enc(String(m.gcal_id))}`);
-        if (r.status >= 300 && r.status !== 404 && r.status !== 410) ok(r, "delete event");
+        await gDelete(m);
         await mapDel(String(m.key));
         stats.pushed.deleted++;
       }
 
-      await setConfig({ gcal_last_sync: now().toISOString(), gcal_last_result: JSON.stringify({ ...stats, conflicts: stats.conflicts.slice(0, 10) }), gcal_error: null });
+      await setConfig({ gcal_last_sync: now().toISOString(), gcal_last_result: JSON.stringify({ ...stats, conflicts: stats.conflicts.slice(0, 10) }), gcal_error: stats.skipped.length ? "יומן שנבחר לסנכרון לא נמצא בחשבון (נמחק או שהשיתוף הוסר). בחרו מחדש בהגדרות" : null });
       if (localChanged && opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: ["calendar_items"] }).catch(log);
       return { ok: true, ...stats };
     } catch (e) {
@@ -466,11 +528,25 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       await secretSet("gcal_refresh", await seal(String(j.refresh_token), cfg.SECRET));
       access = { token: String(j.access_token), exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 - 60000 };
       // חשבון אחר מזה שהיה מחובר: מתחילים מאפס (המיפוי שייך לחשבון הקודם)
-      const primary = ok(await g(cfg, "GET", "/calendars/primary"), "primary");
-      const account = sha("acct:" + String(primary.id));
+      const list = await calendarList(cfg); // גם לזיהוי החשבון (בלי לגעת ביומן האישי)
+      const account = sha("acct:" + String(list.find((c) => c.primary)?.id ?? list[0]?.id ?? ""));
       if (cfg.gcal_account && cfg.gcal_account !== account) {
         for (const row of await all("gcal_map", "key")) await db.from("gcal_map").delete().eq("key", String(row.key));
-        await setConfig({ gcal_sys_cal: null, gcal_sync_primary: null, gcal_sync_sys: null });
+        const stale = Object.keys(cfg).filter((k) => k.startsWith("gcal_sync:"));
+        await setConfig(Object.fromEntries(stale.map((k) => [k, null])));
+        await saveMapping(cfg, {}); // הבחירה הקודמת שייכת לחשבון הקודם
+      }
+      // עוד לא נבחרו יומנים: ברירת המחדל = ארבעת היומנים של רבר לפי השם (אפשר לשנות בהגדרות)
+      const settingsRow = (await all("settings", "id,calendar_cats"))[0] ?? {};
+      if (!gcalCalMap(String(settingsRow.calendar_cats ?? "")).calendars.length || (cfg.gcal_account && cfg.gcal_account !== account)) {
+        const cals = list;
+        const mapping: Record<string, string> = {};
+        const taken = new Set<string>();
+        for (const c of cals) {
+          const cat = suggestCat(c.summary);
+          if (cat && !taken.has(cat) && c.access !== "reader" && c.access !== "freeBusyReader") (mapping[c.id] = cat), taken.add(cat);
+        }
+        await saveMapping(cfg, mapping);
       }
       await setConfig({ gcal_account: account, gcal_connected_by: String(member.name), gcal_connected_at: now().toISOString(), gcal_error: null });
       sync("connect").catch(log); // סנכרון ראשון ברקע
@@ -502,7 +578,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     } catch {
       /* */
     }
-    return { ok: true, configured: !!(opts.clientId && opts.clientSecret), connected, connected_by: cfg.gcal_connected_by ?? null, connected_at: cfg.gcal_connected_at ?? null, last_sync: cfg.gcal_last_sync ?? null, last_result: last, error: cfg.gcal_error ?? null, calendar: SYS_CAL_NAME };
+    return { ok: true, configured: !!(opts.clientId && opts.clientSecret), connected, connected_by: cfg.gcal_connected_by ?? null, connected_at: cfg.gcal_connected_at ?? null, last_sync: cfg.gcal_last_sync ?? null, last_result: last, error: cfg.gcal_error ?? null };
   }
 
   /* ───────── HTTP ───────── */
@@ -539,6 +615,25 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         if (action === "gcal_connect") {
           if (!opts.clientId || !opts.clientSecret) return json({ error: "חסרים פרטי החיבור של Google (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET). ראו docs/GOOGLE-CALENDAR.md" });
           return json({ ok: true, url: connectUrl(a.me, a.cfg) });
+        }
+        if (action === "gcal_calendars") {
+          // היומנים בחשבון + מה נבחר לכל אחד (לבחירה בהגדרות). רק יומנים שאפשר לכתוב בהם ניתנים לסנכרון
+          const cals = await calendarList(a.cfg);
+          const settingsRow = (await all("settings", "id,calendar_cats"))[0] ?? {};
+          const cm = gcalCalMap(String(settingsRow.calendar_cats ?? ""));
+          return json({ ok: true, calendars: cals.map((c) => ({ id: c.id, summary: c.summary, color: c.color, primary: c.primary, writable: c.access === "owner" || c.access === "writer", cat: cm.catOfCal(c.id) ?? "", suggested: suggestCat(c.summary) ?? "" })) });
+        }
+        if (action === "gcal_map_save") {
+          const mapping = body.mapping && typeof body.mapping === "object" ? (body.mapping as Record<string, string>) : {};
+          const clean: Record<string, string> = {};
+          const cats = new Set<string>();
+          for (const [cal, cat] of Object.entries(mapping)) {
+            if (typeof cat !== "string" || !cat || cats.has(cat)) continue; // קטגוריה אחת ליומן, יומן אחד לקטגוריה
+            cats.add(cat);
+            clean[cal] = cat;
+          }
+          const cals = await saveMapping(a.cfg, clean, typeof body.default_cat === "string" ? body.default_cat : undefined);
+          return json({ ok: true, calendar_cats: cals });
         }
         if (action === "gcal_sync") {
           const r = await sync("manual");

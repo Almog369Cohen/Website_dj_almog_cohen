@@ -1,6 +1,7 @@
 /**
- * rever-gcal (סנכרון יומן Google) מול Postgres אמיתי (pglite) ו-Google מדומה (tests/gcal-mock.ts):
- * חיבור והרשאות, יצירה / עדכון / מחיקה בשני הכיוונים, syncToken, 410, טוקן שפג ורענון, התנגשות, ובלי לולאות.
+ * rever-gcal (סנכרון יומני Google) מול Postgres אמיתי (pglite) ו-Google מדומה (tests/gcal-mock.ts).
+ * אצל רבר כל סוג הוא יומן נפרד: קטגוריה ↔ יומן. מסונכרנים רק ארבעת יומני העסק; היומן האישי וימי ההולדת: לא נוגעים.
+ * חיבור והרשאות, יצירה / עדכון / מחיקה בשני הכיוונים, מעבר יומן, syncToken לכל יומן, 410, טוקן שפג, התנגשות, בלי לולאות.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,6 +16,7 @@ let n = 0;
 const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), console.log(`✓ ${++n}. ${name}`));
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.google.com", SUPP = "supp@group.calendar.google.com", TOUR = "tour@group.calendar.google.com", BDAY = "bday@group.v.calendar.google.com";
 
 (async () => {
   const pg = await freshPg();
@@ -41,31 +43,30 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     }
     throw new Error("sync busy");
   };
+  const cats = async () => JSON.parse((await q("select calendar_cats from settings"))[0].calendar_cats || "[]") as R[];
+  const untouched = () => {
+    assert.deepEqual(G.touched("primary"), [], "נגעו ביומן האישי");
+    assert.deepEqual(G.touched("owner@example.com"), [], "נגעו ביומן האישי");
+    assert.deepEqual(G.touched(BDAY), [], "נגעו בימי ההולדת");
+  };
 
   const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
   assert.ok((await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } })).ok);
   assert.ok((await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" })).ok);
   const arad = (await post({ action: "login", staff_id: "arad", pin: "3333" })).token;
-  // קטגוריות: צבע 3 = פגישה עם לקוח חדש, בלי צבע = משימות, 10 = אירוע, 5 = פגישה
-  const cats = [{ id: "event", label: "אירוע", color: "green", gcal_color_id: "10" }, { id: "meeting", label: "פגישה", color: "violet", gcal_color_id: "5" }, { id: "followup", label: "פולואפ", color: "orange" }, { id: "tasks", label: "משימות", color: "teal", gcal_color_id: "default" }, { id: "new_client", label: "פגישה עם לקוח חדש", color: "blue", gcal_color_id: "3" }];
-  const settings = (await post({ action: "load", token: gal })).db.settings[0];
-  assert.ok((await post({ action: "upsert", token: gal, table: "settings", row: { ...settings, calendar_cats: JSON.stringify(cats) }, base: settings })).ok);
+  // ביומנים בגוגל לפני החיבור: גם באישי ובימי ההולדת (שלא יסונכרנו)
+  G.human.create("primary", { summary: "רופא שיניים (אישי)", start: { dateTime: "2026-12-09T10:00:00Z" }, end: { dateTime: "2026-12-09T11:00:00Z" } });
+  G.human.create(BDAY, { summary: "יום הולדת לדנה", start: { date: "2026-12-14" }, end: { date: "2026-12-15" } });
 
   await ok("חיבור: רק מנהל (עובד צוות / בלי אסימון = נדחה); הכתובת לגוגל עם scope, offline, consent, redirect_uri מדויק ו-state חתום", async () => {
     assert.match((await gpost({ action: "gcal_connect", token: arad })).error, /רק מנהלים/);
     assert.equal((await gpost({ action: "gcal_connect", token: "bad" })).code, "auth");
-    assert.match((await gpost({ action: "gcal_sync", token: arad })).error, /רק מנהלים/);
-    const r = await gpost({ action: "gcal_connect", token: gal });
-    const u = new URL(r.url);
+    for (const action of ["gcal_sync", "gcal_calendars", "gcal_map_save", "gcal_disconnect"]) assert.match((await gpost({ action, token: arad })).error, /רק מנהלים/, action);
+    const u = new URL((await gpost({ action: "gcal_connect", token: gal })).url);
     assert.equal(u.origin + u.pathname, G.U.auth);
-    assert.equal(u.searchParams.get("client_id"), "cid");
-    assert.equal(u.searchParams.get("scope"), "https://www.googleapis.com/auth/calendar");
-    assert.equal(u.searchParams.get("access_type"), "offline");
-    assert.equal(u.searchParams.get("prompt"), "consent");
-    assert.equal(u.searchParams.get("redirect_uri"), "https://p.test/functions/v1/rever-gcal/auth/callback");
+    assert.deepEqual(["client_id", "scope", "access_type", "prompt", "redirect_uri"].map((k) => u.searchParams.get(k)), ["cid", "https://www.googleapis.com/auth/calendar", "offline", "consent", "https://p.test/functions/v1/rever-gcal/auth/callback"]);
     assert.match(String(u.searchParams.get("state")), /^[\w-]+\.[0-9a-f]{64}$/);
-    const st = await gpost({ action: "gcal_status", token: gal });
-    assert.deepEqual([st.connected, st.configured], [false, true]);
+    assert.deepEqual(((s) => [s.connected, s.configured])(await gpost({ action: "gcal_status", token: gal })), [false, true]);
   });
 
   let state = "";
@@ -73,149 +74,159 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const res = await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/auth/callback?" + new URLSearchParams(params), { method: "GET" }));
     return res.headers.get("location") ?? "";
   };
-  await ok("החזרה מגוגל: state מזויף / שונה = נדחה; תקין = refresh token נשמר מוצפן (לא בטקסט), חזרה להגדרות", async () => {
+  await ok("החזרה מגוגל: state מזויף = נדחה; תקין = refresh token מוצפן, וברירת המחדל: רק ארבעת יומני העסק (לא האישי, לא ימי הולדת), בצבע של כל יומן", async () => {
     state = new URL((await gpost({ action: "gcal_connect", token: gal })).url).searchParams.get("state")!;
     assert.match(await callback({ code: "good-code", state: state.slice(0, -2) + "00" }), /gcal=denied/);
     assert.match(await callback({ code: "good-code", state: "x.y" }), /gcal=denied/);
     assert.match(await callback({ error: "access_denied", state }), /gcal=cancelled/);
     assert.equal((await q("select count(*)::int c from app_secrets"))[0].c, 0);
-    // עובד צוות לא יכול להשתמש ב-state של מנהל שהורד: ה-state חתום על מזהה + גרסת הקוד של המנהל
-    const loc = await callback({ code: "good-code", state });
-    assert.equal(loc, "https://site.test/settings?gcal=connected");
+    assert.equal(await callback({ code: "good-code", state }), "https://site.test/settings?gcal=connected");
     const box = (await q("select value from app_secrets where key = 'gcal_refresh'"))[0].value as string;
     assert.match(box, /^v1\.[\w-]+\.[\w-]+$/);
-    assert.ok(!box.includes(G.refresh) && !box.includes("R-secret"));
-    await syncNow(); // הסנכרון הראשון (רץ ברקע אחרי החיבור)
-    const st = await gpost({ action: "gcal_status", token: gal });
-    assert.deepEqual([st.connected, st.connected_by], [true, "גל"]);
+    assert.ok(!box.includes("R-secret"));
+    await syncNow();
+    const c = await cats();
+    const calOf = (id: string) => c.find((x) => x.id === id)?.gcal_calendar_id;
+    assert.deepEqual(["event", "new_client", "supplier_client", "existing_client", "meeting", "tasks"].map(calOf), [PROD, NEWC, SUPP, TOUR, undefined, undefined]);
+    assert.deepEqual(["event", "new_client", "supplier_client", "existing_client"].map((id) => c.find((x) => x.id === id)!.color), ["green", "violet", "blue", "gold"]);
+    assert.equal(c.find((x) => x.id === "event")!.gcal_calendar_name, "רבר הפקה");
+    const list = (await gpost({ action: "gcal_calendars", token: gal })).calendars as R[];
+    assert.equal(list.length, 6);
+    assert.deepEqual(list.filter((x) => x.cat).map((x) => x.summary).sort(), ["סבב אולמות\\פגישת לקוח", "פגישה עם לקוח חדש", "פגישת לקוח & ספק", "רבר הפקה"].sort());
+    assert.equal(list.find((x) => x.summary === "ימי הולדת")!.writable, false);
+    assert.equal((await q("select count(*)::int c from calendar_items"))[0].c, 0); // האישי וימי ההולדת לא נכנסו
+    untouched();
   });
 
-  await ok("גוגל → מערכת: אירועים מהיומן הראשי נכנסים עם קטגוריה לפי colorId (בלי צבע = ברירת המחדל), יום שלם, source=google; נקישה לערוץ המשרד", async () => {
-    G.human.create("primary", { summary: "פגישה עם זוג חדש", colorId: "3", location: "המשרד", start: { dateTime: "2026-12-10T10:00:00+02:00" }, end: { dateTime: "2026-12-10T11:00:00+02:00" } });
-    G.human.create("primary", { summary: "סבב לוקיישנים", start: { date: "2026-12-12" }, end: { date: "2026-12-13" } });
-    G.human.create("primary", { summary: "משהו בצבע לא ממופה", colorId: "8", start: { dateTime: "2026-12-11T09:00:00Z" }, end: { dateTime: "2026-12-11T09:30:00Z" } });
+  await ok("גוגל → מערכת: כל יומן מסונכרן עם syncToken משלו; האירוע מקבל את הקטגוריה של היומן; יום שלם; נקישה לערוץ המשרד", async () => {
+    G.human.create(NEWC, { summary: "פגישה עם זוג חדש", location: "המשרד", start: { dateTime: "2026-12-10T10:00:00+02:00" }, end: { dateTime: "2026-12-10T11:00:00+02:00" } });
+    G.human.create(TOUR, { summary: "סבב אולמות עם מאיה", start: { date: "2026-12-12" }, end: { date: "2026-12-13" } });
+    G.human.create(SUPP, { summary: "צלם + זוג", colorId: "11", start: { dateTime: "2026-12-11T09:00:00Z" }, end: { dateTime: "2026-12-11T09:30:00Z" } });
+    G.human.create("primary", { summary: "עוד משהו אישי", start: { dateTime: "2026-12-10T18:00:00Z" }, end: { dateTime: "2026-12-10T19:00:00Z" } });
     pings.length = 0;
     const r = await syncNow();
     assert.equal(r.pulled.created, 3, JSON.stringify(r));
-    const items = await q("select * from calendar_items where source = 'google' order by title");
+    const items = await q("select * from calendar_items where source = 'google'");
     const by = (t: string) => items.find((i) => i.title === t)!;
     assert.deepEqual([by("פגישה עם זוג חדש").cat, by("פגישה עם זוג חדש").location, new Date(by("פגישה עם זוג חדש").start).toISOString()], ["new_client", "המשרד", "2026-12-10T08:00:00.000Z"]);
-    assert.deepEqual([by("סבב לוקיישנים").cat, by("סבב לוקיישנים").all_day, new Date(by("סבב לוקיישנים").start).toISOString()], ["tasks", true, israelMidnight("2026-12-12")]);
-    assert.equal(by("משהו בצבע לא ממופה").cat, "tasks"); // צבע לא ממופה = כמו בלי צבע (ברירת המחדל שסומנה)
-    assert.ok(G.sysCal(), 'היומן "רבר · מערכת" נוצר');
+    assert.deepEqual([by("סבב אולמות עם מאיה").cat, by("סבב אולמות עם מאיה").all_day, new Date(by("סבב אולמות עם מאיה").start).toISOString()], ["existing_client", true, israelMidnight("2026-12-12")]);
+    assert.equal(by("צלם + זוג").cat, "supplier_client"); // לפי היומן, לא לפי צבע האירוע
+    assert.ok(!items.some((i) => /אישי/.test(i.title)));
     assert.ok(pings.some((p) => p.topic.startsWith("office:") && p.payload.tables?.includes("calendar_items")));
-    assert.equal(G.events(G.sysCal()!.id).length, 0); // אירועים מגוגל לא משוכפלים ליומן המערכת
+    assert.equal((await q("select key from app_config where key like 'gcal_sync:%'")).length, 4);
+    untouched();
   });
 
-  await ok("מערכת → גוגל: פגישה שנוצרה במערכת ותאריך חתונה של אירוע סגור נכתבים ליומן המערכת, בצבע הקטגוריה", async () => {
+  await ok("מערכת → גוגל: פגישה נכתבת ליומן של הקטגוריה שלה; תאריך חתונה ל\"רבר הפקה\"; קטגוריה בלי יומן = לא לגוגל, עד שבוחרים ברירת מחדל", async () => {
     assert.ok((await post({ action: "upsert", token: arad, table: "calendar_items", row: { id: "c1", kind: "meeting", title: "פגישה: דנה ויוסי", start: "2026-12-15T16:00:00.000Z", cat: "new_client", location: "קפה" } })).ok);
+    assert.ok((await post({ action: "upsert", token: arad, table: "calendar_items", row: { id: "c3", kind: "meeting", title: "פגישה כללית", start: "2026-12-16T16:00:00.000Z", cat: "meeting" } })).ok);
     assert.ok((await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה ויוסי", phone: "050", status: "won", event_type: "חתונה", source: "אתר", event_date: "2027-06-20", venue: "גן ורדים", created_at: "2026-11-01T00:00:00Z" } })).ok);
-    const c1 = (await q("select source, updated_at from calendar_items where id = 'c1'"))[0];
-    assert.equal(c1.source, "system");
-    assert.ok(c1.updated_at);
-    const r = await syncNow();
+    let r = await syncNow();
     assert.equal(r.pushed.created, 2, JSON.stringify(r));
-    const sys = G.events(G.sysCal()!.id);
-    const meet = sys.find((e) => e.summary === "פגישה: דנה ויוסי")!;
-    assert.deepEqual([meet.colorId, meet.location, (meet.start as R).dateTime], ["3", "קפה", "2026-12-15T16:00:00.000Z"]);
-    const wed = sys.find((e) => e.summary === "חתונה: דנה ויוסי")!;
-    assert.deepEqual([wed.colorId, (wed.start as R).date, (wed.end as R).date, wed.location], ["10", "2027-06-20", "2027-06-21", "גן ורדים"]);
+    const meet = G.events(NEWC).find((e) => e.summary === "פגישה: דנה ויוסי")!;
+    assert.deepEqual([meet.location, (meet.start as R).dateTime, meet.colorId], ["קפה", "2026-12-15T16:00:00.000Z", undefined]); // הצבע = של היומן
+    const wed = G.events(PROD).find((e) => e.summary === "חתונה: דנה ויוסי")!;
+    assert.deepEqual([(wed.start as R).date, (wed.end as R).date, wed.location], ["2027-06-20", "2027-06-21", "גן ורדים"]);
     assert.match(String(wed.description), /site\.test\/events\/view\?id=L1/);
     assert.equal((await q("select gcal_id from calendar_items where id = 'c1'"))[0].gcal_id, meet.id);
-    assert.equal(G.events("primary").length, 3); // היומן הראשי לא קיבל כלום
+    assert.ok(![NEWC, SUPP, TOUR, PROD].some((c) => G.events(c).some((e) => e.summary === "פגישה כללית")));
+    const map = Object.fromEntries(((await gpost({ action: "gcal_calendars", token: gal })).calendars as R[]).map((c) => [c.id, c.cat]));
+    assert.ok((await gpost({ action: "gcal_map_save", token: gal, mapping: map, default_cat: "new_client" })).ok);
+    r = await syncNow();
+    assert.equal(r.pushed.created, 1);
+    assert.ok(G.events(NEWC).some((e) => e.summary === "פגישה כללית"));
+    untouched();
   });
 
-  await ok("בלי לולאה: סנכרון נוסף בלי שינויים = אפס כתיבות לגוגל ואפס שינויים במערכת; משתמש ב-syncToken", async () => {
+  await ok("בלי לולאה: סנכרון נוסף בלי שינויים = אפס כתיבות לגוגל ואפס שינויים במערכת; כל קריאה עם syncToken", async () => {
     const w = G.writes();
     const rev = await q("select id, row_rev from calendar_items order by id");
     const r = await syncNow();
     assert.deepEqual([r.pulled, r.pushed], [{ created: 0, updated: 0, deleted: 0 }, { created: 0, updated: 0, deleted: 0 }]);
     assert.equal(G.writes(), w);
     assert.deepEqual(await q("select id, row_rev from calendar_items order by id"), rev);
-    const lists = G.log.filter((l) => l.method === "GET" && l.path.endsWith("/events")).slice(-2);
+    const lists = G.log.filter((l) => l.method === "GET" && l.path.endsWith("/events")).slice(-4);
+    assert.equal(lists.length, 4);
     assert.ok(lists.every((l) => l.query.includes("syncToken=")), JSON.stringify(lists));
   });
 
-  await ok("עדכון בגוגל → במערכת (בלי לכתוב חזרה); עריכה במערכת של פריט מגוגל → מתעדכן ביומן הראשי, ואז שקט", async () => {
-    const ev = G.events("primary").find((e) => e.summary === "פגישה עם זוג חדש")!;
+  await ok("עדכון בגוגל → במערכת (בלי לכתוב חזרה); עריכה במערכת של פריט מגוגל → מתעדכן באותו יומן, ואז שקט", async () => {
+    const ev = G.events(NEWC).find((e) => e.summary === "פגישה עם זוג חדש")!;
     G.advance(60000);
-    G.human.edit("primary", ev.id, { summary: "פגישה עם זוג חדש (הוזז)", start: { dateTime: "2026-12-10T12:00:00+02:00" }, end: { dateTime: "2026-12-10T13:00:00+02:00" } });
+    G.human.edit(NEWC, ev.id, { summary: "פגישה עם זוג חדש (הוזז)", start: { dateTime: "2026-12-10T12:00:00+02:00" }, end: { dateTime: "2026-12-10T13:00:00+02:00" } });
     let w = G.writes();
     let r = await syncNow();
     assert.equal(r.pulled.updated, 1);
     assert.equal(G.writes(), w);
     const local = (await q("select * from calendar_items where gcal_id = $1", [ev.id]))[0];
     assert.deepEqual([local.title, new Date(local.start).toISOString()], ["פגישה עם זוג חדש (הוזז)", "2026-12-10T10:00:00.000Z"]);
-    // במערכת: משנים מקום
-    const db = (await post({ action: "load", token: arad })).db;
-    const it = db.calendar_items.find((x: R) => x.id === local.id);
+    const it = (await post({ action: "load", token: arad })).db.calendar_items.find((x: R) => x.id === local.id);
     assert.ok((await post({ action: "upsert", token: arad, table: "calendar_items", row: { ...it, location: "זום" }, base: it })).ok);
-    assert.equal((await q("select source from calendar_items where id = $1", [local.id]))[0].source, "google"); // המקור לא משתנה מהדפדפן
+    assert.equal((await q("select source from calendar_items where id = $1", [local.id]))[0].source, "google");
     w = G.writes();
     r = await syncNow();
     assert.equal(r.pushed.updated, 1);
     assert.equal(G.writes(), w + 1);
-    assert.equal(G.events("primary").find((e) => e.id === ev.id)!.location, "זום");
+    assert.equal(G.events(NEWC).find((e) => e.id === ev.id)!.location, "זום");
     w = G.writes();
-    r = await syncNow();
+    await syncNow();
     assert.equal(G.writes(), w);
-    assert.equal(r.pulled.updated, 0);
   });
 
-  await ok("עריכה ומחיקה במערכת → בגוגל; אירוע שכבר לא סגור → תאריך החתונה נמחק מגוגל", async () => {
-    const db = (await post({ action: "load", token: gal })).db;
-    const c1 = db.calendar_items.find((x: R) => x.id === "c1");
-    assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { ...c1, title: "פגישה: דנה ויוסי (אישור)" }, base: c1 })).ok);
+  await ok("החלפת קטגוריה במערכת = האירוע עובר ליומן של הקטגוריה החדשה; עריכה ומחיקה במערכת → בגוגל; אירוע שכבר לא סגור → החתונה נמחקת", async () => {
+    let db = (await post({ action: "load", token: gal })).db;
+    let c1 = db.calendar_items.find((x: R) => x.id === "c1");
+    assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { ...c1, cat: "supplier_client", title: "פגישה: דנה ויוסי + צלם" }, base: c1 })).ok);
     await syncNow();
-    assert.ok(G.events(G.sysCal()!.id).some((e) => e.summary === "פגישה: דנה ויוסי (אישור)"));
+    assert.ok(!G.events(NEWC).some((e) => e.summary?.startsWith("פגישה: דנה ויוסי")));
+    assert.ok(G.events(SUPP).some((e) => e.summary === "פגישה: דנה ויוסי + צלם"));
+    const w = G.writes();
+    await syncNow();
+    assert.equal(G.writes(), w);
+    db = (await post({ action: "load", token: gal })).db;
+    c1 = db.calendar_items.find((x: R) => x.id === "c1");
+    assert.equal(c1.cat, "supplier_client");
     assert.ok((await post({ action: "remove", token: gal, table: "calendar_items", id: "c1" })).ok);
     const L1 = db.leads.find((x: R) => x.id === "L1");
     assert.ok((await post({ action: "upsert", token: gal, table: "leads", row: { ...L1, status: "lost" }, base: L1 })).ok);
     const r = await syncNow();
     assert.equal(r.pushed.deleted, 2);
-    assert.equal(G.events(G.sysCal()!.id).length, 0);
-    assert.equal((await q("select count(*)::int c from gcal_map where key in ('item:c1', 'lead:L1')"))[0].c, 0);
+    assert.ok(!G.events(SUPP).some((e) => e.summary?.startsWith("פגישה: דנה")));
+    assert.equal(G.events(PROD).length, 0);
   });
 
-  await ok("מחיקה בגוגל → נמחק במערכת; אירוע שנוסף ידנית ליומן המערכת בגוגל → נכנס", async () => {
-    const ev = G.events("primary").find((e) => e.summary === "סבב לוקיישנים")!;
-    G.human.cancel("primary", ev.id);
-    const sys = G.sysCal()!.id;
-    G.human.create(sys, { summary: "נוסף בגוגל ליומן המערכת", start: { dateTime: "2026-12-20T10:00:00Z" }, end: { dateTime: "2026-12-20T11:00:00Z" } });
+  await ok("מחיקה בגוגל → נמחק במערכת; אירוע חדש ביומן \"פגישת לקוח & ספק\" → נכנס בקטגוריה שלו", async () => {
+    const ev = G.events(TOUR).find((e) => e.summary === "סבב אולמות עם מאיה")!;
+    G.human.cancel(TOUR, ev.id);
+    G.human.create(SUPP, { summary: "די ג'יי + זוג", start: { dateTime: "2026-12-20T10:00:00Z" }, end: { dateTime: "2026-12-20T11:00:00Z" } });
     const r = await syncNow();
     assert.deepEqual([r.pulled.deleted, r.pulled.created], [1, 1]);
     assert.equal((await q("select count(*)::int c from calendar_items where gcal_id = $1", [ev.id]))[0].c, 0);
-    assert.equal((await q("select source from calendar_items where title = 'נוסף בגוגל ליומן המערכת'"))[0].source, "google");
-    const w = G.writes();
-    await syncNow();
-    assert.equal(G.writes(), w);
+    assert.equal((await q("select cat from calendar_items where title = $1", ["די ג'יי + זוג"]))[0].cat, "supplier_client");
   });
 
   await ok("התנגשות: שני הצדדים שינו מאז הסנכרון. המאוחר גובר (פעם המערכת, פעם גוגל), ונרשם בהיסטוריה של הליד", async () => {
     assert.ok((await post({ action: "upsert", token: gal, table: "leads", row: { id: "L2", name: "מאיה", phone: "052", status: "meeting", event_type: "חתונה", source: "אתר", created_at: "2026-11-01T00:00:00Z" } })).ok);
-    assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: "c2", kind: "meeting", title: "פגישה: מאיה", start: "2026-12-18T10:00:00.000Z", lead_id: "L2" } })).ok);
+    assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: "c2", kind: "meeting", title: "פגישה: מאיה", start: "2026-12-18T10:00:00.000Z", lead_id: "L2", cat: "existing_client" } })).ok);
     await syncNow();
-    const sys = G.sysCal()!.id;
     const gid = (await q("select gcal_id from calendar_items where id = 'c2'"))[0].gcal_id as string;
-    // (א) גוגל שינה קודם (שעון גוגל בעבר), המערכת אחר כך = המערכת גוברת
+    assert.ok(G.events(TOUR).some((e) => e.id === gid));
     G.setClock(new Date(Date.now() - 3600000).toISOString());
-    G.human.edit(sys, gid, { summary: "שינוי בגוגל" });
+    G.human.edit(TOUR, gid, { summary: "שינוי בגוגל" });
     let it = (await post({ action: "load", token: gal })).db.calendar_items.find((x: R) => x.id === "c2");
     assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { ...it, title: "שינוי במערכת" }, base: it })).ok);
     let r = await syncNow();
     assert.equal(r.conflicts.length, 1);
     assert.match(r.conflicts[0], /המערכת/);
-    assert.equal(G.events(sys).find((e) => e.id === gid)!.summary, "שינוי במערכת");
-    assert.equal((await q("select title from calendar_items where id = 'c2'"))[0].title, "שינוי במערכת");
-    // (ב) המערכת שינתה קודם, גוגל אחר כך (שעון גוגל בעתיד) = גוגל גובר
+    assert.equal(G.events(TOUR).find((e) => e.id === gid)!.summary, "שינוי במערכת");
     it = (await post({ action: "load", token: gal })).db.calendar_items.find((x: R) => x.id === "c2");
     assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { ...it, title: "שוב במערכת" }, base: it })).ok);
     G.setClock(new Date(Date.now() + 3600000).toISOString());
-    G.human.edit(sys, gid, { summary: "שוב בגוגל" });
+    G.human.edit(TOUR, gid, { summary: "שוב בגוגל" });
     r = await syncNow();
     assert.equal(r.conflicts.length, 1);
     assert.match(r.conflicts[0], /Google/);
-    assert.equal((await q("select title from calendar_items where id = 'c2'"))[0].title, "שוב בגוגל");
+    assert.deepEqual(((x) => [x.title, x.cat])((await q("select title, cat from calendar_items where id = 'c2'"))[0]), ["שוב בגוגל", "existing_client"]);
     const acts = await q("select text from activities where lead_id = 'L2'");
     assert.equal(acts.filter((a) => /^📅 .*השתנה גם ביומן Google וגם במערכת/.test(a.text)).length, 2);
     const w = G.writes();
@@ -223,83 +234,90 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.deepEqual([G.writes(), r.conflicts.length], [w, 0]);
   });
 
-  await ok("תאריך חתונה: המערכת קובעת. שינוי / מחיקה בגוגל נכתבים מחדש", async () => {
+  await ok("תאריך חתונה: המערכת קובעת. שינוי / מחיקה ב\"רבר הפקה\" נכתבים מחדש", async () => {
     const L1 = (await post({ action: "load", token: gal })).db.leads.find((x: R) => x.id === "L1");
     assert.ok((await post({ action: "upsert", token: gal, table: "leads", row: { ...L1, status: "won" }, base: L1 })).ok);
     await syncNow();
-    const sys = G.sysCal()!.id;
-    const wed = G.events(sys).find((e) => e.summary === "חתונה: דנה ויוסי")!;
-    G.human.edit(sys, wed.id, { start: { date: "2027-07-01" }, end: { date: "2027-07-02" } });
+    const wed = G.events(PROD).find((e) => e.summary === "חתונה: דנה ויוסי")!;
+    G.human.edit(PROD, wed.id, { start: { date: "2027-07-01" }, end: { date: "2027-07-02" } });
     await syncNow();
-    assert.equal((G.events(sys).find((e) => e.id === wed.id)!.start as R).date, "2027-06-20");
+    assert.equal((G.events(PROD).find((e) => e.id === wed.id)!.start as R).date, "2027-06-20");
     assert.equal((await q("select event_date::text d from leads where id = 'L1'"))[0].d, "2027-06-20");
-    G.human.cancel(sys, wed.id);
+    G.human.cancel(PROD, wed.id);
     await syncNow();
-    assert.ok(G.events(sys).some((e) => e.summary === "חתונה: דנה ויוסי" && e.id !== wed.id));
+    assert.ok(G.events(PROD).some((e) => e.summary === "חתונה: דנה ויוסי" && e.id !== wed.id));
   });
 
-  await ok("410 (syncToken פג): סנכרון מלא בלי כפילויות; אירוע שנמחק בגוגל בזמן הזה נמחק גם במערכת; עם דפים", async () => {
+  await ok("410 (syncToken פג): סנכרון מלא בלי כפילויות; אירוע שנמחק בזמן הזה נמחק במערכת; עם דפים", async () => {
     const before = (await q("select count(*)::int c from calendar_items"))[0].c;
-    const ev = G.events("primary")[0];
-    G.human.purge("primary", ev.id); // מחיקה שלא תופיע ברשימת שינויים
+    const ev = G.events(SUPP).find((e) => e.summary === "צלם + זוג")!;
+    G.human.purge(SUPP, ev.id);
     G.invalidateSyncTokens();
     G.setPageSize(1);
     const r = await syncNow();
     G.setPageSize(250);
     assert.equal(r.pulled.deleted, 1, JSON.stringify(r));
     assert.equal((await q("select count(*)::int c from calendar_items"))[0].c, before - 1);
-    assert.equal((await q("select count(*)::int c from calendar_items where gcal_id = $1", [ev.id]))[0].c, 0);
     const w = G.writes();
     await syncNow();
     assert.equal(G.writes(), w);
   });
 
-  await ok("טוקן גישה שפג: מרענן עם ה-refresh token וממשיך. refresh שבוטל = שגיאה ברורה במצב, בלי לחשוף טוקן", async () => {
+  await ok("יומן שמפסיקים לסנכרן: מה שנמשך ממנו יוצא מהמערכת, ובגוגל לא נוגעים בו יותר", async () => {
+    const map = Object.fromEntries(((await gpost({ action: "gcal_calendars", token: gal })).calendars as R[]).map((c) => [c.id, c.cat]));
+    map[TOUR] = "";
+    const touringBefore = G.events(TOUR).length;
+    assert.ok((await gpost({ action: "gcal_map_save", token: gal, mapping: map, default_cat: "new_client" })).ok);
+    const calls = G.touched(TOUR).length;
+    const r = await syncNow();
+    assert.ok(r.ok);
+    assert.equal(G.touched(TOUR).length, calls); // אפס קריאות ליומן שלא מסונכרן
+    assert.equal(G.events(TOUR).length, touringBefore); // שום אירוע שם לא נמחק
+    assert.equal((await q("select count(*)::int c from calendar_items where source = 'google' and cat = 'existing_client'"))[0].c, 0);
+    assert.equal((await cats()).find((c) => c.id === "existing_client")!.gcal_calendar_id, undefined);
+    untouched();
+  });
+
+  await ok("טוקן גישה שפג: מרענן וממשיך. refresh שבוטל = שגיאה ברורה במצב, בלי לחשוף טוקן", async () => {
     G.expireAccess();
     const t0 = G.tokenCalls.length;
-    G.human.create("primary", { summary: "אחרי תפוגה", start: { dateTime: "2026-12-22T10:00:00Z" }, end: { dateTime: "2026-12-22T11:00:00Z" } });
+    G.human.create(NEWC, { summary: "אחרי תפוגה", start: { dateTime: "2026-12-22T10:00:00Z" }, end: { dateTime: "2026-12-22T11:00:00Z" } });
     const r = await syncNow();
     assert.ok(r.ok, JSON.stringify(r));
     assert.equal(G.tokenCalls.slice(t0).filter((x) => x === "refresh_token").length, 1);
     assert.equal((await q("select count(*)::int c from calendar_items where title = 'אחרי תפוגה'"))[0].c, 1);
     G.revokeRefresh();
     G.expireAccess();
-    const bad = await syncNow();
-    assert.match(bad.error, /פג או בוטל/);
-    const st = await gpost({ action: "gcal_status", token: gal });
-    assert.match(st.error, /פג או בוטל/);
+    assert.match((await syncNow()).error, /פג או בוטל/);
+    assert.match((await gpost({ action: "gcal_status", token: gal })).error, /פג או בוטל/);
   });
 
-  await ok("cron: סוד שגוי = 401; נכון = סנכרון. ניתוק: מבטל בגוגל ומוחק את הטוקן", async () => {
+  await ok("cron: סוד שגוי = 401; נכון = סנכרון. חיבור מחדש לאותו חשבון שומר את הבחירה. ניתוק: מבטל בגוגל ומוחק את הטוקן", async () => {
     assert.equal((await gpost({}, "/cron")).status, 401);
-    const bad = await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/cron", { method: "POST", headers: { "x-cron-secret": "nope" } }));
-    assert.equal(bad.status, 401);
-    // חיבור מחדש (ה-refresh הקודם בוטל)
+    assert.equal((await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/cron", { method: "POST", headers: { "x-cron-secret": "nope" } }))).status, 401);
     state = new URL((await gpost({ action: "gcal_connect", token: gal })).url).searchParams.get("state")!;
     assert.match(await callback({ code: "good-code", state }), /gcal=connected/);
     await syncNow();
-    const cron = await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/cron", { method: "POST", headers: { "x-cron-secret": "cron-secret-xyz" } }));
-    const cj = await cron.json();
+    assert.equal((await cats()).find((c) => c.id === "existing_client")!.gcal_calendar_id, undefined);
+    assert.equal((await cats()).find((c) => c.id === "new_client")!.gcal_calendar_id, NEWC);
+    const cj = await (await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/cron", { method: "POST", headers: { "x-cron-secret": "cron-secret-xyz" } }))).json();
     assert.ok(cj.ok, JSON.stringify(cj));
-    const refresh = G.refresh;
-    assert.ok((await gpost({ action: "gcal_disconnect", token: arad })).error); // עובד צוות לא מנתק
     assert.ok((await gpost({ action: "gcal_disconnect", token: gal })).ok);
     assert.equal((await q("select count(*)::int c from app_secrets"))[0].c, 0);
     assert.equal((await gpost({ action: "gcal_status", token: gal })).connected, false);
-    assert.ok(refresh && G.tokenCalls.length);
   });
 
-  await ok("הטוקנים לא מופיעים באף תשובה (סטטוס, סנכרון, חיבור, שגיאות), לא ב-app_config ולא בטעינה של המערכת", async () => {
-    const all = responses.join("\n");
-    assert.ok(!/R-secret-|"A-\d+"|access_token|refresh_token/.test(all), "טוקן דלף בתשובה");
-    const cfg = JSON.stringify(await q("select * from app_config"));
-    assert.ok(!/R-secret-|A-\d/.test(cfg));
-    const load = JSON.stringify(await post({ action: "load", token: gal }));
-    assert.ok(!/R-secret-|app_secrets|gcal_refresh/.test(load));
+  await ok("לאורך כל הבדיקה: היומן האישי וימי ההולדת לא נגעו; הטוקנים לא מופיעים באף תשובה, ב-app_config או בטעינה", async () => {
+    untouched();
+    assert.equal(G.events("primary").length, 2);
+    assert.equal(G.events(BDAY).length, 1);
+    assert.ok(!/R-secret-|"A-\d+"|access_token|refresh_token/.test(responses.join("\n")), "טוקן דלף בתשובה");
+    assert.ok(!/R-secret-|A-\d/.test(JSON.stringify(await q("select * from app_config"))));
+    assert.ok(!/R-secret-|app_secrets|gcal_refresh/.test(JSON.stringify(await post({ action: "load", token: gal }))));
   });
 
   assert.deepEqual(errors, []);
-  console.log(`כל ${n} בדיקות סנכרון יומן Google עברו`);
+  console.log(`כל ${n} בדיקות סנכרון יומני Google עברו`);
 })().catch((e) => {
   console.error("✗", e);
   process.exit(1);

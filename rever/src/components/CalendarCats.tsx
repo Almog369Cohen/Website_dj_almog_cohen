@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { BUILTIN_CATS, CAL_COLORS, GCAL_COLORS, MAX_CATS, calendarCats, sanitizeCats, type CalendarCat } from "@/lib/agenda";
+import { BUILTIN_CATS, CAL_COLORS, MAX_CATS, calendarCats, sanitizeCats, type CalendarCat } from "@/lib/agenda";
 import { uid } from "@/lib/format";
 import { Modal } from "./ui";
 
@@ -24,21 +24,11 @@ export function CategoriesModal({ onClose }: { onClose(): void }) {
                 <button key={col} type="button" role="radio" aria-checked={c.color === col} aria-label={COLOR_NAMES[col]} className={"sw c-" + col + (c.color === col ? " on" : "")} onClick={() => set(i, { color: col })} />
               ))}
             </div>
-            <select
-              className="gcal-color"
-              value={c.gcal_color_id ?? ""}
-              aria-label={`הצבע ביומן Google ל${c.label}`}
-              title="הצבע של האירוע ביומן Google (לסנכרון)"
-              onChange={(e) => set(i, { gcal_color_id: e.target.value || undefined })}
-            >
-              <option value="">גוגל: —</option>
-              <option value="default">גוגל: בלי צבע (ברירת המחדל)</option>
-              {GCAL_COLORS.map((g) => (
-                <option key={g.id} value={g.id}>
-                  גוגל: {g.name}
-                </option>
-              ))}
-            </select>
+            {c.gcal_calendar_id && (
+              <span className="muted" style={{ fontSize: 12 }} title="מסונכרן עם יומן Google (בוחרים בהגדרות → חיבור יומן Google)">
+                ↔ {c.gcal_calendar_name || "יומן Google"}
+              </span>
+            )}
             {builtin(c.id) ? (
               <span className="muted" style={{ fontSize: 12 }}>קבועה</span>
             ) : (
@@ -55,7 +45,7 @@ export function CategoriesModal({ onClose }: { onClose(): void }) {
         </button>
       )}
       <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
-        פריט שהקטגוריה שלו נמחקה חוזר לצבע של הסוג שלו (פגישה / אירוע / פולואפ). &quot;גוגל&quot; = הצבע של האירוע ביומן Google: אירוע שמגיע מגוגל בצבע הזה נכנס לקטגוריה, ופגישה מהמערכת נכתבת לגוגל בצבע הזה.
+        פריט שהקטגוריה שלו נמחקה חוזר לצבע של הסוג שלו (פגישה / אירוע / פולואפ). ↔ = הקטגוריה מסונכרנת עם יומן ב-Google (הבחירה בהגדרות → &quot;חיבור יומן Google&quot;).
       </p>
       <div className="mfoot">
         <button

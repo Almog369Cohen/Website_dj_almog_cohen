@@ -1,52 +1,78 @@
 /**
- * קטגוריות היומן ↔ צבעי Google Calendar. משותף: מסך היומן (src/lib/agenda.ts) והסנכרון (rever-gcal).
- * gcal_color_id: מזהה הצבע של אירוע בגוגל ("1".."11"), או "default" = אירוע בלי צבע (צבע ברירת המחדל של היומן).
+ * קטגוריות היומן ↔ יומנים ב-Google. אצל רבר כל סוג הוא יומן נפרד בחשבון (לכל יומן צבע משלו):
+ * קטגוריה מסונכרנת = gcal_calendar_id (היומן), והצבע נלקח מ-backgroundColor של היומן.
+ * משותף: מסך היומן (src/lib/agenda.ts) והסנכרון (rever-gcal).
  */
-export const GCAL_COLORS: { id: string; name: string; hex: string }[] = [
-  { id: "1", name: "לבנדר", hex: "#7986cb" },
-  { id: "2", name: "מרווה", hex: "#33b679" },
-  { id: "3", name: "ענבים", hex: "#8e24aa" },
-  { id: "4", name: "פלמינגו", hex: "#e67c73" },
-  { id: "5", name: "בננה", hex: "#f6bf26" },
-  { id: "6", name: "מנדרינה", hex: "#f4511e" },
-  { id: "7", name: "טווס", hex: "#039be5" },
-  { id: "8", name: "גרפיט", hex: "#616161" },
-  { id: "9", name: "אוכמניות", hex: "#3f51b5" },
-  { id: "10", name: "בזיליקום", hex: "#0b8043" },
-  { id: "11", name: "עגבנייה", hex: "#d50000" },
-];
-export const validGcalColor = (v: unknown) => (typeof v === "string" && (v === "default" || GCAL_COLORS.some((c) => c.id === v)) ? v : undefined);
+export const CAL_PALETTE: Record<string, string> = { green: "#16a34a", violet: "#7c3aed", orange: "#ea580c", blue: "#2563eb", red: "#dc2626", gold: "#ca8a04", teal: "#0d9488", pink: "#db2777", gray: "#6b7280" };
 
-/** הקטגוריות של רבר (כמו הצבעים שהם כבר משתמשים בהם בגוגל). מתווספות כשעוד לא נשמרו קטגוריות. המיפוי לצבע: בהגדרות */
+/** #rrggbb → גוון (0-360), רוויה ובהירות (0-1) */
+function hsl(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (!d) return { h: 0, s: 0, l };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s, l };
+}
+/** הצבע הקרוב ביותר בפלטה של המערכת לצבע של יומן בגוגל (#rrggbb), לפי גוון (כמו שהעין רואה) */
+export function nearestCalColor(hex: unknown): string {
+  const m = typeof hex === "string" ? hex.match(/^#?([0-9a-f]{6})$/i) : null;
+  if (!m) return "gray";
+  const c = hsl("#" + m[1]);
+  if (c.s < 0.18 || c.l > 0.93 || c.l < 0.08) return "gray";
+  let best = "gray", dist = Infinity;
+  for (const [name, h] of Object.entries(CAL_PALETTE)) {
+    if (name === "gray") continue;
+    const p = hsl(h);
+    const dh = Math.min(Math.abs(c.h - p.h), 360 - Math.abs(c.h - p.h));
+    const d = dh + Math.abs(c.l - p.l) * 40;
+    if (d < dist) (dist = d), (best = name);
+  }
+  return best;
+}
+
+/** הקטגוריות של רבר (כמו היומנים שלהם בגוגל). מתווספות כשעוד לא נשמרו קטגוריות */
 export const DEFAULT_EXTRA_CATS = [
-  { id: "tasks", label: "משימות", color: "teal" },
   { id: "new_client", label: "פגישה עם לקוח חדש", color: "violet" },
-  { id: "supplier_client", label: "פגישה של ספק עם לקוח", color: "blue" },
-  { id: "existing_client", label: "פגישה שלנו עם לקוח קיים / סבב לוקיישנים", color: "gold" },
+  { id: "supplier_client", label: "פגישת לקוח & ספק", color: "blue" },
+  { id: "existing_client", label: "סבב אולמות\\פגישת לקוח", color: "gold" },
+  { id: "tasks", label: "משימות", color: "teal" },
 ];
 
-/** מהגדרות: מזהה קטגוריה ← צבע בגוגל, ולהפך (לסנכרון) */
-export function gcalColorMap(calendarCatsJson?: string) {
-  let list: { id?: unknown; gcal_color_id?: unknown }[] = [];
+/** ברירת המחדל אחרי החיבור: ארבעת היומנים של רבר לפי השם. יומנים אחרים (אישיים, ימי הולדת) = לא לסנכרן */
+export function suggestCat(summary: unknown): string | null {
+  const s = String(summary ?? "");
+  if (/רבר\s*הפק/.test(s)) return "event"; // תאריכי חתונה נכתבים ליומן של "אירוע"
+  if (/לקוח\s*חדש/.test(s)) return "new_client";
+  if (/ספק/.test(s)) return "supplier_client";
+  if (/סבב|אולמות/.test(s)) return "existing_client";
+  return null;
+}
+
+export interface CatCal { id: string; gcal_calendar_id?: string; gcal_calendar_name?: string; gcal_default?: boolean }
+/** מההגדרות: יומן ← קטגוריה, וקטגוריה ← יומן לכתיבה (בלי יומן משלה: יומן ברירת המחדל לפגישות, אם נבחר) */
+export function gcalCalMap(calendarCatsJson?: string) {
+  let list: CatCal[] = [];
   try {
     const x = JSON.parse(calendarCatsJson || "[]");
-    if (Array.isArray(x)) list = x;
+    if (Array.isArray(x)) list = x.filter((c) => c && typeof c.id === "string");
   } catch {
     /* ריק */
   }
-  const toColor = new Map<string, string>();
-  const toCat = new Map<string, string>();
+  const calToCat = new Map<string, string>();
+  const catToCal = new Map<string, string>();
   for (const c of list) {
-    const id = typeof c?.id === "string" ? c.id : "";
-    const color = validGcalColor(c?.gcal_color_id);
-    if (!id || !color) continue;
-    toColor.set(id, color);
-    if (!toCat.has(color)) toCat.set(color, id);
+    const cal = typeof c.gcal_calendar_id === "string" && c.gcal_calendar_id ? c.gcal_calendar_id : "";
+    if (!cal || calToCat.has(cal)) continue;
+    calToCat.set(cal, c.id);
+    catToCal.set(c.id, cal);
   }
+  const def = list.find((c) => c.gcal_default && catToCal.has(c.id));
   return {
-    /** צבע אירוע בגוגל לקטגוריה (undefined = בלי צבע) */
-    colorOf: (cat: string) => (toColor.get(cat) && toColor.get(cat) !== "default" ? toColor.get(cat) : undefined),
-    /** קטגוריה לצבע אירוע מגוגל. בלי צבע = הקטגוריה שסומנה "ברירת מחדל", אחרת "פגישה" */
-    catOf: (colorId?: string) => (colorId && toCat.get(colorId)) || toCat.get("default") || "meeting",
+    /** היומנים שמסונכרנים (וכל השאר: לא נוגעים) */
+    calendars: [...calToCat.keys()],
+    catOfCal: (cal: string) => calToCat.get(cal),
+    /** לאיזה יומן נכתב פריט בקטגוריה הזו. undefined = לא נכתב לגוגל */
+    calOfCat: (cat: string) => catToCal.get(cat) ?? (def ? catToCal.get(def.id) : undefined),
   };
 }
