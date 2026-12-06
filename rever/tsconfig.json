@@ -38,6 +38,8 @@
   ],
   "exclude": [
     "node_modules",
-    "supabase/functions/rever-api/index.ts"
+    "supabase/functions/rever-api/index.ts",
+    "supabase/functions/rever-mcp/index.ts",
+    "supabase/functions/rever-gcal/index.ts"
   ]
 }

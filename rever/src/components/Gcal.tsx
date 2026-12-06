@@ -1,0 +1,260 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { onServer, sheetsToken, sheetsUrl, fetchWithTimeout } from "@/lib/repo";
+import { useStore } from "@/lib/store";
+import { relDay } from "@/lib/format";
+import { calendarCats } from "@/lib/agenda";
+
+/** הכתובת של rever-gcal: לצד rever-api באותו פרויקט */
+const gcalUrl = () => sheetsUrl()?.replace(/\/rever-api\/?$/, "/rever-gcal") ?? null;
+
+interface GcalStatus {
+  configured: boolean;
+  connected: boolean;
+  connected_by?: string | null;
+  connected_at?: string | null;
+  last_sync?: string | null;
+  last_result?: { pulled: Record<string, number>; pushed: Record<string, number>; conflicts: string[] } | null;
+  error?: string | null;
+}
+interface GCal { id: string; summary: string; color: string; primary: boolean; writable: boolean; cat: string; suggested: string }
+
+export async function gcalCall<T = Record<string, unknown>>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const url = gcalUrl();
+  if (!url) throw new Error("אין חיבור לשרת");
+  const r = await fetchWithTimeout(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, token: sheetsToken.get(), ...payload }) }, 60000);
+  const j = await r.json().catch(() => ({ error: "תקלה זמנית. נסו שוב בעוד רגע" }));
+  if (j.error) throw new Error(j.error);
+  return j as T;
+}
+
+const summary = (r: GcalStatus["last_result"]) => {
+  if (!r) return "";
+  const n = (o: Record<string, number>) => (o.created ?? 0) + (o.updated ?? 0) + (o.deleted ?? 0);
+  return `מגוגל: ${n(r.pulled)} שינויים · לגוגל: ${n(r.pushed)} שינויים${r.conflicts?.length ? ` · ${r.conflicts.length} התנגשויות` : ""}`;
+};
+
+/** הגדרות → "🔗 חיבור יומן Google" (מנהלים, במערכת האמיתית): מצב, סנכרון אחרון, סנכרן עכשיו, ניתוק */
+export function GcalSettings() {
+  const { me, toast, refreshAll } = useStore();
+  const [st, setSt] = useState<GcalStatus | null>(null);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const load = useCallback(async () => {
+    try {
+      setSt(await gcalCall<GcalStatus>("gcal_status"));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    if (!onServer() || me?.role !== "admin") return;
+    load();
+    const back = new URLSearchParams(window.location.search).get("gcal");
+    if (back) {
+      const msg: Record<string, string> = { connected: "יומן Google חובר ✓ הסנכרון הראשון רץ עכשיו", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב" };
+      toast(msg[back] ?? back);
+      window.history.replaceState(null, "", window.location.pathname);
+      if (back === "connected") setTimeout(load, 4000);
+    }
+  }, [me?.role, load, toast]);
+  if (!onServer() || me?.role !== "admin") return null;
+  const run = async (what: string, fn: () => Promise<void>) => {
+    setBusy(what);
+    setErr("");
+    try {
+      await fn();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setBusy("");
+    load();
+  };
+  return (
+    <div className="card" style={{ marginBottom: 20 }}>
+      <h2>🔗 חיבור יומן Google</h2>
+      {!st ? (
+        <p className="muted">{err || "טוען…"}</p>
+      ) : (
+        <>
+          <p className="muted" style={{ fontSize: 13.5 }}>
+            סנכרון בשני הכיוונים כל 5 דקות, רק עם היומנים שבוחרים כאן: כל יומן ב-Google = קטגוריה במערכת (בצבע של היומן). פגישה מהמערכת נכתבת ליומן של הקטגוריה שלה, ותאריכי חתונה של אירועים סגורים ליומן של &quot;אירוע&quot;. יומנים שלא נבחרו (אישיים, ימי הולדת): לא נוגעים בהם.
+          </p>
+          <div className="field">
+            <span>מצב</span>
+            <b>{st.connected ? `✅ מחובר${st.connected_by ? ` (חיבר/ה: ${st.connected_by}${st.connected_at ? `, ${relDay(st.connected_at, false)}` : ""})` : ""}` : "לא מחובר"}</b>
+          </div>
+          {st.connected && (
+            <div className="field">
+              <span>סנכרון אחרון</span>
+              <b>{st.last_sync ? relDay(st.last_sync) : "עוד לא"}</b>
+            </div>
+          )}
+          {st.connected && st.last_result && <div className="muted" style={{ fontSize: 13 }}>{summary(st.last_result)}</div>}
+          {st.error && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{st.error}</div>}
+          {!st.configured && <div className="banner" style={{ marginTop: 8 }}>חסרים פרטי החיבור של Google בשרת (מדריך: docs/GOOGLE-CALENDAR.md).</div>}
+          {err && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
+          {st.connected && <GcalCalendars onSaved={load} />}
+          <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
+            {!st.connected ? (
+              <button
+                className="btn pri"
+                disabled={!st.configured || !!busy}
+                onClick={() =>
+                  run("connect", async () => {
+                    const r = await gcalCall<{ url: string }>("gcal_connect");
+                    window.location.href = r.url; // לגוגל, ובחזרה להגדרות
+                  })
+                }
+              >
+                {busy === "connect" ? "פותח את Google…" : "חיבור יומן Google"}
+              </button>
+            ) : (
+              <>
+                <button
+                  className="btn pri"
+                  disabled={!!busy}
+                  onClick={() =>
+                    run("sync", async () => {
+                      await gcalCall("gcal_sync");
+                      await refreshAll();
+                      toast("היומן סונכרן ✓");
+                    })
+                  }
+                >
+                  {busy === "sync" ? "מסנכרן…" : "🔄 סנכרן עכשיו"}
+                </button>
+                <button
+                  className="btn danger"
+                  disabled={!!busy}
+                  onClick={() => {
+                    if (!confirm("לנתק את יומן Google? הסנכרון ייעצר. מה שכבר ביומנים נשאר.")) return;
+                    run("disconnect", async () => {
+                      await gcalCall("gcal_disconnect");
+                      toast("יומן Google נותק");
+                    });
+                  }}
+                >
+                  ניתוק
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** במסך היומן: "🔄 סנכרן עכשיו" (מנהלים, במערכת האמיתית, כשיש חיבור) */
+export function GcalSyncButton() {
+  const { me, toast, refreshAll } = useStore();
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (onServer() && me?.role === "admin") gcalCall<GcalStatus>("gcal_status").then((s) => setConnected(s.connected), () => {});
+  }, [me?.role]);
+  if (!connected) return null;
+  return (
+    <button
+      className="btn"
+      disabled={busy}
+      title="סנכרון עם יומן Google"
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await gcalCall("gcal_sync");
+          await refreshAll();
+          toast("היומן סונכרן עם Google ✓");
+        } catch (e) {
+          toast((e as Error).message);
+        }
+        setBusy(false);
+      }}
+    >
+      {busy ? "מסנכרן…" : "🔄 גוגל"}
+    </button>
+  );
+}
+
+/** אחרי החיבור: היומנים בחשבון, ולכל אחד קטגוריה או "לא לסנכרן". ברירת מחדל: ארבעת היומנים של רבר */
+function GcalCalendars({ onSaved }: { onSaved(): void }) {
+  const { settings, toast, refreshAll } = useStore();
+  const cats = calendarCats(settings);
+  const [cals, setCals] = useState<GCal[] | null>(null);
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [def, setDef] = useState(cats.find((c) => c.gcal_default)?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    gcalCall<{ calendars: GCal[] }>("gcal_calendars").then(
+      (r) => {
+        setCals(r.calendars);
+        setPick(Object.fromEntries(r.calendars.map((c) => [c.id, c.cat])));
+      },
+      (e) => setErr((e as Error).message),
+    );
+  }, []);
+  if (err) return <div className="banner err" style={{ marginTop: 8 }}>{err}</div>;
+  if (!cals) return <p className="muted">טוען את היומנים…</p>;
+  const usedBy = (cat: string, except: string) => Object.entries(pick).some(([id, c]) => c === cat && id !== except);
+  const mapped = cats.filter((c) => Object.values(pick).includes(c.id));
+  return (
+    <div className="gcal-cals" style={{ marginTop: 12 }}>
+      <h3 style={{ fontSize: 15, margin: "0 0 6px" }}>היומנים בחשבון</h3>
+      {cals.map((c) => (
+        <div key={c.id} className="field gcal-cal">
+          <span className="row" style={{ gap: 8 }}>
+            <i className="gcal-dot" style={{ background: c.color || "#999" }} aria-hidden="true" />
+            {c.summary}
+            {c.primary && <small className="muted">(ראשי)</small>}
+          </span>
+          <select
+            value={pick[c.id] ?? ""}
+            disabled={!c.writable}
+            aria-label={`קטגוריה ליומן ${c.summary}`}
+            title={c.writable ? "" : "יומן לקריאה בלבד: לא ניתן לסנכרן"}
+            onChange={(e) => setPick((p) => ({ ...p, [c.id]: e.target.value }))}
+          >
+            <option value="">לא לסנכרן</option>
+            {cats.map((k) => (
+              <option key={k.id} value={k.id} disabled={usedBy(k.id, c.id)}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      <div className="field">
+        <span>פגישה בקטגוריה בלי יומן נכתבת ל:</span>
+        <select value={mapped.some((m) => m.id === def) ? def : ""} onChange={(e) => setDef(e.target.value)} aria-label="יומן ברירת מחדל לפגישות">
+          <option value="">לא לגוגל</option>
+          {mapped.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="muted" style={{ fontSize: 12.5 }}>תאריכי חתונה של אירועים סגורים נכתבים ליומן של &quot;{cats.find((k) => k.id === "event")?.label ?? "אירוע"}&quot;.</p>
+      <button
+        className="btn pri sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await gcalCall("gcal_map_save", { mapping: pick, default_cat: def || undefined });
+            await refreshAll();
+            toast("היומנים נשמרו. הסנכרון הבא ישתמש בבחירה החדשה");
+            onSaved();
+          } catch (e) {
+            setErr((e as Error).message);
+          }
+          setBusy(false);
+        }}
+      >
+        {busy ? "שומר…" : "שמירת היומנים"}
+      </button>
+    </div>
+  );
+}

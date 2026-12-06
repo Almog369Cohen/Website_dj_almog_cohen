@@ -18,12 +18,17 @@ export function CategoriesModal({ onClose }: { onClose(): void }) {
       <div className="catlist">
         {list.map((c, i) => (
           <div key={c.id} className="catrow">
-            <input value={c.label} maxLength={30} aria-label="שם הקטגוריה" onChange={(e) => set(i, { label: e.target.value })} />
+            <input value={c.label} maxLength={50} aria-label="שם הקטגוריה" onChange={(e) => set(i, { label: e.target.value })} />
             <div className="swatches" role="radiogroup" aria-label={`צבע ל${c.label}`}>
               {CAL_COLORS.map((col) => (
                 <button key={col} type="button" role="radio" aria-checked={c.color === col} aria-label={COLOR_NAMES[col]} className={"sw c-" + col + (c.color === col ? " on" : "")} onClick={() => set(i, { color: col })} />
               ))}
             </div>
+            {c.gcal_calendar_id && (
+              <span className="muted" style={{ fontSize: 12 }} title="מסונכרן עם יומן Google (בוחרים בהגדרות → חיבור יומן Google)">
+                ↔ {c.gcal_calendar_name || "יומן Google"}
+              </span>
+            )}
             {builtin(c.id) ? (
               <span className="muted" style={{ fontSize: 12 }}>קבועה</span>
             ) : (
@@ -39,7 +44,9 @@ export function CategoriesModal({ onClose }: { onClose(): void }) {
           + קטגוריה
         </button>
       )}
-      <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>פריט שהקטגוריה שלו נמחקה חוזר לצבע של הסוג שלו (פגישה / אירוע / פולואפ).</p>
+      <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
+        פריט שהקטגוריה שלו נמחקה חוזר לצבע של הסוג שלו (פגישה / אירוע / פולואפ). ↔ = הקטגוריה מסונכרנת עם יומן ב-Google (הבחירה בהגדרות → &quot;חיבור יומן Google&quot;).
+      </p>
       <div className="mfoot">
         <button
           className="btn pri"

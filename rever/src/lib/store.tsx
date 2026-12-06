@@ -1,4 +1,5 @@
 "use client";
+import { handlingOf } from "./leadSheet";
 import type { CardLoad } from "./repo";
 import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
 import { sameValue } from "./merge";
@@ -500,7 +501,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setStatus = useCallback(
     async (lead: Lead, status: LeadStatus) => {
       if (lead.status === status) return;
-      await updateLead(lead, { status });
+      // סטאטוס הטיפול (כמו בגיליון) הולך יחד: פגישה ביומן = "נקבעה פגישה" וכו'
+      await updateLead(lead, { status, handling_status: handlingOf({ status }) || undefined });
       await log(lead.id, "status", `סטטוס שונה ל"${statusLabel(status)}"`);
     },
     [updateLead, log],

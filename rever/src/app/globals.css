@@ -616,3 +616,34 @@ a.sup-row{text-decoration:none}
 
 /* לשוניות כרטיס האירוע בטלפון: שבירת שורה (כל הלשוניות גלויות, בלי גלילה נסתרת) */
 @media (max-width:640px){.ev-tabs{flex-wrap:wrap;white-space:normal;overflow:visible;gap:4px 2px}.ev-tabs .tab{padding:8px 10px;font-size:14px}}
+
+/* ---- לידים כמו בגיליון: טבלה (מחשב) / כרטיסים (טלפון), ושדות הגיליון בכרטיס הליד ---- */
+.sheet-wrap{overflow:auto;max-height:calc(100vh - 230px)}
+.sheet-tbl{width:max-content;min-width:100%;font-size:14px}
+.sheet-tbl th{position:sticky;top:0;z-index:2}
+.sheet-tbl td,.sheet-tbl th{white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;padding:10px 12px}
+.sheet-tbl .pin{position:sticky;right:0;z-index:1;background:#fff;box-shadow:-1px 0 0 var(--line)}
+.sheet-tbl th.pin{z-index:3;background:#fafbfc}
+.sheet-tbl tr.click:hover td.pin{background:#fafbfc}
+.sheet-tbl .inline-select{font-size:14px;max-width:220px}
+.lead-cards{display:none}
+.lead-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;display:grid;gap:6px}
+.lead-card b{font-size:16px}
+.clip2{font-size:13.5px;color:#3b414d;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:720px){.sheet-wrap{display:none}.lead-cards{display:block}}
+.sheetfields{display:grid;grid-template-columns:1fr;gap:0}
+.sheetfields .sf{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line2);font-size:15px}
+.sheetfields .sf-l{color:var(--muted);font-size:14px}
+.sheetfields .sf.wide{align-items:start}
+.sheetfields .sf input,.sheetfields .sf textarea{width:100%;border:1px solid transparent;border-radius:8px;padding:6px 8px;background:transparent;font:inherit}
+.sheetfields .sf input:hover,.sheetfields .sf textarea:hover{border-color:var(--line)}
+.sheetfields .sf input:focus,.sheetfields .sf textarea:focus{border-color:var(--text);background:#fff;outline:none}
+.sheetfields .sf textarea{resize:vertical;min-height:38px}
+.sheetfields .inline-select{text-align:right}
+.sheetfields .sf-sub{font-size:14px;color:var(--muted);margin:14px 0 2px;font-weight:600}
+.inline-date{border:1px solid transparent;border-radius:8px;padding:6px 8px;background:transparent;font:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:5px 10px;border-radius:16px;border:1px solid var(--line);background:#fff;font-size:13px}
+.chip.on{background:var(--text);color:#fff;border-color:var(--text)}
+@media (max-width:600px){.sheetfields .sf{grid-template-columns:1fr;gap:4px}}
+.gcal-dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}.gcal-cal select{max-width:220px}

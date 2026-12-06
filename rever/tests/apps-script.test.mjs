@@ -437,11 +437,12 @@ ok("עבודה במקביל על רשימות: שתי הוספות נשמרות;
   assert.match(r4.notice, /^גל עדכן את זה עכשיו/);
   assert.equal(P().updated_by, "ארד");
 });
-ok("יומן: קטגוריה, שעת סיום ומזהה גוגל נשמרים; קטגוריות היומן בהגדרות רק למנהל", () => {
+ok("יומן: קטגוריה ושעת סיום נשמרות; מזהה גוגל ומקור נקבעים בשרת (לא מהדפדפן); קטגוריות היומן בהגדרות רק למנהל", () => {
   const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
   assert.ok(call({ action: "upsert", token: arad, table: "calendar_items", row: { id: "C7", kind: "meeting", title: "סיור", start: "2027-01-01T10:00:00.000Z", ends_at: "2027-01-01T11:30:00.000Z", cat: "k1", gcal_id: "g1" } }).ok);
   const c = ctx.readTable_("calendar_items").find((x) => x.id === "C7");
-  assert.deepEqual([c.ends_at, c.cat, c.gcal_id], ["2027-01-01T11:30:00.000Z", "k1", "g1"]);
+  assert.deepEqual([c.ends_at, c.cat, c.gcal_id || "", c.source], ["2027-01-01T11:30:00.000Z", "k1", "", "system"]);
+  assert.ok(c.updated_at);
   const cats = JSON.stringify([{ id: "k1", label: "חזרות", color: "teal" }]);
   const st = ctx.readTable_("settings")[0];
   assert.match(call({ action: "upsert", token: arad, table: "settings", row: { ...st, calendar_cats: cats } }).error, /מנהלים/);

@@ -11,4 +11,6 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 // Realtime: "נקישה" לערוץ של כרטיס אחרי שמירה (realtime.ts). בלי SUPABASE_ANON_KEY: בלי Realtime (הרענון הרגיל נשאר)
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const realtime = anon ? makeRealtime(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, anon) : undefined;
-Deno.serve(makeHandler(db, source, console.error, { devOrigins: Deno.env.get("REVER_DEV_ORIGINS") === "1", realtime }));
+// כתובת חיבור ה-AI (rever-mcp), להצגה למנהל כשהוא יוצר מפתח
+const mcpUrl = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "") + "/functions/v1/rever-mcp";
+Deno.serve(makeHandler(db, source, console.error, { devOrigins: Deno.env.get("REVER_DEV_ORIGINS") === "1", realtime, mcpUrl }));

@@ -1,4 +1,5 @@
 import type { CalendarKind, DB, Settings } from "./types";
+import { DEFAULT_EXTRA_CATS } from "../../supabase/functions/_shared/calCats";
 
 export interface AgendaItem {
   key: string;
@@ -11,6 +12,7 @@ export interface AgendaItem {
   cat: string; // מזהה קטגוריית הצבע
   lead_id?: string;
   item_id?: string; // אם הגיע מטבלת calendar_items (ניתן לעריכה)
+  src?: "google" | "system"; // תווית: "מגוגל" / "מהמערכת"
 }
 
 /* ───────── קטגוריות צבע ─────────
@@ -18,7 +20,16 @@ export interface AgendaItem {
  */
 export const CAL_COLORS = ["green", "violet", "orange", "blue", "red", "gold", "teal", "pink", "gray"] as const;
 export type CalColor = (typeof CAL_COLORS)[number];
-export interface CalendarCat { id: string; label: string; color: CalColor }
+export interface CalendarCat {
+  id: string;
+  label: string;
+  color: CalColor;
+  /** היומן ב-Google שהקטגוריה מסתנכרנת איתו (rever-gcal). בלי = לא מסונכרנת */
+  gcal_calendar_id?: string;
+  gcal_calendar_name?: string;
+  /** פגישה בקטגוריה בלי יומן משלה נכתבת ליומן של הקטגוריה הזו */
+  gcal_default?: boolean;
+}
 export const BUILTIN_CATS: CalendarCat[] = [
   { id: "event", label: "אירוע", color: "green" },
   { id: "meeting", label: "פגישה", color: "violet" },
@@ -32,15 +43,18 @@ export function calendarCats(settings?: Pick<Settings, "calendar_cats">): Calend
   try {
     raw = JSON.parse(settings?.calendar_cats || "[]");
   } catch {}
+  if (!Array.isArray(raw) || !raw.length) raw = DEFAULT_EXTRA_CATS; // עוד לא נשמרו: הקטגוריות של רבר
   return sanitizeCats(raw);
 }
 export function sanitizeCats(raw: unknown): CalendarCat[] {
   const list = Array.isArray(raw) ? raw : [];
   const clean = (c: Record<string, unknown>, fallback?: CalendarCat): CalendarCat | null => {
     const id = String(c?.id ?? fallback?.id ?? "").slice(0, 40);
-    const label = String(c?.label ?? "").trim().slice(0, 30) || fallback?.label || "";
+    const label = String(c?.label ?? "").trim().slice(0, 50) || fallback?.label || "";
     const color = (CAL_COLORS as readonly string[]).includes(String(c?.color)) ? (c.color as CalColor) : fallback?.color || "gray";
-    return id && label ? { id, label, color } : null;
+    const cal = typeof c?.gcal_calendar_id === "string" && c.gcal_calendar_id.length <= 300 ? c.gcal_calendar_id : "";
+    const gcal = cal ? { gcal_calendar_id: cal, gcal_calendar_name: String(c?.gcal_calendar_name ?? "").slice(0, 100), ...(c?.gcal_default === true ? { gcal_default: true } : {}) } : {};
+    return id && label ? { id, label, color, ...gcal } : null;
   };
   const builtins = BUILTIN_CATS.map((b) => clean(list.find((c) => c?.id === b.id) ?? {}, b)!);
   const seen = new Set(builtins.map((b) => b.id));
@@ -128,10 +142,11 @@ export function agendaItems(db: DB): AgendaItem[] {
       sub: [c.kind === "meeting" ? "פגישה" : c.kind === "event" ? "אירוע" : "תזכורת", c.location, l?.event_type].filter(Boolean).join(" · "),
       start: c.start,
       end: c.ends_at,
-      allDay: false,
+      allDay: !!c.all_day,
       cat: c.cat || c.kind,
       lead_id: c.lead_id,
       item_id: c.id,
+      src: c.source === "google" ? "google" : "system",
     });
   }
   for (const l of db.leads) {
@@ -145,6 +160,7 @@ export function agendaItems(db: DB): AgendaItem[] {
         allDay: true,
         cat: "event",
         lead_id: l.id,
+        src: "system",
       });
     }
     if (!["won", "lost"].includes(l.status) && l.next_followup) {
@@ -167,3 +183,6 @@ export function agendaItems(db: DB): AgendaItem[] {
   }
   return out.sort((a, b) => +new Date(a.start) - +new Date(b.start));
 }
+
+/** "מגוגל" / "מהמערכת" (לתווית ולטולטיפ) */
+export const srcLabel = (a: Pick<AgendaItem, "src">) => (a.src === "google" ? "מגוגל" : "מהמערכת");

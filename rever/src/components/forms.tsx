@@ -1,4 +1,5 @@
 "use client";
+import { H_LOST, H_WON } from "@/lib/leadSheet";
 import { LiveText } from "./ui";
 import Link from "next/link";
 import { useState } from "react";
@@ -220,6 +221,11 @@ export function CalendarModal({
   const [err, setErr] = useState("");
   return (
     <Modal title={item ? "עריכת פריט ביומן" : "הוספה ליומן"} onClose={onClose}>
+      {item && (
+        <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
+          {item.source === "google" ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google" : "מהמערכת"}
+        </div>
+      )}
       <form
         className="form"
         onSubmit={async (e) => {
@@ -337,7 +343,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           if (busy) return;
           setBusy(true);
           setErr("");
-          const patch: Partial<Lead> = { status: "won", event_date: date || undefined, assigned_to: owner || undefined };
+          const patch: Partial<Lead> = { status: "won", handling_status: H_WON, event_date: date || undefined, assigned_to: owner || undefined };
           if (can("prices") && price !== "") patch.price = Number(price) || 0;
           const ok = await updateLead(lead, patch);
           setBusy(false);
@@ -390,7 +396,7 @@ export function LostModal({ lead, onClose }: { lead: Lead; onClose: () => void }
           e.preventDefault();
           if (busy) return;
           setBusy(true);
-          const ok = await updateLead(lead, { status: "lost", lost_reason: reason || undefined });
+          const ok = await updateLead(lead, { status: "lost", handling_status: H_LOST, lost_reason: reason || undefined });
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
           await log(lead.id, "status", `סטטוס שונה ל"לא רלוונטי"${reason ? ` (${reason})` : ""}`);

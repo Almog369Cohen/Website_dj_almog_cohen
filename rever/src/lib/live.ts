@@ -1,4 +1,5 @@
 "use client";
+import { FB_FIELDS, SHEET_FIELDS } from "./leadSheet";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useStore } from "./store";
@@ -194,5 +195,6 @@ export const lockHolder = (peers: Peer[], at: string) => peers.filter((p) => p.a
 export const typingText = (p: Peer) => {
   if (!p.at) return "";
   const parts = p.at.split(":");
-  return `${p.name} מקליד ${AREA[parts[0] + ":" + parts[1]] ?? AREA[parts[0]] ?? ""}…`;
+  const field = parts[0] === "lead" ? [...SHEET_FIELDS, ...FB_FIELDS].find((f) => f.key === parts[2]) : undefined; // "גל מקליד בהערות שיחה…"
+  return `${p.name} מקליד ${field ? "ב" + field.label : AREA[parts[0] + ":" + parts[1]] ?? AREA[parts[0]] ?? ""}…`;
 };
