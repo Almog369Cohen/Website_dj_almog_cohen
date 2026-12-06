@@ -83,8 +83,19 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok(r.res.ok, JSON.stringify(r.res));
     const updates = log.filter((x) => x.op === "update" && x.table === "event_plans");
     assert.equal(updates.length, 1);
-    assert.deepEqual(Object.keys(updates[0].values!), ["requests"]);
+    assert.deepEqual(Object.keys(updates[0].values!).sort(), ["requests", "row_rev"]); // + גרסת השורה, בהשווה והחלף
+    assert.ok(updates[0].filters.some(([k]) => k === "row_rev"), "בלי השווה והחלף על הגרסה");
     assert.equal(pg.event_plans[0].internal_notes, "סודי");
+    // שמירה מקבילה מאותו מצב (שני עובדים, שתי שורות לו"ז): השנייה מקבלת התנגשות, נשלחת שוב, ושתי השורות נשמרות
+    const c0 = rt.normalize(pg).event_plans[0];
+    const s1 = rt.post({ tables: rt.normalize(pg), config }, JSON.stringify({ action: "upsert", token, table: "event_plans", row: { ...c0, timeline: JSON.stringify([{ id: "a", time: "21:00", title: "חופה" }]) }, base: c0 }));
+    const s2body = JSON.stringify({ action: "upsert", token, table: "event_plans", row: { ...c0, timeline: JSON.stringify([{ id: "b", time: "23:00", title: "ריקודים" }]) }, base: c0 });
+    const s2 = rt.post({ tables: rt.normalize(pg), config }, s2body);
+    await persist(db, s1.changes, rt.tables());
+    await assert.rejects(persist(db, s2.changes, rt.tables()), CasConflict);
+    const again = await request(pg, config, JSON.parse(s2body), db); // המסך שולח שוב: השרת ממזג מול מה שנשמר
+    assert.ok(again.res.ok, JSON.stringify(again.res));
+    assert.deepEqual(JSON.parse(String(pg.event_plans[0].timeline)).map((x: { id: string }) => x.id).sort(), ["a", "b"]);
     // כניסה (last_login) = עדכון של עמודה אחת בעובד, לא של כל השורה
     log.length = 0;
     await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "1111" }, db);

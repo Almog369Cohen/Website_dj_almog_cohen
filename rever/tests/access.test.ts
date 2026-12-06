@@ -215,13 +215,16 @@ async function main() {
     assert.equal(tables.event_plans[0].check_meta, meta);
     assert.equal((await readAll(pub("arad"))).event_plans[0].check_meta, meta);
   });
+  // כמו המסך: התנגשות גרסה = שולחים שוב פעם אחת (השרת ממזג מול מה שנשמר בינתיים)
+  const { Conflict: ConflictErr } = await import("../src/lib/server/access");
+  const retry = (f: () => Promise<unknown>) => f().catch((e) => (e instanceof ConflictErr ? f() : Promise.reject(e)));
   await ok("שמירה במקביל: שני עובדים משנים שדות שונים מאותה גרסה, ושני השינויים נשמרים", async () => {
     // כרטיס אירוע: א' משנה בקשות, ב' משנה הערות פנימיות, באותו זמן
     const basePlan = { ...tables.event_plans[0], requests: "ישן", internal_notes: "ישן" };
     tables.event_plans[0] = { ...basePlan };
     await Promise.all([
-      writeRow(pub("arad"), "event_plans", { ...basePlan, requests: "בלי עשן" }, basePlan),
-      writeRow(pub("sapir"), "event_plans", { ...basePlan, internal_notes: "לתאם דרך הכלה" }, basePlan),
+      retry(() => writeRow(pub("arad"), "event_plans", { ...basePlan, requests: "בלי עשן" }, basePlan)),
+      retry(() => writeRow(pub("sapir"), "event_plans", { ...basePlan, internal_notes: "לתאם דרך הכלה" }, basePlan)),
     ]);
     assert.equal(tables.event_plans[0].requests, "בלי עשן");
     assert.equal(tables.event_plans[0].internal_notes, "לתאם דרך הכלה");
@@ -230,16 +233,25 @@ async function main() {
     tables.leads[0] = { ...baseLead };
     const seen = (await readAll(pub("sapir"))).leads[0] as unknown as Row; // ספיר בלי מחירים: מה שהיא רואה הוא ה"בסיס" שלה
     await Promise.all([
-      writeRow(pub("gal"), "leads", { ...baseLead, venue: "אולם הגן" }, baseLead),
-      writeRow(pub("sapir"), "leads", { ...seen, guests: 400 }, seen),
+      retry(() => writeRow(pub("gal"), "leads", { ...baseLead, venue: "אולם הגן" }, baseLead)),
+      retry(() => writeRow(pub("sapir"), "leads", { ...seen, guests: 400 }, seen)),
     ]);
     assert.equal(tables.leads[0].venue, "אולם הגן");
     assert.equal(tables.leads[0].guests, 400);
     assert.equal(tables.leads[0].price, baseLead.price); // ספיר לא מחקה את המחיר
-    // אותו שדה: האחרון קובע (לא נזרקת שגיאה)
-    await writeRow(pub("gal"), "leads", { ...baseLead, venue: "א" }, baseLead);
-    await writeRow(pub("arad"), "leads", { ...baseLead, venue: "ב" }, baseLead);
-    assert.equal(tables.leads[0].venue, "ב");
+    // אותו שדה טקסט ששניהם שינו מאותו בסיס: התנגשות, לא דריסה שקטה
+    const b2 = { ...tables.leads[0] };
+    await writeRow(pub("gal"), "leads", { ...b2, venue: "א" }, b2);
+    await assert.rejects(writeRow(pub("arad"), "leads", { ...b2, venue: "ב" }, b2), (e) => e instanceof ConflictErr);
+    assert.equal(tables.leads[0].venue, "א");
+    // לו"ז: שני עובדים מוסיפים שורה במקביל = שתיהן נשמרות
+    const p0 = { ...tables.event_plans[0], timeline: JSON.stringify([{ id: "t1", time: "19:00", title: "קבלת פנים" }]) };
+    tables.event_plans[0] = { ...p0 };
+    await Promise.all([
+      retry(() => writeRow(pub("gal"), "event_plans", { ...p0, timeline: JSON.stringify([...JSON.parse(p0.timeline as string), { id: "ta", time: "21:00", title: "חופה" }]) }, p0)),
+      retry(() => writeRow(pub("arad"), "event_plans", { ...p0, timeline: JSON.stringify([...JSON.parse(p0.timeline as string), { id: "tb", time: "23:00", title: "ריקודים" }]) }, p0)),
+    ]);
+    assert.deepEqual(JSON.parse(String(tables.event_plans[0].timeline)).map((x: { id: string }) => x.id).sort(), ["t1", "ta", "tb"]);
     // שורה חדשה עם בסיס: נשמרת במלואה
     await writeRow(pub("gal"), "calendar_items", { id: "C9", kind: "meeting", title: "פגישה", start: "2027-01-01T10:00" }, { id: "C9" });
     assert.equal(tables.calendar_items.find((c) => c.id === "C9")!.title, "פגישה");

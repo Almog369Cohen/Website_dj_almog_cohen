@@ -173,15 +173,20 @@ class LocalRepo implements Repo {
 class ApiRepo implements Repo {
   mode = "supabase" as const;
   private async call(method: string, url: string, body?: unknown) {
-    const res = await fetch(url, {
-      method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-      credentials: "same-origin",
-    });
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(url, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+        credentials: "same-origin",
+      });
+    } catch {
+      throw codedError(NO_CONNECTION, "net");
+    }
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) window.dispatchEvent(new Event("rever:signed-out"));
-    if (!res.ok) throw new Error(data.error || `שגיאה ${res.status}`);
+    if (!res.ok) throw codedError(data.error || `שגיאה ${res.status}`, data.code);
     return data;
   }
   async loadAll() {
@@ -202,6 +207,21 @@ class ApiRepo implements Repo {
 }
 
 /* ───────────── גוגל שיטס (Apps Script) ───────────── */
+
+/** שגיאה עם קוד (conflict / auth / net): המסך מחליט לפיו (למשל לשלוח שוב בהתנגשות) */
+export const NO_CONNECTION = "אין חיבור כרגע. הנתונים לא נשמרו. נסו שוב";
+export const codedError = (msg: string, code?: string) => Object.assign(new Error(msg), { code });
+export const errorCode = (e: unknown) => (e && typeof e === "object" ? (e as { code?: string }).code : undefined);
+/** בקשה שלא חוזרת תוך 25 שניות נחשבת כשל (ולא נתקעת "שומר…" לנצח) */
+export async function fetchWithTimeout(url: string, init: RequestInit, ms = 25000) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: c.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
 
 const SHEETS_URL_KEY = "rever-sheets-url";
 const SHEETS_TOKEN_KEY = "rever-sheets-token";
@@ -274,24 +294,24 @@ export function writeLocalDB(db: DB) {
 /** קריאה לשרת שבגיליון. text/plain כדי שהדפדפן לא ישלח בקשת preflight. */
 export async function sheetsCall<T = Record<string, unknown>>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const url = sheetsUrl();
-  if (!url) throw new Error("הגיליון לא מחובר");
+  if (!url) throw codedError(NO_CONNECTION, "net");
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetchWithTimeout(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ action, token: sheetsToken.get(), ...payload }),
       redirect: "follow",
     });
   } catch {
-    throw new Error("אין חיבור לגיליון. בדקו אינטרנט ונסו שוב");
+    throw codedError(NO_CONNECTION, "net");
   }
-  const data = await res.json().catch(() => ({ error: "תשובה לא תקינה מהגיליון" }));
+  const data = await res.json().catch(() => ({ error: "תקלה זמנית. נסו שוב בעוד רגע", code: "net" }));
   if (data.code === "auth") {
     sheetsToken.set(null);
     window.dispatchEvent(new Event("rever:signed-out"));
   }
-  if (data.error) throw new Error(data.error);
+  if (data.error) throw codedError(data.error, data.code);
   return data as T;
 }
 

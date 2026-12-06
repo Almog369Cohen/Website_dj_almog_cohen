@@ -22,7 +22,7 @@ var LOCK_MIN = 10;
 
 /** טבלה → [שם הלשונית, [[מפתח, כותרת בעברית], ...]] */
 var TABLES = {
-  leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"]]],
+  leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"]]],
   activities: ["היסטוריה", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["text", "תיאור"], ["at", "מתי"], ["by", "מי"]]],
   calendar_items: ["יומן", [["id", "מזהה"], ["kind", "סוג"], ["title", "כותרת"], ["start", "מתי"], ["location", "מקום"], ["lead_id", "ליד"], ["ends_at", "עד"], ["cat", "קטגוריה"], ["gcal_id", "מזהה ביומן גוגל"]]],
   templates: ["תבניות", [["id", "מזהה"], ["name", "שם"], ["description", "מתי משתמשים"], ["body", "הודעה"], ["sort", "סדר"]]],
@@ -35,9 +35,9 @@ var TABLES = {
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"]]],
-  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"]]]
+  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"]]]
 };
-var NUMBERS = { count: 1, size: 1, guests: 1, price: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1 };
+var NUMBERS = { count: 1, size: 1, guests: 1, price: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, row_rev: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1 };
 var PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 // נכתבים רק דרך מסלולים ייעודיים (צפייה, כניסה, שמירת משימות), לא בשמירה רגילה
@@ -303,6 +303,60 @@ function loadAll_(me) {
 
 /** שמירה בלי דריסה (חייב להתאים ל-src/lib/merge.ts): השדות שלא השתנו מול מה שהמסך טען נשארים כמו בגיליון */
 function normVal_(v) { return v === undefined || v === null || v === "" ? null : typeof v === "object" ? JSON.stringify(v) : String(v); }
+/** מיזוג שלושה-כיווני של שדה (חייב להתאים ל-merge3 ב-src/lib/merge.ts). null = התנגשות */
+function merge3_(base, mine, theirs) {
+  var n = normVal_;
+  if (n(mine) === n(theirs) || n(theirs) === n(base)) return { value: mine };
+  if (n(mine) === n(base)) return { value: theirs };
+  function parse(v) {
+    if (v === undefined || v === null || v === "") return undefined;
+    if (typeof v !== "string") return v;
+    try { return JSON.parse(v); } catch (x) { return null; }
+  }
+  var B = parse(base), M = parse(mine), T = parse(theirs);
+  function out(v) { return { value: JSON.stringify(v) }; }
+  function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
+  function idList(x) { return Array.isArray(x) && x.every(function (i) { return isObj(i) && typeof i.id === "string"; }); }
+  function primList(x) { return Array.isArray(x) && x.every(function (i) { return !i || typeof i !== "object"; }); }
+  function und(x) { return x === undefined; }
+  if ((und(M) || idList(M)) && (und(T) || idList(T)) && (und(B) || idList(B)) && (idList(M) || idList(T))) {
+    var bm = {}, mm = {}, bIds = [], mIds = [];
+    (B || []).forEach(function (i) { bm[i.id] = i; bIds.push(i.id); });
+    (M || []).forEach(function (i) { mm[i.id] = i; mIds.push(i.id); });
+    var res = (T || []).slice(), clash = false;
+    bIds.forEach(function (id) {
+      if (clash) return;
+      var mi = mm[id], bi = bm[id];
+      if (!mi) { res = res.filter(function (x) { return x.id !== id; }); return; }
+      if (n(mi) === n(bi)) return;
+      var ti = null; res.forEach(function (x) { if (x.id === id) ti = x; });
+      if (!ti) return;
+      if (n(ti) !== n(bi) && n(ti) !== n(mi)) { clash = true; return; }
+      res = res.map(function (x) { return x.id === id ? mi : x; });
+    });
+    if (clash) return null;
+    mIds.forEach(function (id) { if (!bm[id] && !res.some(function (x) { return x.id === id; })) res.push(mm[id]); });
+    return out(res);
+  }
+  if ((und(B) || primList(B)) && (und(M) || primList(M)) && (und(T) || primList(T)) && (primList(M) || primList(T))) {
+    var b = (B || []).map(String), m = (M || []).map(String);
+    var r = (T || []).map(String).filter(function (x) { return !(b.indexOf(x) >= 0 && m.indexOf(x) < 0); });
+    m.forEach(function (x) { if (b.indexOf(x) < 0 && r.indexOf(x) < 0) r.push(x); });
+    return out(r);
+  }
+  if ((und(B) || isObj(B)) && (und(M) || isObj(M)) && (und(T) || isObj(T)) && (isObj(M) || isObj(T))) {
+    var bo = B || {}, mo = M || {}, to = T || {}, ro = {}, keys = {}, bad = false;
+    Object.keys(to).forEach(function (k) { ro[k] = to[k]; });
+    Object.keys(bo).concat(Object.keys(mo)).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      if (bad || n(mo[k]) === n(bo[k])) return;
+      if (n(to[k]) !== n(bo[k]) && n(to[k]) !== n(mo[k])) { bad = true; return; }
+      if (mo[k] === undefined) delete ro[k]; else ro[k] = mo[k];
+    });
+    return bad ? null : out(ro);
+  }
+  return null;
+}
 function changedKeys_(row, base) { return Object.keys(row).filter(function (k) { return k !== "id" && normVal_(row[k]) !== normVal_(base[k]); }); }
 
 function upsert_(me, table, input, base) {
@@ -318,7 +372,15 @@ function upsert_(me, table, input, base) {
   if (prev && base && typeof base === "object") {
     var changed = changedKeys_(row, base);
     Object.keys(row).forEach(function (k) { if (k !== "id" && changed.indexOf(k) < 0) row[k] = prev[k] === undefined ? "" : prev[k]; });
+    // שדה ששנינו שינינו מאז שנטען: מיזוג (רשימות לפי פריט). התנגשות אמיתית = לא דורסים, מבקשים לטעון מחדש
+    changed.forEach(function (k) {
+      if (normVal_(prev[k]) === normVal_(base[k])) return;
+      var m = merge3_(base[k], row[k], prev[k]);
+      if (!m) throw err_("מישהו אחר עדכן את אותו פרט בדיוק עכשיו. טוענים מחדש", "conflict");
+      row[k] = m.value;
+    });
   }
+  if (table === "leads" || table === "event_plans") row.row_rev = (Number(prev && prev.row_rev) || 0) + 1; // גרסת שורה: ב-Supabase נשמרת ב"השווה והחלף"
   if (table === "leads" && !can_(me, "prices")) { row.price = prev ? prev.price : ""; row.money_items = prev ? prev.money_items : ""; row.money_plan = prev ? prev.money_plan : ""; }
   else if (table === "leads" && !can_(me, "finance")) { row.money_plan = prev ? prev.money_plan : ""; row.money_items = keepItemCosts_(row.money_items, prev && prev.money_items); } // מחירים בלי כספים: תוכנית ועלויות נשארות
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;

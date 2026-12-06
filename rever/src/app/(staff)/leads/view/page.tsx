@@ -7,7 +7,7 @@ import { LOST_REASONS, STATUSES } from "@/lib/types";
 import type { ActivityKind, Contact, Lead, LeadStatus } from "@/lib/types";
 import { fromLocalInput, isOverdue, nis, relDay, shortDate, toLocalInput, uid } from "@/lib/format";
 import { fillTemplate, sendWhatsApp, waLink } from "@/lib/whatsapp";
-import { CalendarModal, FollowupModal, LeadModal } from "@/components/forms";
+import { CalendarModal, FollowupModal, LeadModal, LostModal, WonModal } from "@/components/forms";
 import { moneyOf } from "@/lib/money";
 
 const DOT: Record<ActivityKind, string> = {
@@ -44,7 +44,7 @@ function LeadById() {
 function LeadView({ l }: { l: Lead }) {
   const { db, settings, setStatus, updateLead, log, remove, toast, can } = useStore();
   const router = useRouter();
-  const [modal, setModal] = useState<null | "edit" | "followup" | "meeting" | "payment" | "doc">(null);
+  const [modal, setModal] = useState<null | "edit" | "followup" | "meeting" | "payment" | "doc" | "won" | "lost">(null);
   const [tplId, setTplId] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [when, setWhen] = useState<"now" | "later">("now");
@@ -149,7 +149,13 @@ function LeadView({ l }: { l: Lead }) {
               className={"tag s-" + l.status}
               style={{ border: "none", fontSize: 15, cursor: "pointer", outline: "none" }}
               value={l.status}
-              onChange={(e) => setStatus(l, e.target.value as LeadStatus)}
+              onChange={(e) => {
+                const s = e.target.value as LeadStatus;
+                // "נסגר" ו"לא רלוונטי": חלון קצר (תאריך חובה / אישור + סיבה). השאר: מיד
+                if (s === "won" && l.status !== "won") return setModal("won");
+                if (s === "lost" && l.status !== "lost") return setModal("lost");
+                setStatus(l, s);
+              }}
               aria-label="סטטוס"
             >
               {STATUSES.map((s) => (
@@ -395,6 +401,8 @@ function LeadView({ l }: { l: Lead }) {
       </div>
 
       {modal === "edit" && <LeadModal lead={l} onClose={() => setModal(null)} />}
+      {modal === "won" && <WonModal lead={l} onClose={() => setModal(null)} />}
+      {modal === "lost" && <LostModal lead={l} onClose={() => setModal(null)} />}
       {modal === "followup" && <FollowupModal lead={l} onClose={() => setModal(null)} />}
       {modal === "meeting" && <CalendarModal leadId={l.id} onClose={() => setModal(null)} />}
     </>

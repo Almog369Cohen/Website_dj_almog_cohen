@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { LeadStatus } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
 
@@ -58,4 +58,28 @@ export function Field({ label, full, children }: { label: string; full?: boolean
 export function Owner({ name, mine }: { name?: string; mine?: boolean }) {
   if (!name) return <span className="owner none">לא משויך</span>;
   return <span className={"owner" + (mine ? " mine" : "")}>👤 {name}</span>;
+}
+
+/**
+ * שדה שנשמר ביציאה ממנו, ותמיד מציג את מה שבאמת נשמר: אם השמירה נכשלה / מישהו אחר שינה,
+ * הערך מתעדכן מהנתונים (כל עוד לא מקלידים בו כרגע). במקום defaultValue, שנשאר עם טקסט שלא נשמר.
+ */
+export function CommitInput({ value, onCommit, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "onBlur"> & { value: string; onCommit(v: string): void }) {
+  const [draft, setDraft] = useState(value);
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    if (!focus) setDraft(value);
+  }, [value, focus]);
+  return (
+    <input
+      {...rest}
+      value={draft}
+      onFocus={() => setFocus(true)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        setFocus(false);
+        if (draft !== value) onCommit(draft);
+      }}
+    />
+  );
 }

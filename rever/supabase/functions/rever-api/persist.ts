@@ -52,6 +52,8 @@ export async function persist(db: DbLike, changes: Change[], tableOrder: string[
     const rows = inserts.filter((c) => c.table === t).map((c) => c.values);
     for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
       const { error } = await db.from(t).insert(rows.slice(i, i + INSERT_CHUNK));
+      // שורה שמישהו אחר יצר בדיוק עכשיו (למשל כרטיס אירוע): התנגשות, המסך שולח שוב וזה הופך לעדכון
+      if (error && (error as { code?: string }).code === "23505") throw new CasConflict(t, ["id"]);
       fail(t, error);
     }
   }

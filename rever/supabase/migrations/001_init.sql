@@ -159,6 +159,9 @@ alter table members add column if not exists login_seq integer not null default 
 alter table members add column if not exists pin_ver integer not null default 0;
 -- טקסטים שגל וליאל עורכים (JSON: מפתח → טקסט). המפתחות ב-src/lib/labels.ts
 alter table settings add column if not exists labels text;
+-- גרסת שורה ללידים ולכרטיסי אירוע: עולה בכל שמירה של הצוות ונשמרת ב"השווה והחלף" (שמירות במקביל לא דורסות)
+alter table leads add column if not exists row_rev integer not null default 0;
+alter table event_plans add column if not exists row_rev integer not null default 0;
 alter table event_plans add column if not exists portal_locked_until timestamptz;
 alter table event_plans add column if not exists client_tasks text;
 alter table event_plans add column if not exists client_tasks_rev integer default 0;

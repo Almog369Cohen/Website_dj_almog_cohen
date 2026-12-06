@@ -19,6 +19,7 @@ import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
 import { GuestList } from "@/components/GuestList";
 import { T } from "@/components/Labels";
+import { CommitInput } from "@/components/ui";
 import type { LabelKey } from "@/lib/labels";
 import { MAX_GUESTS } from "@/lib/guests";
 
@@ -195,21 +196,20 @@ function TimelineTab({ l, v, onChange }: { l: Lead; v: PlanView; onChange: (t: T
       )}
       {rows.map((t) => (
         <div key={t.id} className="tl-row tl-row5">
-          <input
+          <CommitInput
             className="tl-time"
             inputMode="numeric"
             placeholder="19:30"
             maxLength={5}
             dir="ltr"
-            defaultValue={t.time}
-            onBlur={(e) => {
-              const val = normTime(e.target.value);
-              e.target.value = val;
-              if (val !== t.time) set(t.id, { time: val });
+            value={t.time}
+            onCommit={(val) => {
+              const n = normTime(val);
+              if (n !== t.time) set(t.id, { time: n });
             }}
           />
-          <input className="tl-title" defaultValue={t.title} placeholder="מה קורה" onBlur={(e) => e.target.value !== t.title && set(t.id, { title: e.target.value })} />
-          <input className="tl-who" defaultValue={t.who ?? ""} placeholder="מי אחראי" onBlur={(e) => e.target.value !== (t.who ?? "") && set(t.id, { who: e.target.value })} />
+          <CommitInput className="tl-title" maxLength={200} value={t.title} placeholder="מה קורה" onCommit={(val) => set(t.id, { title: val })} />
+          <CommitInput className="tl-who" maxLength={80} value={t.who ?? ""} placeholder="מי אחראי" onCommit={(val) => set(t.id, { who: val })} />
           <label className="switch" title="להציג ללקוח">
             <input type="checkbox" checked={t.show_client !== false} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
             <span />

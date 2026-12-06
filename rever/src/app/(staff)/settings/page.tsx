@@ -122,7 +122,7 @@ export default function SettingsPage() {
           {live ? (
             <div className="card">
               <h2>קליטת לידים</h2>
-              <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>📥 לידים מפייסבוק נכנסים למערכת אוטומטית מהגיליון של רבר. ההגדרה נעשית על ידי אלמוג.</p>
+              <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>בשלב הזה לידים נפתחים ידנית: "+ ליד חדש" במסך הלידים או בבית.</p>
             </div>
           ) : (
           <div className="card">

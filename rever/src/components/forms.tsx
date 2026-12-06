@@ -1,9 +1,10 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Field, Modal } from "./ui";
 import type { CalendarItem, CalendarKind, Lead } from "@/lib/types";
-import { EVENT_TYPES, SOURCES, STATUSES } from "@/lib/types";
+import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES } from "@/lib/types";
 import { calendarCats } from "@/lib/agenda";
 import { fromLocalInput, nis, toLocalInput, todayYmd, uid } from "@/lib/format";
 
@@ -23,17 +24,27 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
       created_at: new Date().toISOString(),
       next_followup: new Date().toISOString(),
       followup_note: "לשלוח הודעת היכרות",
-      assigned_to: me?.role === "team" ? me.id : undefined,
+      assigned_to: me?.id, // מי מטפל: מי שפתח את הליד (אפשר לשנות)
     },
   );
   const set = (p: Partial<Lead>) => setF((x) => ({ ...x, ...p }));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   return (
     <Modal title={lead ? "עריכת ליד" : "ליד חדש"} onClose={onClose}>
       <form
         className="form"
         onSubmit={async (e) => {
           e.preventDefault();
-          await save("leads", f);
+          if (busy) return;
+          if (f.status === "won" && !f.event_date) return setErr("לקוח סגור צריך תאריך אירוע (כדי שיופיע באירועים וביומן)");
+          if (f.status === "lost" && lead?.status !== "lost" && !confirm("לסמן כלא רלוונטי? אם נשלח לזוג קישור, הוא יפסיק לעבוד.")) return;
+          setBusy(true);
+          setErr("");
+          // נכשל: החלון נשאר פתוח עם מה שהוקלד, ושמירה חוזרת משתמשת באותו מזהה (בלי כפילות)
+          const ok = await save("leads", f);
+          setBusy(false);
+          if (ok === false) return setErr("הליד לא נשמר. בדקו את החיבור ונסו שוב");
           if (!lead) await log(f.id, "created", `ליד חדש נוסף (${f.source})`);
           onSaved?.(f);
           onClose();
@@ -106,8 +117,9 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
         <Field label="הערות" full>
           <textarea value={f.notes ?? ""} onChange={(e) => set({ notes: e.target.value || undefined })} />
         </Field>
+        {err && <div className="banner err full" role="alert">{err}</div>}
         <div className="mfoot full">
-          <button className="btn pri">שמירה</button>
+          <button className="btn pri" disabled={busy}>{busy ? "שומר…" : "שמירה"}</button>
           <button type="button" className="btn" onClick={onClose}>
             ביטול
           </button>
@@ -199,13 +211,20 @@ export function CalendarModal({
     item ?? { id: uid(), kind: defaultKind, title: l0 ? `פגישה: ${l0.name}` : "", start: start0, lead_id: leadId },
   );
   const set = (p: Partial<CalendarItem>) => setF((x) => ({ ...x, ...p }));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
   return (
     <Modal title={item ? "עריכת פריט ביומן" : "הוספה ליומן"} onClose={onClose}>
       <form
         className="form"
         onSubmit={async (e) => {
           e.preventDefault();
-          await save("calendar_items", { ...f, ends_at: f.ends_at && +new Date(f.ends_at) > +new Date(f.start) ? f.ends_at : undefined });
+          if (busy) return;
+          setBusy(true);
+          setErr("");
+          const ok = await save("calendar_items", { ...f, ends_at: f.ends_at && +new Date(f.ends_at) > +new Date(f.start) ? f.ends_at : undefined });
+          setBusy(false);
+          if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
           const l = lead(f.lead_id);
           if (!item && l && f.kind === "meeting") {
             await log(l.id, "meeting", `נקבעה פגישה${f.location ? " (" + f.location + ")" : ""}`);
@@ -257,8 +276,9 @@ export function CalendarModal({
             ))}
           </select>
         </Field>
+        {err && <div className="banner err full" role="alert">{err}</div>}
         <div className="mfoot full">
-          <button className="btn pri">שמירה</button>
+          <button className="btn pri" disabled={busy}>{busy ? "שומר…" : "שמירה"}</button>
           {item && can("delete") && (
             <button
               type="button"
@@ -271,6 +291,126 @@ export function CalendarModal({
               מחיקה
             </button>
           )}
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------------- "לקוח סגור": תאריך (חובה), מי מטפל, מחיר ---------------- */
+export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
+  const { db, updateLead, log, can, me } = useStore();
+  const [date, setDate] = useState(lead.event_date ?? "");
+  const [owner, setOwner] = useState(lead.assigned_to || me?.id || "");
+  const [price, setPrice] = useState(lead.price ? String(lead.price) : "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState(false);
+  if (done)
+    return (
+      <Modal title="נפתח כרטיס אירוע ✓" onClose={onClose}>
+        <p style={{ marginBottom: 12 }}>
+          {lead.name} עכשיו לקוח סגור. בכרטיס האירוע: לו״ז, ספקים, מוזמנים, הכנה וקישור לזוג.
+        </p>
+        <div className="mfoot">
+          <Link className="btn pri" href={`/events/view?id=${encodeURIComponent(lead.id)}`} onClick={onClose}>
+            לכרטיס האירוע
+          </Link>
+          <button className="btn" onClick={onClose}>
+            סגירה
+          </button>
+        </div>
+      </Modal>
+    );
+  return (
+    <Modal title={`לקוח סגור: ${lead.name}`} onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          if (!date) return setErr("צריך תאריך אירוע: בלעדיו האירוע לא יופיע באירועים וביומן");
+          setBusy(true);
+          setErr("");
+          const patch: Partial<Lead> = { status: "won", event_date: date, assigned_to: owner || undefined };
+          if (can("prices") && price !== "") patch.price = Number(price) || 0;
+          const ok = await updateLead(lead, patch);
+          setBusy(false);
+          if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
+          await log(lead.id, "status", 'סטטוס שונה ל"נסגר"');
+          setDone(true);
+        }}
+      >
+        <Field label="תאריך האירוע *">
+          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label="מי מטפל">
+          <select value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">—</option>
+            {db.members
+              .filter((m) => m.active)
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+          </select>
+        </Field>
+        {can("prices") && (
+          <Field label="מחיר (אם כבר ידוע)">
+            <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
+          </Field>
+        )}
+        {err && <div className="banner err full" role="alert">{err}</div>}
+        <div className="mfoot full">
+          <button className="btn pri" disabled={busy}>{busy ? "שומר…" : "פתיחת כרטיס אירוע"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------------- "לא רלוונטי": אישור + סיבה ---------------- */
+export function LostModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
+  const { db, updateLead, log } = useStore();
+  const plan = db.event_plans.find((p) => p.id === lead.id);
+  const [reason, setReason] = useState(lead.lost_reason ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  return (
+    <Modal title={`לסמן "לא רלוונטי": ${lead.name}?`} onClose={onClose}>
+      <form
+        className="form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          const ok = await updateLead(lead, { status: "lost", lost_reason: reason || undefined });
+          setBusy(false);
+          if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
+          await log(lead.id, "status", `סטטוס שונה ל"לא רלוונטי"${reason ? ` (${reason})` : ""}`);
+          onClose();
+        }}
+      >
+        {plan?.portal_enabled && (
+          <div className="banner full" role="alert">
+            ⚠️ הקישור האישי של הזוג יפסיק לעבוד. כשמחזירים ל"נסגר", הוא חוזר לעבוד.
+          </div>
+        )}
+        <Field label="למה לא סגרנו" full>
+          <select value={reason} onChange={(e) => setReason(e.target.value)}>
+            <option value="">— לבחור</option>
+            {LOST_REASONS.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+        </Field>
+        {err && <div className="banner err full" role="alert">{err}</div>}
+        <div className="mfoot full">
+          <button className="btn danger" disabled={busy}>{busy ? "שומר…" : "סימון כלא רלוונטי"}</button>
+          <button type="button" className="btn" onClick={onClose}>
+            ביטול
+          </button>
         </div>
       </form>
     </Modal>
