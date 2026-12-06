@@ -17,6 +17,7 @@
 
 var VERSION = 1;
 var SESSION_HOURS = 12;
+var REMEMBER_DAYS = 30; // "זכור את המכשיר הזה": אסימון ל-30 יום (רק כשביקשו). החלפת קוד / השבתת עובד מבטלים אותו
 var MAX_TRIES = 5;
 var LOCK_MIN = 10;
 
@@ -125,8 +126,8 @@ function doPost(e) {
 function handle_(req) {
   var a = req.action;
   if (a === "staff") return { staff: publicStaff_(), setup: readTable_("members").length === 0 };
-  if (a === "setup_first") return setupFirst_(req.name, req.pin);
-  if (a === "login") { throttle_("staff_login", 60); return login_(req.staff_id, req.pin); }
+  if (a === "setup_first") return setupFirst_(req.name, req.pin, !!req.remember);
+  if (a === "login") { throttle_("staff_login", 60); return login_(req.staff_id, req.pin, !!req.remember); }
   // ---- הזוג (בלי קוד עובד): כניסה, צפייה, שמירת המשימות שלהם בלבד ----
   if (a === "portal_login") return portalGuard_(function () { throttle_("login", 60); return portalLogin_(req.portal_token, req.code); });
   if (a === "portal_view") return portalGuard_(function () { throttle_("view", 600); return portalView_(req.session); });
@@ -137,12 +138,13 @@ function handle_(req) {
   if (a === "me") return { me: publicMember_(me) };
   if (a === "load") {
     // סשן מתארך בזמן שימוש: אחרי חצי מהזמן, הטעינה (כל דקה כשהמסך פתוח) מחזירה אסימון חדש
-    var tk = verifyToken_(req.token), renew = tk && tk.exp - Date.now() < SESSION_HOURS * 1800000 ? makeToken_(me.id, me.pin_ver) : undefined;
+    // סשן מתארך בזמן שימוש: אחרי חצי מהזמן מקבלים אסימון חדש, באותו אורך (12 שעות, או 30 יום עם "זכור")
+    var tk = verifyToken_(req.token), renew = tk && tk.exp - Date.now() < tokenMs_(tk.r) / 2 ? makeToken_(me.id, me.pin_ver, tk.r) : undefined;
     return { db: loadAll_(me), sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null, renew: renew };
   }
   if (a === "upsert") return withLock_(function () { var r = upsert_(me, req.table, req.row, req.base); return { ok: true, notice: r && r.notice }; });
   if (a === "remove") return withLock_(function () { remove_(me, req.table, req.id); return { ok: true }; });
-  if (a === "set_pin") return withLock_(function () { return setPin_(me, req.staff_id, req.pin, req.old_pin); });
+  if (a === "set_pin") return withLock_(function () { var tk = verifyToken_(req.token); return setPin_(me, req.staff_id, req.pin, req.old_pin, !!(tk && tk.r)); });
   if (a === "portal_preview") { var pv = portalPreview_(req.portal_token); if (!(can_(me, "prices") && can_(me, "finance"))) { delete pv.view.payments; pv.view.sections.payments = false; } return pv; } // תצוגה מקדימה: רק עובד מחובר
   if (a === "guests_save") return staffGuestsSave_(me, req);
   if (a === "tasks_save") return withLock_(function () { return saveTasks_(findRow_("event_plans", req.id) || { id: req.id }, req, false); });
@@ -151,17 +153,17 @@ function handle_(req) {
 
 /* ───────────── כניסה ───────────── */
 
-function setupFirst_(name, pin) {
+function setupFirst_(name, pin, remember) {
   return withLock_(function () {
     if (readTable_("members").length) throw err_("המערכת כבר הוגדרה");
     if (!name || !validPin_(pin)) throw err_("שם וקוד של 4-8 ספרות");
     var id = Utilities.getUuid();
     writeRow_("members", { id: id, name: String(name).trim(), title: "בעלים", role: "admin", can_prices: true, can_finance: true, can_delete: true, can_templates: true, active: true, created_at: new Date().toISOString(), pin_hash: hashPin_(pin), failed_attempts: 0 });
-    return { ok: true, id: id, token: makeToken_(id) };
+    return { ok: true, id: id, token: makeToken_(id, 0, remember) };
   });
 }
 
-function login_(staffId, pin) {
+function login_(staffId, pin, remember) {
   if (!validPin_(pin)) throw err_("קוד לא תקין");
   return withLock_(function () {
     var m = findRow_("members", staffId);
@@ -169,7 +171,7 @@ function login_(staffId, pin) {
     pinAttempt_(m, pin, "קוד שגוי");
     m.failed_attempts = 0; m.locked_until = ""; m.last_login = new Date().toISOString();
     writeRow_("members", m);
-    return { ok: true, token: makeToken_(m.id, m.pin_ver) };
+    return { ok: true, token: makeToken_(m.id, m.pin_ver, remember) };
   });
 }
 
@@ -220,8 +222,10 @@ function auth_(token) {
   return m;
 }
 
-function makeToken_(sid, ver) {
-  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "staff", sid: sid, v: Number(ver) || 0, exp: Date.now() + SESSION_HOURS * 3600000 }));
+function tokenMs_(remember) { return remember ? REMEMBER_DAYS * 24 * 3600000 : SESSION_HOURS * 3600000; }
+/** אסימון עובד: 12 שעות, או 30 יום כשביקשו "זכור את המכשיר" (r). auth_ בודק בכל בקשה תפוגה, קוד (pin_ver) ועובד פעיל */
+function makeToken_(sid, ver, remember) {
+  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "staff", sid: sid, v: Number(ver) || 0, r: remember ? 1 : 0, exp: Date.now() + tokenMs_(remember) }));
   return payload + "." + sign_("staff:" + payload);
 }
 function verifyToken_(t) {
@@ -230,7 +234,7 @@ function verifyToken_(t) {
   if (p.length !== 2 || !safeEq_(sign_("staff:" + p[0]), p[1])) return null;
   try {
     var o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0])).getDataAsString());
-    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, exp: o.exp } : null;
+    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, exp: o.exp, r: o.r ? 1 : 0 } : null;
   } catch (x) { return null; }
 }
 /** השוואה בזמן קבוע (לא מגלה כמה תווים נכונים) */
@@ -281,7 +285,7 @@ function publicMember_(m) {
 }
 function publicStaff_() {
   return readTable_("members").filter(function (m) { return m.active; }).map(function (m) {
-    return { id: m.id, name: m.name, title: m.title, role: m.role, has_pin: !!m.pin_hash };
+    return { id: m.id, name: m.name, has_pin: !!m.pin_hash }; // מסך "מי נכנס?": שם בלבד (בלי תפקיד / הרשאה)
   }).sort(function (a, b) { return a.role === b.role ? 0 : a.role === "admin" ? -1 : 1; });
 }
 
@@ -499,7 +503,7 @@ function remove_(me, table, id) {
   deleteRow_(table, id);
 }
 
-function setPin_(me, staffId, pin, oldPin) {
+function setPin_(me, staffId, pin, oldPin, remember) {
   if (!validPin_(pin)) throw err_("קוד של 4-8 ספרות");
   if (me.role !== "admin" && staffId !== me.id) throw err_("רק מנהלים");
   var m = findRow_("members", staffId);
@@ -511,7 +515,7 @@ function setPin_(me, staffId, pin, oldPin) {
   m.pin_hash = hashPin_(pin); m.failed_attempts = 0; m.locked_until = "";
   m.pin_ver = (Number(m.pin_ver) || 0) + 1; // מנתק את כל האסימונים הקודמים של העובד
   writeRow_("members", m);
-  return self ? { ok: true, token: makeToken_(m.id, m.pin_ver) } : { ok: true };
+  return self ? { ok: true, token: makeToken_(m.id, m.pin_ver, remember) } : { ok: true };
 }
 
 // שדות בספקי האירוע שרק מנהלים רואים ("הכספת"): עלות. חוזים גלויים לכל הצוות (חייב להתאים ל-PRIVATE_SUPPLIER ב-access.ts)

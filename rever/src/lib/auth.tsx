@@ -104,7 +104,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         sessionStorage.removeItem(DEMO_KEY);
       } catch {}
-    } else if (sheets) sheetsToken.set(null);
+    } else if (sheets) {
+      sheetsToken.set(null);
+      deviceStaff.set(null); // התנתקות: המכשיר לא זוכר יותר
+    }
     else await fetch("/api/session", { method: "DELETE", credentials: "same-origin" });
     setStaffId(null);
     setStage("pick");
@@ -181,7 +184,25 @@ function GoogleLogin() {
 }
 
 /* ---------------- שלב 2: בחירת עובד + קוד ---------------- */
-type Staff = Pick<Member, "id" | "name" | "title" | "role" | "has_pin">;
+type Staff = Pick<Member, "id" | "name" | "has_pin">;
+
+/** העובד שהמכשיר זוכר ("זכור את המכשיר הזה"): נפתח ישר מסך הקוד שלו. "זה לא אני" / "התנתקות" מוחקים */
+const DEVICE_KEY = "rever-device-staff";
+export const deviceStaff = {
+  get: (): string | null => {
+    try {
+      return localStorage.getItem(DEVICE_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (id: string | null) => {
+    try {
+      if (id) localStorage.setItem(DEVICE_KEY, id);
+      else localStorage.removeItem(DEVICE_KEY);
+    } catch {}
+  },
+};
 
 function StaffPicker({
   demo,
@@ -203,15 +224,36 @@ function StaffPicker({
   const [name, setName] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [remember, setRemember] = useState(true);
+
+  // לינק אישי (?u=<מזהה>) או עובד שהמכשיר זוכר: ישר למסך הקוד שלו (הלינק לבד לא נותן גישה: הקוד חובה)
+  const pickInitial = (list: Staff[]) => {
+    let want: string | null = null;
+    try {
+      want = new URLSearchParams(window.location.search).get("u");
+    } catch {}
+    const s0 = list.find((x) => x.id === (want || deviceStaff.get()));
+    if (s0) setSel(s0);
+  };
+  const notMe = () => {
+    deviceStaff.set(null);
+    try {
+      const u = new URL(window.location.href);
+      if (u.searchParams.has("u")) (u.searchParams.delete("u"), history.replaceState(null, "", u.pathname + u.search + u.hash));
+    } catch {}
+    setSel(null);
+    setPin("");
+    setErr("");
+  };
 
   useEffect(() => {
     if (demo) {
-      setStaff(demoMembers().filter((m) => m.active));
+      setStaff(demoMembers().filter((m) => m.active).map((m) => ({ id: m.id, name: m.name, has_pin: true })));
       return;
     }
     if (sheets) {
       sheetsCall<{ staff: Staff[]; setup: boolean }>("staff")
-        .then((d) => (setStaff(d.staff), setSetup(d.setup)))
+        .then((d) => (setStaff(d.staff), setSetup(d.setup), pickInitial(d.staff)))
         .catch((e) => setErr(e.message));
       return;
     }
@@ -236,8 +278,9 @@ function StaffPicker({
         throw new Error("קוד שגוי");
       }
       if (sheets) {
-        const r = await sheetsCall<{ token: string }>("login", { staff_id: sel.id, pin: code });
+        const r = await sheetsCall<{ token: string }>("login", { staff_id: sel.id, pin: code, remember });
         sheetsToken.set(r.token);
+        deviceStaff.set(remember ? sel.id : null);
         return onDone(sel.id);
       }
       const r = await fetch("/api/session", {
@@ -275,8 +318,9 @@ function StaffPicker({
             setErr("");
             if (sheets) {
               try {
-                const d = await sheetsCall<{ id: string; token: string }>("setup_first", { name, pin });
+                const d = await sheetsCall<{ id: string; token: string }>("setup_first", { name, pin, remember: true });
                 sheetsToken.set(d.token);
+                deviceStaff.set(d.id);
                 return onDone(d.id);
               } catch (x) {
                 return setErr(x instanceof Error ? x.message : String(x));
@@ -318,9 +362,8 @@ function StaffPicker({
             <div className="staffgrid">
               {staff?.map((s) => (
                 <button key={s.id} className="staffbtn" onClick={() => (setSel(s), setPin(""), setErr(""))}>
-                  <div className={"av" + (s.role === "admin" ? " gold" : "")}>{initials(s.name)}</div>
+                  <div className="av">{initials(s.name)}</div>
                   <b>{s.name}</b>
-                  <small>{s.role === "admin" ? "מאסטר" : s.title || "צוות"}</small>
                 </button>
               ))}
             </div>
@@ -357,7 +400,13 @@ function StaffPicker({
               onKeyDown={(e) => e.key === "Enter" && pin.length >= 4 && submit(pin)}
               aria-label="קוד אישי"
             />
-            <button className="link" onClick={() => setSel(null)}>
+            {sheets && (
+              <label className="row remember" style={{ gap: 8, justifyContent: "center", fontSize: 14 }}>
+                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                זכור את המכשיר הזה (30 יום)
+              </label>
+            )}
+            <button className="link" onClick={notMe}>
               → זה לא אני
             </button>
           </>

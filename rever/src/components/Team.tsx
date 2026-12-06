@@ -7,6 +7,16 @@ import { initials, uid } from "@/lib/format";
 import { Field, Modal } from "./ui";
 import { useCardLabels } from "./cardTable";
 import { onServer } from "@/lib/repo";
+import { copyText } from "@/lib/format";
+import { waLink } from "@/lib/whatsapp";
+
+/** הלינק האישי של עובד: האתר + ?u=<מזהה>. פותח ישר את מסך הקוד שלו */
+export const personalLink = (m: Pick<Member, "id">) => {
+  const base = window.location.origin + window.location.pathname.replace(/\/settings\/?$/, "").replace(/\/$/, "");
+  return `${base}/?u=${encodeURIComponent(m.id)}`;
+};
+const personalText = (m: Pick<Member, "id" | "name">) =>
+  `היי ${m.name} 👋\nזה הלינק האישי שלך למערכת של רבר:\n${personalLink(m)}\nנכנסים עם הקוד האישי שלך. כדאי לשמור אותו במסך הבית של הטלפון.`;
 
 const FLAG = { prices: "can_prices", finance: "can_finance", delete: "can_delete", templates: "can_templates", portal: "can_portal" } as const;
 
@@ -137,6 +147,17 @@ export default function Team() {
                     <button className="btn sm" onClick={() => setPinFor(m)}>
                       {m.has_pin ? "🔑 החלפה" : "🔑 קביעה"}
                     </button>
+                    {me?.role === "admin" && onServer() && m.active && (
+                      // לינק אישי: פותח ישר את מסך הקוד של העובד (בלי רשימת הצוות). הלינק לבד לא נותן גישה: הקוד חובה
+                      <span className="row" style={{ gap: 4, marginTop: 4 }}>
+                        <button className="btn sm" onClick={() => copyText(personalLink(m)).then((ok) => toast(ok ? `הלינק של ${m.name} הועתק` : "לא הצלחנו להעתיק"))}>
+                          🔗 לינק אישי
+                        </button>
+                        <a className="btn sm wa" href={waLink(m.phone ?? "", personalText(m))} target="_blank" rel="noreferrer" title="שליחה בוואטסאפ">
+                          💬
+                        </a>
+                      </span>
+                    )}
                   </td>
                   <td>
                     {m.id !== me?.id && (

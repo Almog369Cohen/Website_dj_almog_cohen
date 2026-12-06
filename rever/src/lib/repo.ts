@@ -259,18 +259,30 @@ export function disconnectSheets() {
     localStorage.removeItem(SHEETS_TOKEN_KEY);
   } catch {}
 }
+/**
+ * אסימון העובד במכשיר. "זכור את המכשיר" (r=1 באסימון, 30 יום) = localStorage: נשאר גם אחרי סגירת הדפדפן.
+ * בלי "זכור" (12 שעות) = sessionStorage: נמחק כשסוגרים את הדפדפן. "התנתקות" מוחקת משניהם.
+ */
+const tokenRemembers = (t: string) => {
+  try {
+    return JSON.parse(atob(t.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"))).r === 1;
+  } catch {
+    return false;
+  }
+};
 export const sheetsToken = {
   get: () => {
     try {
-      return localStorage.getItem(SHEETS_TOKEN_KEY);
+      return localStorage.getItem(SHEETS_TOKEN_KEY) ?? sessionStorage.getItem(SHEETS_TOKEN_KEY);
     } catch {
       return null;
     }
   },
   set: (t: string | null) => {
     try {
-      if (t) localStorage.setItem(SHEETS_TOKEN_KEY, t);
-      else localStorage.removeItem(SHEETS_TOKEN_KEY);
+      localStorage.removeItem(SHEETS_TOKEN_KEY);
+      sessionStorage.removeItem(SHEETS_TOKEN_KEY);
+      if (t) (tokenRemembers(t) ? localStorage : sessionStorage).setItem(SHEETS_TOKEN_KEY, t);
     } catch {}
   },
 };

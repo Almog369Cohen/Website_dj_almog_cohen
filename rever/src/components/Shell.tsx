@@ -102,10 +102,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <div className="av">{initials(me.name)}</div>
               <div style={{ minWidth: 0 }}>
                 <b>{me.name}</b>
-                <small>{me.role === "admin" ? "מאסטר" : me.title || "צוות"}</small>
               </div>
-              <button className="ml switchbtn" onClick={lock} title="החלפת עובד">
-                החלפה ⇄
+              <button className="ml switchbtn" onClick={lock} title={mode === "demo" ? "החלפת עובד" : "התנתקות: המכשיר לא יזכור אותך"}>
+                {mode === "demo" ? "החלפה ⇄" : "התנתקות"}
               </button>
             </div>
           </div>
@@ -116,7 +115,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <b>{settings.business_name}</b>
             <span className="ml muted">{me.name}</span>
             <button className="btn sm" onClick={lock}>
-              החלפה ⇄
+              {mode === "demo" ? "החלפה ⇄" : "התנתקות"}
             </button>
           </div>
           {error && <div className="banner err">לא הצלחתי לטעון נתונים: {error}</div>}
