@@ -51,7 +51,14 @@ export function corsHeaders(origin: string | null, dev = false): Record<string, 
 // deno-lint-ignore no-explicit-any
 type Client = any;
 
-export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean } = {}) {
+/** Realtime: כתובת + מפתח ציבורי (anon) ללקוח, ושליחת "נקישה" לערוץ של כרטיס (REST, service role) */
+export interface RealtimeOpts {
+  url: string;
+  anonKey: string;
+  broadcast(topic: string, event: string, payload: Record<string, unknown>): Promise<void>;
+}
+
+export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts } = {}) {
   const rt = createRuntime(source, deps);
   const TABLE_ORDER = rt.tables();
 
@@ -82,6 +89,42 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       }),
     );
     return rt.normalize(out);
+  }
+
+  /**
+   * שם הערוץ של כרטיס: נגזר מהסוד של השרת ומתחלף כל חודש, כך שאי אפשר לנחש אותו. מוחזר רק לעובד מחובר ופעיל
+   * (load_card). בערוץ עוברים רק "השתנה" (גרסה + שם) ונוכחות (מזהה ושם עובד, איפה מקליד). אף פעם לא נתונים.
+   */
+  function cardTopic(config: Record<string, string>, leadId: string) {
+    const month = new Date().toISOString().slice(0, 7);
+    return "card:" + deps.hmacSha256("card:" + leadId + ":" + month, config.SECRET).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  /** "נקישה" למי שבכרטיס: טענו אותו מחדש. בלי נתונים. כישלון לא מכשיל את השמירה */
+  function ping(config: Record<string, string>, leadIds: Iterable<string>, payload: Record<string, unknown>) {
+    if (!opts.realtime || !config.SECRET) return;
+    for (const id of new Set(leadIds)) opts.realtime.broadcast(cardTopic(config, id), "changed", payload).catch(log);
+  }
+
+  /** כרטיס אחד (ליד + כרטיס אירוע), מסונן בדיוק כמו בטעינה הרגילה (loadAll_), + פרטי הערוץ */
+  async function loadCardAction(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const id = typeof body.id === "string" ? body.id : "";
+    if (!id) return { error: "בקשה לא תקינה" };
+    const [tables, config, lead, plan] = await Promise.all([loadTables(["members"]), loadConfig(), loadRow("leads", id), loadRow("event_plans", id)]);
+    const store: Store = { tables: rt.normalize({ ...tables, leads: lead ? [lead] : [], event_plans: plan ? [plan] : [] }), config };
+    let me: { id: string; name: string };
+    try {
+      me = rt.invoke(store, "auth_", [body.token]).result as { id: string; name: string };
+    } catch (e) {
+      const x = e as { message: string; code?: string };
+      return { error: x.message, code: x.code ?? "auth" };
+    }
+    const out = rt.invoke(store, "loadAll_", [me]).result as Record<string, Row[]>;
+    return {
+      lead: (out.leads ?? [])[0] ?? null,
+      plan: (out.event_plans ?? [])[0] ?? null,
+      me: { id: me.id, name: me.name },
+      rt: opts.realtime && config.SECRET ? { url: opts.realtime.url, key: opts.realtime.anonKey, topic: cardTopic(config, id) } : null,
+    };
   }
 
   async function loadRow(t: string, id: string): Promise<Row | null> {
@@ -155,6 +198,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         throw new Error(`rever_patch: ${error.message}`);
       }
       applied = data as typeof applied;
+      ping(config, [id], { rev: applied.row_rev ?? null, by: me.name });
     }
     // מה שחוזר (ערך קודם / פריט שנמחק) בלי עלויות למי שאין לו כספים
     const finance = !!rt.invoke(store, "can_", [me, "finance"]).result;
@@ -278,6 +322,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       if (!(await allowed("any", ip, RATE.any))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
       if (RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action]))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
       if (parsed && action === "patch") return json(JSON.stringify(await patchAction(parsed)));
+      if (parsed && action === "load_card") return json(JSON.stringify(await loadCardAction(parsed)));
       let store: Store = { tables: {}, config: {} };
       let r: ReturnType<typeof rt.post> | null = null;
       // שמירה של עובד שהתנגשה (מישהו שמר את אותה שורה בדיוק עכשיו): טוענים שוב ומריצים מול המצב הטרי, עד 5 פעמים.
@@ -297,6 +342,11 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         }
       }
       if (!r) throw new Error("no result");
+      // שמירה רגילה שנגעה בכרטיס (ליד / כרטיס אירוע / מוזמנים / משימות הזוג): נקישה למי שבכרטיס
+      const touched = r.changes.filter((c) => c.table === "leads" || c.table === "event_plans").map((c) => c.id);
+      for (const c of r.changes) if (c.table === "guests" && c.values?.lead_id) touched.push(String(c.values.lead_id));
+      if (parsed && action === "guests_save") touched.push(String(parsed.lead_id ?? ""));
+      if (touched.length && !/"error"/.test(r.body.slice(0, 20))) ping(store.config, touched.filter(Boolean), { by: null });
       const gone = goneFiles(store, r.changes);
       if (gone.length) {
         const { error } = await db.storage.from(BUCKET).remove(gone);

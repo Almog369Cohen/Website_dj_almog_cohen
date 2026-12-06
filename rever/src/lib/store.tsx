@@ -1,4 +1,5 @@
 "use client";
+import type { CardLoad } from "./repo";
 import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
 import { applyOp, diffOps, type Op, type Row } from "../../supabase/functions/rever-api/patchOps";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -49,6 +50,8 @@ interface Store {
   outbox: { waiting: number; failed: { key: string; error: string; table: string }[] };
   retryFailed(key: string): void;
   discardFailed(key: string): void;
+  /** טוען מחדש רק כרטיס אחד (ליד + כרטיס אירוע). מחזיר גם את פרטי הערוץ החי. null = אין שרת שתומך */
+  refreshCard(id: string): Promise<CardLoad | null>;
   /** פריט שמחקתי בזמן שמישהו ערך אותו: "שחזר" */
   restorable: Restorable | null;
   restore(): void;
@@ -259,6 +262,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [sendUnsent, persistOutbox],
   );
+
+  const refreshCard = useCallback(async (id: string): Promise<CardLoad | null> => {
+    const repo = repoRef.current;
+    if (!repo?.loadCard) return null;
+    let r: CardLoad;
+    try {
+      r = await repo.loadCard(id);
+    } catch {
+      return null;
+    }
+    setDb((prev) => {
+      const put = <T extends { id: string }>(list: T[], row: T | null) => (row ? [...list.filter((x) => x.id !== id), row] : list.filter((x) => x.id !== id));
+      const next = { ...prev, leads: r.lead ? put(prev.leads, r.lead) : prev.leads, event_plans: put(prev.event_plans, r.plan) };
+      for (const [k, c] of confirm.current) {
+        if (c.row.id !== id) continue;
+        const srv = (c.table === "leads" ? r.lead : r.plan) as { row_rev?: number } | null;
+        if (!srv || (Number(srv.row_rev) || 0) >= c.rev) confirm.current.delete(k);
+      }
+      // כמו בטעינה מלאה: מה שאני שינתי ועוד לא אושר (או אושר ועוד לא הגיע) נשאר מעל
+      return overlay(overlay(next, confirm.current.values()), unsent.current.values());
+    });
+    return r;
+  }, []);
 
   /** שולח את כל מה שממתין (חזרה לחיבור / לחלון / לפני יציאה) */
   const flushAll = useCallback(() => {
@@ -512,6 +538,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toast,
       toastMsg,
       outbox,
+      refreshCard,
       retryFailed,
       discardFailed,
       restorable,
@@ -531,7 +558,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, log, setStatus, updateLead, toast, toastMsg, me, can, load, watch, outbox, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, log, setStatus, updateLead, toast, toastMsg, me, can, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

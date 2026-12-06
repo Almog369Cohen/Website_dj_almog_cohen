@@ -4,7 +4,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import source from "./code.ts";
 import { makeHandler } from "./handler.ts";
+import { makeRealtime } from "./realtime.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 // localhost מורשה רק כשמגדירים REVER_DEV_ORIGINS=1 (פיתוח). בייצור: רק האתר
-Deno.serve(makeHandler(db, source, console.error, { devOrigins: Deno.env.get("REVER_DEV_ORIGINS") === "1" }));
+// Realtime: "נקישה" לערוץ של כרטיס אחרי שמירה (realtime.ts). בלי SUPABASE_ANON_KEY: בלי Realtime (הרענון הרגיל נשאר)
+const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+const realtime = anon ? makeRealtime(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, anon) : undefined;
+Deno.serve(makeHandler(db, source, console.error, { devOrigins: Deno.env.get("REVER_DEV_ORIGINS") === "1", realtime }));

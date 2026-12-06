@@ -302,6 +302,8 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const idx = readFileSync(new URL("../supabase/functions/rever-api/index.ts", import.meta.url), "utf8");
     assert.match(idx, /import source from "\.\/code\.ts"/);
     assert.ok(!/github|raw\.githubusercontent|fetch\(/i.test(idx), "index.ts מושך קוד מבחוץ");
+    const rtSrc = readFileSync(new URL("../supabase/functions/rever-api/realtime.ts", import.meta.url), "utf8");
+    assert.deepEqual([...rtSrc.matchAll(/fetch\(([^,]+),/g)].map((m) => m[1]), ['url + "/realtime/v1/api/broadcast"']); // רק Realtime של הפרויקט
     const pre = await handle(new Request("https://x/f", { method: "OPTIONS", headers: { origin: "https://almog369cohen.github.io" } }));
     assert.equal(pre.status, 204);
     const get = await handle(new Request("https://x/f"));

@@ -11,7 +11,9 @@ const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), cons
 
 (async () => {
   const pg = await freshPg();
-  const handle = makeHandler(pgSupabase(pg), CODE, () => {});
+  const pings: { topic: string; event: string; payload: Record<string, unknown> }[] = [];
+  const realtime = { url: "https://rt.test", anonKey: "anon-key", broadcast: async (topic: string, event: string, payload: Record<string, unknown>) => void pings.push({ topic, event, payload }) };
+  const handle = makeHandler(pgSupabase(pg), CODE, () => {}, { realtime });
   const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
   const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
   assert.ok(gal);
@@ -89,6 +91,26 @@ const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), cons
       for (const [k, v] of Object.entries({ ...a, ...b })) assert.equal(String(now[k]), String(v), `${t}.${k}`);
       assert.equal(now.row_rev, 3, t);
     }
+  });
+
+  await ok("load_card: כרטיס אחד, מסונן כמו הטעינה הרגילה (בלי עלות למי שאין לו כספים) + ערוץ עם שם שאי אפשר לנחש; כל שמירה שולחת נקישה בלי נתונים", async () => {
+    const c = await post({ action: "load_card", token: T.arad, id: "L1" });
+    assert.equal(c.lead.id, "L1");
+    assert.ok(!JSON.stringify(c.plan.suppliers ?? "").includes('"cost"'), "עלות דלפה ב-load_card");
+    assert.deepEqual([c.rt.url, c.rt.key], ["https://rt.test", "anon-key"]);
+    assert.match(c.rt.topic, /^card:[0-9a-f]{24}$/);
+    assert.ok(!c.rt.topic.includes("L1"));
+    assert.equal((await post({ action: "load_card", token: T.gal, id: "L1" })).rt.topic, c.rt.topic);
+    assert.equal((await post({ action: "load_card", token: "bad", id: "L1" })).code, "auth");
+    pings.length = 0;
+    await patch(T.arad, "event_plans", [{ op: "field", col: "requests", value: "בלי עשן" }]);
+    assert.equal(pings.length, 1);
+    assert.equal(pings[0].topic, c.rt.topic);
+    assert.deepEqual(Object.keys(pings[0].payload).sort(), ["by", "rev"]); // רק גרסה ושם
+    pings.length = 0;
+    const base = (await post({ action: "load", token: T.gal })).db.event_plans[0];
+    await post({ action: "upsert", token: T.gal, table: "event_plans", row: { ...base, partner_a: "דנה" }, base });
+    assert.deepEqual(pings.map((p) => p.topic), [c.rt.topic]); // גם שמירה רגילה של הכרטיס
   });
 
   await ok("הטעינה הרגילה עובדת מול Postgres אמיתי ומחזירה את מה שנשמר בפעולות", async () => {

@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useLive } from "@/lib/live";
 import type { LeadStatus } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
 
@@ -63,23 +65,63 @@ export function Owner({ name, mine }: { name?: string; mine?: boolean }) {
 /**
  * שדה שנשמר ביציאה ממנו, ותמיד מציג את מה שבאמת נשמר: אם השמירה נכשלה / מישהו אחר שינה,
  * הערך מתעדכן מהנתונים (כל עוד לא מקלידים בו כרגע). במקום defaultValue, שנשאר עם טקסט שלא נשמר.
+ * בכרטיס חי (live = איפה זה, למשל "timeline:<id>:title"): מודיע לאחרים "מקליד כאן", ואם מישהו אחר שינה את השדה
+ * בזמן שאני מקליד בו, מה שאני כתבתי נשאר, ומעליו פס "גל שינה ל-… [קח את שלו]".
  */
-export function CommitInput({ value, onCommit, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "onBlur"> & { value: string; onCommit(v: string): void }) {
+export function CommitInput({ value, onCommit, live, ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange" | "onBlur"> & { value: string; onCommit(v: string): void; live?: string }) {
   const [draft, setDraft] = useState(value);
   const [focus, setFocus] = useState(false);
+  const [remote, setRemote] = useState<string | null>(null);
+  const atFocus = useRef(value);
+  const ref = useRef<HTMLInputElement>(null);
+  const ctx = useLive();
   useEffect(() => {
     if (!focus) setDraft(value);
+    else if (value !== atFocus.current) setRemote(value); // מישהו אחר שינה בזמן שאני כאן: לא דורסים את מה שאני כותב
   }, [value, focus]);
+  const rect = remote !== null && ref.current ? ref.current.getBoundingClientRect() : null;
   return (
-    <input
-      {...rest}
-      value={draft}
-      onFocus={() => setFocus(true)}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        setFocus(false);
-        if (draft !== value) onCommit(draft);
-      }}
-    />
+    <>
+      <input
+        {...rest}
+        ref={ref}
+        value={draft}
+        onFocus={() => {
+          setFocus(true);
+          atFocus.current = value;
+          if (live) ctx?.setTyping(live);
+        }}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (live) ctx?.setTyping(live);
+        }}
+        onBlur={() => {
+          setFocus(false);
+          setRemote(null);
+          if (live) ctx?.setTyping(null);
+          if (draft !== value) onCommit(draft);
+        }}
+      />
+      {rect &&
+        createPortal(
+          <div className="remote-bar" role="status" style={{ top: rect.bottom + 4, left: Math.max(8, rect.left), maxWidth: Math.min(420, window.innerWidth - 16) }}>
+            <span>
+              {ctx?.by || "מישהו"} שינה ל-&quot;{remote || "(ריק)"}&quot;
+            </span>
+            <button
+              className="btn sm"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setDraft(remote ?? "");
+                atFocus.current = remote ?? "";
+                setRemote(null);
+              }}
+            >
+              קח את שלו
+            </button>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
