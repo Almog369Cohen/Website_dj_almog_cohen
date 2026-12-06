@@ -3,8 +3,8 @@
 :HL["/Website_dj_almog_cohen/rever-app/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/Website_dj_almog_cohen/rever-app/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/Website_dj_almog_cohen/rever-app/_next/static/css/f321a93579182756.css","style"]
-:HL["/Website_dj_almog_cohen/rever-app/_next/static/css/2b87bdd2ff04f61c.css","style"]
+:HL["/Website_dj_almog_cohen/rever-app/_next/static/css/db0ba7af090f27aa.css","style"]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":"messages","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
-0:{"b":"EA5MA0itRfp3nOg_UcPmg","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"VQXlCeW98-2iamqd3O_9G","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
