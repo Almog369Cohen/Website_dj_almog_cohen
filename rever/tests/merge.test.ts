@@ -50,6 +50,10 @@ ok("צ'קליסט (אובייקט) ופריטים נוספים (רשימת ער�
   assert.deepEqual(JSON.parse(String(both(J(["x"]), J(["x", "y"]), J([])).value)), ["y"]);
   assert.deepEqual(JSON.parse(String(both(undefined, J([{ id: "a" }]), J([{ id: "b" }])).value)).map((x: { id: string }) => x.id), ["b", "a"]);
 });
+ok("בלי בסיס: אותו פריט אצל שנינו = מיזוג לפי שדה (העריכה שלי לא נבלעת), פריטים שונים = שניהם", () => {
+  const r = both(undefined, J([{ id: "1", price: 21000 }, { id: "m", t: "שלי" }]), J([{ id: "1", price: 20000, cost: 14000 }, { id: "t", t: "שלו" }]));
+  assert.deepEqual([JSON.parse(String(r.value)), r.clash], [[{ id: "1", price: 21000, cost: 14000 }, { id: "t", t: "שלו" }, { id: "m", t: "שלי" }], true]);
+});
 ok("אחד מוחק פריט ואחד עורך פריט אחר: שניהם נשמרים, בלי הודעה", () => {
   const base = J([{ id: "1", t: "א" }, { id: "2", t: "ב" }]);
   const r = both(base, J([{ id: "2", t: "ב" }]), J([{ id: "1", t: "א" }, { id: "2", t: "ב2" }]));

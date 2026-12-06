@@ -24,7 +24,11 @@ function fakeDb(tables: Record<string, Row[]>) {
       const hit = () => (tables[table] ??= []).filter((r) => filters.every(([k, v]) => (v === null ? r[k] == null : r[k] === v)));
       const exec = () => {
         log.push({ op, table, values, filters: [...filters] });
-        if (op === "insert") return ((Array.isArray(values) ? values : [values]) as Row[]).forEach((v) => (tables[table] ??= []).push({ ...v })), { data: null, error: null };
+        if (op === "insert") {
+          const vs = (Array.isArray(values) ? values : [values]) as Row[];
+          if (vs.some((v) => (tables[table] ??= []).some((r) => r.id === v.id))) return { data: null, error: { message: "duplicate key", code: "23505" } }; // כמו Postgres: מפתח ראשי
+          return vs.forEach((v) => tables[table].push({ ...v })), { data: null, error: null };
+        }
         if (op === "delete") return (tables[table] = tables[table].filter((r) => !hit().includes(r))), { data: null, error: null };
         const rows = hit();
         rows.forEach((r) => Object.assign(r, values));
@@ -103,6 +107,21 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok(m.length === 1 && !("pin_hash" in m[0].values!) && !("name" in m[0].values!), JSON.stringify(m));
   });
 
+  await ok("כרטיס אירוע חדש (אין עדיין שורה): שני עובדים מוסיפים שורה ראשונה בלו\"ז במקביל, שתיהן נשמרות (insert כפול → 23505 → שליחה חוזרת ממזגת)", async () => {
+    for (const [id, withBase] of [["NEW1", true], ["NEW2", false]] as const) { // NEW2: מסך ישן ששולח בלי בסיס
+      await request(pg, config, { action: "upsert", token, table: "leads", row: { id, name: "חדש", phone: "050", status: "won", event_type: "חתונה", source: "אתר", created_at: "2026-01-01" } }, db);
+      const body = (who: string) => JSON.stringify({ action: "upsert", token, table: "event_plans", row: { id, updated_at: "2026-03-01T10:00:00.000Z", timeline: JSON.stringify([{ id: "r-" + who, time: "", title: "שורה של " + who }]) }, ...(withBase ? { base: { id } } : {}) });
+      const state = rt.normalize(pg); // שתי הבקשות קראו את אותו מצב: אין שורת אירוע
+      const s1 = rt.post({ tables: state, config }, body("ליאל"));
+      const s2 = rt.post({ tables: rt.normalize(pg), config }, body("גל"));
+      await persist(db, s1.changes, rt.tables());
+      await assert.rejects(persist(db, s2.changes, rt.tables()), CasConflict); // insert כפול
+      const again = await request(pg, config, JSON.parse(body("גל")), db); // המסך שולח שוב
+      assert.ok(again.res.ok, JSON.stringify(again.res));
+      const titles = JSON.parse(String(pg.event_plans.find((p) => p.id === id)!.timeline)).map((x: { title: string }) => x.title).sort();
+      assert.deepEqual(titles, ["שורה של גל", "שורה של ליאל"], withBase ? "עם בסיס ריק" : "בלי בסיס");
+    }
+  });
   await ok("משימות הזוג: שתי שמירות מאותה גרסה במקביל: אחת נשמרת, השנייה מקבלת התנגשות ולא כותבת כלום", async () => {
     const T = (id: string, title: string) => ({ id, title, owner: "both", category: "guests", status: "todo", done: false, section: "before", order: 0 });
     const store: Store = { tables: rt.normalize(pg), config }; // שתי הבקשות קראו את אותו מצב

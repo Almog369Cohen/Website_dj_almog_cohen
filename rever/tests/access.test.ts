@@ -254,6 +254,14 @@ async function main() {
       retry(() => writeRow(pub("arad"), "event_plans", { ...p0, updated_at: "2026-01-02T10:00:01.000Z", timeline: JSON.stringify([...JSON.parse(p0.timeline as string), { id: "tb", time: "23:00", title: "ריקודים" }]) }, p0)),
     ]);
     assert.deepEqual(JSON.parse(String(tables.event_plans[0].timeline)).map((x: { id: string }) => x.id).sort(), ["t1", "ta", "tb"]);
+    // כרטיס אירוע חדש (אין שורה): שניהם מוסיפים שורה ראשונה. עם בסיס ריק ובלי בסיס (מסך ישן): שתיהן נשמרות
+    for (const [pid, b] of [["NP1", { id: "NP1" }], ["NP2", undefined]] as const) {
+      const one = (who: string) => ({ id: pid, timeline: JSON.stringify([{ id: "r-" + who, time: "", title: who }]) });
+      await writeRow(pub("liel"), "event_plans", one("liel"), b);
+      await writeRow(pub("gal"), "event_plans", one("gal"), b);
+      assert.deepEqual(JSON.parse(String(tables.event_plans.find((p) => p.id === pid)!.timeline)).map((x: { title: string }) => x.title).sort(), ["gal", "liel"]);
+      tables.event_plans = tables.event_plans.filter((p) => p.id !== pid);
+    }
     // אחד מוחק פריט, השני עורך פריט אחר: שניהם נשמרים, בלי הודעה
     const p1 = { ...tables.event_plans[0] }, tl1 = JSON.parse(String(p1.timeline)) as { id: string; time: string }[];
     await writeRow(pub("gal"), "event_plans", { ...p1, timeline: JSON.stringify(tl1.filter((x) => x.id !== "t1")) }, p1);

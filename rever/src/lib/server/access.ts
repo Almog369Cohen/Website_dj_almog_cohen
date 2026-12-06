@@ -173,6 +173,8 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   let curRev: number | null = null;
   let revNull = false; // שורה ישנה בלי גרסה
   let notice: string | undefined;
+  // ליד / אירוע בלי בסיס (גרסה ישנה של המסך): כאילו בסיס ריק = מיזוג, לא דריסה של מה שמישהו אחר שמר (חייב להתאים ל-Code.gs)
+  if (versioned && (!base || typeof base !== "object")) base = { id: row.id };
   if (base && typeof base === "object") {
     const { data: cur } = await db.from(table).select("*").eq("id", row.id).maybeSingle();
     if (cur) {

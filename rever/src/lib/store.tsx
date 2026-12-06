@@ -120,7 +120,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     async <T extends Table>(table: T, row: DB[T][number]) => {
       // הבסיס: השורה כפי שהמסך מכיר אותה לפני השינוי. השרת כותב רק את מה שהשתנה מולו
       const id = (row as { id: string }).id;
-      const base = (dbRef.current[table] as { id: string }[]).find((r) => r.id === id) as DB[T][number] | undefined;
+      // שורה שהמסך עוד לא מכיר (כרטיס אירוע חדש): בסיס ריק {id}, לא "בלי בסיס". אחרת השרת דורס במקום למזג,
+      // ושני עובדים שמוסיפים שורה ראשונה לכרטיס חדש באותו זמן מוחקים זה לזה
+      const base = ((dbRef.current[table] as { id: string }[]).find((r) => r.id === id) ?? { id }) as DB[T][number];
       const others = (dbRef.current[table] as { id: string }[]).filter((r) => r.id !== id);
       dbRef.current = { ...dbRef.current, [table]: [...others, row] }; // שמירה נוספת לפני שהמסך התרענן תשתמש בזה כבסיס
       setDb((prev) => {

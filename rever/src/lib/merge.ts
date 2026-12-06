@@ -71,7 +71,12 @@ export function merge3(base: unknown, mine: unknown, theirs: unknown): { value: 
         } else res = res.map((x) => (x.id === id ? (n(ti) === n(bi) ? mi : (objMerge(bi, mi, ti, false) as It)) : x));
       }
     }
-    for (const [id, mi] of m) if (!b.has(id) && !res.some((x) => x.id === id)) res.push(mi); // הוספתי
+    for (const [id, mi] of m) {
+      if (b.has(id)) continue;
+      const ti = res.find((x) => x.id === id);
+      if (!ti) res.push(mi); // הוספתי
+      else if (n(ti) !== n(mi)) res = res.map((x) => (x.id === id ? (objMerge({}, mi, ti, true) as It) : x)); // שנינו "הוספנו" אותו פריט (בלי בסיס): לפי שדה
+    }
     return out(res);
   }
   if (ok(B, primList) && ok(M, primList) && ok(T, primList) && (primList(M) || primList(T))) {

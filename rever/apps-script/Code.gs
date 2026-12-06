@@ -356,7 +356,12 @@ function merge3_(base, mine, theirs) {
         else res = res.map(function (x) { return x.id === id ? (n(ti) === n(bi) ? mi : objMerge(bi, mi, ti, false)) : x; });
       }
     });
-    mIds.forEach(function (id) { if (!bm[id] && !res.some(function (x) { return x.id === id; })) res.push(mm[id]); });
+    mIds.forEach(function (id) {
+      if (bm[id]) return;
+      var ti = res.filter(function (x) { return x.id === id; })[0];
+      if (!ti) res.push(mm[id]); // הוספתי
+      else if (n(ti) !== n(mm[id])) res = res.map(function (x) { return x.id === id ? objMerge({}, mm[id], ti, true) : x; }); // שנינו "הוספנו" אותו פריט (בלי בסיס): לפי שדה
+    });
     return out(res);
   }
   if (ok(B, primList) && ok(M, primList) && ok(T, primList) && (primList(M) || primList(T))) {
@@ -380,6 +385,8 @@ function upsert_(me, table, input, base) {
   var row = {};
   TABLES[table][1].forEach(function (c) { var k = c[0]; if (!PRIVATE_MEMBER[k]) row[k] = input[k] === undefined ? "" : input[k]; });
   var prev = findRow_(table, input.id), clashed = false;
+  // ליד / אירוע בלי בסיס (גרסה ישנה של המסך): כאילו בסיס ריק = מיזוג, לא דריסה של מה שמישהו אחר שמר (חייב להתאים ל-access.ts)
+  if ((table === "leads" || table === "event_plans") && (!base || typeof base !== "object")) base = { id: input.id };
   if (prev && base && typeof base === "object") {
     var changed = changedKeys_(row, base);
     Object.keys(row).forEach(function (k) { if (k !== "id" && changed.indexOf(k) < 0) row[k] = prev[k] === undefined ? "" : prev[k]; });
