@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { Activity, ActivityKind, DB, EventPlan, Lead, LeadStatus, Member, Perm, Settings, Table } from "./types";
 import { useAuth } from "./auth";
 import { memberCan, statusLabel, TABLES } from "./types";
-import { makeRepo, type Repo } from "./repo";
+import { errorCode, makeRepo, type Repo } from "./repo";
 import { emptyDB } from "./seed";
 import { uid } from "./format";
 import { freshLoad } from "./freshLoad";
@@ -102,6 +102,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [load, ready]);
 
+  const queues = useRef(new Map<string, Promise<unknown>>());
   const save = useCallback(
     async <T extends Table>(table: T, row: DB[T][number]) => {
       // הבסיס: השורה כפי שהמסך מכיר אותה לפני השינוי. השרת כותב רק את מה שהשתנה מולו
@@ -116,10 +117,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         else list.push(row as { id: string });
         return { ...prev, [table]: list };
       });
+      // תור לכל שורה: שמירה מחכה לקודמת של אותה שורה (שתי עריכות מהירות לא מגיעות בסדר הפוך / כפולות)
+      const key = table + ":" + id;
+      const send = async () => {
+        try {
+          await repoRef.current!.upsert(table, row, base);
+        } catch (e) {
+          if (errorCode(e) !== "conflict") throw e;
+          await repoRef.current!.upsert(table, row, base); // מישהו שמר בדיוק עכשיו: שולחים שוב, השרת ממזג מול מה שנשמר
+        }
+      };
       try {
         pending.current++;
         writeSeq.current++;
-        const w = repoRef.current!.upsert(table, row, base).finally(() => pending.current--);
+        const w = (queues.current.get(key) ?? Promise.resolve()).then(send).finally(() => pending.current--);
+        queues.current.set(key, w.catch(() => {}));
         writes.current = Promise.allSettled([writes.current, w]);
         await w;
         return true;

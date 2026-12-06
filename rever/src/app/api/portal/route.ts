@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { CLIENT_PAGE_INACTIVE } from "@/lib/portal";
 import { Conflict, currentMember, Forbidden, portalGuests, portalGuestsSave, portalLogin, portalPreview, portalTasksSave, portalView } from "@/lib/server/access";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
       try {
         return NextResponse.json(await portalLogin(body.token, body.code), { headers: H });
       } catch (e) {
-        if (e instanceof Forbidden) return NextResponse.json({ error: e.message, code: "bad" }, { status: 403, headers: H }); // שגיאת כניסה היא לא "נדרשת כניסה מחדש"
+        if (e instanceof Forbidden) return NextResponse.json({ error: e.message, code: e.message === CLIENT_PAGE_INACTIVE ? "inactive" : "bad" }, { status: 403, headers: H }); // שגיאת כניסה היא לא "נדרשת כניסה מחדש"
         throw e;
       }
     }
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (e instanceof Conflict) return NextResponse.json({ error: msg, code: "conflict" }, { status: 409, headers: H });
-    if (e instanceof Forbidden) return NextResponse.json({ error: msg, code: msg.includes("כניסה") ? "auth" : "bad" }, { status: 403, headers: H });
+    if (e instanceof Forbidden) return NextResponse.json({ error: msg, code: msg === CLIENT_PAGE_INACTIVE ? "inactive" : msg.includes("כניסה") ? "auth" : "bad" }, { status: 403, headers: H });
     return NextResponse.json({ error: "שגיאה. נסו שוב" }, { status: 500, headers: H });
   }
 }

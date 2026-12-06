@@ -6,6 +6,7 @@ import type { Member, Role } from "@/lib/types";
 import { initials, uid } from "@/lib/format";
 import { Field, Modal } from "./ui";
 import { useCardLabels } from "./cardTable";
+import { onServer } from "@/lib/repo";
 
 const FLAG = { prices: "can_prices", finance: "can_finance", delete: "can_delete", templates: "can_templates", portal: "can_portal" } as const;
 
@@ -56,8 +57,8 @@ export default function Team() {
         </button>
       </h2>
       <p className="muted" style={{ fontSize: 14, marginBottom: 6, lineHeight: 1.6 }}>
-        כולם נכנסים עם חשבון הגוגל של רבר, ואז כל אחד בוחר את עצמו ומקיש <b>קוד אישי</b>. <b>מאסטר</b> רואה ועושה הכל.
-        לכל עובד פותחים או סוגרים: <b>רואה מחירים</b> (המחיר ללקוח), <b>כספים</b> (שולם / נותר, תוכנית תשלומים, עלויות ספקים, מסך כספים), מחיקה, תבניות וקישור ללקוח. לעובד חדש הכל סגור. <b>המאזן</b> והוצאות העסק: רק גל וליאל. בלי הרשאה, המספרים בכלל לא נשלחים.
+        {onServer() ? "כל אחד בוחר את עצמו ומקיש " : "כולם נכנסים עם חשבון הגוגל של רבר, ואז כל אחד בוחר את עצמו ומקיש "}<b>קוד אישי</b>. <b>מאסטר</b> רואה ועושה הכל.
+        לכל עובד פותחים או סוגרים: <b>רואה מחירים</b> (המחיר ללקוח), <b>כספים</b> (שולם / נותר, תוכנית תשלומים, עלויות ספקים, מסך כספים), מחיקה, תבניות וקישור ללקוח. לעובד חדש הכל סגור. <b>המאזן</b> והוצאות העסק: רק גל וליאל. בלי הרשאה, המספרים לא מוצגים בכלל.
       </p>
       <div className="tablewrap">
         <table className="tbl tbl-cards">

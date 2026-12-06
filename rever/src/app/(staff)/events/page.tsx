@@ -19,6 +19,9 @@ export default function EventsPage() {
     .filter((e) => (past ? e.days < 0 : e.days >= 0))
     .sort((a, b) => (past ? b.days - a.days : a.days - b.days));
 
+  // לקוח סגור בלי תאריך: לא נעלם (לא ביומן ולא ברשימה לפי תאריך), אלא מקטע משלו
+  const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date);
+
   return (
     <>
       <div className="top">
@@ -35,6 +38,25 @@ export default function EventsPage() {
           </button>
         </span>
       </div>
+      {noDate.length > 0 && (
+        <div className="card nodate" style={{ marginBottom: 14 }}>
+          <h2>⚠️ בלי תאריך</h2>
+          <p className="muted" style={{ fontSize: 13.5, marginBottom: 6 }}>לקוחות סגורים שעוד אין להם תאריך אירוע. בלי תאריך הם לא מופיעים ביומן.</p>
+          {noDate.map((l) => (
+            <div key={l.id} className="row" style={{ justifyContent: "space-between", padding: "6px 0", borderTop: "1px solid var(--line2)" }}>
+              <b>{l.name}</b>
+              <span className="row" style={{ gap: 6 }}>
+                <button className="btn sm" onClick={() => router.push(`/leads/view?id=${encodeURIComponent(l.id)}`)}>
+                  הוספת תאריך
+                </button>
+                <button className="btn sm" onClick={() => router.push(`/events/view?id=${encodeURIComponent(l.id)}`)}>
+                  לכרטיס
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {events.length === 0 && <div className="card empty">{past ? "אין אירועים שעברו" : "אין אירועים קרובים. ליד שמסומן \"נסגר\" עם תאריך יופיע כאן."}</div>}
       <div className="evlist">
         {events.map(({ l, v, r, days }) => {

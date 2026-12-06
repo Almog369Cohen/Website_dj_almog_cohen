@@ -9,7 +9,7 @@ import { memberCan } from "./types";
  * שלושה מצבים: Supabase (/api/portal), גוגל שיטס (Apps Script), ודמו (נתונים בדפדפן).
  */
 
-export type PortalErrorCode = "auth" | "conflict" | "bad" | "net";
+export type PortalErrorCode = "auth" | "conflict" | "bad" | "net" | "inactive";
 export class PortalError extends Error {
   constructor(msg: string, public code: PortalErrorCode) {
     super(msg);
@@ -65,7 +65,7 @@ async function sheets<T>(action: string, payload: Record<string, unknown>): Prom
     return await portalSheetsCall<T>(action, payload);
   } catch (e) {
     const code = (e as { code?: string }).code;
-    throw new PortalError(e instanceof Error ? e.message : String(e), code === "auth" || code === "conflict" || code === "net" ? code : "bad");
+    throw new PortalError(e instanceof Error ? e.message : String(e), code === "auth" || code === "conflict" || code === "net" || code === "inactive" ? code : "bad");
   }
 }
 

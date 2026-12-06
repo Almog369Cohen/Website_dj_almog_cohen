@@ -19,6 +19,8 @@ interface Props {
   readOnly?: boolean;
   /** ייבוא מקובץ (הזוג) */
   canImport?: boolean;
+  /** מי רשאי למחוק את המוזמן (הצוות: הרשאת מחיקה או מי שהוסיף). בלי = מותר (הזוג, באירוע שלו) */
+  canDelete?: (g: GuestDraft) => boolean;
   variant: "portal" | "staff";
   onSave(input: { upserts: GuestDraft[]; deletes: string[] }): Promise<void>;
 }
@@ -56,7 +58,7 @@ export async function readRows(file: File): Promise<string[][]> {
   return parseCsv(new TextDecoder("utf-8").decode(buf));
 }
 
-export function GuestList({ list, max, eventName, readOnly, canImport, variant, onSave }: Props) {
+export function GuestList({ list, max, eventName, readOnly, canImport, canDelete, variant, onSave }: Props) {
   const [q, setQ] = useState("");
   const [side, setSide] = useState<"" | GuestSide | "none">("");
   const [group, setGroup] = useState("");
@@ -315,7 +317,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, variant, 
               <button className="gl-btn" type="button" onClick={() => setEdit(null)}>
                 ביטול
               </button>
-              {!isNew && (
+              {!isNew && (!canDelete || canDelete(edit)) && (
                 <button
                   className="gl-btn del"
                   type="button"
