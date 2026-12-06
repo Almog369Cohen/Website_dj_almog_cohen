@@ -1,4 +1,5 @@
 // הקישור ללקוח: מה הלקוח מקבל, ושגרסת השרת וגרסת גוגל שיטס זהות.
+import { framedCrossOrigin } from "../src/lib/frame";
 import { portalDemoAllowed, sheetsUrl } from "../src/lib/repo";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -322,5 +323,16 @@ ok("כלל אחד לגלוי/מוסתר (שני השרתים): שורה עם מ�
     assert.equal(pay.plan[0].amount, 400);
     assert.ok(!JSON.stringify(pay).includes("3000"));
   }
+});
+ok("מסגרת: אתר אחר שמטמיע את דף הזוג נחסם; התצוגה המקדימה של הצוות (אותו מקור) עובדת", () => {
+  type W = Parameters<typeof framedCrossOrigin>[0];
+  const loc = { origin: "https://rever.example" };
+  const self = {};
+  const w = (top: unknown) => ({ top, self, location: loc }) as unknown as W;
+  assert.equal(framedCrossOrigin(w(self)), false); // לא במסגרת
+  assert.equal(framedCrossOrigin(w({ location: { origin: "https://rever.example" } })), false); // אותו מקור
+  assert.equal(framedCrossOrigin(w({ location: { origin: "https://evil.example" } })), true);
+  const crossTop = { get location(): never { throw new Error("SecurityError"); } };
+  assert.equal(framedCrossOrigin(w(crossTop)), true); // הדפדפן חוסם גישה = מקור אחר
 });
 console.log(`\nכל ${n} בדיקות הקישור ללקוח עברו`);
