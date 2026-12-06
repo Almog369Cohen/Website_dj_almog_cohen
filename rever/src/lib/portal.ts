@@ -1,3 +1,4 @@
+import type { MoneyItem } from "./types";
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { CHECKS, byTime } from "./events";
@@ -41,7 +42,8 @@ export interface ClientView {
     /** בלי paid / balance / סכומי תוכנית כש-pending: התוכנית חושפת שורה מוסתרת */
     paid?: number;
     balance?: number;
-    items: { service: string; supplier?: string; price: number }[];
+    /** deposit / remaining / due / method: רק כשבשורה מסומן "ללקוח: פרטי התשלום" (show_pay) */
+    items: { service: string; supplier?: string; price: number; deposit?: number; remaining?: number; due?: string; method?: string }[];
     plan: { name: string; amount?: number; due?: string; paid?: boolean }[];
     /** "פרטי התשלום יעודכנו": הצוות עוד לא התאים את התוכנית לסכומים הגלויים */
     pending?: true;
@@ -72,6 +74,13 @@ export function allocatePlan(plan: PlanPayment[], paid: number) {
     left -= p.amount;
     return { name: p.name, amount: p.amount, due: p.due, paid: ok };
   });
+}
+
+/** פרטי התשלום של שורה (מקדמה, נותר, מועד, שיטה): רק כשמסומן show_pay. חייב להתאים ל-payOf_ ב-Code.gs */
+function payOf(i: MoneyItem) {
+  if (!i.show_pay) return {};
+  const deposit = Number(i.deposit) || 0;
+  return { deposit, remaining: Math.max(0, (Number(i.price) || 0) - deposit), ...(i.due ? { due: i.due } : {}), ...(i.method ? { method: i.method } : {}) };
 }
 
 export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram">[] } }): ClientView {
@@ -116,7 +125,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     // מכרטיס הלקוח: הסכומים שרבר מציגים + תוכנית התשלומים. בלי "איך שולם" ובלי הערות.
     // הסה"כ והיתרה רק מהשורות הגלויות: אחרת ההפרש חושף את הסכום של שורה מוסתרת
     const m = moneyOf(lead);
-    const items = m.items.filter(isVisibleItem).map((i) => ({ service: String(i.service ?? "").trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0 }));
+    const items = m.items.filter(isVisibleItem).map((i) => ({ service: String(i.service ?? "").trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0, ...payOf(i) }));
     const total = m.items.length ? items.reduce((s, i) => s + i.price, 0) : Number(lead.price) || 0; // בלי שורות בכלל: מחיר הליד
     // תוכנית שלא תואמת לסכום הגלוי כשיש שורה מוסתרת: ההפרש (או מה ששולם) חושף אותה. שולחים רק שמות ותאריכים
     view.payments = planRevealsHidden(lead)

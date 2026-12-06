@@ -1,6 +1,8 @@
 "use client";
 import { LiveCard, LivePeers } from "@/components/LiveCard";
 import { HandlingSelect, LeadSheetFields } from "@/components/LeadSheet";
+import { ProductionFee } from "@/components/ProductionFee";
+import { useAdminModeScope } from "@/components/AdminMode";
 import { ArchiveActions } from "@/components/Archive";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -46,6 +48,7 @@ function LeadById() {
 
 function LeadView({ l }: { l: Lead }) {
   const { db, settings, setStatus, updateLead, log, toast, can, me } = useStore();
+  useAdminModeScope(); // מצב מנהל נסגר כשיוצאים מהכרטיס
   const router = useRouter();
   const [modal, setModal] = useState<null | "edit" | "followup" | "meeting" | "payment" | "doc" | "won" | "lost">(null);
   const [tplId, setTplId] = useState<string | null>(null);
@@ -196,7 +199,7 @@ function LeadView({ l }: { l: Lead }) {
           )}
           {l.price && can("prices") ? (
             <div className="field">
-              <span>מחיר</span>
+              <span>סכום מוערך לאירוע</span>
               <b>{nis(l.price)}</b>
             </div>
           ) : null}
@@ -215,6 +218,7 @@ function LeadView({ l }: { l: Lead }) {
           {l.followup_note && l.next_followup && <div className="muted" style={{ fontSize: 13.5, marginTop: -4 }}>{l.followup_note}</div>}
 
           <Contacts l={l} />
+          <ProductionFee l={l} />
 
           {can("prices") && (l.status === "won" || l.money_items || l.money_plan) && (
             <>
@@ -228,7 +232,7 @@ function LeadView({ l }: { l: Lead }) {
                 <span>סה״כ ללקוח</span>
                 <b>{nis(money.total)}</b>
               </div>
-              {can("finance") && ( // שולם / נותר: רק כספים (בלי הרשאה התוכנית גם לא נשלחת)
+              {can("prices") && ( // שולם / נותר: עם "מחירים"
                 <>
                   <div className="field">
                     <span>שולם</span>

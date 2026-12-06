@@ -147,7 +147,7 @@ export async function preview(token: string): Promise<ClientView | null> {
     } catch {}
     const me = db?.members.find((m) => m.id === staffId && m.active);
     if (!me) return null; // תצוגה מקדימה רק לעובד מחובר
-    return plan && lead ? forStaffPreview(clientView({ lead, plan, db: db! }), memberCan(me, "prices") && memberCan(me, "finance")) : null;
+    return plan && lead ? forStaffPreview(clientView({ lead, plan, db: db! }), memberCan(me, "prices")) : null;
   } catch {
     return null;
   }

@@ -62,13 +62,34 @@ export interface Lead {
   fb_status?: string; // פייסבוק: סטאטוס
   questionnaire_status?: string; // פייסבוק: שאלון
   khalif_notes?: string; // פייסבוק: הערות כליף
+  // ---- שכר הפקה (מצב מנהל בלבד: בלי האסימון השרת לא שולח את השדות) ----
+  rever_pct?: number; // אחוז רבר (ברירת מחדל 10)
+  fee_type?: "fixed" | "pct" | "pct_plus"; // סכום קבוע / % מהעסקה / % בנוסף לעסקה
+  fee_value?: number;
+  fee_vat?: "incl" | "excl"; // כולל מע"מ / לפני מע"מ
 }
 export interface Contact { id: string; name: string; role?: string; phone?: string }
 /**
  * שורת כסף בכרטיס הלקוח. price = מה שהלקוח משלם (ומה שהוא רואה).
  * cost / cost_paid = כמה רבר משלמים לספק ומתי שולם: פנימי, מנהלים בלבד, לא נשלח ללקוח אף פעם.
  */
-export interface MoneyItem { id: string; service: string; supplier?: string; supplier_id?: string; price: number; show_client?: boolean; cost?: number; cost_paid?: MoneyPaid }
+export interface MoneyItem {
+  id: string;
+  service: string;
+  supplier?: string;
+  supplier_id?: string;
+  price: number;
+  show_client?: boolean;
+  /** פרטי תשלום של השורה (עם "מחירים"): מקדמה ששולמה, מועד לתשלום, שיטה. נותר = מחיר פחות מקדמה */
+  deposit?: number;
+  due?: string;
+  method?: PayMethod;
+  /** להציג לזוג גם את פרטי התשלום (מקדמה, נותר, מועד, שיטה) */
+  show_pay?: boolean;
+  /** מצב מנהל בלבד: עלות לרבר ומה שולם לספק */
+  cost?: number;
+  cost_paid?: MoneyPaid;
+}
 export type PayMethod = "transfer" | "cash" | "check" | "bit" | "credit" | "other";
 export const PAY_METHODS: Record<PayMethod, string> = { transfer: "העברה", cash: "מזומן", check: "צ׳ק", bit: "ביט", credit: "אשראי", other: "אחר" };
 export interface MoneyPaid { date: string; amount: number; method: PayMethod; note?: string }
@@ -166,12 +187,13 @@ export interface Settings {
 }
 
 export type Role = "admin" | "team";
-export type Perm = "prices" | "finance" | "delete" | "templates" | "portal" | "settings";
+export type Perm = "prices" | "finance" | "admin_mode" | "vault" | "delete" | "templates" | "portal" | "settings";
 /** הרשאות שהמנהלים מדליקים לכל עובד. "settings" (הגדרות + צוות) וכסף ("prices"/"finance") = מנהלים בלבד */
 /** הרשאות שמנהל מדליק לכל עובד (לעובד חדש הכל כבוי). מאזן והוצאות העסק: מנהלים בלבד, בלי מתג */
-export const PERMS: { id: Exclude<Perm, "settings">; label: string; hint: string }[] = [
-  { id: "prices", label: "רואה מחירים", hint: "המחיר ללקוח בלידים ובכרטיס (בלי מה ששולם ובלי עלויות)" },
-  { id: "finance", label: "כספים", hint: "שולם / נותר, תוכנית תשלומים, עלויות ספקים, ומסך 'כספים' בכספת (בלי המאזן)" },
+export const PERMS: { id: Exclude<Perm, "settings" | "finance">; label: string; hint: string }[] = [
+  { id: "prices", label: "רואה מחירים", hint: "המחיר ללקוח, מקדמה, נותר, מועד ושיטת תשלום (בלי עלויות ובלי שכר הפקה)" },
+  { id: "admin_mode", label: "מצב מנהל", hint: "פותח בכרטיס (אחרי הקלדת הקוד שוב) את העלות לרבר, מה שולם לספק, הרווח ושכר ההפקה" },
+  { id: "vault", label: "כספת", hint: "מסך הכספת: מאזן, הוצאות העסק ותובנות (אחרי הקלדת הקוד שוב)" },
   { id: "delete", label: "מחיקה", hint: "מחיקת לידים ופריטים" },
   { id: "templates", label: "עריכת תבניות", hint: "שינוי תבניות ההודעה" },
   { id: "portal", label: "קישור ללקוח", hint: "הפעלה ושליחה של הקוד ללקוח, ומה מוצג לו. שימו לב: מי שרואה את הקוד יכול להיכנס כמו הלקוח ולראות את סכומי התשלום שלו" },
@@ -189,6 +211,8 @@ export interface Member {
   can_delete: boolean;
   can_templates: boolean;
   can_portal?: boolean;
+  can_admin_mode?: boolean; // מצב מנהל
+  can_vault?: boolean; // כספת
   active: boolean;
   has_pin?: boolean; // מגיע מהשרת: האם הוגדר קוד
   pin?: string; // מצב דמו בלבד
@@ -199,10 +223,11 @@ export interface Member {
 export function memberCan(m: Member | undefined, perm: Perm): boolean {
   if (!m || !m.active) return false;
   if (m.role === "admin") return true;
-  // מחירים: המחיר ללקוח. כספים: שולם/נותר, תוכנית תשלומים, עלויות ספקים ומסך כספים (כולל מחירים).
-  // מאזן והוצאות העסק: מנהלים בלבד, בלי מתג (החלטת אלמוג, 12.26)
-  if (perm === "prices") return !!(m.can_prices || m.can_finance);
-  if (perm === "finance") return !!m.can_finance;
+  // חייב להתאים ל-can_ ב-Code.gs. מחירים ("finance" הישן = אותו דבר): המחיר ללקוח, מקדמה, נותר, מועד ושיטה.
+  // מצב מנהל: עלות, שולם לספק, רווח ושכר הפקה (רק עם אסימון מצב מנהל פתוח). כספת: מאזן, הוצאות ותובנות
+  if (perm === "prices" || perm === "finance") return !!(m.can_prices || m.can_finance || m.can_admin_mode);
+  if (perm === "admin_mode") return !!(m.can_admin_mode || m.can_finance);
+  if (perm === "vault") return !!m.can_vault;
   if (perm === "delete") return m.can_delete;
   if (perm === "templates") return m.can_templates;
   if (perm === "portal") return !!m.can_portal;

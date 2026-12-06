@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { VaultTabs } from "@/components/VaultTabs";
+import { VaultGate } from "@/components/AdminMode";
 import { MONTHS, nis, shortDate } from "@/lib/format";
 import { byMonth, duePays, moneyOf } from "@/lib/money";
 import { pipeline } from "@/lib/leads";
@@ -13,6 +14,14 @@ import { waLink } from "@/lib/whatsapp";
  * כל מספר כאן מחושב מהסכומים ומתוכנית התשלומים שבכרטיס של כל לקוח.
  */
 export default function FinancePage() {
+  return (
+    <VaultGate>
+      <FinancePageInner />
+    </VaultGate>
+  );
+}
+
+function FinancePageInner() {
   const { db } = useStore();
   const router = useRouter();
   const won = db.leads.filter((l) => l.status === "won");

@@ -25,7 +25,7 @@ const NAV: { href: string; e: string; label: LabelKey; perm?: Perm; match?: stri
   { href: "/events", e: "📋", label: "nav.events" },
   { href: "/suppliers", e: "🤝", label: "nav.suppliers" },
   { href: "/messages", e: "💬", label: "nav.messages" },
-  { href: "/finance", e: "🔒", label: "nav.finance", perm: "finance", match: ["/balance"] },
+  { href: "/finance", e: "🔒", label: "nav.finance", perm: "vault", match: ["/balance"] },
   { href: "/settings", e: "⚙️", label: "nav.settings", perm: "settings" },
 ];
 const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? [])].some((h) => path.startsWith(h));
@@ -77,7 +77,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const due = db.leads.filter((l) => !["won", "lost"].includes(l.status) && isDueToday(l.next_followup)).length;
   const navItem = NAV.find((n) => isOn(path, n));
   // מאזן (בתוך הכספת): מנהלים בלבד, גם למי שיש לו הרשאת כספים
-  const blocked = (navItem?.perm && !can(navItem.perm)) || (path.startsWith("/balance") && me.role !== "admin");
+  const blocked = navItem?.perm && !can(navItem.perm); // הכספת (כספים + מאזן): הרשאת "כספת"
 
   return (
     <LabelsProvider>
@@ -123,7 +123,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {error && <div className="banner err">לא הצלחתי לטעון נתונים: {error}</div>}
           {blocked ? (
             <div className="card empty">
-              {path.startsWith("/balance") || navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}
+              {navItem?.perm === "vault" ? "🔒 הכספת פתוחה רק למי שקיבל הרשאת \"כספת\". גל או ליאל יכולים לפתוח אותה בהגדרות." : navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}
               <div style={{ marginTop: 12 }}>
                 <Link className="link" href="/today">
                   חזרה לבית

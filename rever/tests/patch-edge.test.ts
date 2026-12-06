@@ -24,7 +24,8 @@ const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), cons
   const tok = async (id: string, pin: string) => (await post({ action: "login", staff_id: id, pin })).token as string;
   const T = { gal, arad: await tok("arad", "3333"), sapir: await tok("sapir", "4444"), liel: await tok("liel", "2222") };
   assert.ok((await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה", phone: "050", status: "won", event_type: "חתונה", source: "אתר", created_at: "2026-01-01T00:00:00Z" } })).ok);
-  const patch = (token: string, table: string, ops: object[]) => post({ action: "patch", token, table, id: "L1", ops });
+  const patch = (token: string, table: string, ops: object[], am?: string) => post({ action: "patch", token, table, id: "L1", ops, am });
+  const amOf = async (token: string, pin: string) => (await post({ action: "admin_mode_unlock", token, pin })).am as string; // מצב מנהל
   const row = async (t: string) => (await pg.query<Record<string, unknown>>(`select * from ${t} where id = 'L1'`)).rows[0];
   const list = async (t: string, col: string) => JSON.parse(String((await row(t))[col] ?? "[]")) as Record<string, unknown>[];
 
@@ -44,7 +45,9 @@ const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), cons
     assert.equal(r.results[0].status, "ok");
     const s = (await list("event_plans", "suppliers"))[0];
     assert.deepEqual([s.name, s.cost], ["דני", undefined]);
-    await patch(T.liel, "event_plans", [{ op: "set", col: "suppliers", id: "s1", fields: { cost: 8000 } }]);
+    await patch(T.liel, "event_plans", [{ op: "set", col: "suppliers", id: "s1", fields: { cost: 8000 } }]); // בלי מצב מנהל: לא נשמר
+    assert.equal((await list("event_plans", "suppliers"))[0].cost, undefined);
+    await patch(T.liel, "event_plans", [{ op: "set", col: "suppliers", id: "s1", fields: { cost: 8000 } }], await amOf(T.liel, "2222"));
     const r2 = await patch(T.arad, "event_plans", [{ op: "set", col: "suppliers", id: "s1", fields: { name: "דני כהן", cost: 1 } }]);
     assert.equal(r2.results[0].status, "ok");
     assert.deepEqual([(await list("event_plans", "suppliers"))[0].name, (await list("event_plans", "suppliers"))[0].cost], ["דני כהן", 8000]);

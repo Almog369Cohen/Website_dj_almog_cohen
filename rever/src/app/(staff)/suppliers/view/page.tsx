@@ -1,4 +1,5 @@
 "use client";
+import { AdminModeButton, useAdminMode, useAdminModeScope } from "@/components/AdminMode";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -24,7 +25,8 @@ function SupplierView() {
   const id = useSearchParams().get("id") ?? "";
   const { db, can } = useStore();
   const router = useRouter();
-  const admin = can("finance");
+  const admin = useAdminMode().on; // סכומים (מחיר, עלות, רווח): במצב מנהל
+  useAdminModeScope();
   const [editing, setEditing] = useState(false);
   const s = db.suppliers.find((x) => x.id === id);
   if (!s)
@@ -52,7 +54,9 @@ function SupplierView() {
           </h1>
           <div className="sub">{cat?.label}</div>
         </div>
-        <button className="btn ml" onClick={() => setEditing(true)}>
+        <span className="ml" />
+        <AdminModeButton />
+        <button className="btn" onClick={() => setEditing(true)}>
           ✏️ עריכה
         </button>
       </div>

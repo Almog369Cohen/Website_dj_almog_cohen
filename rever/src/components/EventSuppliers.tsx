@@ -1,4 +1,5 @@
 "use client";
+import { useAdminMode } from "./AdminMode";
 import { CommitInput } from "./ui";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
@@ -136,8 +137,8 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
  * מחירים: מי שרואה מחירים. עלות ומה שולם לספק: רק כספים. סימון תשלום לספק: בלשונית "כספים".
  */
 export function SupplierCosts({ l, v, fresh, savePlan, onOpenMoney }: { l: Lead; v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void>; onOpenMoney(): void }) {
-  const { can, updateLead, toast } = useStore();
-  const finance = can("finance");
+  const { updateLead, toast } = useStore();
+  const finance = useAdminMode().on; // עלות ושולם לספק: רק במצב מנהל
   const items = moneyItems(l);
   const setItem = (id: string, patch: Partial<MoneyItem>) => updateLead(l, { money_items: JSON.stringify(items.map((i) => (i.id === id ? { ...i, ...patch } : i))) });
   const pending = finance ? migrateSupplierCosts(l, v.plan.suppliers, catLabel) : null;

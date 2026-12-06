@@ -18,7 +18,11 @@ export const personalLink = (m: Pick<Member, "id">) => {
 const personalText = (m: Pick<Member, "id" | "name">) =>
   `היי ${m.name} 👋\nזה הלינק האישי שלך למערכת של רבר:\n${personalLink(m)}\nנכנסים עם הקוד האישי שלך. כדאי לשמור אותו במסך הבית של הטלפון.`;
 
-const FLAG = { prices: "can_prices", finance: "can_finance", delete: "can_delete", templates: "can_templates", portal: "can_portal" } as const;
+const FLAG = { prices: "can_prices", admin_mode: "can_admin_mode", vault: "can_vault", delete: "can_delete", templates: "can_templates", portal: "can_portal" } as const;
+type PermId = keyof typeof FLAG;
+/** מצב מנהל: גם "כספים" הישן נחשב (עד שמכבים); כיבוי מנקה את שניהם */
+const isOn = (m: Partial<Member>, id: PermId) => (id === "admin_mode" ? !!(m.can_admin_mode || m.can_finance) : !!m[FLAG[id]]);
+const flagsOf = (id: PermId, v: boolean): Partial<Member> => (id === "admin_mode" ? { can_admin_mode: v, can_finance: false } : { [FLAG[id]]: v });
 
 async function setPinOnServer(staffId: string, pin: string, oldPin?: string) {
   const r = await fetch("/api/staff/pin", {
@@ -68,7 +72,7 @@ export default function Team() {
       </h2>
       <p className="muted" style={{ fontSize: 14, marginBottom: 6, lineHeight: 1.6 }}>
         {onServer() ? "כל אחד בוחר את עצמו ומקיש " : "כולם נכנסים עם חשבון הגוגל של רבר, ואז כל אחד בוחר את עצמו ומקיש "}<b>קוד אישי</b>. <b>מאסטר</b> רואה ועושה הכל.
-        לכל עובד פותחים או סוגרים: <b>רואה מחירים</b> (המחיר ללקוח), <b>כספים</b> (שולם / נותר, תוכנית תשלומים, עלויות ספקים, מסך כספים), מחיקה, תבניות וקישור ללקוח. לעובד חדש הכל סגור. <b>המאזן</b> והוצאות העסק: רק גל וליאל. בלי הרשאה, המספרים לא מוצגים בכלל.
+        לכל עובד פותחים או סוגרים: <b>רואה מחירים</b> (מחיר ללקוח, מקדמה, נותר, מועד ושיטת תשלום), <b>מצב מנהל</b> (עלות לרבר, שולם לספק, רווח ושכר הפקה, אחרי הקלדת הקוד שוב), <b>כספת</b> (מאזן, הוצאות העסק ותובנות), מחיקה, תבניות וקישור ללקוח. לעובד חדש הכל סגור. בלי הרשאה, המספרים לא נשלחים בכלל.
       </p>
       <div className="tablewrap">
         <table className="tbl tbl-cards">
@@ -134,7 +138,7 @@ export default function Team() {
                   {PERMS.map((p) => (
                     <td key={p.id}>
                       <label className="switch" title={admin ? "למאסטר יש הכל" : p.hint}>
-                        <input type="checkbox" disabled={admin} checked={admin || m[FLAG[p.id]]} onChange={(e) => update(m, { [FLAG[p.id]]: e.target.checked })} />
+                        <input type="checkbox" disabled={admin} checked={admin || isOn(m, p.id)} onChange={(e) => update(m, flagsOf(p.id, e.target.checked))} />
                         <span />
                       </label>
                     </td>
@@ -256,7 +260,7 @@ function PinModal({ m, self, onClose, onSave }: { m: Member; self: boolean; onCl
 
 function AddMember({ onClose, onCreate }: { onClose: () => void; onCreate: (m: Member, pin: string) => Promise<void> }) {
   const [f, setF] = useState<Member>({
-    id: uid(), name: "", title: "", role: "team", can_prices: false, can_finance: false, can_delete: false, can_templates: false, can_portal: false, active: true,
+    id: uid(), name: "", title: "", role: "team", can_prices: false, can_finance: false, can_admin_mode: false, can_vault: false, can_delete: false, can_templates: false, can_portal: false, active: true,
   });
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");
@@ -297,7 +301,7 @@ function AddMember({ onClose, onCreate }: { onClose: () => void; onCreate: (m: M
                 <b>{p.label}</b> <span className="muted" style={{ fontSize: 13.5 }}>· {p.hint}</span>
               </span>
               <span className="switch">
-                <input type="checkbox" checked={f[FLAG[p.id]]} onChange={(e) => setF({ ...f, [FLAG[p.id]]: e.target.checked })} />
+                <input type="checkbox" checked={isOn(f, p.id)} onChange={(e) => setF({ ...f, ...flagsOf(p.id, e.target.checked) })} />
                 <span />
               </span>
             </label>

@@ -21,6 +21,7 @@ import { MoneyPanel } from "@/components/MoneyPanel";
 import { GuestList } from "@/components/GuestList";
 import { T } from "@/components/Labels";
 import { CommitArea, CommitInput } from "@/components/ui";
+import { AdminFrame, AdminModeButton, useAdminModeScope } from "@/components/AdminMode";
 import type { LabelKey } from "@/lib/labels";
 import { MAX_GUESTS } from "@/lib/guests";
 
@@ -60,6 +61,7 @@ const parse = <X,>(s: string | undefined, d: X): X => {
 function EventCard({ l }: { l: Lead }) {
   const { db, save, can, updateLead, log, toast, me, refreshCard } = useStore();
   const live = useCardLive(l.id); // מי עוד בכרטיס, מי מקליד, ונקישה כשמישהו שמר
+  useAdminModeScope(); // מצב מנהל נסגר כשיוצאים מהכרטיס
   const [date, setDate] = useState("");
   const [tab, setTab] = useState<Tab>("timeline");
   useEffect(() => {
@@ -116,6 +118,7 @@ function EventCard({ l }: { l: Lead }) {
         },
       }}
     >
+      <AdminFrame>
       <div className="top">
         <div>
           <div className="crumb">
@@ -171,6 +174,7 @@ function EventCard({ l }: { l: Lead }) {
             <span style={{ width: `${r.pct}%`, background: r.pct === 100 ? "var(--green)" : r.pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
           </div>
         </div>
+        <AdminModeButton />
         <Link className="btn" href={`/leads/view?id=${l.id}`}>
           <T k="btn.client_card" />
         </Link>
@@ -220,6 +224,7 @@ function EventCard({ l }: { l: Lead }) {
       {tab === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
       {tab === "payments" && can("prices") && <MoneyPanel l={l} />}
       {tab === "portal" && can("portal") && <PortalTab l={l} v={v} savePlan={savePlan} />}
+      </AdminFrame>
     </CardLive.Provider>
   );
 }

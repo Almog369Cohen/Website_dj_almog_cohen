@@ -7,7 +7,7 @@ import { makeClientSession, readSession, verifyClientSession } from "./session";
 
 /** העמודות שמותר לכתוב לכל טבלה (כל השאר נזרק). */
 const COLUMNS: Record<Table, string[]> = {
-  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes"],
+  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes", "rever_pct", "fee_type", "fee_value", "fee_vat"],
   activities: ["id", "lead_id", "kind", "text", "at", "by"],
   calendar_items: ["id", "kind", "title", "start", "location", "lead_id", "ends_at", "cat", "gcal_id", "row_rev"],
   templates: ["id", "name", "description", "body", "sort"],
@@ -15,7 +15,7 @@ const COLUMNS: Record<Table, string[]> = {
   expenses: ["id", "date", "amount", "category", "supplier", "note", "lead_id"],
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
   settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses"],
-  members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "active", "created_at"],
+  members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "can_admin_mode", "can_vault", "active", "created_at"],
   guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at", "row_rev"],
@@ -126,7 +126,7 @@ const maskMoney = (s: string) => s.replace(/₪\s?[\d,.]+/g, "₪•••");
 export async function readAll(me: Member): Promise<DB> {
   const db = adminDb();
   const prices = memberCan(me, "prices");
-  const finance = memberCan(me, "finance");
+  const finance = memberCan(me, "admin_mode");
   const out = {} as Record<Table, unknown[]>;
   await Promise.all(
     TABLES.map(async (t) => {
@@ -216,12 +216,12 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     const lim = TEXT_LIMITS[k] ?? 200000;
     if (typeof v === "string" && v.length > lim) throw new Forbidden(`טקסט ארוך מדי (עד ${lim.toLocaleString("en-US")} תווים)`);
   }
-  if (FINANCE.includes(table) && !memberCan(me, "finance")) throw new Forbidden("אין הרשאת כספים");
+  if (FINANCE.includes(table) && !memberCan(me, "admin_mode")) throw new Forbidden("אין הרשאת כספים");
   if (ADMIN_ONLY.includes(table) && me.role !== "admin") throw new Forbidden("רק מנהלים");
   if (table === "templates" && !memberCan(me, "templates")) throw new Forbidden("אין הרשאה לערוך תבניות");
   if ((table === "settings" || table === "members") && me.role !== "admin") throw new Forbidden("רק מנהלים");
 
-  if (table === "leads" && !(memberCan(me, "prices") && memberCan(me, "finance"))) {
+  if (table === "leads" && !(memberCan(me, "prices") && memberCan(me, "admin_mode"))) {
     const { data } = await db.from("leads").select("price,money_items,money_plan").eq("id", row.id).maybeSingle();
     if (!memberCan(me, "prices")) {
       // מי שלא רואה סכומים לא יכול גם לשנות אותם: שומרים את הקיים
@@ -306,11 +306,11 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     const { data } = await db.from("suppliers").select("*").eq("id", row.id).maybeSingle();
     for (const k of CATALOG_PRIVATE) row[k] = data?.[k] ?? null;
   }
-  const plans = memberCan(me, "prices") && memberCan(me, "finance");
+  const plans = memberCan(me, "prices") && memberCan(me, "admin_mode");
   let resetLock = false;
   if (table === "event_plans") {
     const { data } = await db.from("event_plans").select("*").eq("id", row.id).maybeSingle();
-    if (!memberCan(me, "finance")) row.suppliers = keepCosts(row.suppliers, data?.suppliers);
+    if (!memberCan(me, "admin_mode")) row.suppliers = keepCosts(row.suppliers, data?.suppliers);
     if (!plans) row.payment_plan = data?.payment_plan ?? null; // תוכנית תשלומים = סכומים
     const keepPortal = !memberCan(me, "portal") || (data && staleAccess(row, data)); // אין הרשאה / עותק ישן של הדף
     if (keepPortal) for (const k of PORTAL_FIELDS) row[k] = data?.[k] ?? null;
@@ -386,7 +386,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
             : table === "leads"
             ? me.role === "admin" && !!(await adminDb().from("leads").select("archived_at").eq("id", id).maybeSingle()).data?.archived_at // ליד נמחק עם הכרטיס, המוזמנים, המסמכים והתשלומים: רק מנהל, ורק מהארכיון
             : FINANCE.includes(table)
-            ? memberCan(me, "finance") && memberCan(me, "delete")
+            ? memberCan(me, "admin_mode") && memberCan(me, "delete")
             : table === "activities"
               ? memberCan(me, "delete")
               : memberCan(me, "delete");
@@ -442,7 +442,7 @@ export async function portalPreview(token: string, me: Member | null) {
   if (!me || !token || token.length < 20) return null; // רק עובד מחובר
   const { forStaffPreview } = await import("../portal");
   const v = await previewByToken(token);
-  return v && forStaffPreview(v, memberCan(me, "prices") && memberCan(me, "finance"));
+  return v && forStaffPreview(v, memberCan(me, "prices") && memberCan(me, "admin_mode"));
 }
 async function previewByToken(token: string) {
   const { data: plan } = await adminDb().from("event_plans").select("*").eq("portal_token", token).maybeSingle();
