@@ -28,6 +28,10 @@ export interface Deps {
 export const CAS_FIELDS: Record<string, string[]> = {
   event_plans: ["client_tasks_rev", "portal_fails", "portal_seq", "row_rev"],
   leads: ["row_rev"],
+  tasks: ["row_rev"],
+  calendar_items: ["row_rev"],
+  suppliers: ["row_rev"],
+  payments: ["row_rev"],
   members: ["failed_attempts", "login_seq"],
   guests: ["rev"],
 };

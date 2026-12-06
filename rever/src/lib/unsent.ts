@@ -12,7 +12,18 @@ export interface Unsent {
   base: Row;
   seq: number;
   tries: number;
+  /** השרת דחה (הרשאה / ערך לא תקין): מוצג באדום עם "נסה שוב" / "בטל", לא נשלח לבד */
+  error?: string;
 }
+/** פריט שמחקתי בזמן שמישהו אחר ערך אותו: אפשר להחזיר */
+export interface Restorable {
+  table: string;
+  id: string;
+  col: string;
+  item: Row;
+  by?: string;
+}
+export const outboxKey = (staffId: string, tab: string) => `rever-unsent:${staffId}:${tab}`;
 
 /** השורה מהשרת + השינויים שלי שעוד לא נשמרו, ממוזגים לפי שדה (כמו שהשרת ימזג כשהם יגיעו) */
 export function rebaseRow(server: Row | undefined, local: Row, base: Row): Row {
@@ -40,5 +51,5 @@ export function ack(map: Map<string, Unsent>, key: string, sent: Unsent) {
   const cur = map.get(key);
   if (!cur) return;
   if (cur.seq === sent.seq) map.delete(key);
-  else map.set(key, { ...cur, base: sent.row, tries: 0 });
+  else map.set(key, { ...cur, base: sent.row, tries: 0, error: undefined });
 }

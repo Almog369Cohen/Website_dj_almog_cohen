@@ -1,6 +1,16 @@
 "use client";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { demoMembers, sheetsCall, sheetsToken, sheetsUrl, supabase } from "./repo";
+import { demoMembers, errorCode, sheetsCall, sheetsToken, sheetsUrl, supabase } from "./repo";
+
+/** מזהה העובד מתוך האסימון שבמכשיר (בלי לבדוק חתימה: רק כדי להציג את המסך כשאין חיבור. השרת בודק בכל בקשה) */
+function tokenStaff(t: string | null): string | null {
+  try {
+    const o = JSON.parse(atob(String(t).split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
+    return o && o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? o.sid : null;
+  } catch {
+    return null;
+  }
+}
 import type { Member } from "./types";
 import { initials } from "./format";
 
@@ -47,8 +57,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const r = await sheetsCall<{ me: { id: string } }>("me");
         setStaffId(r.me.id);
         setStage("in");
-      } catch {
-        setStage("pick");
+      } catch (e) {
+        // אין חיבור (לא "קוד לא תקף"): נשארים מחוברים לפי האסימון שבמכשיר, כדי שהשינויים שממתינים במכשיר יוצגו
+        // וישלחו כשהחיבור חוזר. השרת בודק את האסימון בכל בקשה, ואסימון לא תקף מנתק (rever:signed-out)
+        const sid = errorCode(e) === "net" ? tokenStaff(sheetsToken.get()) : null;
+        setStaffId(sid);
+        setStage(sid ? "in" : "pick");
       }
       return;
     }

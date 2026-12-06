@@ -1,5 +1,7 @@
 "use client";
-import { ack, overlay, type Unsent } from "./unsent";
+import type { CardLoad } from "./repo";
+import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
+import { applyOp, diffOps, type Op, type Row } from "../../supabase/functions/rever-api/patchOps";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, ActivityKind, DB, EventPlan, Lead, LeadStatus, Member, Perm, Settings, Table } from "./types";
 import { useAuth } from "./auth";
@@ -44,6 +46,16 @@ interface Store {
   restoreDemo?: (db: DB) => Promise<void>;
   toast(msg: string): void;
   toastMsg: string | null;
+  /** מחוון שמירה: ממתינים, ומה שהשרת דחה */
+  outbox: { waiting: number; failed: { key: string; error: string; table: string }[] };
+  retryFailed(key: string): void;
+  discardFailed(key: string): void;
+  /** טוען מחדש רק כרטיס אחד (ליד + כרטיס אירוע). מחזיר גם את פרטי הערוץ החי. null = אין שרת שתומך */
+  refreshCard(id: string): Promise<CardLoad | null>;
+  /** פריט שמחקתי בזמן שמישהו ערך אותו: "שחזר" */
+  restorable: Restorable | null;
+  restore(): void;
+  dismissRestore(): void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -96,7 +108,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       for (const t of TABLES) if (!Array.isArray(data[t])) (data as unknown as Record<string, unknown[]>)[t] = [];
       if (!data.settings?.length) data.settings = emptyDB().settings;
       if (!data.templates?.length) data.templates = emptyDB().templates;
-      setDb(overlay(data, unsent.current.values())); // מה שהשרת החזיר + שינויים שלי שעוד לא נשמרו (לא נזרקים ברענון)
+      // נשמר ואושר, והטעינה כבר כוללת את הגרסה הזאת: לא צריך יותר להציג מעל
+      for (const [k, c] of confirm.current) {
+        const srv = (data[c.table as Table] as { id: string; row_rev?: number }[]).find((r) => r.id === c.row.id);
+        if (!srv || (Number(srv.row_rev) || 0) >= c.rev) confirm.current.delete(k);
+      }
+      // מה שהשרת החזיר + שינויים שלי שעוד לא נשמרו (לא נזרקים ברענון) + מה שנשמר ועוד לא הגיע בטעינה
+      setDb(overlay(overlay(data, confirm.current.values()), unsent.current.values()));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -129,29 +147,88 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [load, ready, watchers]);
 
   const queues = useRef(new Map<string, Promise<unknown>>());
+  const confirm = useRef(new Map<string, Unsent & { rev: number }>()); // נשמר, אבל הטעינה האחרונה עוד מלפני השמירה
+  const [outboxVer, setOutboxVer] = useState(0);
+  const [restorable, setRestorable] = useState<Restorable | null>(null);
+  // התור נשמר במכשיר (שורד רענון / סגירה / ניתוק), לכל עובד ולכל טאב. טאב שנסגר: טאב אחר של אותו עובד ממשיך את התור שלו
+  const tabId = useRef("");
+  const persistOutbox = useCallback(() => {
+    setOutboxVer((v) => v + 1);
+    if (!staffId || !tabId.current) return;
+    try {
+      const k = outboxKey(staffId, tabId.current);
+      if (unsent.current.size) localStorage.setItem(k, JSON.stringify([...unsent.current.entries()]));
+      else localStorage.removeItem(k);
+    } catch {}
+  }, [staffId]);
 
-  /** שולח את מה שממתין לשורה (העדכני ביותר, עם הבסיס הישן ביותר). התנגשות: עד 6 ניסיונות עם המתנה אקראית */
+  /** שולח את מה שממתין לשורה. ליד / כרטיס אירוע: פעולות לפי פריט (patch). השאר: השורה עם בסיס, עד 6 ניסיונות בהתנגשות */
   const sendUnsent = useCallback(
     async (key: string) => {
       const u = unsent.current.get(key);
-      if (!u) return; // כבר נשלח יחד עם שמירה קודמת
-      let r;
-      for (let attempt = 1; ; attempt++) {
-        try {
-          r = await repoRef.current!.upsert(u.table as Table, u.row as never, u.base as never);
-          break;
-        } catch (e) {
-          if (errorCode(e) !== "conflict" || attempt >= 6) throw e;
-          await new Promise((res) => setTimeout(res, 50 + Math.random() * 350)); // מישהו שמר בדיוק עכשיו: השרת ימזג מול מה שנשמר
+      if (!u || u.error) return; // כבר נשלח, או שהשרת דחה ומחכה להחלטה ("נסה שוב" / "בטל")
+      const repo = repoRef.current!;
+      const send = async () => {
+        let base = u.base as Row;
+        const errors: string[] = [];
+        // ליד חדש (השרת עוד לא מכיר אותו): שמירה רגילה. כרטיס אירוע חדש: rever_patch יוצר את השורה בעצמו
+        const byOps = !!repo.patch && (u.table === "event_plans" || (u.table === "leads" && Object.keys(base).length > 1));
+        const { ops, rest } = byOps ? diffOps(u.table, base, u.row) : { ops: [] as Op[], rest: null };
+        let rev = 0;
+        if (ops.length) {
+          const r = await repo.patch!(u.table, u.row.id, ops);
+          rev = Number(r.row_rev) || 0;
+          let refresh = false;
+          r.results.forEach((res, i) => {
+            const op = ops[i];
+            if (res.status === "denied") return void errors.push(res.error || "אין הרשאה");
+            base = applyOp(base, op).row; // מה שהשרת קיבל = הבסיס החדש
+            if (res.status === "overwrote" && res.by && res.by !== r.by) (refresh = true), toast(`${res.by} עדכן את זה עכשיו. השינוי שלך נשמר`);
+            if (res.status === "gone") (refresh = true), toast(`${res.by || "מישהו"} מחק את הפריט הזה. השינוי לא נשמר`);
+            if (res.status === "deleted_edited" && res.item && "col" in op) {
+              setRestorable({ table: u.table, id: u.row.id, col: op.col, item: res.item, by: res.by });
+              refresh = true;
+            }
+          });
+          if (refresh) setTimeout(() => load(), 0);
         }
-      }
-      ack(unsent.current, key, u);
-      if (r && r.notice) {
-        toast(r.notice); // שניים שינו את אותו פרט: השינוי שלי נשמר, ומתעדכנים במה שהשני עשה
-        load();
-      }
+        const restCols = rest === null ? null : rest;
+        if (restCols === null || restCols.length) {
+          // שמירה רגילה: כל השורה (או רק העמודות שלא בפעולות), עם הבסיס. התנגשות: השרת ממזג, עד 6 ניסיונות
+          const row = restCols === null ? u.row : ({ ...base, ...Object.fromEntries(restCols.map((c) => [c, u.row[c]])) } as Row);
+          let r;
+          for (let attempt = 1; ; attempt++) {
+            try {
+              r = await repo.upsert(u.table as Table, row as never, base as never);
+              break;
+            } catch (e) {
+              if (errorCode(e) !== "conflict" || attempt >= 6) throw e;
+              await new Promise((res) => setTimeout(res, 50 + Math.random() * 350));
+            }
+          }
+          base = row;
+          if (r && r.notice) {
+            toast(r.notice);
+            load();
+          }
+        }
+        if (errors.length) {
+          // חלק נדחה: מה שעבר כבר בבסיס, ומה שנדחה נשאר מסומן באדום עם הסבר (לא נזרק בשקט)
+          const cur = unsent.current.get(key);
+          if (cur) unsent.current.set(key, { ...cur, base: base as never, error: [...new Set(errors)].join(" · ") });
+          persistOutbox();
+          throw Object.assign(new Error(errors[0]), { code: "rejected" });
+        }
+        ack(unsent.current, key, u);
+        if (rev) confirm.current.set(key, { ...u, rev }); // מוצג כמו שנשמר עד שהטעינה מהשרת מגיעה לגרסה הזאת
+        persistOutbox();
+      };
+      // טאב אחד שולח בכל רגע (שני טאבים של אותו עובד לא שולחים את אותו שינוי במקביל)
+      const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+      if (locks && staffId) await locks.request("rever-send:" + staffId, send);
+      else await send();
     },
-    [load, toast],
+    [load, toast, staffId, persistOutbox],
   );
 
   const enqueue = useCallback(
@@ -163,26 +240,114 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         queues.current.set(key, w.catch(() => {}));
         writes.current = Promise.allSettled([writes.current, w]);
         await w;
-        return true;
+        return !unsent.current.get(key)?.error;
       } catch (e) {
         const code = errorCode(e);
         const u = unsent.current.get(key);
-        if ((code === "net" || code === "conflict") && u) {
-          // אין חיבור / עומס: השינוי לא נזרק. נשאר על המסך ונשלח שוב לבד
+        if (!u) return false;
+        if (code === "net" || code === "conflict") {
+          // אין חיבור / עומס: לא מוותרים. השינוי נשאר על המסך ובמכשיר, ונשלח שוב (וגם כשחוזר החיבור / חוזרים לחלון)
           u.tries++;
-          toast(u.tries === 1 ? "עוד לא נשמר (חיבור). השינוי שמור כאן ונשלח שוב אוטומטית" : "עדיין מנסים לשמור…");
-          if (u.tries < 30) setTimeout(() => unsent.current.has(key) && enqueue(key), Math.min(20000, 2000 * u.tries));
+          persistOutbox();
+          setTimeout(() => unsent.current.has(key) && enqueue(key), Math.min(30000, 1500 * 2 ** Math.min(u.tries, 5)) * (0.7 + Math.random() * 0.6));
           return false;
         }
-        // השרת דחה את השינוי (הרשאה / ערך לא תקין): הוא לא יעבור גם בניסיון נוסף. מודיעים וחוזרים למה שבשרת
-        unsent.current.delete(key);
-        toast("השמירה נכשלה: " + (e instanceof Error ? e.message : e));
-        load();
+        if (code !== "rejected") {
+          // השרת דחה (הרשאה / ערך לא תקין): נשאר באדום עם הסבר, עד "נסה שוב" או "בטל"
+          unsent.current.set(key, { ...u, error: e instanceof Error ? e.message : String(e) });
+          persistOutbox();
+        }
         return false;
       }
     },
-    [load, toast, sendUnsent],
+    [sendUnsent, persistOutbox],
   );
+
+  const refreshCard = useCallback(async (id: string): Promise<CardLoad | null> => {
+    const repo = repoRef.current;
+    if (!repo?.loadCard) return null;
+    let r: CardLoad;
+    try {
+      r = await repo.loadCard(id);
+    } catch {
+      return null;
+    }
+    setDb((prev) => {
+      const put = <T extends { id: string }>(list: T[], row: T | null) => (row ? [...list.filter((x) => x.id !== id), row] : list.filter((x) => x.id !== id));
+      const next = { ...prev, leads: r.lead ? put(prev.leads, r.lead) : prev.leads, event_plans: put(prev.event_plans, r.plan) };
+      for (const [k, c] of confirm.current) {
+        if (c.row.id !== id) continue;
+        const srv = (c.table === "leads" ? r.lead : r.plan) as { row_rev?: number } | null;
+        if (!srv || (Number(srv.row_rev) || 0) >= c.rev) confirm.current.delete(k);
+      }
+      // כמו בטעינה מלאה: מה שאני שינתי ועוד לא אושר (או אושר ועוד לא הגיע) נשאר מעל
+      return overlay(overlay(next, confirm.current.values()), unsent.current.values());
+    });
+    return r;
+  }, []);
+
+  /** שולח את כל מה שממתין (חזרה לחיבור / לחלון / לפני יציאה) */
+  const flushAll = useCallback(() => {
+    for (const [k, u] of unsent.current) if (!u.error) enqueue(k);
+  }, [enqueue]);
+
+  // התור של הטאב (שורד רענון) + תורים של טאבים של אותו עובד שנסגרו בלי לשלוח
+  useEffect(() => {
+    if (!staffId || !ready) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        tabId.current = sessionStorage.getItem("rever-tab") || Math.random().toString(36).slice(2, 10);
+        sessionStorage.setItem("rever-tab", tabId.current);
+      } catch {
+        tabId.current = Math.random().toString(36).slice(2, 10);
+      }
+      const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+      locks?.request("rever-tab:" + tabId.current, () => new Promise(() => {})); // "הטאב הזה חי"
+      const held = new Set(((await locks?.query())?.held ?? []).map((l) => l.name));
+      if (cancelled) return;
+      const keys: string[] = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i)!;
+          const tab = k.startsWith(outboxKey(staffId, "")) ? k.slice(outboxKey(staffId, "").length) : null;
+          if (tab !== null && (tab === tabId.current || (locks && !held.has("rever-tab:" + tab)))) keys.push(k);
+        }
+      } catch {}
+      let found = false;
+      for (const k of keys) {
+        try {
+          for (const [key, u] of JSON.parse(localStorage.getItem(k) || "[]") as [string, Unsent][]) {
+            const mine = unsent.current.get(key);
+            unsent.current.set(key, mine ? { ...mine, row: rebaseRow(mine.row, u.row, u.base) } : { ...u, seq: ++unsentSeq.current });
+            found = true;
+          }
+          if (k !== outboxKey(staffId, tabId.current)) localStorage.removeItem(k);
+        } catch {}
+      }
+      if (found) {
+        persistOutbox();
+        setDb((d) => overlay(d, unsent.current.values()));
+        flushAll();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [staffId, ready, persistOutbox, flushAll]);
+
+  useEffect(() => {
+    const vis = () => document.visibilityState === "visible" && flushAll();
+    const online = () => (flushAll(), load()); // חזר החיבור: שולחים מה שממתין, ומרעננים
+    window.addEventListener("online", online);
+    window.addEventListener("pagehide", flushAll);
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("pagehide", flushAll);
+      document.removeEventListener("visibilitychange", vis);
+    };
+  }, [flushAll, load]);
 
   const save = useCallback(
     async <T extends Table>(table: T, row: DB[T][number]) => {
@@ -204,10 +369,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const key = table + ":" + id;
       // השינוי נכנס לתור "לא נשמר": הבסיס נשאר של השינוי הראשון שעוד לא אושר, כדי שהשרת יקבל את כל מה שלא הגיע
       const prevU = unsent.current.get(key);
-      unsent.current.set(key, { table, row: row as never, base: (prevU ? prevU.base : base) as never, seq: ++unsentSeq.current, tries: 0 });
+      unsent.current.set(key, { table, row: row as never, base: (prevU ? prevU.base : base) as never, seq: ++unsentSeq.current, tries: 0, error: prevU?.error });
+      persistOutbox();
+      if (prevU?.error) return false; // מחכה להחלטה על מה שנדחה; השינוי החדש נשמר בתור יחד איתו
       return enqueue(key);
     },
-    [enqueue],
+    [enqueue, persistOutbox],
+  );
+
+  /** מחוון שמירה: כמה ממתינים, ומה נדחה (עם "נסה שוב" / "בטל") */
+  const outbox = useMemo(() => {
+    void outboxVer;
+    const all = [...unsent.current.entries()];
+    return {
+      waiting: all.filter(([, u]) => !u.error).length,
+      failed: all.filter(([, u]) => u.error).map(([key, u]) => ({ key, error: u.error!, table: u.table })),
+    };
+  }, [outboxVer]);
+  const retryFailed = useCallback(
+    (key: string) => {
+      const u = unsent.current.get(key);
+      if (!u) return;
+      unsent.current.set(key, { ...u, error: undefined, tries: 0 });
+      persistOutbox();
+      enqueue(key);
+    },
+    [enqueue, persistOutbox],
+  );
+  const discardFailed = useCallback(
+    (key: string) => {
+      unsent.current.delete(key);
+      persistOutbox();
+      load();
+    },
+    [load, persistOutbox],
   );
 
   const remove = useCallback(
@@ -342,8 +537,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         : undefined,
       toast,
       toastMsg,
+      outbox,
+      refreshCard,
+      retryFailed,
+      discardFailed,
+      restorable,
+      restore: () => {
+        const r = restorable;
+        setRestorable(null);
+        if (!r) return;
+        const row = (dbRef.current[r.table as Table] as unknown as Row[]).find((x) => x.id === r.id);
+        if (!row) return;
+        let list: Row[] = [];
+        try {
+          list = JSON.parse(String(row[r.col] || "[]"));
+        } catch {}
+        if (list.some((x) => x.id === r.item.id)) return;
+        const { _rev: _x, ...item } = r.item;
+        save(r.table as Table, { ...row, [r.col]: JSON.stringify([...list, item]) } as never);
+      },
+      dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, log, setStatus, updateLead, toast, toastMsg, me, can, load, watch],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, log, setStatus, updateLead, toast, toastMsg, me, can, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

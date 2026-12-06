@@ -1,4 +1,5 @@
 "use client";
+import { CardLive, typingText, useCardLive, useLive } from "@/lib/live";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -58,6 +59,7 @@ const parse = <X,>(s: string | undefined, d: X): X => {
 
 function EventCard({ l }: { l: Lead }) {
   const { db, save, can, updateLead } = useStore();
+  const live = useCardLive(l.id); // מי עוד בכרטיס, מי מקליד, ונקישה כשמישהו שמר
   const [date, setDate] = useState("");
   const [tab, setTab] = useState<Tab>("timeline");
   useEffect(() => {
@@ -94,13 +96,25 @@ function EventCard({ l }: { l: Lead }) {
     { id: "portal", show: can("portal") },
   ];
 
+  const typing = live.peers.filter((p) => p.at);
   return (
-    <>
+    <CardLive.Provider value={{ peers: live.peers, setTyping: live.setTyping, by: v.plan.updated_by }}>
       <div className="top">
         <div>
           <div className="crumb">
             <Link href="/events">אירועים</Link> ‹ כרטיס אירוע
           </div>
+          {live.peers.length > 0 && (
+            <div className="peers" aria-label="מחוברים לכרטיס">
+              {live.peers.map((p) => (
+                <span key={p.id} className={"peer" + (p.at ? " typing" : "")} title={p.name}>
+                  {p.name.slice(0, 1)}
+                </span>
+              ))}
+              <small className="muted">{live.peers.map((p) => p.name).join(", ")} בכרטיס עכשיו</small>
+            </div>
+          )}
+          {typing.length > 0 && <div className="typing-line">✎ {typing.map(typingText).join(" · ")}</div>}
           <h1>
             {l.event_type}: {l.name}
             {l.status === "lost" && <span className="tag t-red" style={{ marginInlineStart: 8, fontSize: 14 }}>⛔ לא רלוונטי · הקישור של הזוג לא פעיל</span>}
@@ -175,7 +189,7 @@ function EventCard({ l }: { l: Lead }) {
         ))}
       </div>
 
-      {tab === "timeline" && <TimelineTab l={l} v={v} onChange={(t) => savePlan({ timeline: JSON.stringify(t) })} />}
+      {tab === "timeline" && <TimelineTab l={l} v={v} fresh={fresh} onChange={(t) => savePlan({ timeline: JSON.stringify(t) })} />}
       {tab === "suppliers" && (
         <>
           <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
@@ -189,15 +203,17 @@ function EventCard({ l }: { l: Lead }) {
       {tab === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
       {tab === "payments" && can("prices") && <MoneyPanel l={l} />}
       {tab === "portal" && can("portal") && <PortalTab l={l} v={v} savePlan={savePlan} />}
-    </>
+    </CardLive.Provider>
   );
 }
 
 /* ---------------- לו"ז ---------------- */
-function TimelineTab({ l, v, onChange }: { l: Lead; v: PlanView; onChange: (t: TimelineItem[]) => void }) {
+function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: () => PlanView; onChange: (t: TimelineItem[]) => void }) {
   const { toast } = useStore();
+  const live = useLive();
   const rows = [...v.timeline].sort(byTime);
-  const set = (id: string, patch: Partial<TimelineItem>) => onChange(v.timeline.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  // כל שינוי נבנה מהגרסה האחרונה של הכרטיס (fresh), לא ממה שהיה ברינדור: שתי פעולות מהירות לא מוחקות זו את זו
+  const set = (id: string, patch: Partial<TimelineItem>) => onChange(fresh().timeline.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   return (
     <div className="card">
       <h2>
@@ -233,9 +249,12 @@ function TimelineTab({ l, v, onChange }: { l: Lead; v: PlanView; onChange: (t: T
           <span />
         </div>
       )}
-      {rows.map((t) => (
-        <div key={t.id} className="tl-row tl-row5">
+      {rows.map((t) => {
+        const who = live?.peers.find((p) => p.at?.startsWith("timeline:" + t.id + ":"));
+        return (
+        <div key={t.id} className={"tl-row tl-row5" + (who ? " tl-typing" : "")} data-typing={who ? "✎ " + who.name : undefined}>
           <CommitInput
+            live={"timeline:" + t.id + ":time"}
             className="tl-time"
             inputMode="numeric"
             placeholder="19:30"
@@ -247,18 +266,19 @@ function TimelineTab({ l, v, onChange }: { l: Lead; v: PlanView; onChange: (t: T
               if (n !== t.time) set(t.id, { time: n });
             }}
           />
-          <CommitInput className="tl-title" maxLength={200} value={t.title} placeholder="מה קורה" onCommit={(val) => set(t.id, { title: val })} />
-          <CommitInput className="tl-who" maxLength={80} value={t.who ?? ""} placeholder="מי אחראי" onCommit={(val) => set(t.id, { who: val })} />
+          <CommitInput live={"timeline:" + t.id + ":title"} className="tl-title" maxLength={200} value={t.title} placeholder="מה קורה" onCommit={(val) => set(t.id, { title: val })} />
+          <CommitInput live={"timeline:" + t.id + ":who"} className="tl-who" maxLength={80} value={t.who ?? ""} placeholder="מי אחראי" onCommit={(val) => set(t.id, { who: val })} />
           <label className="switch" title="להציג ללקוח">
             <input type="checkbox" checked={t.show_client !== false} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
             <span />
           </label>
-          <button className="muted" title="הסרה" onClick={() => onChange(v.timeline.filter((x) => x.id !== t.id))}>
+          <button className="muted" title="הסרה" onClick={() => onChange(fresh().timeline.filter((x) => x.id !== t.id))}>
             ✕
           </button>
         </div>
-      ))}
-      <button className="link" style={{ marginTop: 10 }} onClick={() => onChange([...v.timeline, { id: uid(), time: "", title: "", who: "" }])}>
+        );
+      })}
+      <button className="link" style={{ marginTop: 10 }} onClick={() => onChange([...fresh().timeline, { id: uid(), time: "", title: "", who: "" }])}>
         + שורה
       </button>
     </div>

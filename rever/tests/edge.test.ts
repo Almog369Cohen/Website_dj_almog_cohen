@@ -1,7 +1,7 @@
 // שרת ה-Edge של Supabase (rever-api): Code.gs מול Postgres. מה שלא נבדק ב-apps-script.test.mjs (שרץ גם על ה-Edge):
 // שמירה של עמודות שהשתנו בלבד, השווה-והחלף בשמירה מקבילה, התאמה לסכמה ב-Supabase, ו-code.ts מעודכן.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRuntime, type Row, type Store } from "../supabase/functions/rever-api/runtime.ts";
 import { CasConflict, conflictBody, persist, type DbLike } from "../supabase/functions/rever-api/persist.ts";
 import { deps } from "../supabase/functions/rever-api/deps.ts";
@@ -253,7 +253,8 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
   });
 
   await ok("כל עמודה ש-Code.gs מכיר קיימת בטבלה המתאימה ב-Supabase (001_init.sql), ויש app_config", () => {
-    const sql = readFileSync(new URL("../supabase/migrations/001_init.sql", import.meta.url), "utf8");
+    const dir = new URL("../supabase/migrations/", import.meta.url);
+    const sql = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort().map((f) => readFileSync(new URL(f, dir), "utf8")).join("\n"); // כל המיגרציות
     const cols: Record<string, Set<string>> = {};
     for (const m of sql.matchAll(/create table if not exists (\w+) \(([\s\S]*?)\n\);/g)) {
       cols[m[1]] = new Set([...m[2].matchAll(/^\s*"?(\w+)"?\s+\w/gm)].map((x) => x[1]));
@@ -301,6 +302,8 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const idx = readFileSync(new URL("../supabase/functions/rever-api/index.ts", import.meta.url), "utf8");
     assert.match(idx, /import source from "\.\/code\.ts"/);
     assert.ok(!/github|raw\.githubusercontent|fetch\(/i.test(idx), "index.ts מושך קוד מבחוץ");
+    const rtSrc = readFileSync(new URL("../supabase/functions/rever-api/realtime.ts", import.meta.url), "utf8");
+    assert.deepEqual([...rtSrc.matchAll(/fetch\(([^,]+),/g)].map((m) => m[1]), ['url + "/realtime/v1/api/broadcast"']); // רק Realtime של הפרויקט
     const pre = await handle(new Request("https://x/f", { method: "OPTIONS", headers: { origin: "https://almog369cohen.github.io" } }));
     assert.equal(pre.status, 204);
     const get = await handle(new Request("https://x/f"));

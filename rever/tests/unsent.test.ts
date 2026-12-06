@@ -34,7 +34,7 @@ ok("יוצא מהתור רק באישור; שינוי שנוסף בזמן השל
   const b: Unsent = { ...a, row: { id: "P", t: "2" }, seq: 2 };
   m.set("k", b); // נוסף בזמן ש-a באוויר
   ack(m, "k", a);
-  assert.deepEqual(m.get("k"), { ...b, base: a.row, tries: 0 });
+  assert.deepEqual(m.get("k"), { ...b, base: a.row, tries: 0, error: undefined });
 });
 
 console.log(`\nכל ${n} בדיקות השינויים שלא נשמרו עברו`);
