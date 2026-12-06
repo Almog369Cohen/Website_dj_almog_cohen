@@ -7,14 +7,14 @@ import { makeClientSession, readSession, verifyClientSession } from "./session";
 
 /** העמודות שמותר לכתוב לכל טבלה (כל השאר נזרק). */
 const COLUMNS: Record<Table, string[]> = {
-  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at"],
+  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes"],
   activities: ["id", "lead_id", "kind", "text", "at", "by"],
   calendar_items: ["id", "kind", "title", "start", "location", "lead_id", "ends_at", "cat", "gcal_id", "row_rev"],
   templates: ["id", "name", "description", "body", "sort"],
   payments: ["id", "lead_id", "kind", "amount", "date", "method", "note", "row_rev"],
   expenses: ["id", "date", "amount", "category", "supplier", "note", "lead_id"],
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
-  settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels"],
+  settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "active", "created_at"],
   guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],

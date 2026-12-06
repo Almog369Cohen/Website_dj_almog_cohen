@@ -16,7 +16,7 @@ export const statusLabel = (s: LeadStatus) => STATUSES.find((x) => x.id === s)?.
 
 export const EVENT_TYPES = ["חתונה", "בר מצווה", "בת מצווה", "חינה", "אירוע חברה", "כנס", "יום הולדת", "אחר"];
 export const LOST_REASONS = ["מחיר", "תאריך תפוס", "בחרו מישהו אחר", "לא ענו", "אחר"];
-export const SOURCES = ["פייסבוק", "אינסטגרם", "וואטסאפ", "אתר", "המלצה", "אחר"];
+export const SOURCES = ["שאלון", "פייסבוק", "אינסטגרם", "וואטסאפ", "אתר", "המלצה", "אחר"];
 
 export interface Lead {
   /** בארכיון: מוסתר מכל הרשימות, ואפשר לשחזר (במקום מחיקה) */
@@ -45,6 +45,23 @@ export interface Lead {
   money_items?: string; // JSON: MoneyItem[] — הסכומים שרבר מציגים ללקוח (שירות, ספק, מחיר)
   money_plan?: string; // JSON: MoneyPay[] — תוכנית תשלומים + רישום מה שולם (לא סליקה)
   created_at: string;
+  // ---- כמו בגיליון של רבר (src/lib/leadSheet.ts) ----
+  inquiry_at?: string; // תאריך פניה
+  handling_status?: string; // סטאטוס טיפול
+  call_notes?: string; // הערות שיחה
+  event_file_url?: string; // לינק לתיק אירוע
+  preferred_date?: string; // תאריך מועדף (טקסט חופשי)
+  guests_text?: string; // כמות מוזמנים (טווח)
+  regions?: string; // JSON: string[] איזורים מועדפים לאולם
+  location_types?: string; // JSON: string[] סוג לוקיישן מועדף
+  guest_list_status?: string; // עשו רשימת מוזמנים?
+  liked_locations?: string; // לוקיישנים ספציפיים שראיתי ואהבתי
+  attractions?: string; // אטרקציות שאני רוצה
+  venue_closed?: string; // סגרתם אולם
+  venue_min?: string; // מינימום אולם
+  fb_status?: string; // פייסבוק: סטאטוס
+  questionnaire_status?: string; // פייסבוק: שאלון
+  khalif_notes?: string; // פייסבוק: הערות כליף
 }
 export interface Contact { id: string; name: string; role?: string; phone?: string }
 /**
@@ -142,6 +159,7 @@ export interface Settings {
   contact_phone?: string; // טלפון לפניות לקוחות (בקישור ללקוח)
   calendar_cats?: string; // JSON: CalendarCat[] (src/lib/agenda.ts). קטגוריות צבע ביומן
   labels?: string; // JSON: טקסטים ערוכים (src/lib/labels.ts). רק מנהל עורך
+  lead_statuses?: string; // JSON: string[] "סטאטוס טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
 }
 
 export type Role = "admin" | "team";

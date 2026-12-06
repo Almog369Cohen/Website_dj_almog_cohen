@@ -1,13 +1,14 @@
 "use client";
 import { LiveCard, LivePeers } from "@/components/LiveCard";
+import { HandlingSelect, LeadSheetFields } from "@/components/LeadSheet";
 import { ArchiveActions } from "@/components/Archive";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { LOST_REASONS, STATUSES } from "@/lib/types";
-import type { ActivityKind, Contact, Lead, LeadStatus } from "@/lib/types";
-import { fromLocalInput, isOverdue, nis, relDay, shortDate, toLocalInput, uid } from "@/lib/format";
+import { LOST_REASONS } from "@/lib/types";
+import type { ActivityKind, Contact, Lead } from "@/lib/types";
+import { fromLocalInput, isOverdue, nis, relDay, toLocalInput, uid } from "@/lib/format";
 import { fillTemplate, sendWhatsApp, waLink } from "@/lib/whatsapp";
 import { CalendarModal, FollowupModal, LeadModal, LostModal, WonModal } from "@/components/forms";
 import { moneyOf } from "@/lib/money";
@@ -154,25 +155,7 @@ function LeadView({ l }: { l: Lead }) {
           <LivePeers />
           <h1 className="row" style={{ flexWrap: "wrap" }}>
             {l.name}
-            <select
-              className={"tag s-" + l.status}
-              style={{ border: "none", fontSize: 15, cursor: "pointer", outline: "none" }}
-              value={l.status}
-              onChange={(e) => {
-                const s = e.target.value as LeadStatus;
-                // "נסגר" ו"לא רלוונטי": חלון קצר (תאריך חובה / אישור + סיבה). השאר: מיד
-                if (s === "won" && l.status !== "won") return setModal("won");
-                if (s === "lost" && l.status !== "lost") return setModal("lost");
-                setStatus(l, s);
-              }}
-              aria-label="סטטוס"
-            >
-              {STATUSES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
+            <HandlingSelect l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} className={"tag s-" + l.status} style={{ border: "none", fontSize: 15, cursor: "pointer", outline: "none" }} />
           </h1>
         </div>
         <a className="btn ml" href={`tel:${l.phone}`} onClick={() => log(l.id, "call", "שיחת טלפון").then(() => updateLead(l, { last_contact: new Date().toISOString() }))}>
@@ -194,57 +177,11 @@ function LeadView({ l }: { l: Lead }) {
       <div className="leadgrid">
         {/* ---- פרטים ---- */}
         <div className="card">
-          <h2>פרטים</h2>
-          <div className="field">
-            <span>טלפון</span>
-            <b dir="ltr">{l.phone}</b>
-          </div>
-          {l.email && (
-            <div className="field">
-              <span>אימייל</span>
-              <b dir="ltr">{l.email}</b>
-            </div>
-          )}
+          <h2>פרטי הליד</h2>
+          <LeadSheetFields l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} />
           <div className="field">
             <span>סוג אירוע</span>
             <b>{l.event_type}</b>
-          </div>
-          <div className="field">
-            <span>תאריך</span>
-            <b>{shortDate(l.event_date)}</b>
-          </div>
-          <div className="field">
-            <span>מוזמנים</span>
-            <b>{l.guests ?? "—"}</b>
-          </div>
-          <div className="field">
-            <span>מקום</span>
-            <b>{l.venue ?? "טרם נבחר"}</b>
-          </div>
-          <div className="field">
-            <span>הגיעו דרך</span>
-            <b>{l.source}</b>
-          </div>
-          <div className="field">
-            <span>מי מטפל</span>
-            <select
-              className="inline-select"
-              value={l.assigned_to ?? ""}
-              onChange={async (e) => {
-                const to = e.target.value || undefined;
-                await updateLead(l, { assigned_to: to });
-                await log(l.id, "note", to ? `שויך ל${db.members.find((m) => m.id === to)?.name}` : "השיוך הוסר");
-              }}
-            >
-              <option value="">— לא משויך</option>
-              {db.members
-                .filter((m) => m.active)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-            </select>
           </div>
           {l.status === "lost" && (
             <div className="field">

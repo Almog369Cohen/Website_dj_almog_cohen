@@ -6,6 +6,7 @@ import { Field } from "@/components/ui";
 import { onServer, sheetsUrl, supabase } from "@/lib/repo";
 import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
+import { LeadStatusesSettings } from "@/components/LeadSheet";
 import ImportSheet from "@/components/ImportSheet";
 import { relDay } from "@/lib/format";
 import type { DB } from "@/lib/types";
@@ -31,6 +32,7 @@ export default function SettingsPage() {
       </div>
       <Team />
       {me?.role === "admin" && <LabelsSettings />}
+      {me?.role === "admin" && <LeadStatusesSettings />}
       <div className="grid2" style={{ alignItems: "start" }}>
         <form
           className="card form"

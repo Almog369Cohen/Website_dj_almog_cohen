@@ -9,7 +9,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 let n = 0;
-const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
+const ok = async (name: string, fn: () => void | Promise<void>) => (await fn(), console.log(`✓ ${++n}. ${name}`));
 const ROOT = new URL("../src/", import.meta.url).pathname;
 const files: string[] = [];
 const walk = (d: string) => {
@@ -84,4 +84,25 @@ ok("כרטיס הליד וכרטיס האירוע מחוברים לערוץ הח
   assert.match(src.find((x) => x.f === "components/Shell.tsx")!.s, /useOfficeLive\(\)/);
 });
 
-console.log(`\nכל ${n} בדיקות השדות החיים עברו`);
+const last = ok("כרטיס הליד: 20 העמודות של הגיליון בסדר שלו, כל אחת חיה, ומחוברת לשני השרתים ול-rever_patch", async () => {
+  const { SHEET_FIELDS, FB_FIELDS } = await import("../src/lib/leadSheet");
+  const { PATCH_COLS } = await import("../supabase/functions/rever-api/patchOps");
+  const SHEET = ["תאריך פניה", "שם הזוג", "סטאטוס טיפול", "בטיפול של", "הערות שיחה", "לינק לתיק אירוע", "טלפון", "מייל", "תאריך מועדף", "כמות מוזמנים", "איזורים מועדפים לאולם", "סוג לוקיישן מועדף", "עשו רשימת מוזמנים?", "לוקיישנים ספציפיים שראיתי ואהבתי", "אטרקציות שאני רוצה", "הערות", "סגרתם אולם", "שם האולם", "תאריך חתונה", "מינימום אולם"];
+  assert.deepEqual(SHEET_FIELDS.map((f) => f.label), SHEET);
+  const gs = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8");
+  const acc = readFileSync(new URL("../src/lib/server/access.ts", import.meta.url), "utf8");
+  for (const f of [...SHEET_FIELDS, ...FB_FIELDS]) {
+    assert.ok(PATCH_COLS.leads.includes(f.key), `PATCH_COLS: ${f.key}`);
+    assert.ok(gs.includes(`["${f.key}", `), `Code.gs: ${f.key}`);
+    assert.ok(acc.includes(`"${f.key}"`), `access.ts: ${f.key}`);
+  }
+  const sheet = src.find((x) => x.f === "components/LeadSheet.tsx")!.s;
+  assert.match(sheet, /const live = `lead:\$\{l\.id\}:\$\{f\.key\}`/);
+  assert.match(src.find((x) => x.f === "app/(staff)/leads/view/page.tsx")!.s, /<LeadSheetFields l=\{l\}/);
+  assert.match(src.find((x) => x.f === "app/(staff)/leads/page.tsx")!.s, /<SheetTable rows=\{rows\}/);
+});
+
+last.then(
+  () => console.log(`\nכל ${n} בדיקות השדות החיים עברו`),
+  (e) => (console.error("✗", e), process.exit(1)),
+);

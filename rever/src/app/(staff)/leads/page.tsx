@@ -1,16 +1,15 @@
 "use client";
 import { useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useStore } from "@/lib/store";
-import { STATUSES } from "@/lib/types";
-import type { LeadStatus } from "@/lib/types";
+import type { Lead } from "@/lib/types";
+import { H_LOST, SHEET_FIELDS, handlingOf, leadStatuses, listOf } from "@/lib/leadSheet";
+import { HandlingSelect, OwnerSelect } from "@/components/LeadSheet";
 import { isOverdue, nis, relDay, shortDate } from "@/lib/format";
 import { pipeline } from "@/lib/leads";
-import { Owner, StatusTag } from "@/components/ui";
-import { LeadModal } from "@/components/forms";
+import { LeadModal, LostModal, WonModal } from "@/components/forms";
 import ImportSheet, { usePullSheet } from "@/components/ImportSheet";
 
 export default function LeadsPage() {
@@ -22,13 +21,17 @@ export default function LeadsPage() {
 }
 
 function Leads() {
-  const { db, me, can, archived } = useStore();
+  const { db, me, can, archived, settings } = useStore();
   const pipe = pipeline(db.leads);
   const [mine, setMine] = useState(false);
   const nameOf = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const router = useRouter();
   const params = useSearchParams();
-  const status = (params.get("status") as LeadStatus | null) ?? "all";
+  // סינון לפי סטאטוס הטיפול (כמו בגיליון) ולפי "בטיפול של". ברירת מחדל: בלי "לא רלוונטי"
+  const status = params.get("status") ?? "all";
+  const owner = params.get("owner") ?? "";
+  const handlings = leadStatuses(settings);
+  const [flow, setFlow] = useState<null | { l: Lead; kind: "won" | "lost" }>(null);
   const inArchive = params.get("view") === "archive";
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
@@ -37,10 +40,10 @@ function Leads() {
   const pull = usePullSheet();
 
   const active = db.leads.filter((l) => !["won", "lost"].includes(l.status)).length;
-  const rows = db.leads
-    .filter((l) => (status === "all" ? l.status !== "lost" : l.status === status))
-    .filter((l) => !mine || l.assigned_to === me?.id)
-    .filter((l) => !q || (l.name + l.phone + (l.event_type ?? "") + (l.venue ?? "")).includes(q.trim()))
+  const byOwner = db.leads.filter((l) => (!mine || l.assigned_to === me?.id) && (!owner || (owner === "-" ? !l.assigned_to : l.assigned_to === owner)));
+  const rows = byOwner
+    .filter((l) => (status === "all" ? handlingOf(l) !== H_LOST : handlingOf(l) === (status === "-" ? "" : status)))
+    .filter((l) => !q || [l.name, l.phone, l.event_type, l.venue, l.email, l.call_notes, l.notes, l.preferred_date].join(" ").includes(q.trim()))
     .sort((a, b) => {
       // קודם מי שצריך לחזור אליו, לפי זמן פולואפ
       const fa = a.next_followup && !["won", "lost"].includes(a.status) ? +new Date(a.next_followup) : Infinity;
@@ -49,7 +52,14 @@ function Leads() {
       return +new Date(b.created_at) - +new Date(a.created_at);
     });
 
-  const setStatus = (s: string) => router.replace(s === "all" ? "/leads" : `/leads?status=${s}`);
+  const go = (st: string, ow: string) => {
+    const u = new URLSearchParams();
+    if (st !== "all") u.set("status", st);
+    if (ow) u.set("owner", ow);
+    router.replace("/leads" + (u.size ? "?" + u : ""));
+  };
+  const setStatus = (st: string) => go(st, owner);
+  const count = (h: string) => byOwner.filter((l) => handlingOf(l) === h).length;
 
   return (
     <>
@@ -84,16 +94,32 @@ function Leads() {
       </div>
       <div className="filters">
         <button className={"fl" + (mine ? " on" : "")} onClick={() => setMine(!mine)}>
-          👤 שלי<i>{db.leads.filter((l) => l.assigned_to === me?.id && l.status !== "lost").length}</i>
+          👤 שלי<i>{db.leads.filter((l) => l.assigned_to === me?.id && handlingOf(l) !== H_LOST).length}</i>
         </button>
+        <select className="fl" value={owner} onChange={(e) => go(status, e.target.value)} aria-label="בטיפול של">
+          <option value="">בטיפול של: כולם</option>
+          <option value="-">בלי מטפל</option>
+          {db.members
+            .filter((m) => m.active)
+            .map((m) => (
+              <option key={m.id} value={m.id}>
+                בטיפול של: {m.name}
+              </option>
+            ))}
+        </select>
         <span style={{ width: 1, background: "var(--line)", margin: "0 4px" }} />
-        <button className={"fl" + (!inArchive && status === "all" ? " on" : "")} onClick={() => setStatus("all")}>
-          הכל<i>{db.leads.filter((l) => l.status !== "lost").length}</i>
+        <button className={"fl" + (!inArchive && status === "all" ? " on" : "")} onClick={() => setStatus("all")} title='הכל חוץ מ"לא רלוונטי"'>
+          הכל<i>{byOwner.filter((l) => handlingOf(l) !== H_LOST).length}</i>
         </button>
-        {STATUSES.map((s) => (
-          <button key={s.id} className={"fl" + (!inArchive && status === s.id ? " on" : "")} onClick={() => setStatus(s.id)}>
-            {s.label}
-            <i>{db.leads.filter((l) => l.status === s.id).length}</i>
+        {count("") > 0 && (
+          <button className={"fl" + (!inArchive && status === "-" ? " on" : "")} onClick={() => setStatus("-")}>
+            חדש<i>{count("")}</i>
+          </button>
+        )}
+        {[...handlings, ...[...new Set(byOwner.map(handlingOf))].filter((h) => h && !handlings.includes(h))].map((h) => (
+          <button key={h} className={"fl" + (!inArchive && status === h ? " on" : "")} onClick={() => setStatus(h)}>
+            {h}
+            <i>{count(h)}</i>
           </button>
         ))}
         {(archived.length > 0 || can("delete")) && (
@@ -106,77 +132,113 @@ function Leads() {
         <ArchiveList q={q} />
       ) : (
       <>
-      <div className="card tablewrap" style={{ padding: 0 }}>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>שם</th>
-              <th>סוג אירוע</th>
-              <th>תאריך אירוע</th>
-              <th>טלפון</th>
-              <th>סטטוס</th>
-              <th>מטפל</th>
-              <th>פולואפ הבא</th>
-              <th>קשר אחרון</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((l) => {
-              const openLead = !["won", "lost"].includes(l.status);
-              return (
-                <tr key={l.id} className="click" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
-                  <td>
-                    <b>{l.name}</b>
-                  </td>
-                  <td>
-                    {l.event_type}
-                    {l.guests ? ` · ${l.guests}` : ""}
-                  </td>
-                  <td className="num">{shortDate(l.event_date)}</td>
-                  <td className="num" dir="ltr" style={{ textAlign: "right" }}>
-                    {l.phone}
-                  </td>
-                  <td>
-                    <StatusTag s={l.status} />
-                  </td>
-                  <td>
-                    <Owner name={nameOf(l.assigned_to)} mine={l.assigned_to === me?.id} />
-                  </td>
-                  <td>
-                    {openLead && l.next_followup ? (
-                      isOverdue(l.next_followup) ? (
-                        <span className="late">{relDay(l.next_followup, false)} ⚠</span>
-                      ) : (
-                        <b style={{ fontWeight: relDay(l.next_followup).startsWith("היום") ? 700 : 400 }}>{relDay(l.next_followup)}</b>
-                      )
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td>{l.last_contact ? relDay(l.last_contact, false) : "—"}</td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    <div className="row" style={{ gap: 6 }}>
-                      <a className="ib" href={`tel:${l.phone}`} title="שיחה">
-                        📞
-                      </a>
-                      <Link className="ib wa" href={`/leads/view?id=${l.id}#wa`} title="וואטסאפ">
-                        💬
-                      </Link>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <SheetTable rows={rows} onWon={(l) => setFlow({ l, kind: "won" })} onLost={(l) => setFlow({ l, kind: "lost" })} />
+      <div className="lead-cards">
+        {rows.map((l) => (
+          <LeadCard key={l.id} l={l} onWon={() => setFlow({ l, kind: "won" })} onLost={() => setFlow({ l, kind: "lost" })} />
+        ))}
         {rows.length === 0 && <div className="empty">אין לידים להצגה</div>}
       </div>
       </>
       )}
       {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
+      {flow?.kind === "won" && <WonModal lead={flow.l} onClose={() => setFlow(null)} />}
+      {flow?.kind === "lost" && <LostModal lead={flow.l} onClose={() => setFlow(null)} />}
     </>
+  );
+}
+
+/** ערך תא בטבלה (תצוגה): רשימה = מופרד בנקודה, תאריך = קצר */
+function cell(l: Lead, key: keyof Lead & string): string {
+  const f = SHEET_FIELDS.find((x) => x.key === key);
+  const v = l[key];
+  if (v === undefined || v === null || v === "") return "";
+  if (f?.kind === "multi") return listOf(String(v)).join(" · ");
+  if (f?.kind === "date") return shortDate(String(v));
+  return String(v);
+}
+
+/* ---------------- תצוגת "טבלה כמו בשיטס": העמודות בסדר של הגיליון, גלילה לרוחב, עמודת השם קבועה ---------------- */
+function SheetTable({ rows, onWon, onLost }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void }) {
+  const router = useRouter();
+  return (
+    <div className="card sheet-wrap" style={{ padding: 0 }}>
+      <table className="tbl sheet-tbl">
+        <thead>
+          <tr>
+            {SHEET_FIELDS.map((f) => (
+              <th key={f.key} className={f.key === "name" ? "pin" : undefined}>
+                {f.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((l) => (
+            <tr key={l.id} className="click" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+              {SHEET_FIELDS.map((f) => {
+                if (f.key === "name")
+                  return (
+                    <td key={f.key} className="pin">
+                      <b>{l.name}</b>
+                      {openFollowup(l)}
+                    </td>
+                  );
+                if (f.kind === "status") return <td key={f.key}><HandlingSelect l={l} onWon={() => onWon(l)} onLost={() => onLost(l)} className="inline-select" /></td>;
+                if (f.kind === "member") return <td key={f.key}><OwnerSelect l={l} className="inline-select" /></td>;
+                if (f.kind === "phone")
+                  return (
+                    <td key={f.key} className="num" dir="ltr" style={{ textAlign: "right" }}>
+                      <a href={`tel:${l.phone}`} onClick={(e) => e.stopPropagation()}>{l.phone}</a>
+                    </td>
+                  );
+                if (f.kind === "url")
+                  return <td key={f.key}>{l.event_file_url ? <a className="link" href={l.event_file_url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>🔗 תיק</a> : ""}</td>;
+                const t = cell(l, f.key);
+                return (
+                  <td key={f.key} className={f.kind === "long" ? "clip" : undefined} title={t.length > 40 ? t : undefined} dir={f.kind === "email" ? "ltr" : undefined}>
+                    {t}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length === 0 && <div className="empty">אין לידים להצגה</div>}
+    </div>
+  );
+}
+
+/** פולואפ שהגיע (בתוך עמודת השם) */
+function openFollowup(l: Lead) {
+  if (["won", "lost"].includes(l.status) || !l.next_followup) return null;
+  const late = isOverdue(l.next_followup);
+  if (!late && !relDay(l.next_followup).startsWith("היום")) return null;
+  return <small className={late ? "late" : "muted"} style={{ display: "block", fontWeight: 500 }}>⏰ {relDay(l.next_followup, false)}</small>;
+}
+
+/* בטלפון: כרטיס לכל ליד */
+function LeadCard({ l, onWon, onLost }: { l: Lead; onWon(): void; onLost(): void }) {
+  const router = useRouter();
+  const sub = [cell(l, "preferred_date") || cell(l, "event_date"), cell(l, "guests_text"), cell(l, "regions")].filter(Boolean).join(" · ");
+  return (
+    <div className="lead-card click" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <b>{l.name}</b>
+        <a className="ib" href={`tel:${l.phone}`} onClick={(e) => e.stopPropagation()} title="שיחה">
+          📞
+        </a>
+      </div>
+      {sub && <div className="muted" style={{ fontSize: 13.5 }}>{sub}</div>}
+      {openFollowup(l)}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>
+        <HandlingSelect l={l} onWon={onWon} onLost={onLost} className="inline-select" />
+        <OwnerSelect l={l} className="inline-select" />
+      </div>
+      {l.call_notes && <div className="clip2">{l.call_notes}</div>}
+    </div>
   );
 }
 
