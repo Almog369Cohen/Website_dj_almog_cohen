@@ -13,6 +13,7 @@ export const PG_MESSAGES: Record<string, string> = {
   "23514": "אחד הערכים לא תקין. בדקו ונסו שוב",
   "23505": "הפריט כבר קיים",
   "23503": "הפריט שזה שייך אליו לא קיים (אולי נמחק). רעננו ונסו שוב",
+  "22P02": "אחד המספרים לא תקין. בדקו ונסו שוב",
 };
 export class DbUserError extends Error {}
 export class CasConflict extends Error {

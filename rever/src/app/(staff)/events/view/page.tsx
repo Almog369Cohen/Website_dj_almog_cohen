@@ -268,7 +268,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
               הלקוח לא רואה
             </span>
           </h2>
-          <textarea
+          <textarea maxLength={5000}
             className="internal-notes"
             defaultValue={v.plan.internal_notes ?? ""}
             placeholder="מה הצוות צריך לדעת, ולא הלקוח"
@@ -289,7 +289,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
             </div>
             <div className="f full">
               <label>מה שסיכמנו עם הלקוח (מוצג ללקוח בפרטי האירוע)</label>
-              <textarea defaultValue={v.plan.requests ?? ""} onBlur={(e) => e.target.value !== (v.plan.requests ?? "") && savePlan({ requests: e.target.value || undefined })} />
+              <textarea maxLength={5000} defaultValue={v.plan.requests ?? ""} onBlur={(e) => e.target.value !== (v.plan.requests ?? "") && savePlan({ requests: e.target.value || undefined })} />
             </div>
           </div>
         </div>

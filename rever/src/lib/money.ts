@@ -15,7 +15,9 @@ const parse = <X>(s: string | undefined, d: X): X => {
 export const moneyItems = (l: Pick<Lead, "money_items">) => parse<MoneyItem[]>(l.money_items, []);
 export const moneyPlan = (l: Pick<Lead, "money_plan">) => parse<MoneyPay[]>(l.money_plan, []);
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** "היום" לפי שעון ישראל (לא UTC: אחרי חצות בישראל זה עדיין "אתמול" ב-UTC) */
+export const todayIL = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+const today = () => todayIL();
 const dayDiff = (ymd: string, now = today()) => Math.round((+new Date(ymd + "T12:00:00") - +new Date(now + "T12:00:00")) / 86400000);
 
 /** סה"כ (מהשורות, ואם אין שורות: מחיר הליד), שולם ונותר */

@@ -676,6 +676,11 @@ async function main() {
     tables.members = tables.members.filter((x) => x.id !== "pg");
   });
 
+  await ok("מגבלות אורך: הערות עד 5,000 תווים", async () => {
+    await denied(writeRow(pub("gal"), "leads", { ...tables.leads[0], notes: "x".repeat(5001) }));
+    await denied(writeRow(pub("gal"), "event_plans", { ...tables.event_plans[0], requests: "y".repeat(5001) }));
+  });
+
   // ---- קודים וסשן ----
   await ok("קוד נשמר מוצפן ונבדק נכון", () => {
     const h = hashPin("1234");

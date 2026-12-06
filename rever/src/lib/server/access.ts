@@ -24,6 +24,7 @@ const COLUMNS: Record<Table, string[]> = {
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 /** נכתבים רק דרך מסלולים ייעודיים (צפייה של הלקוח, כניסה, שמירת משימות), לא בשמירה רגילה */
+const TEXT_LIMITS: Record<string, number> = { notes: 5000, requests: 5000, internal_notes: 5000, followup_note: 1000, pending_message: 5000, name: 200, venue: 200, contact_name: 120, body: 5000, title: 300, description: 1000 };
 const GUARDED = ["portal_seen_at", "portal_fails", "portal_locked_until", "portal_seq", "client_tasks", "client_tasks_rev", "dismissed_suggestions"];
 const SERVER_ONLY = ["portal_fails", "portal_locked_until", "portal_seq"];
 /** שדות הגישה של הלקוח. כל שינוי בהם חייב להעלות את portal_code_ver באחד (המסך עושה את זה) */
@@ -195,6 +196,11 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     if (only) only.add("row_rev");
   }
 
+  // טקסט חופשי: עד 5,000 תווים (חייב להתאים ל-TEXT_LIMITS ב-Code.gs); שדות JSON ארוכים: עד 200,000
+  for (const [k, v] of Object.entries(row)) {
+    const lim = TEXT_LIMITS[k] ?? 200000;
+    if (typeof v === "string" && v.length > lim) throw new Forbidden(`טקסט ארוך מדי (עד ${lim.toLocaleString("en-US")} תווים)`);
+  }
   if (FINANCE.includes(table) && !memberCan(me, "finance")) throw new Forbidden("אין הרשאת כספים");
   if (ADMIN_ONLY.includes(table) && me.role !== "admin") throw new Forbidden("רק מנהלים");
   if (table === "templates" && !memberCan(me, "templates")) throw new Forbidden("אין הרשאה לערוך תבניות");

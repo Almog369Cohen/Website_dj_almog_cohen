@@ -41,6 +41,7 @@ var NUMBERS = { count: 1, size: 1, guests: 1, price: 1, amount: 1, vat_rate: 1, 
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1 };
 var PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 // נכתבים רק דרך מסלולים ייעודיים (צפייה, כניסה, שמירת משימות), לא בשמירה רגילה
+var TEXT_LIMITS = { notes: 5000, requests: 5000, internal_notes: 5000, followup_note: 1000, pending_message: 5000, name: 200, venue: 200, contact_name: 120, body: 5000, title: 300, description: 1000 };
 var GUARDED = ["portal_seen_at", "portal_fails", "portal_locked_until", "portal_seq", "client_tasks", "client_tasks_rev", "dismissed_suggestions"];
 var SERVER_ONLY = ["portal_fails", "portal_locked_until", "portal_seq"];
 // שדות הגישה של הלקוח: כל שינוי בהם חייב להעלות את portal_code_ver באחד (עותק ישן לא מחזיר קוד שהוחלף)
@@ -130,7 +131,11 @@ function handle_(req) {
   if (a === "portal_guests_save") return portalGuard_(function () { throttle_("guests", 300); return portalGuestsSave_(req.session, req); });
   var me = auth_(req.token);
   if (a === "me") return { me: publicMember_(me) };
-  if (a === "load") return { db: loadAll_(me), sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null };
+  if (a === "load") {
+    // סשן מתארך בזמן שימוש: אחרי חצי מהזמן, הטעינה (כל דקה כשהמסך פתוח) מחזירה אסימון חדש
+    var tk = verifyToken_(req.token), renew = tk && tk.exp - Date.now() < SESSION_HOURS * 1800000 ? makeToken_(me.id, me.pin_ver) : undefined;
+    return { db: loadAll_(me), sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null, renew: renew };
+  }
   if (a === "upsert") return withLock_(function () { upsert_(me, req.table, req.row, req.base); return { ok: true }; });
   if (a === "remove") return withLock_(function () { remove_(me, req.table, req.id); return { ok: true }; });
   if (a === "set_pin") return withLock_(function () { return setPin_(me, req.staff_id, req.pin, req.old_pin); });
@@ -221,7 +226,7 @@ function verifyToken_(t) {
   if (p.length !== 2 || !safeEq_(sign_("staff:" + p[0]), p[1])) return null;
   try {
     var o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0])).getDataAsString());
-    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0 } : null;
+    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, exp: o.exp } : null;
   } catch (x) { return null; }
 }
 /** השוואה בזמן קבוע (לא מגלה כמה תווים נכונים) */
@@ -380,6 +385,11 @@ function upsert_(me, table, input, base) {
       row[k] = m.value;
     });
   }
+  // טקסט חופשי: עד 5,000 תווים (חייב להתאים ל-TEXT_LIMITS ב-access.ts); שדות JSON ארוכים: עד 200,000
+  Object.keys(row).forEach(function (k) {
+    var lim = TEXT_LIMITS[k] || 200000, v = row[k];
+    if (typeof v === "string" && v.length > lim) throw err_("טקסט ארוך מדי (עד " + lim.toLocaleString("en-US") + " תווים)");
+  });
   if (table === "leads" || table === "event_plans") row.row_rev = (Number(prev && prev.row_rev) || 0) + 1; // גרסת שורה: ב-Supabase נשמרת ב"השווה והחלף"
   if (table === "leads" && !can_(me, "prices")) { row.price = prev ? prev.price : ""; row.money_items = prev ? prev.money_items : ""; row.money_plan = prev ? prev.money_plan : ""; }
   else if (table === "leads" && !can_(me, "finance")) { row.money_plan = prev ? prev.money_plan : ""; row.money_items = keepItemCosts_(row.money_items, prev && prev.money_items); } // מחירים בלי כספים: תוכנית ועלויות נשארות

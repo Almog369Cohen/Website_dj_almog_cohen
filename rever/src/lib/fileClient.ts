@@ -5,13 +5,17 @@ import type { FileDoc } from "./types";
 /** העלאת קבצים זמינה רק מול שרת Supabase (rever-api). בדמו ובגוגל שיטס: קישורים בלבד */
 export const uploadsAvailable = () => /\/functions\/v1\/rever-api/.test(sheetsUrl() ?? "");
 
+const MIME: Record<string, string> = { heic: "image/heic", heif: "image/heif", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", pdf: "application/pdf", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+export const mimeByName = (name: string) => MIME[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+
 /** מעלה קובץ ל-Storage דרך כתובת חתומה מ-rever-api, ומחזיר את הנתיב לשמירה בשורת המסמך */
 export async function uploadFile(file: File, owner: { lead_id?: string; supplier_id?: string }): Promise<string> {
   const r = await sheetsCall<{ upload_url?: string; path?: string; error?: string }>("file_upload_url", { ...owner, name: file.name, size: file.size });
   if (!r.upload_url || !r.path) throw new Error(r.error || "לא הצלחתי להתחיל העלאה");
   const body = new FormData();
   body.append("cacheControl", "3600");
-  body.append("", file);
+  // אייפון שולח לפעמים HEIC בלי סוג קובץ: קובעים לפי הסיומת (אחרת ה-Storage דוחה)
+  body.append("", file.type ? file : new File([file], file.name, { type: mimeByName(file.name) }));
   const res = await fetch(r.upload_url, { method: "PUT", body, headers: { "x-upsert": "false" } });
   if (!res.ok) throw new Error("ההעלאה נכשלה. נסו שוב");
   return r.path;

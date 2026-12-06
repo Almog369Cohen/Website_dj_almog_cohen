@@ -3,7 +3,7 @@ import { useCardLabels } from "./cardTable";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
-import { moneyOf, planRevealsHidden } from "@/lib/money";
+import { moneyOf, planRevealsHidden, todayIL } from "@/lib/money";
 import { nis, shortDate, uid } from "@/lib/format";
 import { PAY_METHODS, type Lead, type MoneyItem, type MoneyPaid, type MoneyPay, type PayMethod } from "@/lib/types";
 
@@ -18,7 +18,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
   const [paying, setPaying] = useState<MoneyPay | null>(null);
   const [payingCost, setPayingCost] = useState<MoneyItem | null>(null);
   const totalCost = m.items.reduce((s, i) => s + (Number(i.cost) || 0), 0);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIL();
   const canMark = can("finance");
 
   const saveItems = (items: MoneyItem[]) => {

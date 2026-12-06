@@ -115,7 +115,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
           <input value={f.followup_note ?? ""} onChange={(e) => set({ followup_note: e.target.value || undefined })} />
         </Field>
         <Field label="הערות" full>
-          <textarea value={f.notes ?? ""} onChange={(e) => set({ notes: e.target.value || undefined })} />
+          <textarea maxLength={5000} value={f.notes ?? ""} onChange={(e) => set({ notes: e.target.value || undefined })} />
         </Field>
         {err && <div className="banner err full" role="alert">{err}</div>}
         <div className="mfoot full">

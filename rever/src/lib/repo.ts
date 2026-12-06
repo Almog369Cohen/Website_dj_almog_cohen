@@ -318,7 +318,8 @@ export async function sheetsCall<T = Record<string, unknown>>(action: string, pa
 class SheetsRepo implements Repo {
   mode = "sheets" as const;
   async loadAll() {
-    const r = await sheetsCall<{ db: DB }>("load");
+    const r = await sheetsCall<{ db: DB; renew?: string }>("load");
+    if (r.renew) sheetsToken.set(r.renew); // הסשן מתארך כל עוד עובדים
     return r.db;
   }
   async upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]) {

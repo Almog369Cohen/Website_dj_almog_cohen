@@ -40,8 +40,11 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
             <input required maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </div>
           <div className="f">
-            <label>קטגוריה</label>
-            <select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
+            <label>קטגוריה *</label>
+            <select required value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
+              <option value="" disabled>
+                — לבחור קטגוריה
+              </option>
               {SUPPLIER_CATEGORIES.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.icon} {c.label}

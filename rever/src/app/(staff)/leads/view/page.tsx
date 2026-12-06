@@ -362,7 +362,7 @@ function LeadView({ l }: { l: Lead }) {
               </div>
             ))}
             {l.pending_message && <div className="banner">יש הודעה מתוזמנת ל{relDay(l.next_followup)}. היא מוכנה למטה, רק לשלוח.</div>}
-            <textarea className="compose" value={text} onChange={(e) => setText(e.target.value)} placeholder="כתבו הודעה או בחרו תבנית…" />
+            <textarea maxLength={5000} className="compose" value={text} onChange={(e) => setText(e.target.value)} placeholder="כתבו הודעה או בחרו תבנית…" />
             <div className="row" style={{ flexWrap: "wrap", gap: 14 }}>
               <label className="radio">
                 <input type="radio" checked={when === "now"} onChange={() => setWhen("now")} />

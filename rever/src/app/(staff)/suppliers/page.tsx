@@ -34,7 +34,7 @@ export default function SuppliersPage() {
         <button className="btn ml" onClick={() => setImporting(true)}>
           ⬇️ {onServer() ? "ייבוא מקובץ" : "ייבוא מגיליון"}
         </button>
-        <button className="btn pri" onClick={() => setEditing({ id: "sp_" + uid(), category: "photo", name: "", active: true })}>
+        <button className="btn pri" onClick={() => setEditing({ id: "sp_" + uid(), category: "", name: "", active: true })}>
           + ספק
         </button>
       </div>

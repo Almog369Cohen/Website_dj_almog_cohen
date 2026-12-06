@@ -663,11 +663,26 @@ ok("לפני הניסיון: מחיקת מוזמן לפי הרשאה; מי מל�
   assert.ok(call({ action: "portal_view", session: s }).view); // חזרה ל"נסגר": הדף חוזר לעבוד
   ctx.writeRow_("event_plans", P);
 });
+ok("מגבלות אורך: הערות / בקשות עד 5,000 תווים", () => {
+  const L = ctx.readTable_("leads")[0];
+  assert.match(call({ action: "upsert", token: gal, table: "leads", row: { ...L, notes: "x".repeat(5001) } }).error, /ארוך מדי/);
+  assert.ok(call({ action: "upsert", token: gal, table: "leads", row: { ...ctx.readTable_("leads")[0], notes: "x".repeat(5000) } }).ok);
+  assert.match(call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], requests: "y".repeat(5001) } }).error, /ארוך מדי/);
+});
 ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () => {
   for (const action of ["upsert", "remove", "set_pin", "load", "tasks_save"]) {
     assert.equal(call({ action, portal_token: TOK, table: "leads", row: { id: "x" } }).code, "auth");
     assert.equal(call({ action, token: session, table: "leads", row: { id: "x" } }).code, "auth");
   }
+});
+if (!EDGE) ok("סשן מתארך בזמן שימוש: אחרי חצי מהזמן, load מחזיר אסימון חדש; בתחילת הסשן לא", () => {
+  const fresh = call({ action: "login", staff_id: "liel", pin: "2222" }).token;
+  assert.equal(call({ action: "load", token: fresh }).renew, undefined);
+  const H = ctx.SESSION_HOURS;
+  ctx.SESSION_HOURS = 1; const old = ctx.makeToken_("liel", ctx.readTable_("members").find((m) => m.id === "liel").pin_ver); ctx.SESSION_HOURS = H; // אסימון שנשארה לו שעה
+  const r = call({ action: "load", token: old });
+  assert.ok(r.db && r.renew && r.renew !== old);
+  assert.ok(call({ action: "load", token: r.renew }).db);
 });
 if (!EDGE) ok("מסלול הזוג: קישור לא קיים לא תופס את המנעול; שגיאה פנימית חוזרת בעברית; מגבלת קצב; צפייה לא כותבת בכל רענון", () => {
   const T2 = "tok_live_aaaaaaaaaaaaaaaaaaaaaaaaaa";

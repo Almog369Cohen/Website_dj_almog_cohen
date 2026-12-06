@@ -53,7 +53,7 @@ export default function MessagesPage() {
               <input value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
             </Field>
             <Field label="ההודעה *" full>
-              <textarea required rows={6} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} />
+              <textarea maxLength={5000} required rows={6} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} />
             </Field>
             <div className="full row" style={{ flexWrap: "wrap", gap: 6 }}>
               <span className="muted" style={{ fontSize: 13 }}>להוספה:</span>

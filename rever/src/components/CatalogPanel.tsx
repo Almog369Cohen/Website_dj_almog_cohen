@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal } from "./ui";
+import { nis } from "@/lib/format";
 import { T } from "./Labels";
 import { byCategory, closeSupplier, instagramUrl, isSame, suggestedIds, toggleSuggested } from "@/lib/catalog";
 import { moneyItems } from "@/lib/money";
@@ -85,13 +86,18 @@ function CloseModal({ s, l, admin, fresh, savePlan, onClose }: { s: CatalogSuppl
   const [price, setPrice] = useState("");
   const [cost, setCost] = useState("");
   const [showClient, setShowClient] = useState(true);
+  // מחיר ידני בלי שורות: נשמר כשורה "מחיר שסוכם", כדי שהסכום הכולל לא יתאפס לסכום של הספק החדש
+  const before = moneyItems(l);
+  const keep = !before.length && Number(l.price) > 0 ? [{ id: "mi_agreed", service: "מחיר שסוכם", price: Number(l.price) || 0, show_client: true }] : [];
+  const oldTotal = before.length ? before.reduce((t, i) => t + (Number(i.price) || 0), 0) : Number(l.price) || 0;
+  const newTotal = [...keep, ...before].reduce((t, i) => t + (Number(i.price) || 0), 0) + (Number(price) || 0);
   return (
     <Modal title={`✓ נסגר: ${s.name}`} onClose={onClose}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           const cur = fresh();
-          const r = closeSupplier(s, { service, price: Number(price), cost: Number(cost), showClient }, { suppliers: cur.suppliers, items: moneyItems(l) }, admin);
+          const r = closeSupplier(s, { service, price: Number(price), cost: Number(cost), showClient }, { suppliers: cur.suppliers, items: [...keep, ...moneyItems(l)] }, admin);
           savePlan({ suppliers: JSON.stringify(r.suppliers) });
           if (r.moneyAdded) await updateLead(l, { money_items: JSON.stringify(r.items), price: r.items.reduce((t, i) => t + (Number(i.price) || 0), 0) });
           await log(l.id, "note", `🤝 נסגר ספק: ${s.name} (${service || label})`);
@@ -121,6 +127,11 @@ function CloseModal({ s, l, admin, fresh, savePlan, onClose }: { s: CatalogSuppl
           </label>
         </div>
         {!admin && <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>הסכומים נכנסים אצל גל או ליאל.</p>}
+        {admin && newTotal !== oldTotal && (
+          <p className="banner" style={{ fontSize: 13.5, marginTop: 8 }}>
+            המחיר הכולל ללקוח יתעדכן מ-{nis(oldTotal)} ל-{nis(newTotal)}.{keep.length ? ` המחיר שסוכם (${nis(Number(l.price))}) נשמר כשורה נפרדת.` : ""}
+          </p>
+        )}
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn pri">✓ סימון שנסגר</button>
           <button type="button" className="btn" onClick={onClose}>

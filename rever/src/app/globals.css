@@ -593,3 +593,6 @@ a.sup-row{text-decoration:none}
 .lbl-row{display:flex;align-items:center;gap:8px;margin-top:8px}
 .lbl-row input{flex:1;min-width:0;height:38px;border:1px solid var(--line);border-radius:9px;padding:0 10px;font:inherit}
 .lbl-def{font-size:12px;white-space:nowrap}
+
+/* לשוניות כרטיס האירוע בטלפון: שבירת שורה (כל הלשוניות גלויות, בלי גלילה נסתרת) */
+@media (max-width:640px){.ev-tabs{flex-wrap:wrap;white-space:normal;overflow:visible;gap:4px 2px}.ev-tabs .tab{padding:8px 10px;font-size:14px}}
