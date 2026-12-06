@@ -12,6 +12,8 @@ export interface Peer {
   id: string;
   name: string;
   at: string | null;
+  /** מתי התחיל להקליד בשדה הזה (מי שהתחיל ראשון מחזיק את הנעילה) */
+  since: number;
   ts: number;
 }
 
@@ -23,7 +25,7 @@ function rtClient(url: string, key: string) {
 }
 
 const STALE = 30_000; // נוכחות שלא התעדכנה 30 שניות = יצא (טאב שנסגר בלי untrack)
-const TYPING_IDLE = 4_000;
+const TYPING_IDLE = 5_000; // בלי הקלדה 5 שניות = השדה משתחרר
 
 function readPeers(state: Record<string, unknown[]>, myId: string): Peer[] {
   const by = new Map<string, Peer>();
@@ -34,7 +36,7 @@ function readPeers(state: Record<string, unknown[]>, myId: string): Peer[] {
       const ts = Number(m.ts) || 0;
       if (now - ts > STALE) continue;
       const prev = by.get(m.id);
-      if (!prev || ts > prev.ts) by.set(m.id, { id: m.id, name: m.name, at: typeof m.at === "string" ? m.at : null, ts });
+      if (!prev || ts > prev.ts) by.set(m.id, { id: m.id, name: m.name, at: typeof m.at === "string" ? m.at : null, since: Number(m.since) || ts, ts });
     }
   }
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name, "he"));
@@ -45,7 +47,7 @@ export function useCardLive(leadId: string) {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [connected, setConnected] = useState(false);
   const ch = useRef<RealtimeChannel | null>(null);
-  const mine = useRef<{ at: string | null; sent: number; idle?: ReturnType<typeof setTimeout> }>({ at: null, sent: 0 });
+  const mine = useRef<{ at: string | null; since: number; sent: number; idle?: ReturnType<typeof setTimeout> }>({ at: null, since: 0, sent: 0 });
   const self = useRef<{ id: string; name: string } | null>(null);
   self.current = me ? { id: me.id, name: me.name } : null;
 
@@ -53,7 +55,7 @@ export function useCardLive(leadId: string) {
     const s = self.current;
     if (!ch.current || !s) return;
     mine.current.sent = Date.now();
-    ch.current.track({ id: s.id, name: s.name, at: mine.current.at, ts: Date.now() }).catch(() => {});
+    ch.current.track({ id: s.id, name: s.name, at: mine.current.at, since: mine.current.since, ts: Date.now() }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -110,6 +112,7 @@ export function useCardLive(leadId: string) {
       clearTimeout(m.idle);
       if (at) m.idle = setTimeout(() => setTyping(null), TYPING_IDLE);
       if (at === m.at && Date.now() - m.sent < 1500) return;
+      if (at !== m.at) m.since = at ? Date.now() : 0;
       m.at = at;
       track();
     },
@@ -130,5 +133,8 @@ export const CardLive = createContext<LiveCtx | null>(null);
 export const useLive = () => useContext(CardLive);
 
 const AREA: Record<string, string> = { timeline: "בלו״ז", suppliers: "בספקים", checks: "בצ'קליסט", requests: "בבקשות", notes: "בהערות", internal_notes: "בהערות הפנימיות", contacts: "באנשי הקשר", money: "בכספים" };
+/** מי מחזיק את הנעילה על שדה: מי שהתחיל להקליד בו ראשון (לא אני) */
+export const lockHolder = (peers: Peer[], at: string) => peers.filter((p) => p.at === at).sort((a, b) => a.since - b.since || a.id.localeCompare(b.id))[0];
+
 /** "גל מקליד בלו״ז…" */
 export const typingText = (p: Peer) => (p.at ? `${p.name} מקליד ${AREA[p.at.split(":")[0]] ?? ""}…` : "");
