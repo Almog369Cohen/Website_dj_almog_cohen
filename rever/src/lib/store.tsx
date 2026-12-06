@@ -1,4 +1,5 @@
 "use client";
+import { ack, overlay, type Unsent } from "./unsent";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, ActivityKind, DB, EventPlan, Lead, LeadStatus, Member, Perm, Settings, Table } from "./types";
 import { useAuth } from "./auth";
@@ -68,6 +69,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const pending = useRef(0);
   const writeSeq = useRef(0);
   const writes = useRef<Promise<unknown>>(Promise.resolve()); // השמירות שעוד באוויר
+  const unsent = useRef(new Map<string, Unsent>()); // שינויים שהשרת עוד לא אישר, לפי שורה
+  const unsentSeq = useRef(0);
+  // סגירת החלון כשיש שינוי שעוד לא נשמר: הדפדפן שואל לפני שיוצאים
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!unsent.current.size) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, []);
   const load = useCallback(async (background = false) => {
     const repo = repoRef.current!;
     if (background && pending.current) return;
@@ -83,7 +96,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       for (const t of TABLES) if (!Array.isArray(data[t])) (data as unknown as Record<string, unknown[]>)[t] = [];
       if (!data.settings?.length) data.settings = emptyDB().settings;
       if (!data.templates?.length) data.templates = emptyDB().templates;
-      setDb(data);
+      setDb(overlay(data, unsent.current.values())); // מה שהשרת החזיר + שינויים שלי שעוד לא נשמרו (לא נזרקים ברענון)
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -116,6 +129,61 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [load, ready, watchers]);
 
   const queues = useRef(new Map<string, Promise<unknown>>());
+
+  /** שולח את מה שממתין לשורה (העדכני ביותר, עם הבסיס הישן ביותר). התנגשות: עד 6 ניסיונות עם המתנה אקראית */
+  const sendUnsent = useCallback(
+    async (key: string) => {
+      const u = unsent.current.get(key);
+      if (!u) return; // כבר נשלח יחד עם שמירה קודמת
+      let r;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          r = await repoRef.current!.upsert(u.table as Table, u.row as never, u.base as never);
+          break;
+        } catch (e) {
+          if (errorCode(e) !== "conflict" || attempt >= 6) throw e;
+          await new Promise((res) => setTimeout(res, 50 + Math.random() * 350)); // מישהו שמר בדיוק עכשיו: השרת ימזג מול מה שנשמר
+        }
+      }
+      ack(unsent.current, key, u);
+      if (r && r.notice) {
+        toast(r.notice); // שניים שינו את אותו פרט: השינוי שלי נשמר, ומתעדכנים במה שהשני עשה
+        load();
+      }
+    },
+    [load, toast],
+  );
+
+  const enqueue = useCallback(
+    async (key: string): Promise<boolean> => {
+      try {
+        pending.current++;
+        writeSeq.current++;
+        const w = (queues.current.get(key) ?? Promise.resolve()).then(() => sendUnsent(key)).finally(() => pending.current--);
+        queues.current.set(key, w.catch(() => {}));
+        writes.current = Promise.allSettled([writes.current, w]);
+        await w;
+        return true;
+      } catch (e) {
+        const code = errorCode(e);
+        const u = unsent.current.get(key);
+        if ((code === "net" || code === "conflict") && u) {
+          // אין חיבור / עומס: השינוי לא נזרק. נשאר על המסך ונשלח שוב לבד
+          u.tries++;
+          toast(u.tries === 1 ? "עוד לא נשמר (חיבור). השינוי שמור כאן ונשלח שוב אוטומטית" : "עדיין מנסים לשמור…");
+          if (u.tries < 30) setTimeout(() => unsent.current.has(key) && enqueue(key), Math.min(20000, 2000 * u.tries));
+          return false;
+        }
+        // השרת דחה את השינוי (הרשאה / ערך לא תקין): הוא לא יעבור גם בניסיון נוסף. מודיעים וחוזרים למה שבשרת
+        unsent.current.delete(key);
+        toast("השמירה נכשלה: " + (e instanceof Error ? e.message : e));
+        load();
+        return false;
+      }
+    },
+    [load, toast, sendUnsent],
+  );
+
   const save = useCallback(
     async <T extends Table>(table: T, row: DB[T][number]) => {
       // הבסיס: השורה כפי שהמסך מכיר אותה לפני השינוי. השרת כותב רק את מה שהשתנה מולו
@@ -134,38 +202,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
       // תור לכל שורה: שמירה מחכה לקודמת של אותה שורה (שתי עריכות מהירות לא מגיעות בסדר הפוך / כפולות)
       const key = table + ":" + id;
-      const send = async () => {
-        let r;
-        try {
-          r = await repoRef.current!.upsert(table, row, base);
-        } catch (e) {
-          if (errorCode(e) !== "conflict") throw e;
-          r = await repoRef.current!.upsert(table, row, base); // מישהו שמר בדיוק עכשיו: שולחים שוב, השרת ממזג מול מה שנשמר
-        }
-        if (r && r.notice) {
-          toast(r.notice); // שניים שינו את אותו פרט: השינוי שלי נשמר, ומתעדכנים במה שהשני עשה
-          load();
-        }
-      };
-      try {
-        pending.current++;
-        writeSeq.current++;
-        const w = (queues.current.get(key) ?? Promise.resolve()).then(send).finally(() => pending.current--);
-        queues.current.set(key, w.catch(() => {}));
-        writes.current = Promise.allSettled([writes.current, w]);
-        await w;
-        return true;
-      } catch (e) {
-        toast("השמירה נכשלה: " + (e instanceof Error ? e.message : e));
-        load();
-        return false;
-      }
+      // השינוי נכנס לתור "לא נשמר": הבסיס נשאר של השינוי הראשון שעוד לא אושר, כדי שהשרת יקבל את כל מה שלא הגיע
+      const prevU = unsent.current.get(key);
+      unsent.current.set(key, { table, row: row as never, base: (prevU ? prevU.base : base) as never, seq: ++unsentSeq.current, tries: 0 });
+      return enqueue(key);
     },
-    [load, toast],
+    [enqueue],
   );
 
   const remove = useCallback(
     async (table: Table, id: string) => {
+      unsent.current.delete(table + ":" + id); // מה שחיכה לשמירה בשורה שנמחקה כבר לא רלוונטי
       setDb((prev) => ({ ...prev, [table]: (prev[table] as { id: string }[]).filter((r) => r.id !== id) }));
       // כמו שמירה: רענון ברקע לא מחזיר את השורה שנמחקה לפני שהמחיקה הגיעה לשרת
       pending.current++;
