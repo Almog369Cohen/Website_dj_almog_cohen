@@ -1,0 +1,173 @@
+/**
+ * Google Calendar API מדומה (בזיכרון) לבדיקות של rever-gcal: OAuth (קוד → refresh, רענון, ביטול), יומנים,
+ * אירועים עם etag / updated / status=cancelled, רשימה עם syncToken ודפים, 410 לטוקן ישן, ו-401 לטוקן גישה שפג.
+ * גם שרת HTTP אמיתי (serve) ל-E2E, כולל מסך "הסכמה" שמחזיר מיד ל-redirect_uri.
+ */
+type Row = Record<string, unknown>;
+export interface MockEvent { id: string; etag: string; updated: string; status: string; summary?: string; location?: string; colorId?: string; description?: string; start: Row; end: Row; extendedProperties?: Row; seq: number }
+
+export function makeGoogleMock(base = "https://google.test") {
+  const U = { auth: base + "/o/oauth2/v2/auth", token: base + "/token", api: base + "/calendar/v3", revoke: base + "/revoke" };
+  let clock = Date.parse("2026-12-01T08:00:00Z");
+  let seq = 0, ver = 0, accessN = 0;
+  const cals = new Map<string, { id: string; summary: string; events: Map<string, MockEvent> }>();
+  cals.set("primary", { id: "primary", summary: "owner", events: new Map() });
+  let refresh = "", access = "", accessValid = true, refreshRevoked = false, tokenEpoch = 0;
+  const log: { method: string; path: string; query: string }[] = [];
+  const writes = () => log.filter((l) => l.method !== "GET" && l.path.includes("/events")).length;
+  const tokenCalls: string[] = [];
+  const now = () => new Date(clock).toISOString();
+  const touch = (e: MockEvent) => ((e.etag = `"${++ver}"`), (e.updated = now()), (e.seq = ++seq));
+  const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const cal = (id: string) => cals.get(id === "owner@example.com" ? "primary" : id);
+
+  async function fetchImpl(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const method = (init.method ?? "GET").toUpperCase();
+    const body = typeof init.body === "string" ? init.body : init.body instanceof URLSearchParams ? init.body.toString() : "";
+    if (url.href.startsWith(U.token)) {
+      const p = new URLSearchParams(body);
+      tokenCalls.push(p.get("grant_type") ?? "");
+      if (p.get("client_id") !== "cid" || p.get("client_secret") !== "csec") return json({ error: "invalid_client" }, 401);
+      if (p.get("grant_type") === "authorization_code") {
+        if (p.get("code") !== "good-code" || !String(p.get("redirect_uri")).endsWith("/rever-gcal/auth/callback")) return json({ error: "invalid_grant" }, 400);
+        refresh = "R-secret-" + ++tokenEpoch;
+        refreshRevoked = false;
+        access = "A-" + ++accessN;
+        accessValid = true;
+        return json({ access_token: access, refresh_token: refresh, expires_in: 3599, token_type: "Bearer", scope: "https://www.googleapis.com/auth/calendar" });
+      }
+      if (p.get("grant_type") === "refresh_token") {
+        if (refreshRevoked || p.get("refresh_token") !== refresh) return json({ error: "invalid_grant" }, 400);
+        access = "A-" + ++accessN;
+        accessValid = true;
+        return json({ access_token: access, expires_in: 3599, token_type: "Bearer" });
+      }
+      return json({ error: "unsupported_grant_type" }, 400);
+    }
+    if (url.href.startsWith(U.revoke)) {
+      if (url.searchParams.get("token") === refresh) refreshRevoked = true;
+      return json({});
+    }
+    if (!url.href.startsWith(U.api)) return json({ error: "not found" }, 404);
+    const path = url.pathname.replace(new URL(U.api).pathname, "");
+    log.push({ method, path, query: url.search });
+    const auth = new Headers(init.headers).get("authorization");
+    if (!accessValid || auth !== `Bearer ${access}`) return json({ error: { code: 401, message: "Invalid Credentials" } }, 401);
+    const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+    // /calendars
+    if (parts[0] === "calendars" && parts.length === 1 && method === "POST") {
+      const b = JSON.parse(body) as Row;
+      const id = `cal${cals.size}@group.calendar.google.com`;
+      cals.set(id, { id, summary: String(b.summary), events: new Map() });
+      return json({ id, summary: b.summary, timeZone: b.timeZone });
+    }
+    const c = cal(parts[1] ?? "");
+    if (!c) return json({ error: { code: 404, message: "Not Found" } }, 404);
+    if (parts.length === 2 && method === "GET") return json({ id: c.id === "primary" ? "owner@example.com" : c.id, summary: c.summary, timeZone: "Asia/Jerusalem" });
+    if (parts[2] !== "events") return json({ error: { code: 404 } }, 404);
+    if (parts.length === 3 && method === "GET") {
+      const q = url.searchParams;
+      const st = q.get("syncToken");
+      let from = 0;
+      if (st) {
+        const [, epoch, s] = st.split(":");
+        if (Number(epoch) !== syncEpoch) return json({ error: { code: 410, message: "Sync token is no longer valid, a full sync is required." } }, 410);
+        from = Number(s);
+      }
+      let list = [...c.events.values()].filter((e) => e.seq > from);
+      if (!st) list = list.filter((e) => e.status !== "cancelled" && (!q.get("timeMin") || String(e.end.dateTime ?? e.end.date) >= String(q.get("timeMin")).slice(0, 10)));
+      list.sort((a, b) => a.seq - b.seq);
+      const size = Math.min(Number(q.get("maxResults") ?? 250), pageSize);
+      const offset = Number(q.get("pageToken") ?? 0);
+      const pageItems = list.slice(offset, offset + size);
+      const more = offset + size < list.length;
+      return json({ items: pageItems.map(strip), ...(more ? { nextPageToken: String(offset + size) } : { nextSyncToken: `s:${syncEpoch}:${seq}` }) });
+    }
+    if (parts.length === 3 && method === "POST") {
+      const b = JSON.parse(body) as Row;
+      const e = { id: "ev" + ++seq + Math.random().toString(36).slice(2, 6), status: "confirmed", ...b } as unknown as MockEvent;
+      touch(e);
+      c.events.set(e.id, e);
+      return json(strip(e));
+    }
+    const e = c.events.get(parts[3]);
+    if (!e || (e.status === "cancelled" && method !== "GET")) return json({ error: { code: 404, message: "Not Found" } }, method === "DELETE" && e ? 410 : 404);
+    if (method === "PATCH") {
+      Object.assign(e, JSON.parse(body));
+      touch(e);
+      return json(strip(e));
+    }
+    if (method === "DELETE") {
+      e.status = "cancelled";
+      touch(e);
+      return json({}, 204);
+    }
+    return json(strip(e));
+  }
+  const strip = (e: MockEvent) => {
+    const { seq: _s, ...rest } = e;
+    void _s;
+    return rest;
+  };
+  let syncEpoch = 1, pageSize = 250;
+
+  return {
+    U,
+    fetch: fetchImpl as typeof fetch,
+    log,
+    writes,
+    tokenCalls,
+    get refresh() {
+      return refresh;
+    },
+    get access() {
+      return access;
+    },
+    calendars: () => [...cals.values()],
+    sysCal: () => [...cals.values()].find((x) => x.summary === "רבר · מערכת"),
+    events: (calId: string) => [...(cal(calId)?.events.values() ?? [])].filter((e) => e.status !== "cancelled"),
+    /** אדם עורך / יוצר / מוחק בגוגל */
+    human: {
+      create(calId: string, ev: Partial<MockEvent>) {
+        const e = { id: "h" + ++seq, status: "confirmed", start: {}, end: {}, ...ev } as MockEvent;
+        touch(e);
+        cal(calId)!.events.set(e.id, e);
+        return e;
+      },
+      edit(calId: string, id: string, patch: Partial<MockEvent>) {
+        const e = cal(calId)!.events.get(id)!;
+        Object.assign(e, patch);
+        touch(e);
+        return e;
+      },
+      cancel(calId: string, id: string) {
+        const e = cal(calId)!.events.get(id)!;
+        e.status = "cancelled";
+        touch(e);
+      },
+      /** מחיקה "קשה" (לא תופיע בסנכרון מלא) */
+      purge(calId: string, id: string) {
+        cal(calId)!.events.delete(id);
+      },
+    },
+    advance(ms: number) {
+      clock += ms;
+    },
+    setClock(isoTime: string) {
+      clock = Date.parse(isoTime);
+    },
+    expireAccess() {
+      accessValid = false;
+    },
+    revokeRefresh() {
+      refreshRevoked = true;
+    },
+    invalidateSyncTokens() {
+      syncEpoch++;
+    },
+    setPageSize(n: number) {
+      pageSize = n;
+    },
+  };
+}

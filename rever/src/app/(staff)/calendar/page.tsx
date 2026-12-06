@@ -2,7 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { addDays, agendaItems, calendarCats, catOf, layoutDay, stepCursor, viewDays, weekStart, type AgendaItem, type CalView } from "@/lib/agenda";
+import { addDays, agendaItems, calendarCats, catOf, layoutDay, srcLabel, stepCursor, viewDays, weekStart, type AgendaItem, type CalView } from "@/lib/agenda";
+import { GcalSyncButton } from "@/components/Gcal";
 import { DAYS, MONTHS, sameDay, time, ymd } from "@/lib/format";
 import { CalendarModal } from "@/components/forms";
 import { CategoriesModal } from "@/components/CalendarCats";
@@ -50,7 +51,8 @@ export default function CalendarPage() {
     else if (a.lead_id) router.push(a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`);
   };
   const editing = modal?.itemId ? db.calendar_items.find((c) => c.id === modal.itemId) : undefined;
-  const label = (a: AgendaItem) => a.title.replace(/^(פגישה|פולואפ): /, "");
+  // ⓖ = הגיע מיומן Google
+  const label = (a: AgendaItem) => (a.src === "google" ? "ⓖ " : "") + a.title.replace(/^(פגישה|פולואפ): /, "");
 
   const title =
     view === "month"
@@ -84,6 +86,7 @@ export default function CalendarPage() {
             ‹
           </button>
         </div>
+        <GcalSyncButton />
         <button className="btn pri" onClick={() => setModal({ date: ymd(view === "month" ? now : cursor) })}>
           + הוספה
         </button>
@@ -96,6 +99,7 @@ export default function CalendarPage() {
             {c.label}
           </span>
         ))}
+        {items.some((a) => a.src === "google") && <span className="muted">ⓖ = מיומן Google</span>}
         {can("settings") && (
           <button className="link" onClick={() => setCatsOpen(true)}>
             🎨 עריכת קטגוריות
@@ -123,7 +127,7 @@ export default function CalendarPage() {
                   {d.getDate()}
                 </button>
                 {list.slice(0, 4).map((a) => (
-                  <button key={a.key} className={"ev " + color(a)} onClick={(e) => onItem(e, a)} title={a.title}>
+                  <button key={a.key} className={"ev " + color(a)} onClick={(e) => onItem(e, a)} title={`${a.title} · ${srcLabel(a)}`}>
                     {a.allDay ? "" : time(a.start) + " "}
                     {label(a)}
                   </button>
@@ -216,7 +220,7 @@ function TimeGrid(p: {
             {inDays
               .filter((a) => a.allDay && sameDay(new Date(a.start), d))
               .map((a) => (
-                <button key={a.key} className={"ev " + p.color(a)} onClick={(e) => p.onItem(e, a)} title={a.title}>
+                <button key={a.key} className={"ev " + p.color(a)} onClick={(e) => p.onItem(e, a)} title={`${a.title} · ${srcLabel(a)}`}>
                   {p.label(a)}
                 </button>
               ))}
@@ -246,7 +250,7 @@ function TimeGrid(p: {
                   className={"tg-ev " + p.color(it)}
                   style={{ top: ((top - from * 60) / 60) * HOUR_PX, height: Math.max(22, ((bottom - top) / 60) * HOUR_PX - 2), insetInlineStart: `calc(${(col / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
                   onClick={(e) => p.onItem(e, it)}
-                  title={it.title}
+                  title={`${it.title} · ${srcLabel(it)}`}
                 >
                   <b>{time(it.start)}</b> {p.label(it)}
                   {single && it.sub && <small>{it.sub}</small>}

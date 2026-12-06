@@ -9,8 +9,12 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const at = (s: string) => new Date(s).toISOString(); // זמן מקומי
 
 ok("קטגוריות: שלוש קבועות תמיד קיימות; שם וצבע ניתנים לשינוי; ערכים לא תקינים נזרקים", () => {
-  assert.deepEqual(calendarCats({}), BUILTIN_CATS);
-  assert.deepEqual(calendarCats({ calendar_cats: "{bad" }), BUILTIN_CATS);
+  // עוד לא נשמרו קטגוריות: הקבועות + ארבע הקטגוריות של רבר (כמו בגוגל), בלי לחתוך את השם הארוך
+  const defaults = [...BUILTIN_CATS.map((b) => b.id), "tasks", "new_client", "supplier_client", "existing_client"];
+  assert.deepEqual(calendarCats({}).map((c) => c.id), defaults);
+  assert.deepEqual(calendarCats({ calendar_cats: "{bad" }).map((c) => c.id), defaults);
+  assert.equal(calendarCats({}).at(-1)!.label, "פגישה שלנו עם לקוח קיים / סבב לוקיישנים");
+  assert.deepEqual(calendarCats({ calendar_cats: JSON.stringify([{ id: "k9", label: "x", color: "red", gcal_color_id: "7" }, { id: "k8", label: "y", color: "red", gcal_color_id: "99" }]) }).slice(3).map((c) => c.gcal_color_id), ["7", undefined]);
   const c = sanitizeCats([{ id: "meeting", label: "פגישת מכירה", color: "blue" }, { id: "k1", label: " חזרות ", color: "teal" }, { id: "k2", label: "", color: "red" }, { id: "k3", label: "x", color: "#ff0000" }, { id: "k1", label: "כפול", color: "red" }, "junk"]);
   assert.deepEqual(c.map((x) => [x.id, x.label, x.color]), [["event", "אירוע", "green"], ["meeting", "פגישת מכירה", "blue"], ["followup", "פולואפ", "orange"], ["k1", "חזרות", "teal"], ["k3", "x", "gray"]]);
   const many = sanitizeCats(Array.from({ length: 30 }, (_, i) => ({ id: "k" + i, label: "c" + i, color: "red" })));

@@ -60,6 +60,12 @@ export interface RealtimeOpts {
   broadcast(topic: string, event: string, payload: Record<string, unknown>): Promise<void>;
 }
 
+/** שם ערוץ "המשרד" (סודי, מתחלף כל חודש). משותף ל-rever-api ול-rever-gcal (נקישה כשנכנס משהו מגוגל) */
+export function officeTopicOf(secret: string) {
+  const month = new Date().toISOString().slice(0, 7);
+  return "office:" + deps.hmacSha256("office:" + month, secret).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean } = {}) {
   const rt = createRuntime(source, deps);
   const TABLE_ORDER = rt.tables();
@@ -102,10 +108,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     return "card:" + deps.hmacSha256("card:" + leadId + ":" + month, config.SECRET).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
   }
   /** ערוץ "המשרד": שינויים ברשימות שאינן כרטיס (לידים, ספקים, יומן, משימות, הגדרות). אותו עיקרון: שם סודי, בלי נתונים */
-  function officeTopic(config: Record<string, string>) {
-    const month = new Date().toISOString().slice(0, 7);
-    return "office:" + deps.hmacSha256("office:" + month, config.SECRET).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
-  }
+  const officeTopic = (config: Record<string, string>) => officeTopicOf(config.SECRET);
   function pingOffice(config: Record<string, string>, tables: Iterable<string>) {
     if (!opts.realtime || !config.SECRET) return;
     // כרטיס האירוע, המוזמנים וההיסטוריה: יש להם ערוץ כרטיס משלהם, והרשימות לא מציגות אותם

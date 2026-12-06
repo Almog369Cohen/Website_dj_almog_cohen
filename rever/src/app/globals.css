@@ -646,3 +646,4 @@ a.sup-row{text-decoration:none}
 .chip{padding:5px 10px;border-radius:16px;border:1px solid var(--line);background:#fff;font-size:13px}
 .chip.on{background:var(--text);color:#fff;border-color:var(--text)}
 @media (max-width:600px){.sheetfields .sf{grid-template-columns:1fr;gap:4px}}
+.gcal-color{font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:#fff;max-width:150px}

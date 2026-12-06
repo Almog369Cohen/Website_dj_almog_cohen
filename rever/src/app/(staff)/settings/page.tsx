@@ -8,6 +8,7 @@ import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
 import { LeadStatusesSettings } from "@/components/LeadSheet";
 import { AiKeysSettings } from "@/components/AiKeys";
+import { GcalSettings } from "@/components/Gcal";
 import ImportSheet from "@/components/ImportSheet";
 import { relDay } from "@/lib/format";
 import type { DB } from "@/lib/types";
@@ -35,6 +36,7 @@ export default function SettingsPage() {
       {me?.role === "admin" && <LabelsSettings />}
       {me?.role === "admin" && <LeadStatusesSettings />}
       <AiKeysSettings />
+      <GcalSettings />
       <div className="grid2" style={{ alignItems: "start" }}>
         <form
           className="card form"

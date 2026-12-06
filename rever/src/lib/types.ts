@@ -94,7 +94,10 @@ export interface CalendarItem {
   location?: string;
   lead_id?: string;
   cat?: string; // קטגוריית צבע (settings.calendar_cats). בלי = לפי הסוג
-  gcal_id?: string; // שמור לסנכרון עם Google Calendar (עוד לא בשימוש)
+  gcal_id?: string; // מזהה האירוע ב-Google (נקבע בשרת, rever-gcal)
+  source?: "system" | "google"; // מאיפה הגיע: נוצר במערכת / נמשך מיומן Google
+  all_day?: boolean; // אירוע של יום שלם (מגוגל)
+  updated_at?: string; // נערך לאחרונה (נקבע בשרת)
 }
 
 export interface Template {

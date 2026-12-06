@@ -221,6 +221,11 @@ export function CalendarModal({
   const [err, setErr] = useState("");
   return (
     <Modal title={item ? "עריכת פריט ביומן" : "הוספה ליומן"} onClose={onClose}>
+      {item && (
+        <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
+          {item.source === "google" ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google" : "מהמערכת"}
+        </div>
+      )}
       <form
         className="form"
         onSubmit={async (e) => {
