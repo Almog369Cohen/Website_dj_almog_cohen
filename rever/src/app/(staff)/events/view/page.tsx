@@ -465,9 +465,8 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const clientUrl = token ? base + clientPath(token) : ""; // הקישור האישי של הזוג
   const sections = { ...DEFAULT_SECTIONS, ...parse<Partial<Record<PortalSection, boolean>>>(v.plan.portal_sections, {}) };
   const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
-  // שתי הודעות נפרדות: קישור לבד, וקוד לבד (מי שרואה רק אחת מהן לא נכנס)
-  const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם ואנשי הקשר.\n${clientUrl}\nבהודעה הבאה נשלח לכם קוד כניסה אישי.`;
-  const codeMsg = `הקוד האישי שלכם לדף האירוע: ${code}\nאל תעבירו אותו הלאה. מי שיש לו את הקישור ואת הקוד רואה את פרטי האירוע.`;
+  // הודעה אחת: קישור + קוד, להעתקה או לשליחה בוואטסאפ (החלטת אלמוג: פשוט לזוג)
+  const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם ואנשי הקשר.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
   const [frame, setFrame] = useState(0);
   const refresh = () => setTimeout(() => setFrame((x) => x + 1), 600);
 
@@ -506,18 +505,12 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
               </div>
             </div>
             <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
+              <button className="btn pri" onClick={() => copyText(msg).then((ok) => toast(ok ? "ההודעה הועתקה. אפשר להדביק לזוג" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
+                📋 העתקת ההודעה לזוג
+              </button>
               <a className="btn wa" href={waLink(l.phone, msg)} target="_blank" rel="noreferrer">
-                💬 1. שליחת הקישור
+                💬 שליחה בוואטסאפ
               </a>
-              <a className="btn wa" href={waLink(l.phone, codeMsg)} target="_blank" rel="noreferrer">
-                🔑 2. שליחת הקוד (בהודעה נפרדת)
-              </a>
-              <button className="btn" onClick={() => copyText(msg).then((ok) => toast(ok ? "הקישור הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
-                📋 העתקת הקישור
-              </button>
-              <button className="btn" onClick={() => copyText(codeMsg).then((ok) => toast(ok ? "הקוד הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
-                📋 העתקת הקוד
-              </button>
               <a className="btn" href={url} target="_blank" rel="opener">
                 👁 לראות כמו הלקוח
               </a>
