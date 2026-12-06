@@ -6,4 +6,4 @@
 :HL["/Website_dj_almog_cohen/rever-app/_next/static/css/db0ba7af090f27aa.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"YnYCNX7XY1duvVOrnt5g_","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"sRt2BT6NREVluZcJEnRP4","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
