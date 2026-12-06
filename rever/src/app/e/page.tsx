@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import type { ClientView } from "@/lib/portal";
 import { cleanPhone } from "@/lib/format";
 import * as api from "@/lib/portalClient";
+import { framedCrossOrigin } from "@/lib/frame";
 import { clientSession, PortalError } from "@/lib/portalClient";
 import { TaskList, type SaveState } from "@/components/TaskList";
 import type { ClientTask } from "@/lib/tasks";
@@ -36,6 +37,8 @@ function Portal() {
   const [view, setView] = useState<ClientView | null | undefined>(undefined);
   const [needLogin, setNeedLogin] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [framed, setFramed] = useState(false);
+  const [inactive, setInactive] = useState(""); // ליד "לא רלוונטי": מסך הודעה, בלי לנתק את הזוג // בתוך מסגרת של אתר אחר: לא טוענים ולא מציגים כלום
 
   const load = useCallback(async () => {
     if (preview) return setView(await api.preview(token));
@@ -46,7 +49,9 @@ function Portal() {
     try {
       setView(await api.view(s));
       setNeedLogin(false);
+      setInactive("");
     } catch (e) {
+      if (e instanceof PortalError && e.code === "inactive") return setInactive(e.message); // הכניסה נשמרת
       if (e instanceof PortalError && e.code === "auth") {
         clientSession.set(k, null);
         return setNeedLogin(true);
@@ -56,6 +61,7 @@ function Portal() {
   }, [preview, token, urlKey]);
 
   useEffect(() => {
+    if (framedCrossOrigin(window)) return setFramed(true);
     load();
   }, [load]);
   useEffect(() => {
@@ -63,6 +69,30 @@ function Portal() {
     return () => clearInterval(id);
   }, []);
 
+  if (framed)
+    return (
+      <div className="p-state">
+        <div className="box">
+          <span className="mono" style={{ margin: "0 auto" }}>ר</span>
+          <h1 className="serif">הדף של האירוע שלכם</h1>
+          <p>מטעמי אבטחה הדף נפתח רק בחלון משלו.</p>
+          <a className="p-btn" href={typeof window === "undefined" ? "#" : window.location.href} target="_blank" rel="noopener noreferrer">לפתוח בחלון נפרד</a>
+        </div>
+      </div>
+    );
+  if (inactive)
+    return (
+      <div className="p-state">
+        <div className="box" role="status">
+          <span className="mono" style={{ margin: "0 auto" }}>ר</span>
+          <h1 className="serif">הדף של האירוע שלכם</h1>
+          <p>{inactive}</p>
+          <button className="p-btn" onClick={() => (setInactive(""), setView(undefined), load())}>
+            לבדוק שוב
+          </button>
+        </div>
+      </div>
+    );
   if (needLogin) return key ? <Login token={key} onDone={(s) => (clientSession.set(key, s), setNeedLogin(false), setView(undefined), load())} /> : <NoLink />;
   if (view === undefined)
     return (
@@ -418,7 +448,7 @@ function TasksSection({ view, readOnly, onReload, sessionKey }: { view: ClientVi
         setSave("saved");
       } catch (e) {
         busy.current = false;
-        if (e instanceof PortalError && (e.code === "conflict" || e.code === "auth")) return onReload();
+        if (e instanceof PortalError && (e.code === "conflict" || e.code === "auth" || e.code === "inactive")) return onReload();
         pending.current = pending.current ?? next;
         setSave("error");
         return;
@@ -463,7 +493,7 @@ function GuestsSection({ view, preview, onReload, sessionKey }: { view: ClientVi
       setData(await api.guests(session));
       setErr("");
     } catch (e) {
-      if (e instanceof PortalError && e.code === "auth") return onReload();
+      if (e instanceof PortalError && (e.code === "auth" || e.code === "inactive")) return onReload();
       setErr(e instanceof Error ? e.message : "שגיאה בטעינה");
     }
   }, [session, onReload]);
