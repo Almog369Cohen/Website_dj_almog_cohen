@@ -113,6 +113,23 @@ const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), cons
     assert.deepEqual(pings.map((p) => p.topic), [c.rt.topic]); // גם שמירה רגילה של הכרטיס
   });
 
+  await ok("ערוץ המשרד: הטעינה של עובד מחזירה אותו; שמירה ברשימה (משימה / ליד) = נקישה עם שמות טבלאות בלבד; כרטיס אירוע לא מקיש לכולם", async () => {
+    const l = await post({ action: "load", token: T.arad });
+    assert.match(l.rt.topic, /^office:[0-9a-f]{24}$/);
+    assert.equal((await post({ action: "load", token: "bad" })).rt, undefined);
+    const office = l.rt.topic;
+    pings.length = 0;
+    await post({ action: "upsert", token: T.gal, table: "tasks", row: { id: "KO", title: "משימה", status: "open" } });
+    assert.deepEqual(pings.filter((p) => p.topic === office).map((p) => p.payload), [{ tables: ["tasks"] }]);
+    pings.length = 0;
+    await patch(T.gal, "leads", [{ op: "field", col: "venue", value: "אולם" }]);
+    assert.deepEqual(pings.filter((p) => p.topic === office).map((p) => p.payload), [{ tables: ["leads"] }]);
+    pings.length = 0;
+    await patch(T.gal, "event_plans", [{ op: "field", col: "notes", value: "x" }]);
+    assert.equal(pings.filter((p) => p.topic === office).length, 0); // יש לו ערוץ כרטיס
+    assert.equal(pings.filter((p) => p.topic !== office).length, 1);
+  });
+
   await ok("הטעינה הרגילה עובדת מול Postgres אמיתי ומחזירה את מה שנשמר בפעולות", async () => {
     const db = (await post({ action: "load", token: T.gal })).db;
     assert.ok(db.event_plans[0].timeline.includes("של ארד"));

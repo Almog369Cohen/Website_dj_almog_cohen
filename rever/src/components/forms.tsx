@@ -1,4 +1,5 @@
 "use client";
+import { LiveText } from "./ui";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -30,6 +31,11 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
   const set = (p: Partial<Lead>) => setF((x) => ({ ...x, ...p }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // עריכה במקביל: הליד כפי שהיה כשהחלון נפתח, ומה שבשרת עכשיו. שדה: "✎ גל מקליד", נעילה, "גל שינה ל-…"
+  const [opened] = useState(lead);
+  const cur = lead ? db.leads.find((x) => x.id === lead.id) : undefined;
+  const lt = (k: keyof Lead) =>
+    opened ? { live: `lead:${opened.id}:${k}`, current: String(cur?.[k] ?? ""), initial: String(opened[k] ?? "") } : {};
   return (
     <Modal title={lead ? "עריכת ליד" : "ליד חדש"} onClose={onClose}>
       <form
@@ -41,7 +47,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
           setBusy(true);
           setErr("");
           // נכשל: החלון נשאר פתוח עם מה שהוקלד, ושמירה חוזרת משתמשת באותו מזהה (בלי כפילות)
-          const ok = await save("leads", f);
+          const ok = await save("leads", f, opened); // עריכה: רק מה ששיניתי בחלון (לא דורס שדות שמישהו אחר שינה בינתיים)
           setBusy(false);
           if (ok === false) return setErr("הליד לא נשמר. בדקו את החיבור ונסו שוב");
           if (!lead) await log(f.id, "created", `ליד חדש נוסף (${f.source})`);
@@ -50,13 +56,13 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
         }}
       >
         <Field label="שם *" full>
-          <input required value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="למשל: דנה ויובל" />
+          <LiveText {...lt("name")} required value={f.name} onChange={(v) => set({ name: v })} placeholder="למשל: דנה ויובל" />
         </Field>
         <Field label="טלפון *">
-          <input required value={f.phone} onChange={(e) => set({ phone: e.target.value })} dir="ltr" inputMode="tel" />
+          <LiveText {...lt("phone")} required value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" inputMode="tel" />
         </Field>
         <Field label="אימייל">
-          <input type="email" value={f.email ?? ""} onChange={(e) => set({ email: e.target.value || undefined })} dir="ltr" />
+          <LiveText {...lt("email")} type="email" value={f.email ?? ""} onChange={(v) => set({ email: v || undefined })} dir="ltr" />
         </Field>
         <Field label="סוג אירוע">
           <select value={f.event_type} onChange={(e) => set({ event_type: e.target.value })}>
@@ -69,10 +75,10 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
           <input type="date" value={f.event_date ?? ""} onChange={(e) => set({ event_date: e.target.value || undefined })} />
         </Field>
         <Field label="מספר מוזמנים">
-          <input type="number" min={0} value={f.guests ?? ""} onChange={(e) => set({ guests: num(e.target.value) })} />
+          <LiveText {...lt("guests")} type="number" min={0} value={f.guests === undefined || f.guests === null ? "" : String(f.guests)} onChange={(v) => set({ guests: num(v) })} />
         </Field>
         <Field label="מקום">
-          <input value={f.venue ?? ""} onChange={(e) => set({ venue: e.target.value || undefined })} />
+          <LiveText {...lt("venue")} value={f.venue ?? ""} onChange={(v) => set({ venue: v || undefined })} />
         </Field>
         <Field label="הגיעו דרך">
           <select value={f.source} onChange={(e) => set({ source: e.target.value })}>
@@ -104,17 +110,17 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
         </Field>
         {can("prices") && (
           <Field label="מחיר (₪)">
-            <input type="number" min={0} value={f.price ?? ""} onChange={(e) => set({ price: num(e.target.value) })} />
+            <LiveText {...lt("price")} type="number" min={0} value={f.price === undefined || f.price === null ? "" : String(f.price)} onChange={(v) => set({ price: num(v) })} />
           </Field>
         )}
         <Field label="פולואפ הבא">
           <input type="datetime-local" value={toLocalInput(f.next_followup)} onChange={(e) => set({ next_followup: fromLocalInput(e.target.value) })} />
         </Field>
         <Field label="מה לעשות בפולואפ" full>
-          <input value={f.followup_note ?? ""} onChange={(e) => set({ followup_note: e.target.value || undefined })} />
+          <LiveText {...lt("followup_note")} value={f.followup_note ?? ""} onChange={(v) => set({ followup_note: v || undefined })} />
         </Field>
         <Field label="הערות" full>
-          <textarea maxLength={5000} value={f.notes ?? ""} onChange={(e) => set({ notes: e.target.value || undefined })} />
+          <LiveText {...lt("notes")} multiline maxLength={5000} value={f.notes ?? ""} onChange={(v) => set({ notes: v || undefined })} />
         </Field>
         {err && <div className="banner err full" role="alert">{err}</div>}
         <div className="mfoot full">
@@ -221,7 +227,7 @@ export function CalendarModal({
           if (busy) return;
           setBusy(true);
           setErr("");
-          const ok = await save("calendar_items", { ...f, ends_at: f.ends_at && +new Date(f.ends_at) > +new Date(f.start) ? f.ends_at : undefined });
+          const ok = await save("calendar_items", { ...f, ends_at: f.ends_at && +new Date(f.ends_at) > +new Date(f.start) ? f.ends_at : undefined }, item);
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
           const l = lead(f.lead_id);

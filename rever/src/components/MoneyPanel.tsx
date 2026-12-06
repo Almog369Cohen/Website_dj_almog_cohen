@@ -1,4 +1,5 @@
 "use client";
+import { CommitInput } from "./ui";
 import { useCardLabels } from "./cardTable";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -75,23 +76,24 @@ export function MoneyPanel({ l }: { l: Lead }) {
               {m.items.map((i) => (
                 <tr key={i.id}>
                   <td>
-                    <input className="cell" defaultValue={i.service} placeholder="למשל: צילום" onBlur={(e) => e.target.value !== i.service && setItem(i.id, { service: e.target.value })} />
+                    <CommitInput live={`money:${i.id}:service`} className="cell" value={i.service} placeholder="למשל: צילום" onCommit={(val) => setItem(i.id, { service: val })} />
                   </td>
                   <td>
-                    <input className="cell" defaultValue={i.supplier ?? ""} placeholder="שם הספק" onBlur={(e) => e.target.value !== (i.supplier ?? "") && setItem(i.id, { supplier: e.target.value || undefined })} />
+                    <CommitInput live={`money:${i.id}:supplier`} className="cell" value={i.supplier ?? ""} placeholder="שם הספק" onCommit={(val) => setItem(i.id, { supplier: val || undefined })} />
                   </td>
                   <td>
-                    <input className="cell" type="number" inputMode="numeric" defaultValue={i.price || ""} onBlur={(e) => Number(e.target.value || 0) !== i.price && setItem(i.id, { price: Number(e.target.value) || 0 })} />
+                    <CommitInput live={`money:${i.id}:price`} className="cell" type="number" inputMode="numeric" value={i.price ? String(i.price) : ""} onCommit={(val) => Number(val || 0) !== i.price && setItem(i.id, { price: Number(val) || 0 })} />
                   </td>
                   {canMark && (
                     <td>
-                      <input
+                      <CommitInput
+                        live={`money:${i.id}:cost`}
                         className="cell"
                         type="number"
                         inputMode="numeric"
                         aria-label={`עלות ${i.service}`}
-                        defaultValue={i.cost || ""}
-                        onBlur={(e) => (Number(e.target.value) || undefined) !== (i.cost || undefined) && setItem(i.id, { cost: Number(e.target.value) || undefined })}
+                        value={i.cost ? String(i.cost) : ""}
+                        onCommit={(val) => (Number(val) || undefined) !== (i.cost || undefined) && setItem(i.id, { cost: Number(val) || undefined })}
                       />
                     </td>
                   )}
@@ -185,7 +187,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
               {m.plan.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <input className="cell" defaultValue={p.name} placeholder="מקדמה / פעימה / סופי" onBlur={(e) => e.target.value !== p.name && setPay(p.id, { name: e.target.value })} />
+                    <CommitInput live={`pay:${p.id}:name`} className="cell" value={p.name} placeholder="מקדמה / פעימה / סופי" onCommit={(val) => setPay(p.id, { name: val })} />
                   </td>
                   <td>
                     <select className="cell" value={p.to ?? ""} onChange={(e) => setPay(p.id, { to: e.target.value || undefined })}>
@@ -196,10 +198,10 @@ export function MoneyPanel({ l }: { l: Lead }) {
                     </select>
                   </td>
                   <td>
-                    <input className="cell" type="number" inputMode="numeric" defaultValue={p.amount || ""} onBlur={(e) => Number(e.target.value || 0) !== p.amount && setPay(p.id, { amount: Number(e.target.value) || 0 })} />
+                    <CommitInput live={`pay:${p.id}:amount`} className="cell" type="number" inputMode="numeric" value={p.amount ? String(p.amount) : ""} onCommit={(val) => Number(val || 0) !== p.amount && setPay(p.id, { amount: Number(val) || 0 })} />
                   </td>
                   <td>
-                    <input className="cell" type="date" defaultValue={p.due ?? ""} onBlur={(e) => e.target.value !== (p.due ?? "") && setPay(p.id, { due: e.target.value || undefined })} />
+                    <input className="cell" type="date" value={p.due ?? ""} onChange={(e) => e.target.value !== (p.due ?? "") && setPay(p.id, { due: e.target.value || undefined })} />
                   </td>
                   <td>
                     {p.paid ? (

@@ -19,6 +19,8 @@ const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
 /** פעולות שמירה של עובד שהשרת מנסה שוב בעצמו בהתנגשות (טוען מחדש וממזג) לפני שמחזיר conflict למסך */
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
+/** פעולות שמירה של עובד (לנקישה בערוץ המשרד) */
+const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save"];
 
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
@@ -98,6 +100,17 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
   function cardTopic(config: Record<string, string>, leadId: string) {
     const month = new Date().toISOString().slice(0, 7);
     return "card:" + deps.hmacSha256("card:" + leadId + ":" + month, config.SECRET).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  /** ערוץ "המשרד": שינויים ברשימות שאינן כרטיס (לידים, ספקים, יומן, משימות, הגדרות). אותו עיקרון: שם סודי, בלי נתונים */
+  function officeTopic(config: Record<string, string>) {
+    const month = new Date().toISOString().slice(0, 7);
+    return "office:" + deps.hmacSha256("office:" + month, config.SECRET).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  function pingOffice(config: Record<string, string>, tables: Iterable<string>) {
+    if (!opts.realtime || !config.SECRET) return;
+    // כרטיס האירוע, המוזמנים וההיסטוריה: יש להם ערוץ כרטיס משלהם, והרשימות לא מציגות אותם
+    const t = [...new Set(tables)].filter((x) => !["event_plans", "guests", "activities"].includes(x));
+    if (t.length) opts.realtime.broadcast(officeTopic(config), "changed", { tables: t }).catch(log);
   }
   /** "נקישה" למי שבכרטיס: טענו אותו מחדש. בלי נתונים. כישלון לא מכשיל את השמירה */
   function ping(config: Record<string, string>, leadIds: Iterable<string>, payload: Record<string, unknown>) {
@@ -199,6 +212,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       }
       applied = data as typeof applied;
       ping(config, [id], { rev: applied.row_rev ?? null, by: me.name });
+      pingOffice(config, [table]);
     }
     // מה שחוזר (ערך קודם / פריט שנמחק) בלי עלויות למי שאין לו כספים
     const finance = !!rt.invoke(store, "can_", [me, "finance"]).result;
@@ -346,7 +360,15 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       const touched = r.changes.filter((c) => c.table === "leads" || c.table === "event_plans").map((c) => c.id);
       for (const c of r.changes) if (c.table === "guests" && c.values?.lead_id) touched.push(String(c.values.lead_id));
       if (parsed && action === "guests_save") touched.push(String(parsed.lead_id ?? ""));
-      if (touched.length && !/"error"/.test(r.body.slice(0, 20))) ping(store.config, touched.filter(Boolean), { by: null });
+      const okBody = !/"error"/.test(r.body.slice(0, 20));
+      if (touched.length && okBody) ping(store.config, touched.filter(Boolean), { by: null });
+      // שמירה של עובד: נקישה לערוץ המשרד (שמות הטבלאות בלבד), כדי שרשימות פתוחות אצל אחרים יתרעננו
+      if (okBody && STAFF_WRITES.includes(action)) pingOffice(store.config, r.changes.map((c) => c.table));
+      // טעינה של עובד: מוסיפים את פרטי ערוץ המשרד (לעובד מחובר בלבד)
+      if (okBody && action === "load" && opts.realtime && store.config.SECRET) {
+        const body = JSON.parse(r.body);
+        if (body.db) return json(JSON.stringify({ ...body, rt: { url: opts.realtime.url, key: opts.realtime.anonKey, topic: officeTopic(store.config) } }));
+      }
       const gone = goneFiles(store, r.changes);
       if (gone.length) {
         const { error } = await db.storage.from(BUCKET).remove(gone);

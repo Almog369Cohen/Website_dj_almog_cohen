@@ -11,6 +11,7 @@ export default function MessagesPage() {
   const { db, save, remove, can } = useStore();
   const canEdit = can("templates");
   const [edit, setEdit] = useState<Template | null>(null);
+  const [opened, setOpened] = useState<Template | undefined>(); // התבנית כפי שהייתה כשנפתחה (חדשה: אין)
   const templates = [...db.templates].sort((a, b) => a.sort - b.sort);
 
   return (
@@ -22,14 +23,14 @@ export default function MessagesPage() {
         </div>
         {canEdit && <button
           className="btn pri ml"
-          onClick={() => setEdit({ id: uid(), name: "", description: "", body: "", sort: (templates.at(-1)?.sort ?? 0) + 1 })}
+          onClick={() => (setOpened(undefined), setEdit({ id: uid(), name: "", description: "", body: "", sort: (templates.at(-1)?.sort ?? 0) + 1 }))}
         >
           + תבנית חדשה
         </button>}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(320px,1fr))", gap: 16 }}>
         {templates.map((t) => (
-          <button key={t.id} className="card" style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 8 }} onClick={() => canEdit && setEdit(t)} disabled={!canEdit}>
+          <button key={t.id} className="card" style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 8 }} onClick={() => canEdit && (setEdit(t), setOpened(t))} disabled={!canEdit}>
             <b style={{ fontSize: 17 }}>{t.name}</b>
             <span className="muted" style={{ fontSize: 14 }}>{t.description}</span>
             <div className="bubble" style={{ maxWidth: "100%", fontSize: 14 }}>{t.body}</div>
@@ -42,7 +43,7 @@ export default function MessagesPage() {
             className="form"
             onSubmit={async (e) => {
               e.preventDefault();
-              await save("templates", edit);
+              await save("templates", edit, opened);
               setEdit(null);
             }}
           >

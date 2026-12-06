@@ -29,7 +29,7 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
             notes: f.notes?.trim() || undefined,
             contract_url: safeUrl(f.contract_url),
             contract_note: f.contract_note?.trim() || undefined,
-          });
+          }, isNew ? undefined : s); // עריכה: רק מה ששיניתי בחלון
           toast("הספק נשמר");
           onClose();
         }}

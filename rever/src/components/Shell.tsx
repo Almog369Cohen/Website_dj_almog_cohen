@@ -1,4 +1,5 @@
 "use client";
+import { useOfficeLive } from "@/lib/live";
 import { SaveStatus } from "./SaveStatus";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,6 +32,7 @@ const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? 
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  useOfficeLive(); // מישהו שמר ברשימה: מתרעננים בלי לחכות לדקה
   const { db, settings, mode, toastMsg, error, ready, me, can, reload } = useStore();
   const pull = usePullSheet();
   const pulled = useRef(false);

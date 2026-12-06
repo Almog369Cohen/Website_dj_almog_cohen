@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useStore } from "./store";
+import { getOfficeRt } from "./repo";
 
 /**
  * כרטיס אירוע "חי": מי עוד בכרטיס, מי מקליד ואיפה, ונקישה כשמישהו שמר (ואז טוענים רק את הכרטיס הזה).
@@ -137,6 +138,37 @@ export function useCardLive(leadId: string) {
   return { peers, connected, setTyping, myClaim };
 }
 
+/**
+ * ערוץ "המשרד": מישהו שמר ברשימה שאינה כרטיס (לידים, ספקים, יומן, משימות, הגדרות) = רענון ברקע אצל כל מי שפתוח.
+ * בערוץ רק שמות טבלאות. בלי Realtime: הרענון הרגיל (כל דקה / חזרה לחלון) נשאר
+ */
+export function useOfficeLive() {
+  const { refreshAll, ready, db } = useStore();
+  const topic = useRef<string | null>(null);
+  const ch = useRef<{ c: RealtimeChannel; client: SupabaseClient } | null>(null);
+  useEffect(() => {
+    const rt = getOfficeRt();
+    if (!rt || topic.current === rt.topic) return;
+    topic.current = rt.topic;
+    const client = rtClient(rt.url, rt.key);
+    if (ch.current) ch.current.client.removeChannel(ch.current.c).catch(() => {});
+    const c = client.channel(rt.topic, { config: { broadcast: { self: false } } });
+    let t: ReturnType<typeof setTimeout> | undefined;
+    c.on("broadcast", { event: "changed" }, () => {
+      clearTimeout(t);
+      t = setTimeout(refreshAll, 300); // כמה שמירות ברצף = רענון אחד
+    });
+    c.subscribe();
+    ch.current = { c, client };
+  }, [ready, db, refreshAll]);
+  useEffect(
+    () => () => {
+      if (ch.current) ch.current.client.removeChannel(ch.current.c).catch(() => {});
+    },
+    [],
+  );
+}
+
 /** הקשר של הכרטיס החי: לשדות (מי מקליד כאן, "אני מקליד") */
 export interface LiveCtx {
   peers: Peer[];
@@ -150,9 +182,17 @@ export interface LiveCtx {
 export const CardLive = createContext<LiveCtx | null>(null);
 export const useLive = () => useContext(CardLive);
 
-const AREA: Record<string, string> = { timeline: "בלו״ז", suppliers: "בספקים", checks: "בצ'קליסט", requests: "בבקשות", notes: "בהערות", internal_notes: "בהערות הפנימיות", contacts: "באנשי הקשר", money: "בכספים" };
+const AREA: Record<string, string> = {
+  timeline: "בלו״ז", suppliers: "בספקים", checks: "בצ'קליסט", money: "בכספים", pay: "בתוכנית התשלומים",
+  "plan:requests": "במה שסיכמנו", "plan:internal_notes": "בהערות הפנימיות", "plan:contact_name": "באיש הקשר", "plan:contact_phone": "באיש הקשר",
+  "plan:partner_a": "בשמות בני הזוג", "plan:partner_b": "בשמות בני הזוג", lead: "בפרטי הליד", contacts: "באנשי הקשר",
+};
 /** מי מחזיק את הנעילה על שדה: מי שהתחיל להקליד בו ראשון (לא אני) */
 export const lockHolder = (peers: Peer[], at: string) => peers.filter((p) => p.at === at).sort((a, b) => a.since - b.since || a.id.localeCompare(b.id))[0];
 
 /** "גל מקליד בלו״ז…" */
-export const typingText = (p: Peer) => (p.at ? `${p.name} מקליד ${AREA[p.at.split(":")[0]] ?? ""}…` : "");
+export const typingText = (p: Peer) => {
+  if (!p.at) return "";
+  const parts = p.at.split(":");
+  return `${p.name} מקליד ${AREA[parts[0] + ":" + parts[1]] ?? AREA[parts[0]] ?? ""}…`;
+};

@@ -110,7 +110,7 @@ function TaskModal({ t, withLead, onClose }: { t: TeamTask; withLead: boolean; o
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          await save("tasks", { ...f, title: f.title.trim().slice(0, 200), notes: f.notes?.trim() || undefined });
+          await save("tasks", { ...f, title: f.title.trim().slice(0, 200), notes: f.notes?.trim() || undefined }, t); // רק מה ששיניתי
           onClose();
         }}
       >
