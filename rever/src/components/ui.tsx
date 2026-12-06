@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useLive } from "@/lib/live";
+import { lockHolder, useLive } from "@/lib/live";
 import type { LeadStatus } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
 
@@ -75,6 +75,17 @@ export function CommitInput({ value, onCommit, live, ...rest }: Omit<React.Input
   const atFocus = useRef(value);
   const ref = useRef<HTMLInputElement>(null);
   const ctx = useLive();
+  // נעילת שדה: מישהו אחר מקליד כאן (והתחיל לפניי) = אצלי אפור ונעול, עם "🔒 גל מקליד…". מה שאני כבר הקלדתי לא נמחק.
+  // משתחרר כשהוא יוצא מהשדה / 5 שניות בלי הקלדה / סוגר / מתנתק. בלי נעילה (אין חיבור חי) השמירה עובדת כרגיל
+  const myStart = useRef(0);
+  const holder = live && ctx ? lockHolder(ctx.peers, live) : undefined;
+  const locked = !!holder && (!focus || !myStart.current || holder.since < myStart.current);
+  useEffect(() => {
+    if (locked && focus && live) {
+      myStart.current = 0; // הפסדתי: לא מחזיק יותר את השדה
+      ctx?.setTyping(null);
+    }
+  }, [locked, focus, live, ctx]);
   useEffect(() => {
     if (!focus) setDraft(value);
     else if (value !== atFocus.current) setRemote(value); // מישהו אחר שינה בזמן שאני כאן: לא דורסים את מה שאני כותב
@@ -86,22 +97,38 @@ export function CommitInput({ value, onCommit, live, ...rest }: Omit<React.Input
         {...rest}
         ref={ref}
         value={draft}
+        readOnly={locked || rest.readOnly}
+        aria-readonly={locked || undefined}
+        className={(rest.className ?? "") + (locked ? " locked" : "")}
         onFocus={() => {
           setFocus(true);
           atFocus.current = value;
-          if (live) ctx?.setTyping(live);
+          if (live && !holder) {
+            myStart.current = Date.now();
+            ctx?.setTyping(live);
+          }
         }}
         onChange={(e) => {
+          if (locked) return;
           setDraft(e.target.value);
-          if (live) ctx?.setTyping(live);
+          if (live) {
+            if (!myStart.current) myStart.current = Date.now();
+            ctx?.setTyping(live);
+          }
         }}
         onBlur={() => {
           setFocus(false);
           setRemote(null);
+          myStart.current = 0;
           if (live) ctx?.setTyping(null);
           if (draft !== value) onCommit(draft);
         }}
       />
+      {locked && holder && ref.current && (
+        <span className="lock-tag" style={{ top: ref.current.offsetTop - 9, left: ref.current.offsetLeft + 4 }}>
+          🔒 {holder.name} מקליד…
+        </span>
+      )}
       {rect &&
         createPortal(
           <div className="remote-bar" role="status" style={{ top: rect.bottom + 4, left: Math.max(8, rect.left), maxWidth: Math.min(420, window.innerWidth - 16) }}>
