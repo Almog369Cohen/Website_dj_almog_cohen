@@ -646,13 +646,46 @@ ok("ארכיון ומחיקה: ארכיון/שחזור = הרשאת מחיקה; 
   assert.ok(call({ action: "remove", token: gal, table: "leads", id: "LD" }).ok);
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", active: false } });
 });
+ok("זכור את המכשיר: אסימון ל-30 יום רק כשביקשו (אחרת 12 שעות); מתחדש באותו אורך; פג / קוד הוחלף / עובד הושבת = נדרשת כניסה; ברשימת הכניסה שם בלבד", () => {
+  const dec = (t) => JSON.parse(Buffer.from(t.split(".")[0], "base64url").toString());
+  const day = 864e5, now = Date.now();
+  const short = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const long = call({ action: "login", staff_id: "arad", pin: "3333", remember: true }).token;
+  assert.ok(Math.abs(dec(short).exp - now - 12 * 3600000) < 60000 && !dec(short).r, "בלי זכור: 12 שעות");
+  assert.ok(Math.abs(dec(long).exp - now - 30 * day) < 60000 && dec(long).r === 1, "עם זכור: 30 יום");
+  assert.ok(call({ action: "load", token: long }).db);
+  // אסימון שפג (חתום כמו שצריך) = נדרשת כניסה
+  const forge = (o) => { const p = Buffer.from(JSON.stringify(o)).toString("base64url"); return p + "." + ctx.sign_("staff:" + p); };
+  const aradId = dec(long).sid;
+  assert.equal(call({ action: "load", token: forge({ typ: "staff", sid: aradId, v: 0, r: 1, exp: now - 1000 }) }).code, "auth");
+  // אסימון "זכור" שעבר חצי מהזמן: הטעינה מחזירה אסימון חדש, שוב ל-30 יום
+  const old = forge({ typ: "staff", sid: aradId, v: dec(long).v, r: 1, exp: now + 10 * day });
+  const renew = call({ action: "load", token: old }).renew;
+  assert.ok(renew && dec(renew).r === 1 && dec(renew).exp - now > 29 * day, "התחדשות שומרת על 30 יום");
+  assert.equal(call({ action: "load", token: long }).renew, undefined); // אסימון טרי לא מתחדש
+  // עובד שהושבת: גם אסימון של 30 יום לא עובד
+  const m = ctx.readTable_("members").find((x) => x.id === aradId);
+  call({ action: "upsert", token: gal, table: "members", row: { ...m, active: false } });
+  assert.equal(call({ action: "load", token: long }).code, "auth");
+  call({ action: "upsert", token: gal, table: "members", row: { ...m, active: true } });
+  // רשימת "מי נכנס?" (בלי כניסה): שם בלבד, בלי תפקיד והרשאה
+  const st = call({ action: "staff" }).staff;
+  assert.ok(st.length && st.every((x) => Object.keys(x).sort().join() === "has_pin,id,name"), JSON.stringify(st[0]));
+});
 ok("קוד לעצמי דורש את הקוד הנוכחי; החלפת קוד מנתקת אסימונים ישנים (גם כשמנהל מאפס לעובד)", () => {
   const l1 = call({ action: "login", staff_id: "liel", pin: "2222" }).token;
   assert.match(call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777" }).error, /הנוכחי שגוי/);
   assert.match(call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777", old_pin: "1234" }).error, /הנוכחי שגוי/);
   const r = call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777", old_pin: "2222" });
   assert.ok(r.ok && r.token);
+  // קוד לעצמי ממכשיר "זכור": האסימון החדש נשאר ל-30 יום; אסימון של 30 יום ממכשיר אחר נותק
+  const longOther = call({ action: "login", staff_id: "liel", pin: "7777", remember: true }).token;
+  const r2 = call({ action: "set_pin", token: longOther, staff_id: "liel", pin: "7777", old_pin: "7777" });
+  assert.equal(JSON.parse(Buffer.from(r2.token.split(".")[0], "base64url").toString()).r, 1);
+  assert.equal(call({ action: "load", token: longOther }).code, "auth");
   assert.equal(call({ action: "load", token: l1 }).code, "auth"); // הישן נותק
+  assert.equal(call({ action: "load", token: r.token }).code, "auth"); // (הוחלף שוב למעלה)
+  r.token = r2.token;
   assert.ok(call({ action: "load", token: r.token }).db); // החדש עובד
   const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
   assert.ok(call({ action: "set_pin", token: r.token, staff_id: "arad", pin: "3333" }).ok); // מנהל מאפס (בלי קוד ישן)

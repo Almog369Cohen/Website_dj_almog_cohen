@@ -22,7 +22,7 @@ export const SERVER_RETRIES = 5;
 
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
-export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/];
+export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/, /^https:\/\/rever-app\.pages\.dev$/]; // האתר: GitHub Pages + Cloudflare Pages
 /** localhost רק בפיתוח (REVER_DEV_ORIGINS=1 בסביבה). בייצור: רק האתר */
 export const DEV_ORIGINS = [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 

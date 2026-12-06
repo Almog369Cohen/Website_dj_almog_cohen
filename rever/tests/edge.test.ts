@@ -296,6 +296,9 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.equal(fake.tables.app_config.length, 1); // לא נוצר סוד שני
     assert.match((await post({ action: "load", token: "זיוף" })).j.code, /auth/);
     assert.equal(corsHeaders("https://evil.example")["Access-Control-Allow-Origin"], undefined);
+    assert.equal(corsHeaders("https://rever-app.pages.dev")["Access-Control-Allow-Origin"], "https://rever-app.pages.dev"); // Cloudflare Pages
+    assert.equal(corsHeaders("https://evil.rever-app.pages.dev")["Access-Control-Allow-Origin"], undefined);
+    assert.equal(corsHeaders("https://rever-app.pages.dev.evil.com")["Access-Control-Allow-Origin"], undefined);
     assert.equal(corsHeaders("http://localhost:3000")["Access-Control-Allow-Origin"], undefined); // בייצור: בלי localhost
     assert.equal(corsHeaders("http://localhost:3000", true)["Access-Control-Allow-Origin"], "http://localhost:3000"); // REVER_DEV_ORIGINS=1
     assert.match(readFileSync(new URL("../supabase/config.toml", import.meta.url), "utf8"), /\[functions\.rever-api\][\s\S]*verify_jwt = false/);
