@@ -10,8 +10,10 @@ export default function EventsPage() {
   const router = useRouter();
   const [past, setPast] = useState(false);
 
-  const events = db.leads
-    .filter((l) => l.status === "won" && l.event_date)
+  const all = db.leads.filter((l) => l.status === "won" && l.event_date);
+  const pastCount = all.filter((l) => daysUntil(l.event_date)! < 0).length;
+  // אירועים שעברו: "תיקייה" נפרדת וסגורה כברירת מחדל. לא ארכיון: הדף של הזוג נשאר פעיל (כולל "אחרי האירוע")
+  const events = all
     .map((l) => {
       const v = planOf(db, l);
       return { l, v, r: readiness(v), days: daysUntil(l.event_date)! };
@@ -34,7 +36,7 @@ export default function EventsPage() {
             קרובים
           </button>
           <button className={past ? "on" : ""} onClick={() => setPast(true)}>
-            עברו
+            📁 עברו ({pastCount})
           </button>
         </span>
       </div>
