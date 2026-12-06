@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import type { ClientView } from "@/lib/portal";
 import { cleanPhone } from "@/lib/format";
 import * as api from "@/lib/portalClient";
+import { framedCrossOrigin } from "@/lib/frame";
 import { clientSession, PortalError } from "@/lib/portalClient";
 import { TaskList, type SaveState } from "@/components/TaskList";
 import type { ClientTask } from "@/lib/tasks";
@@ -36,6 +37,7 @@ function Portal() {
   const [view, setView] = useState<ClientView | null | undefined>(undefined);
   const [needLogin, setNeedLogin] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [framed, setFramed] = useState(false); // בתוך מסגרת של אתר אחר: לא טוענים ולא מציגים כלום
 
   const load = useCallback(async () => {
     if (preview) return setView(await api.preview(token));
@@ -56,6 +58,7 @@ function Portal() {
   }, [preview, token, urlKey]);
 
   useEffect(() => {
+    if (framedCrossOrigin(window)) return setFramed(true);
     load();
   }, [load]);
   useEffect(() => {
@@ -63,6 +66,17 @@ function Portal() {
     return () => clearInterval(id);
   }, []);
 
+  if (framed)
+    return (
+      <div className="p-state">
+        <div className="box">
+          <span className="mono" style={{ margin: "0 auto" }}>ר</span>
+          <h1 className="serif">הדף של האירוע שלכם</h1>
+          <p>מטעמי אבטחה הדף נפתח רק בחלון משלו.</p>
+          <a className="p-btn" href={typeof window === "undefined" ? "#" : window.location.href} target="_blank" rel="noopener noreferrer">לפתוח בחלון נפרד</a>
+        </div>
+      </div>
+    );
   if (needLogin) return key ? <Login token={key} onDone={(s) => (clientSession.set(key, s), setNeedLogin(false), setView(undefined), load())} /> : <NoLink />;
   if (view === undefined)
     return (
