@@ -122,6 +122,71 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
       assert.deepEqual(titles, ["שורה של גל", "שורה של ליאל"], withBase ? "עם בסיס ריק" : "בלי בסיס");
     }
   });
+  await ok("4 עובדים, כל אחד מוסיף שורה בכרטיס חדש ואז כותב לה כותרת: בכל 2,520 הסדרים האפשריים כל 4 השורות והכותרות נשמרות", async () => {
+    const C = ["A", "B", "C", "D"];
+    const orders: string[][] = [];
+    const gen = (seq: string[], left: Record<string, number>) => {
+      if (seq.length === 8) return void orders.push(seq);
+      for (const c of C) if (left[c]) gen([...seq, c], { ...left, [c]: left[c] - 1 });
+    };
+    gen([], { A: 2, B: 2, C: 2, D: 2 });
+    assert.equal(orders.length, 2520);
+    await request(pg, config, { action: "upsert", token, table: "leads", row: { id: "MX", name: "ארבעה", phone: "050", status: "won", event_type: "חתונה", source: "אתר", created_at: "2026-01-01" } }, db);
+    const add = (c: string) => ({ id: "MX", timeline: JSON.stringify([{ id: "r" + c, time: "", title: "" }]) }); // כל מסך מכיר רק את השורה שלו
+    const titled = (c: string) => ({ id: "MX", timeline: JSON.stringify([{ id: "r" + c, time: "", title: "כותרת " + c }]) });
+    for (const order of orders) {
+      pg.event_plans = pg.event_plans.filter((p) => p.id !== "MX"); // כרטיס חדש: אין שורה
+      const done = new Set<string>();
+      for (const c of order) {
+        // השלב הראשון: בסיס ריק (כרטיס חדש). השני: הבסיס = מה שהמסך שלו שלח (כמו ה-store)
+        const body = done.has(c) ? { row: titled(c), base: add(c) } : { row: add(c), base: { id: "MX" } };
+        done.add(c);
+        const r = await request(pg, config, { action: "upsert", token, table: "event_plans", ...body }, db);
+        assert.ok(r.res.ok, JSON.stringify(r.res));
+      }
+      const tl = JSON.parse(String(pg.event_plans.find((p) => p.id === "MX")!.timeline)) as { id: string; title: string }[];
+      assert.deepEqual(tl.map((x) => x.id + "=" + x.title).sort(), C.map((c) => "r" + c + "=כותרת " + c), order.join(""));
+    }
+    log.length = 0;
+  });
+
+  await ok("השרת מנסה שוב לבד: מישהו שמר את אותה שורה בין הטעינה לשמירה (עד 4 פעמים) → נשמר וממוזג, בלי conflict; 5 פעמים → conflict", async () => {
+    const fake = fakeSupabase();
+    let inject = 0, n = 0;
+    const db2 = Object.assign(Object.create(fake), {
+      from(t: string) {
+        const b = fake.from(t);
+        if (t === "event_plans") {
+          const up = b.update.bind(b);
+          b.update = (v: Row) => {
+            if (inject > 0) { // עובד אחר שמר בדיוק עכשיו: שורה נוספת + גרסה חדשה
+              inject--;
+              const p = fake.tables.event_plans.find((x) => x.id === "L1")!;
+              p.timeline = JSON.stringify([...JSON.parse(String(p.timeline)), { id: "x" + ++n, time: "", title: "של מישהו אחר " + n }]);
+              p.row_rev = Number(p.row_rev) + 1;
+            }
+            return up(v);
+          };
+        }
+        return b;
+      },
+    });
+    const handle = makeHandler(db2, CODE, () => {});
+    const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
+    await post({ action: "upsert", token: gal, table: "event_plans", row: { id: "L1", timeline: JSON.stringify([{ id: "a", time: "", title: "א" }]) }, base: { id: "L1" } });
+    const seen = { ...fake.tables.event_plans[0] };
+    inject = 4;
+    const r = await post({ action: "upsert", token: gal, table: "event_plans", row: { ...seen, timeline: JSON.stringify([...JSON.parse(String(seen.timeline)), { id: "b", time: "", title: "שלי" }]) }, base: seen });
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.deepEqual(JSON.parse(String(fake.tables.event_plans[0].timeline)).map((x: { id: string }) => x.id), ["a", "x1", "x2", "x3", "x4", "b"]);
+    const seen2 = { ...fake.tables.event_plans[0] };
+    inject = 5;
+    const r2 = await post({ action: "upsert", token: gal, table: "event_plans", row: { ...seen2, requests: "x" }, base: seen2 });
+    assert.equal(r2.code, "conflict");
+  });
+
   await ok("משימות הזוג: שתי שמירות מאותה גרסה במקביל: אחת נשמרת, השנייה מקבלת התנגשות ולא כותבת כלום", async () => {
     const T = (id: string, title: string) => ({ id, title, owner: "both", category: "guests", status: "todo", done: false, section: "before", order: 0 });
     const store: Store = { tables: rt.normalize(pg), config }; // שתי הבקשות קראו את אותו מצב

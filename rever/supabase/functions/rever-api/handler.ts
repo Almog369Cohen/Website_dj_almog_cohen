@@ -15,6 +15,9 @@ export const ALLOWED_MIME = [
   "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ];
 const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
+/** פעולות שמירה של עובד שהשרת מנסה שוב בעצמו בהתנגשות (טוען מחדש וממזג) לפני שמחזיר conflict למסך */
+export const RETRY_ACTIONS = ["upsert", "remove"];
+export const SERVER_RETRIES = 5;
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
 export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/];
@@ -191,16 +194,25 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       const ip = clientIp(req), action = String(parsed?.action ?? "");
       if (!(await allowed("any", ip, RATE.any))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
       if (RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action]))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
-      const [tables, config] = await Promise.all([loadTables(), loadConfig()]);
-      const store: Store = { tables, config };
-      if (parsed && FILE_ACTIONS.includes(action)) return json(JSON.stringify(await fileAction(parsed, store)));
-      const r = rt.post(store, body);
-      try {
-        await persist(db, r.changes, TABLE_ORDER);
-      } catch (e) {
-        if (e instanceof CasConflict) return json(conflictBody(e));
-        throw e;
+      let store: Store = { tables: {}, config: {} };
+      let r: ReturnType<typeof rt.post> | null = null;
+      // שמירה של עובד שהתנגשה (מישהו שמר את אותה שורה בדיוק עכשיו): טוענים שוב ומריצים מול המצב הטרי, עד 5 פעמים.
+      // הבסיס מגיע מהבקשה, אז המיזוג מול המצב הטרי נכון. כניסות לא: שם ההתנגשות מכוונת (ניסיון אחד לכל מצב)
+      for (let attempt = 1; ; attempt++) {
+        const [tables, config] = await Promise.all([loadTables(), loadConfig()]);
+        store = { tables, config };
+        if (parsed && FILE_ACTIONS.includes(action)) return json(JSON.stringify(await fileAction(parsed, store)));
+        r = rt.post(store, body);
+        try {
+          await persist(db, r.changes, TABLE_ORDER);
+          break;
+        } catch (e) {
+          if (!(e instanceof CasConflict)) throw e;
+          if (!RETRY_ACTIONS.includes(action) || attempt >= SERVER_RETRIES) return json(conflictBody(e));
+          await new Promise((res) => setTimeout(res, 30 + Math.random() * 170 * attempt));
+        }
       }
+      if (!r) throw new Error("no result");
       const gone = goneFiles(store, r.changes);
       if (gone.length) {
         const { error } = await db.storage.from(BUCKET).remove(gone);
