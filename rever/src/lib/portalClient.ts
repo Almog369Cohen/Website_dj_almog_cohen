@@ -1,5 +1,5 @@
 "use client";
-import { applyClientTasks, checkLoginInput, clientView, forStaffPreview, findByToken, mergeTasksLog, CLIENT_LOGIN_ERROR, CLIENT_LINK_INACTIVE, TasksConflict, type ClientView } from "./portal";
+import { applyClientTasks, checkLoginInput, clientView, forStaffPreview, findByToken, mergeTasksLog, CLIENT_LOGIN_ERROR, CLIENT_LINK_INACTIVE, CLIENT_PAGE_INACTIVE, TasksConflict, type ClientView } from "./portal";
 import { TASKS_LOG_PREFIX } from "./tasks";
 import { markLocalSeen, portalDemoAllowed, portalSheetsCall, readLocalDB, sheetsCall, sheetsUrl, supabase, writeLocalDB } from "./repo";
 import { memberCan } from "./types";
@@ -77,7 +77,9 @@ function demoPlan(session: string) {
   const db = readLocalDB();
   const plan = db?.event_plans.find((p) => p.id === id);
   const lead = db?.leads.find((l) => l.id === id);
-  if (!db || !plan || !lead || lead.status !== "won" || !plan.portal_enabled || String(Number(plan.portal_code_ver) || 0) !== ver) return null;
+  if (!db || !plan || !lead || !plan.portal_enabled || String(Number(plan.portal_code_ver) || 0) !== ver) return null;
+  // ליד "לא רלוונטי": הדף לא פעיל, אבל הכניסה נשמרת (כמו בשרת). כשחוזר ל"נסגר", אותה כניסה עובדת
+  if (lead.status !== "won") throw new PortalError(CLIENT_PAGE_INACTIVE, "inactive");
   return { db, plan, lead };
 }
 
@@ -93,7 +95,11 @@ export async function login(token: string, code: string): Promise<string> {
   }
   const db = readLocalDB();
   const plan = findByToken(db?.leads ?? [], db?.event_plans ?? [], token.trim());
-  if (!plan) throw new PortalError(CLIENT_LINK_INACTIVE, "bad");
+  if (!plan) {
+    const p = db?.event_plans.find((x) => x.portal_token && x.portal_token === token.trim() && x.portal_enabled);
+    if (p && db?.leads.some((l) => l.id === p.id && l.status !== "won")) throw new PortalError(CLIENT_PAGE_INACTIVE, "inactive");
+    throw new PortalError(CLIENT_LINK_INACTIVE, "bad");
+  }
   if (String(plan.portal_code ?? "") !== c) throw new PortalError(CLIENT_LOGIN_ERROR, "bad");
   return demoSession(plan.id, Number(plan.portal_code_ver) || 0);
 }

@@ -37,7 +37,8 @@ function Portal() {
   const [view, setView] = useState<ClientView | null | undefined>(undefined);
   const [needLogin, setNeedLogin] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [framed, setFramed] = useState(false); // בתוך מסגרת של אתר אחר: לא טוענים ולא מציגים כלום
+  const [framed, setFramed] = useState(false);
+  const [inactive, setInactive] = useState(""); // ליד "לא רלוונטי": מסך הודעה, בלי לנתק את הזוג // בתוך מסגרת של אתר אחר: לא טוענים ולא מציגים כלום
 
   const load = useCallback(async () => {
     if (preview) return setView(await api.preview(token));
@@ -48,7 +49,9 @@ function Portal() {
     try {
       setView(await api.view(s));
       setNeedLogin(false);
+      setInactive("");
     } catch (e) {
+      if (e instanceof PortalError && e.code === "inactive") return setInactive(e.message); // הכניסה נשמרת
       if (e instanceof PortalError && e.code === "auth") {
         clientSession.set(k, null);
         return setNeedLogin(true);
@@ -74,6 +77,19 @@ function Portal() {
           <h1 className="serif">הדף של האירוע שלכם</h1>
           <p>מטעמי אבטחה הדף נפתח רק בחלון משלו.</p>
           <a className="p-btn" href={typeof window === "undefined" ? "#" : window.location.href} target="_blank" rel="noopener noreferrer">לפתוח בחלון נפרד</a>
+        </div>
+      </div>
+    );
+  if (inactive)
+    return (
+      <div className="p-state">
+        <div className="box" role="status">
+          <span className="mono" style={{ margin: "0 auto" }}>ר</span>
+          <h1 className="serif">הדף של האירוע שלכם</h1>
+          <p>{inactive}</p>
+          <button className="p-btn" onClick={() => (setInactive(""), setView(undefined), load())}>
+            לבדוק שוב
+          </button>
         </div>
       </div>
     );
@@ -432,7 +448,7 @@ function TasksSection({ view, readOnly, onReload, sessionKey }: { view: ClientVi
         setSave("saved");
       } catch (e) {
         busy.current = false;
-        if (e instanceof PortalError && (e.code === "conflict" || e.code === "auth")) return onReload();
+        if (e instanceof PortalError && (e.code === "conflict" || e.code === "auth" || e.code === "inactive")) return onReload();
         pending.current = pending.current ?? next;
         setSave("error");
         return;
@@ -477,7 +493,7 @@ function GuestsSection({ view, preview, onReload, sessionKey }: { view: ClientVi
       setData(await api.guests(session));
       setErr("");
     } catch (e) {
-      if (e instanceof PortalError && e.code === "auth") return onReload();
+      if (e instanceof PortalError && (e.code === "auth" || e.code === "inactive")) return onReload();
       setErr(e instanceof Error ? e.message : "שגיאה בטעינה");
     }
   }, [session, onReload]);
