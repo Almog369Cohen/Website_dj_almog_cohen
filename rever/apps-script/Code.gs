@@ -434,7 +434,13 @@ function upsert_(me, table, input, base) {
 
 function remove_(me, table, id) {
   if (!TABLES[table]) throw err_("טבלה לא קיימת");
-  if (table === "guests") { deleteRow_("guests", id); return; } // רשימת המוזמנים: כל הצוות עורך
+  if (table === "guests") {
+    // מחיקת מוזמן: עם הרשאת מחיקה, או מי שהוסיף אותו (חייב להתאים ל-deleteRow ב-access.ts)
+    var g0 = findRow_("guests", id);
+    if (!g0 || !(can_(me, "delete") || g0.added_by === me.name)) throw err_("אין הרשאה למחוק");
+    deleteRow_("guests", id);
+    return;
+  }
   if (table === "files" && !can_(me, "delete")) {
     var f0 = findRow_("files", id);
     if (!f0 || f0.uploaded_by !== me.id) throw err_("אין הרשאה למחוק"); // מי שהעלה יכול למחוק
@@ -451,7 +457,8 @@ function remove_(me, table, id) {
     : table === "members" ? me.role === "admin" && id !== me.id
     : table === "settings" ? false
     : ADMIN_ONLY[table] ? me.role === "admin" && can_(me, "delete")
-    : FINANCE[table] || table === "leads" || table === "event_plans" ? can_(me, "finance") && can_(me, "delete") // אירוע נמחק עם התשלומים והמסמכים שלו
+    : table === "leads" || table === "event_plans" ? me.role === "admin" // ליד / אירוע נמחק עם הכרטיס, המוזמנים, המסמכים והתשלומים: רק מנהל
+    : FINANCE[table] ? can_(me, "finance") && can_(me, "delete")
     : can_(me, "delete");
   if (!ok) throw err_("אין הרשאה למחוק");
   if (table === "members") {
@@ -528,6 +535,7 @@ var CLIENT_DAYS = 90, CLIENT_MAX_TRIES = 5, CLIENT_LOCK_MIN = 15;
 var CLIENT_LOGIN_ERROR = "הקוד שגוי. אחרי 5 ניסיונות הכניסה ננעלת לרבע שעה";
 var CLIENT_LOCKED_ERROR = "יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה, או לבקש מאיתנו קוד חדש";
 var CLIENT_LINK_INACTIVE = "הקישור לא פעיל. בקשו מאיתנו קישור חדש";
+var CLIENT_PAGE_INACTIVE = "הדף אינו פעיל כרגע. פנו לאיש הקשר שלכם";
 
 function makeClientToken_(pid, ver) {
   var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "client", pid: pid, v: ver, exp: Date.now() + CLIENT_DAYS * 86400000 }));
@@ -550,7 +558,8 @@ function planBySession_(session) {
   var plan = findRow_("event_plans", s.pid);
   if (!plan || !plan.portal_enabled || (Number(plan.portal_code_ver) || 0) !== s.v) return null;
   var lead = findRow_("leads", plan.id);
-  if (!lead || lead.status !== "won") return null;
+  if (!lead) return null;
+  if (lead.status !== "won") throw err_(CLIENT_PAGE_INACTIVE, "inactive"); // לא רלוונטי: הודעה, לא חזרה למסך הקוד
   return { plan: plan, lead: lead };
 }
 function viewOf_(lead, plan) { return clientView_(lead, plan, readTable_("payments"), readTable_("docs"), readTable_("settings"), readTable_("members"), catalogForClient_()); }
@@ -596,7 +605,8 @@ function portalLogin_(token, code) {
     var plan = findRow_("event_plans", found.id), now = Date.now(); // קריאה טרייה בתוך המנעול (מונה הטעויות)
     if (plan && plan.portal_token !== t) plan = null;
     var lead = plan && findRow_("leads", plan.id);
-    if (!plan || !plan.portal_enabled || !lead || lead.status !== "won") throw err_(CLIENT_LINK_INACTIVE);
+    if (!plan || !plan.portal_enabled || !lead) throw err_(CLIENT_LINK_INACTIVE);
+    if (lead.status !== "won") throw err_(CLIENT_PAGE_INACTIVE, "inactive");
     if (plan.portal_locked_until && new Date(plan.portal_locked_until).getTime() > now) throw err_(CLIENT_LOCKED_ERROR);
     plan.portal_seq = (Number(plan.portal_seq) || 0) + 1; // כמו login_: ניסיון אחד לכל מצב, גם כשהקוד נכון
     if (!plan.portal_code || String(plan.portal_code) !== c) {
@@ -726,6 +736,10 @@ function staffGuestsSave_(me, req) {
   return withLock_(function () {
     var lead = findRow_("leads", String(req.lead_id || ""));
     if (!lead) throw err_("האירוע לא נמצא");
+    if (!can_(me, "delete") && Array.isArray(req.deletes) && req.deletes.length) {
+      var mine = {}; readTable_("guests").forEach(function (g) { if (g.added_by === me.name) mine[g.id] = 1; });
+      if (req.deletes.some(function (id) { return !mine[String(id)]; })) throw err_("אין הרשאה למחוק");
+    }
     return saveGuestBatch_(lead.id, req, me.name);
   });
 }
@@ -912,7 +926,7 @@ function clientLabels_(raw) {
   return out;
 }
 function clientView_(lead, plan, payments, docs, settingsRows, members, catalog) {
-  var sections = { status: true, tasks: true, guests: true, timeline: true, payments: true, suppliers: true, details: true };
+  var sections = { status: true, tasks: true, guests: true, timeline: true, payments: false, suppliers: true, details: true }; // תשלומים: כבוי עד שהצוות מדליק
   var s = parse_(plan.portal_sections, {}) || {};
   Object.keys(s).forEach(function (k) { sections[k] = s[k]; });
   var checklist = parse_(plan.checklist, {}), extra = parse_(plan.extra_checks, []);
@@ -923,7 +937,8 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     business: settings.business_name || "",
     event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
     sections: sections,
-    contact: { name: String((owner && owner.name) || settings.owner_name || settings.business_name || "").split(" ")[0], phone: (owner && owner.phone) || settings.contact_phone || undefined },
+    // מי מלווה: המטפל בליד. אין מטפל = שם העסק (לא שם של עובד אחר)
+    contact: { name: owner && owner.name ? String(owner.name).split(" ")[0] : String(settings.business_name || ""), phone: (owner && owner.phone) || settings.contact_phone || undefined },
     labels: clientLabels_(settings.labels)
   };
   if (sections.status) {

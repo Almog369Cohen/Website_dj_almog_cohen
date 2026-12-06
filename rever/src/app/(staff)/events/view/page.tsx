@@ -101,6 +101,7 @@ function EventCard({ l }: { l: Lead }) {
           </div>
           <h1>
             {l.event_type}: {l.name}
+            {l.status === "lost" && <span className="tag t-red" style={{ marginInlineStart: 8, fontSize: 14 }}>⛔ לא רלוונטי · הקישור של הזוג לא פעיל</span>}
           </h1>
           <div className="sub">
             📅 {shortDate(l.event_date)}
@@ -426,7 +427,9 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const clientUrl = token ? base + clientPath(token) : ""; // הקישור האישי של הזוג
   const sections = { ...DEFAULT_SECTIONS, ...parse<Partial<Record<PortalSection, boolean>>>(v.plan.portal_sections, {}) };
   const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
-  const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם, התשלומים ואנשי הקשר.\n${clientUrl}\nהקוד האישי שלכם: ${code}`;
+  // שתי הודעות נפרדות: קישור לבד, וקוד לבד (מי שרואה רק אחת מהן לא נכנס)
+  const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם ואנשי הקשר.\n${clientUrl}\nבהודעה הבאה נשלח לכם קוד כניסה אישי.`;
+  const codeMsg = `הקוד האישי שלכם לדף האירוע: ${code}\nאל תעבירו אותו הלאה. מי שיש לו את הקישור ואת הקוד רואה את פרטי האירוע.`;
   const [frame, setFrame] = useState(0);
   const refresh = () => setTimeout(() => setFrame((x) => x + 1), 600);
 
@@ -466,10 +469,16 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
             </div>
             <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
               <a className="btn wa" href={waLink(l.phone, msg)} target="_blank" rel="noreferrer">
-                💬 שליחה ל{l.name}
+                💬 1. שליחת הקישור
               </a>
-              <button className="btn" onClick={() => copyText(msg).then((ok) => toast(ok ? "ההודעה הועתקה" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
-                📋 העתקת ההודעה
+              <a className="btn wa" href={waLink(l.phone, codeMsg)} target="_blank" rel="noreferrer">
+                🔑 2. שליחת הקוד (בהודעה נפרדת)
+              </a>
+              <button className="btn" onClick={() => copyText(msg).then((ok) => toast(ok ? "הקישור הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
+                📋 העתקת הקישור
+              </button>
+              <button className="btn" onClick={() => copyText(codeMsg).then((ok) => toast(ok ? "הקוד הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
+                📋 העתקת הקוד
               </button>
               <a className="btn" href={url} target="_blank" rel="opener">
                 👁 לראות כמו הלקוח
@@ -574,7 +583,7 @@ function normTime(raw: string) {
 
 /** "מוזמנים": מה שהזוג העלה, וכל הצוות רואה ועורך. שמירה שורה-שורה דרך השרת */
 function GuestsTab({ l }: { l: Lead }) {
-  const { db, saveGuests } = useStore();
+  const { db, saveGuests, can, me } = useStore();
   const list = (db.guests ?? []).filter((g) => g.lead_id === l.id);
   return (
     <div className="card">
@@ -587,6 +596,7 @@ function GuestsTab({ l }: { l: Lead }) {
         max={MAX_GUESTS}
         eventName={`${l.event_type} ${l.name}`.trim()}
         canImport
+        canDelete={(g) => can("delete") || (!!me && g.added_by === me.name)} // כמו בשרת: הרשאת מחיקה או מי שהוסיף
         onSave={(input) => saveGuests(l.id, input)} // אצווה אחת; שגיאה מוצגת בטופס
       />
     </div>

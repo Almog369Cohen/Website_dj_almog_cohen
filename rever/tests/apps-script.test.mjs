@@ -255,7 +255,10 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   // דליפה: סה"כ ונותר רק מהשורות הגלויות (שורה מוסתרת לא ניתנת לחישוב מההפרש)
   const l0 = ctx.readTable_("leads")[0], keepLead = { money_items: l0.money_items, money_plan: l0.money_plan };
   ctx.writeRow_("leads", { ...l0, money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "b", service: "צילום", price: 9500 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000, paid: { date: "2026-01-01", amount: 5000, method: "bit" } }, { id: "p2", name: "יתרה", amount: 24500 }]) });
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ payments: true }) }); // כבוי כברירת מחדל
   const mv = call({ action: "portal_view", session }).view;
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: "" });
+  assert.equal(call({ action: "portal_view", session }).view.payments, undefined); // ברירת מחדל: הזוג לא רואה תשלומים
   assert.equal(mv.payments.total, 29500);
   assert.equal(mv.payments.balance, 24500);
   assert.ok(!JSON.stringify(mv).includes("31500") && !JSON.stringify(mv).includes("עמלה") && !JSON.stringify(mv).includes("26500"));
@@ -496,9 +499,11 @@ ok("תצוגה מקדימה: רק לעובד מחובר; בלי מחירים+כ�
   assert.equal(call({ action: "portal_preview", portal_token: TOK }).code, "auth");
   const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(ctx.readTable_("members").find((m) => m.id === "arad")), can_prices: false, can_finance: false, can_portal: true } });
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ payments: true }) });
   const v = call({ action: "portal_preview", token: arad, portal_token: ctx.readTable_("event_plans")[0].portal_token }).view;
   assert.equal(v.payments, undefined); assert.equal(v.sections.payments, false);
   assert.ok(call({ action: "portal_preview", token: gal, portal_token: ctx.readTable_("event_plans")[0].portal_token }).view.payments);
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: "" });
 });
 ok("עותק ישן של הדף לא מחזיר קוד שהוחלף ולא מדליק דף שכובה", () => {
   const old = ctx.readTable_("event_plans")[0];
@@ -585,7 +590,7 @@ ok("מוזמנים בצוות: כל עובד רואה, מוסיף, עורך ומ
   assert.equal(st(), undefined);
   for (const id of ["GA", "GB"]) { ctx.deleteRow_("event_plans", id); ctx.deleteRow_("leads", id); }
 });
-ok("מחיקת אירוע / תוכנית אירוע: צריך גם הרשאת כספים (לא רק מחיקה)", () => {
+ok("מחיקת ליד / אירוע: רק מנהל (גם לא עם מחיקה + כספים)", () => {
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", can_delete: true, active: true } });
   call({ action: "set_pin", token: gal, staff_id: "deleter", pin: "5555" });
   const d = call({ action: "login", staff_id: "deleter", pin: "5555" }).token;
@@ -596,8 +601,9 @@ ok("מחיקת אירוע / תוכנית אירוע: צריך גם הרשאת כ
   assert.ok(ctx.readTable_("leads").some((l) => l.id === "LD"));
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", can_delete: true, can_finance: true, active: true } });
   const d2 = call({ action: "login", staff_id: "deleter", pin: "5555" }).token;
-  assert.ok(call({ action: "remove", token: d2, table: "event_plans", id: "LD" }).ok);
-  assert.ok(call({ action: "remove", token: d2, table: "leads", id: "LD" }).ok);
+  assert.match(call({ action: "remove", token: d2, table: "leads", id: "LD" }).error, /אין הרשאה/); // גם עם כספים: רק מנהל
+  assert.ok(call({ action: "remove", token: gal, table: "event_plans", id: "LD" }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "leads", id: "LD" }).ok);
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", active: false } });
 });
 ok("קוד לעצמי דורש את הקוד הנוכחי; החלפת קוד מנתקת אסימונים ישנים (גם כשמנהל מאפס לעובד)", () => {
@@ -626,11 +632,36 @@ ok("טקסטים ערוכים: רק מנהל שומר, השרת מנקה (בלי
 });
 ok("תוכנית שחושפת שורה מוסתרת: לזוג רק שמות ותאריכים (pending), בשני ה-runtimes", () => {
   const lead = { ...ctx.readTable_("leads")[0], money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 22000, due: "2027-01-01", paid: { date: "2026-12-01", amount: 22000 } }]) };
-  const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, { id: lead.id, portal_enabled: true }, [], [], ctx.readTable_("settings"), [], [])));
+  const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ payments: true }) }, [], [], ctx.readTable_("settings"), [], [])));
   assert.equal(v.payments.pending, true);
   assert.deepEqual(v.payments.plan, [{ name: "הכל", due: "2027-01-01" }]);
   assert.equal(v.payments.paid, undefined); assert.equal(v.payments.balance, undefined);
   for (const leak of ["22000", "2000,", "עמלה"]) assert.ok(!JSON.stringify(v).includes(leak), leak);
+});
+ok("לפני הניסיון: מחיקת מוזמן לפי הרשאה; מי מלווה = המטפל או שם העסק; ליד לא רלוונטי = 'הדף אינו פעיל'", () => {
+  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token; // בלי הרשאת מחיקה
+  const L = ctx.readTable_("leads")[0];
+  ctx.writeRow_("guests", { id: "gc1", lead_id: L.id, name: "של הזוג", count: 1, rsvp: "pending", added_by: "couple", rev: 1 });
+  assert.match(call({ action: "remove", token: arad, table: "guests", id: "gc1" }).error, /אין הרשאה/);
+  assert.match(call({ action: "guests_save", token: arad, lead_id: L.id, upserts: [], deletes: ["gc1"] }).error, /אין הרשאה/);
+  assert.ok(call({ action: "upsert", token: arad, table: "guests", row: { id: "ga9", lead_id: L.id, name: "של ארד" } }).ok);
+  assert.ok(call({ action: "remove", token: arad, table: "guests", id: "ga9" }).ok); // מה שהוסיף: מותר
+  assert.ok(call({ action: "remove", token: gal, table: "guests", id: "gc1" }).ok); // מנהל
+  // מי מלווה: בלי מטפל = שם העסק, לא שם של עובד
+  const v = ctx.clientView_({ ...L, assigned_to: "" }, { id: L.id, portal_enabled: true }, [], [], [{ id: "main", business_name: "רבר הפקות", owner_name: "גל" }], ctx.readTable_("members").map(ctx.publicMember_), []);
+  assert.equal(v.contact.name, "רבר הפקות");
+  // ליד שסומן לא רלוונטי: הקישור והקוד נכונים, אבל "הדף אינו פעיל"
+  const P = ctx.readTable_("event_plans")[0];
+  ctx.writeRow_("event_plans", { ...P, portal_token: "tok_inactiveinactiveinactive123", portal_enabled: true, portal_code: "445566", portal_code_ver: 0, portal_fails: 0, portal_locked_until: "" });
+  const s = call({ action: "portal_login", portal_token: "tok_inactiveinactiveinactive123", code: "445566" }).session;
+  assert.ok(s);
+  ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], status: "lost" });
+  const r = call({ action: "portal_view", session: s });
+  assert.equal(r.code, "inactive"); assert.match(r.error, /הדף אינו פעיל כרגע/);
+  assert.equal(call({ action: "portal_login", portal_token: "tok_inactiveinactiveinactive123", code: "445566" }).code, "inactive");
+  ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], status: "won" });
+  assert.ok(call({ action: "portal_view", session: s }).view); // חזרה ל"נסגר": הדף חוזר לעבוד
+  ctx.writeRow_("event_plans", P);
 });
 ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () => {
   for (const action of ["upsert", "remove", "set_pin", "load", "tasks_save"]) {

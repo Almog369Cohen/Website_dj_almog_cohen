@@ -42,7 +42,7 @@ function LeadById() {
 }
 
 function LeadView({ l }: { l: Lead }) {
-  const { db, settings, setStatus, updateLead, log, remove, toast, can } = useStore();
+  const { db, settings, setStatus, updateLead, log, remove, toast, can, me } = useStore();
   const router = useRouter();
   const [modal, setModal] = useState<null | "edit" | "followup" | "meeting" | "payment" | "doc" | "won" | "lost">(null);
   const [tplId, setTplId] = useState<string | null>(null);
@@ -326,11 +326,15 @@ function LeadView({ l }: { l: Lead }) {
               </div>
             </div>
           ))}
-          {can("delete") && can("finance") && <button
+          {me?.role === "admin" && <button
             className="btn sm danger"
             style={{ marginTop: 14 }}
             onClick={async () => {
-              if (!confirm(`למחוק את ${l.name}?`)) return;
+              const plan = db.event_plans.find((p) => p.id === l.id);
+              const guests = (db.guests ?? []).filter((g) => g.lead_id === l.id).length;
+              const files = db.files.filter((f) => f.lead_id === l.id).length;
+              const what = [plan && "כרטיס האירוע (לו״ז, ספקים, הכנה, קישור לזוג)", guests && `${guests} מוזמנים`, files && `${files} מסמכים`, "ההיסטוריה והתשלומים"].filter(Boolean).join(", ");
+              if (!confirm(`למחוק את ${l.name}?\n\nיימחקו גם: ${what}.\nאין דרך לשחזר.`)) return;
               await remove("leads", l.id);
               router.push("/leads");
             }}

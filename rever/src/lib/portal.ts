@@ -24,7 +24,8 @@ export const CLIENT_STEP_LABELS: Record<string, string> = {
   final_payment: "תשלום אחרון",
 };
 export const DEFAULT_CLIENT_STEPS = ["contract", "deposit", "meeting", "suppliers", "timeline"];
-export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, guests: true, timeline: true, payments: true, suppliers: true, details: true };
+// תשלומים: כבוי עד שהצוות מדליק (חייב להתאים ל-clientView_ ב-Code.gs)
+export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, guests: true, timeline: true, payments: false, suppliers: true, details: true };
 
 export interface ClientSupplier { name: string; instagram?: string; closed: boolean }
 
@@ -86,7 +87,8 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     business: settings?.business_name || "",
     event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
     sections,
-    contact: { name: (owner?.name || settings?.owner_name || settings?.business_name || "").split(" ")[0], phone: owner?.phone || settings?.contact_phone || undefined },
+    // מי מלווה: המטפל בליד. אין מטפל = שם העסק (לא שם של עובד אחר)
+    contact: { name: owner?.name ? owner.name.split(" ")[0] : settings?.business_name || "", phone: owner?.phone || settings?.contact_phone || undefined },
     labels: clientLabels(settings?.labels),
   };
 
@@ -198,6 +200,8 @@ export const CLIENT_LOCK_MIN = 15;
 export const CLIENT_LOGIN_ERROR = "הקוד שגוי. אחרי 5 ניסיונות הכניסה ננעלת לרבע שעה";
 export const CLIENT_LOCKED_ERROR = "יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה, או לבקש מאיתנו קוד חדש";
 export const CLIENT_LINK_INACTIVE = "הקישור לא פעיל. בקשו מאיתנו קישור חדש";
+/** ליד שסומן "לא רלוונטי": הקישור והקוד נכונים, אבל הדף לא פעיל */
+export const CLIENT_PAGE_INACTIVE = "הדף אינו פעיל כרגע. פנו לאיש הקשר שלכם";
 
 /** 050-123-4567 / +972501234567 → 0501234567 */
 export const normPhone = (p: unknown) => {

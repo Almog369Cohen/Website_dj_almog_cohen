@@ -328,7 +328,9 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
 
 export async function deleteRow(me: Member, table: Table, id: string) {
   if (table === "guests") {
-    // רשימת המוזמנים: כל הצוות עורך
+    // מחיקת מוזמן: עם הרשאת מחיקה, או מי שהוסיף אותו (חייב להתאים ל-remove_ ב-Code.gs)
+    const { data: g0 } = await adminDb().from("guests").select("added_by").eq("id", id).maybeSingle();
+    if (!g0 || !(memberCan(me, "delete") || g0.added_by === me.name)) throw new Forbidden("אין הרשאה למחוק");
     const { error } = await adminDb().from("guests").delete().eq("id", id);
     if (error) throw dbError(error);
     return;
@@ -357,8 +359,10 @@ export async function deleteRow(me: Member, table: Table, id: string) {
           ? false
           : ADMIN_ONLY.includes(table)
             ? me.role === "admin" && memberCan(me, "delete")
-            : FINANCE.includes(table) || table === "leads" || table === "event_plans"
-            ? memberCan(me, "finance") && memberCan(me, "delete") // אירוע נמחק עם התשלומים והמסמכים שלו (cascade)
+            : table === "leads" || table === "event_plans"
+            ? me.role === "admin" // ליד / אירוע נמחק עם הכרטיס, המוזמנים, המסמכים והתשלומים: רק מנהל
+            : FINANCE.includes(table)
+            ? memberCan(me, "finance") && memberCan(me, "delete")
             : table === "activities"
               ? memberCan(me, "delete")
               : memberCan(me, "delete");
@@ -447,6 +451,7 @@ export async function portalLogin(token: unknown, code: unknown) {
   const { data: row } = await db.from("event_plans").select("*").eq("portal_token", t).maybeSingle();
   const { data: lead } = row ? await db.from("leads").select("id,status").eq("id", row.id).maybeSingle() : { data: null };
   const plan = row && findByToken(lead ? [lead as never] : [], [stripNulls(row) as never], t);
+  if (!plan && row?.portal_enabled && lead && lead.status !== "won") throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
   if (!plan) throw new Forbidden(CLIENT_LINK_INACTIVE);
   let reserved = false;
   for (let i = 0; i < 10 && !reserved; i++) {
@@ -472,7 +477,8 @@ async function guestsPlan(session: unknown) {
   const plan = await planBySession(session);
   if (!plan) throw new Forbidden("נדרשת כניסה מחדש");
   const { data: lead } = await adminDb().from("leads").select("id,status").eq("id", plan.id).maybeSingle();
-  if (!lead || lead.status !== "won") throw new Forbidden("נדרשת כניסה מחדש");
+  if (!lead) throw new Forbidden("נדרשת כניסה מחדש");
+  if (lead.status !== "won") throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
   let sec: Record<string, unknown> = {};
   try {
     sec = JSON.parse(String(plan.portal_sections || "{}")) ?? {};
@@ -494,6 +500,11 @@ export async function portalGuestsSave(session: unknown, input: { upserts?: unkn
 export async function staffGuestsSave(me: Member, leadId: unknown, input: { upserts?: unknown; deletes?: unknown }) {
   const { data: lead } = await adminDb().from("leads").select("id").eq("id", String(leadId ?? "")).maybeSingle();
   if (!lead) throw new Forbidden("האירוע לא נמצא");
+  const dels = Array.isArray(input.deletes) ? input.deletes.map(String) : [];
+  if (dels.length && !memberCan(me, "delete")) {
+    const { data } = await adminDb().from("guests").select("id,added_by").in("id", dels);
+    if (dels.some((id) => (data ?? []).find((g: { id: string; added_by?: string }) => g.id === id)?.added_by !== me.name)) throw new Forbidden("אין הרשאה למחוק");
+  }
   return saveGuestBatch(String(lead.id), input, me.name);
 }
 async function saveGuestBatch(leadId: string, input: { upserts?: unknown; deletes?: unknown }, addedBy: string) {
@@ -531,9 +542,15 @@ async function saveGuestBatch(leadId: string, input: { upserts?: unknown; delete
 }
 
 /** הדף של הזוג (אחרי כניסה). רושם צפייה. */
+/** ליד שסומן "לא רלוונטי": הודעה ("הדף אינו פעיל"), לא חזרה למסך הקוד */
+async function assertWon(planId: unknown) {
+  const { data: lead } = await adminDb().from("leads").select("status").eq("id", planId).maybeSingle();
+  if (lead && lead.status !== "won") throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
+}
 export async function portalView(session: unknown) {
   const plan = await planBySession(session);
   if (!plan) return null;
+  await assertWon(plan.id);
   const view = await buildView(plan);
   if (!view) return null;
   const db = adminDb();
@@ -552,7 +569,8 @@ export async function portalTasksSave(session: unknown, input: { tasks: unknown;
   const plan = await planBySession(session);
   if (!plan) throw new Forbidden("נדרשת כניסה מחדש");
   const { data: lead } = await adminDb().from("leads").select("id,status").eq("id", plan.id).maybeSingle();
-  if (!lead || lead.status !== "won") throw new Forbidden("נדרשת כניסה מחדש");
+  if (!lead) throw new Forbidden("נדרשת כניסה מחדש");
+  if (lead.status !== "won") throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
   return saveTasks(plan, input, { client: true });
 }
 

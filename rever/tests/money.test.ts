@@ -54,7 +54,7 @@ ok("עלות פנימית: לא משנה את מה שהלקוח משלם, ולא
   const lead = L({ id: "c", name: "דנה ויובל", money_items: JSON.stringify([{ id: "i1", service: "צילום", supplier: "סטודיו", price: 9000, cost: 7777, cost_paid: { date: "2026-11-02", amount: 7777, method: "bit", note: "סוד-ספק" } }]), money_plan: plan([9000, "2026-12-01"]) });
   const m = moneyOf(lead);
   assert.deepEqual([m.total, m.remaining], [9000, 9000]);
-  const plan0 = { id: "c", portal_enabled: true } as EventPlan;
+  const plan0 = { id: "c", portal_enabled: true, portal_sections: JSON.stringify({ payments: true }) } as EventPlan;
   const db = { payments: [], docs: [], settings: [{ id: "main", business_name: "רבר" }], members: [] } as unknown as Pick<DB, "payments" | "docs" | "settings" | "members">;
   const ctx: Record<string, unknown> = {};
   vm.createContext(ctx);

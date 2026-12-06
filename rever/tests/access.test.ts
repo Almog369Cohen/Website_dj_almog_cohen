@@ -354,8 +354,9 @@ async function main() {
     // הדף כבוי / ליד שלא נסגר: הקישור לא פעיל
     tables.event_plans[0].portal_enabled = false;
     await assert.rejects(portalLogin(TOKA, "482913"), /הקישור לא פעיל/);
-    tables.event_plans[0].portal_enabled = true; tables.leads[0].status = "talk";
-    await assert.rejects(portalLogin(TOKA, "482913"), /הקישור לא פעיל/);
+    // ליד שסומן "לא רלוונטי" (או לא נסגר): "הדף אינו פעיל כרגע", לא "הקישור לא פעיל"
+    tables.event_plans[0].portal_enabled = true; tables.leads[0].status = "lost";
+    await assert.rejects(portalLogin(TOKA, "482913"), /הדף אינו פעיל כרגע/);
     tables.leads[0].status = "won";
   });
   await ok("צפייה: רק עם אסימון תקף; נרשמת פעם אחת; טלפון המטפל; בלי הערות פנימיות", async () => {
@@ -382,7 +383,9 @@ async function main() {
       money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "b", service: "צילום", price: 9500 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]),
       money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000, paid: { date: "2026-01-01", amount: 5000, method: "bit" } }, { id: "p2", name: "יתרה", amount: 24500 }]),
     });
+    tables.event_plans[0].portal_sections = JSON.stringify({ payments: true }); // תשלומים כבויים כברירת מחדל: הצוות מדליק
     const mv = (await portalView(session))!;
+    tables.event_plans[0].portal_sections = null;
     assert.equal(mv.payments!.total, 29500);
     assert.equal(mv.payments!.balance, 24500);
     assert.ok(!JSON.stringify(mv).includes("31500") && !JSON.stringify(mv).includes("עמלה") && !JSON.stringify(mv).includes("26500"));
@@ -453,9 +456,12 @@ async function main() {
     const { portalPreview } = await import("../src/lib/server/access");
     const tok = String(tables.event_plans[0].portal_token);
     assert.equal(await portalPreview(tok, null), null);
+    tables.event_plans[0].portal_sections = JSON.stringify({ payments: true });
     const v = await portalPreview(tok, pub("sapir") as never);
     assert.equal(v!.payments, undefined);
     assert.ok((await portalPreview(tok, pub("gal")))!.payments);
+    tables.event_plans[0].portal_sections = null;
+    assert.equal((await portalPreview(tok, pub("gal")))!.payments, undefined); // ברירת מחדל: כבוי
   });
   await ok("עותק ישן של הדף לא מחזיר קוד שהוחלף ולא מדליק דף שכובה", async () => {
     const old = { ...tables.event_plans[0] };
@@ -578,7 +584,7 @@ async function main() {
     tables.guests = [];
   });
 
-  await ok("מחיקת אירוע / תוכנית אירוע (מוחקת גם תשלומים ומסמכים ב-cascade): צריך גם הרשאת כספים", async () => {
+  await ok("מחיקת ליד / אירוע (מוחקת גם מוזמנים, מסמכים ותשלומים ב-cascade): רק מנהל", async () => {
     tables.members.push(M({ id: "deleter", role: "team", can_delete: true }));
     tables.leads.push({ ...tables.leads[0], id: "LD" });
     tables.event_plans.push({ id: "LD" });
@@ -586,8 +592,9 @@ async function main() {
     await denied(deleteRow(pub("deleter"), "event_plans", "LD"));
     assert.ok(tables.leads.some((l) => l.id === "LD") && tables.event_plans.some((p) => p.id === "LD"));
     tables.members.find((m) => m.id === "deleter")!.can_finance = true;
-    await deleteRow(pub("deleter"), "event_plans", "LD");
-    await deleteRow(pub("deleter"), "leads", "LD");
+    await denied(deleteRow(pub("deleter"), "leads", "LD")); // גם עם כספים: רק מנהל מוחק ליד / אירוע
+    await deleteRow(pub("gal"), "event_plans", "LD");
+    await deleteRow(pub("gal"), "leads", "LD");
     assert.ok(!tables.leads.some((l) => l.id === "LD"));
     tables.members = tables.members.filter((m) => m.id !== "deleter");
   });

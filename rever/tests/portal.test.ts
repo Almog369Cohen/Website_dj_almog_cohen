@@ -15,6 +15,7 @@ const plan: EventPlan = {
   id: "L3",
   portal_token: "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   portal_enabled: true,
+  portal_sections: JSON.stringify({ payments: true }), // תשלומים כבויים כברירת מחדל: בבדיקות האלה הצוות הדליק
   timeline: JSON.stringify([
     { id: "1", time: "00:30", title: "סיום ופירוק", who: "גל", show_client: false },
     { id: "2", time: "19:30", title: "קבלת פנים", who: "אולם" },
