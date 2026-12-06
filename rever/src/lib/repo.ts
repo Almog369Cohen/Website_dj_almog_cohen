@@ -1,3 +1,4 @@
+import type { Op, OpResult } from "../../supabase/functions/rever-api/patchOps";
 import { changedKeys } from "./merge";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { DB, Table } from "./types";
@@ -14,6 +15,8 @@ export interface Repo {
   /** notice: שניים שינו את אותו פרט, השינוי שלי נשמר ("גל עדכן את זה עכשיו") */
   upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]): Promise<{ notice?: string } | void>;
   remove(table: Table, id: string): Promise<void>;
+  /** שמירה לפי פריט (רק בשרת rever-api): פעולות על הליד / כרטיס האירוע, בטרנזקציה על השורה העדכנית */
+  patch?(table: string, id: string, ops: Op[]): Promise<{ ok: boolean; row_rev: number | null; results: OpResult[]; by: string }>;
   reset?(): Promise<DB>;
   /** מצב דמו: מחיקת נתוני הדוגמה (שומר צוות, תבניות והגדרות) */
   clean?(): Promise<DB>;
@@ -318,6 +321,7 @@ export async function sheetsCall<T = Record<string, unknown>>(action: string, pa
 
 class SheetsRepo implements Repo {
   mode = "sheets" as const;
+  patch = onServer() ? (table: string, id: string, ops: Op[]) => sheetsCall<{ ok: boolean; row_rev: number | null; results: OpResult[]; by: string }>("patch", { table, id, ops }) : undefined;
   async loadAll() {
     const r = await sheetsCall<{ db: DB; renew?: string }>("load");
     if (r.renew) sheetsToken.set(r.renew); // הסשן מתארך כל עוד עובדים

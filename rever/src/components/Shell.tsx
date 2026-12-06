@@ -1,4 +1,5 @@
 "use client";
+import { SaveStatus } from "./SaveStatus";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -50,11 +51,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <div className="loginwrap">
         <div className="modal logincard" role="alert">
           <h3>אין חיבור כרגע</h3>
-          <p className="muted">לא הצלחנו לטעון את הנתונים. בדקו את האינטרנט ונסו שוב.</p>
+          <p className="muted">לא הצלחנו לטעון את הנתונים. בדקו את האינטרנט ונסו שוב. שינויים שעשיתם ועוד לא נשמרו שמורים במכשיר, ויישלחו לבד כשהחיבור יחזור.</p>
           <button className="btn pri" style={{ width: "100%" }} onClick={() => reload()}>
             נסה שוב
           </button>
         </div>
+        <SaveStatus />
       </div>
     );
   if (!me)
@@ -132,6 +134,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           )}
         </main>
       </div>
+      <SaveStatus />
       {toastMsg && <div className="toast">{toastMsg}</div>}
       <EditBar />
     </LabelsProvider>

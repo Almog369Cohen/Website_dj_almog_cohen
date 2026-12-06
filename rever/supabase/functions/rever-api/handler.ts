@@ -1,8 +1,9 @@
 // הטיפול בבקשה: טעינה מ-Postgres → Code.gs → שמירה. בלי Deno/Node: מקבל לקוח supabase מוזרק,
 // כך שאותו קוד רץ ב-Edge Function (index.ts) ובבדיקות.
 import { createRuntime, type Row, type Store } from "./runtime.ts";
-import { CasConflict, conflictBody, DbUserError, persist } from "./persist.ts";
+import { CasConflict, conflictBody, DbUserError, persist, PG_MESSAGES } from "./persist.ts";
 import { deps } from "./deps.ts";
+import { applyOp, parseJson, same, type Op, type OpResult, type Row as PRow } from "./patchOps.ts";
 
 const PAGE = 1000;
 export const BUCKET = "rever-files";
@@ -18,6 +19,7 @@ const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
 /** פעולות שמירה של עובד שהשרת מנסה שוב בעצמו בהתנגשות (טוען מחדש וממזג) לפני שמחזיר conflict למסך */
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
+
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
 export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/];
@@ -54,10 +56,11 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
   const TABLE_ORDER = rt.tables();
 
   /** כל הטבלאות ש-Code.gs מכיר, רק העמודות שלו, בדפים של 1000 */
-  async function loadTables(): Promise<Record<string, Row[]>> {
+  async function loadTables(only?: string[]): Promise<Record<string, Row[]>> {
     const out: Record<string, Row[]> = {};
     await Promise.all(
       TABLE_ORDER.map(async (t) => {
+        if (only && !only.includes(t)) return void (out[t] = []);
         // דפים לפי מזהה (keyset): סדר יציב, בלי שורה כפולה או חסרה גם כשנוספות שורות באמצע
         const rows: Row[] = [];
         const seen = new Set<string>();
@@ -79,6 +82,86 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       }),
     );
     return rt.normalize(out);
+  }
+
+  async function loadRow(t: string, id: string): Promise<Row | null> {
+    const { data, error } = await db.from(t).select(rt.columns(t).join(",")).eq("id", id).maybeSingle();
+    if (error) throw new Error(`${t}: ${error.message}`);
+    return (data as Row) ?? null;
+  }
+
+  /**
+   * שמירה לפי פריט: טוען רק את הצוות ואת השורה (לא את כל המסד). כל פעולה נבדקת בהרשאות של Code.gs עצמו:
+   * מריצים את upsert_ על השורה עם הפעולה בזיכרון, ומה ש-Code.gs לא היה כותב (עלות בלי כספים, מחיר בלי מחירים,
+   * קוד הזוג, ארכיון בלי הרשאה, טקסט ארוך…) לא נשלח. ואז rever_patch מבצע את הכל בטרנזקציה על השורה העדכנית.
+   */
+  async function patchAction(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const table = String(body.table ?? ""), id = typeof body.id === "string" ? body.id : "";
+    const ops = body.ops as Op[];
+    if (!["leads", "event_plans"].includes(table) || !id || !Array.isArray(ops) || !ops.length || ops.length > 300) return { error: "בקשה לא תקינה" };
+    const [tables, config, lead, plan] = await Promise.all([loadTables(["members"]), loadConfig(), loadRow("leads", id), table === "event_plans" ? loadRow("event_plans", id) : Promise.resolve(null)]);
+    const raw: Record<string, Row[]> = { ...tables, leads: lead ? [lead] : [], event_plans: plan ? [plan] : [] };
+    const store: Store = { tables: rt.normalize(raw), config };
+    let me: { id: string; name: string };
+    try {
+      me = rt.invoke(store, "auth_", [body.token]).result as { id: string; name: string };
+    } catch (e) {
+      const x = e as { message: string; code?: string };
+      return { error: x.message, code: x.code ?? "auth" };
+    }
+    if (!lead) return { error: "האירוע לא נמצא" };
+    const cur = ((store.tables[table] ?? []).find((r) => r.id === id) ?? { id }) as PRow;
+    const results: (OpResult | null)[] = [];
+    const send: Op[] = [];
+    for (const op of ops) {
+      const deny = (error: string) => results.push({ status: "denied", error });
+      if (!op || typeof op !== "object" || typeof op.col !== "string") { deny("בקשה לא תקינה"); continue; }
+      const next = applyOp(cur, op).row;
+      let wrote: PRow;
+      try {
+        const r = rt.invoke(store, "upsert_", [me, table, next, cur]);
+        const ch = r.changes.find((c) => c.table === table && c.id === id);
+        wrote = { ...cur, ...(ch?.values ?? {}) };
+      } catch (e) {
+        deny((e as Error).message);
+        continue;
+      }
+      if (same(wrote[op.col], next[op.col])) {
+        send.push(op.op === "field" && (op.value === "" || op.value === undefined) ? { ...op, value: null } : op);
+        results.push(null);
+        continue;
+      }
+      // רשימה: מה ש-Code.gs השאיר כמו שהיה (שדה בלי הרשאה) יורד מהפעולה, השאר נשמר
+      if (op.op === "add" || op.op === "restore" || op.op === "set") {
+        const itemId = op.op === "set" ? op.id : op.item.id;
+        const got = ((parseJson(wrote[op.col]) as PRow[]) ?? []).find((x) => x && x.id === itemId);
+        const want = ((parseJson(next[op.col]) as PRow[]) ?? []).find((x) => x && x.id === itemId);
+        const asked = op.op === "set" ? op.fields : op.item;
+        const keep = Object.keys(asked).filter((k) => k !== "id" && got && want && same(got[k], want[k]));
+        if (got && keep.length) {
+          const pick = (o: PRow) => Object.fromEntries(keep.map((k) => [k, o[k]]));
+          send.push(op.op === "set" ? { ...op, fields: pick(op.fields), was: op.was && pick(op.was) } : { ...op, item: { id: itemId, ...pick(op.item) } });
+          results.push(null);
+          continue;
+        }
+      }
+      deny("אין הרשאה לשנות את זה");
+    }
+    let applied: { row_rev?: number; results?: OpResult[] } = {};
+    if (send.length) {
+      const { data, error } = await db.rpc("rever_patch", { p_table: table, p_id: id, p_ops: send, p_member_id: me.id, p_member_name: me.name });
+      if (error) {
+        if (error.code && PG_MESSAGES[error.code]) return { error: PG_MESSAGES[error.code] };
+        throw new Error(`rever_patch: ${error.message}`);
+      }
+      applied = data as typeof applied;
+    }
+    // מה שחוזר (ערך קודם / פריט שנמחק) בלי עלויות למי שאין לו כספים
+    const finance = !!rt.invoke(store, "can_", [me, "finance"]).result;
+    const clean = (o?: PRow) => o && Object.fromEntries(Object.entries(o).filter(([k]) => finance || !["cost", "cost_paid"].includes(k)));
+    const out = [...(applied.results ?? [])];
+    const merged = results.map((r) => r ?? (out.shift() as OpResult)).map((r) => ({ ...r, prev: clean(r.prev), item: clean(r.item) as OpResult["item"] }));
+    return { ok: true, row_rev: applied.row_rev ?? null, results: merged, by: me.name };
   }
 
   /** PropertiesService של Code.gs: הסוד לחתימת אסימונים, בטבלה app_config. נוצר פעם אחת, בלי מרוץ */
@@ -194,6 +277,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       const ip = clientIp(req), action = String(parsed?.action ?? "");
       if (!(await allowed("any", ip, RATE.any))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
       if (RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action]))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      if (parsed && action === "patch") return json(JSON.stringify(await patchAction(parsed)));
       let store: Store = { tables: {}, config: {} };
       let r: ReturnType<typeof rt.post> | null = null;
       // שמירה של עובד שהתנגשה (מישהו שמר את אותה שורה בדיוק עכשיו): טוענים שוב ומריצים מול המצב הטרי, עד 5 פעמים.

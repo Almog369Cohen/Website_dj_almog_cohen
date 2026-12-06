@@ -175,7 +175,7 @@ function EventCard({ l }: { l: Lead }) {
         ))}
       </div>
 
-      {tab === "timeline" && <TimelineTab l={l} v={v} onChange={(t) => savePlan({ timeline: JSON.stringify(t) })} />}
+      {tab === "timeline" && <TimelineTab l={l} v={v} fresh={fresh} onChange={(t) => savePlan({ timeline: JSON.stringify(t) })} />}
       {tab === "suppliers" && (
         <>
           <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
@@ -194,10 +194,11 @@ function EventCard({ l }: { l: Lead }) {
 }
 
 /* ---------------- לו"ז ---------------- */
-function TimelineTab({ l, v, onChange }: { l: Lead; v: PlanView; onChange: (t: TimelineItem[]) => void }) {
+function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: () => PlanView; onChange: (t: TimelineItem[]) => void }) {
   const { toast } = useStore();
   const rows = [...v.timeline].sort(byTime);
-  const set = (id: string, patch: Partial<TimelineItem>) => onChange(v.timeline.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  // כל שינוי נבנה מהגרסה האחרונה של הכרטיס (fresh), לא ממה שהיה ברינדור: שתי פעולות מהירות לא מוחקות זו את זו
+  const set = (id: string, patch: Partial<TimelineItem>) => onChange(fresh().timeline.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   return (
     <div className="card">
       <h2>
@@ -253,12 +254,12 @@ function TimelineTab({ l, v, onChange }: { l: Lead; v: PlanView; onChange: (t: T
             <input type="checkbox" checked={t.show_client !== false} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
             <span />
           </label>
-          <button className="muted" title="הסרה" onClick={() => onChange(v.timeline.filter((x) => x.id !== t.id))}>
+          <button className="muted" title="הסרה" onClick={() => onChange(fresh().timeline.filter((x) => x.id !== t.id))}>
             ✕
           </button>
         </div>
       ))}
-      <button className="link" style={{ marginTop: 10 }} onClick={() => onChange([...v.timeline, { id: uid(), time: "", title: "", who: "" }])}>
+      <button className="link" style={{ marginTop: 10 }} onClick={() => onChange([...fresh().timeline, { id: uid(), time: "", title: "", who: "" }])}>
         + שורה
       </button>
     </div>

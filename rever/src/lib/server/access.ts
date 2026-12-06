@@ -9,17 +9,17 @@ import { makeClientSession, readSession, verifyClientSession } from "./session";
 const COLUMNS: Record<Table, string[]> = {
   leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at"],
   activities: ["id", "lead_id", "kind", "text", "at", "by"],
-  calendar_items: ["id", "kind", "title", "start", "location", "lead_id", "ends_at", "cat", "gcal_id"],
+  calendar_items: ["id", "kind", "title", "start", "location", "lead_id", "ends_at", "cat", "gcal_id", "row_rev"],
   templates: ["id", "name", "description", "body", "sort"],
-  payments: ["id", "lead_id", "kind", "amount", "date", "method", "note"],
+  payments: ["id", "lead_id", "kind", "amount", "date", "method", "note", "row_rev"],
   expenses: ["id", "date", "amount", "category", "supplier", "note", "lead_id"],
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
   settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "active", "created_at"],
   guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
-  tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at"],
-  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until"],
+  tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at", "row_rev"],
+  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev"],
   event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by"],
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
@@ -169,12 +169,12 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   // שדות שנשלחו כ"לא קיימים" (undefined → נמחקו ב-JSON) צריכים להתאפס
   for (const c of COLUMNS[table]) if (!(c in input) && c !== "id") row[c] = null;
   let only: Set<string> | null = null; // השדות שנכתבים (null = כל השורה)
-  const versioned = table === "leads" || table === "event_plans"; // גרסת שורה: שמירות במקביל לא דורסות
+  const versioned = ["leads", "event_plans", "tasks", "calendar_items", "suppliers", "payments"].includes(table); // גרסת שורה: שמירות במקביל לא דורסות
   let curRev: number | null = null;
   let revNull = false; // שורה ישנה בלי גרסה
   let notice: string | undefined;
   // ליד / אירוע בלי בסיס (גרסה ישנה של המסך): כאילו בסיס ריק = מיזוג, לא דריסה של מה שמישהו אחר שמר (חייב להתאים ל-Code.gs)
-  if (versioned && (!base || typeof base !== "object")) base = { id: row.id };
+  if ((table === "leads" || table === "event_plans") && (!base || typeof base !== "object")) base = { id: row.id };
   if (base && typeof base === "object") {
     const { data: cur } = await db.from(table).select("*").eq("id", row.id).maybeSingle();
     if (cur) {
@@ -198,8 +198,10 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     if (!sameValue(row.archived_at, data?.archived_at)) throw new Forbidden("אין הרשאה להעביר לארכיון");
   }
   if (versioned) {
-    row.updated_by = me.name; // מי עדכן אחרון (להודעה "X עדכן את זה עכשיו")
-    if (only) only.add("updated_by");
+    if (table === "leads" || table === "event_plans") {
+      row.updated_by = me.name; // מי עדכן אחרון (להודעה "X עדכן את זה עכשיו")
+      if (only) only.add("updated_by");
+    }
     if (curRev === null) {
       const { data: cur } = await db.from(table).select("row_rev").eq("id", row.id).maybeSingle();
       curRev = cur ? Number(cur.row_rev) || 0 : null;
