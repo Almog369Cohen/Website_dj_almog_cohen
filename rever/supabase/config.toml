@@ -2,3 +2,7 @@
 # rever-api מזהה עובדים וזוגות באסימונים של Code.gs עצמו, לא ב-JWT של Supabase
 [functions.rever-api]
 verify_jwt = false
+
+# rever-mcp: חיבור ChatGPT. מזהה לפי מפתח AI אישי (ai_keys), לא לפי JWT של Supabase
+[functions.rever-mcp]
+verify_jwt = false

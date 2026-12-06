@@ -60,7 +60,7 @@ export interface RealtimeOpts {
   broadcast(topic: string, event: string, payload: Record<string, unknown>): Promise<void>;
 }
 
-export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts } = {}) {
+export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean } = {}) {
   const rt = createRuntime(source, deps);
   const TABLE_ORDER = rt.tables();
 
@@ -172,6 +172,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     for (const op of ops) {
       const deny = (error: string) => results.push({ status: "denied", error });
       if (!op || typeof op !== "object" || typeof op.col !== "string") { deny("בקשה לא תקינה"); continue; }
+      // חיבור ה-AI: בכרטיס האירוע רק שורות לו"ז (הוספה / עדכון). שאר הכרטיס לא
+      if ((me as { ai?: boolean }).ai && table === "event_plans" && (op.col !== "timeline" || !["add", "set"].includes(op.op))) { deny("לא זמין בחיבור ה-AI"); continue; }
       const next = applyOp(cur, op).row;
       let wrote: PRow;
       try {
@@ -220,6 +222,46 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const out = [...(applied.results ?? [])];
     const merged = results.map((r) => r ?? (out.shift() as OpResult)).map((r) => ({ ...r, prev: clean(r.prev), item: clean(r.item) as OpResult["item"] }));
     return { ok: true, row_rev: applied.row_rev ?? null, results: merged, by: me.name };
+  }
+
+  /**
+   * מפתחות לחיבור ה-AI (rever-mcp): מנהל יוצר / רואה / מבטל את המפתחות של עצמו. המפתח מוחזר פעם אחת בלבד;
+   * בטבלה ai_keys נשמר רק sha256. אסימון של חיבור ה-AI עצמו לא יכול לנהל מפתחות
+   */
+  async function aiKeyAction(body: Record<string, unknown>, action: string): Promise<Record<string, unknown>> {
+    const [tables, config] = await Promise.all([loadTables(["members"]), loadConfig()]);
+    let me: { id: string; name: string; role?: string; ai?: boolean; pin_ver?: number };
+    try {
+      me = rt.invoke({ tables, config }, "auth_", [body.token]).result as typeof me;
+    } catch (e) {
+      const x = e as { message: string; code?: string };
+      return { error: x.message, code: x.code ?? "auth" };
+    }
+    if (me.role !== "admin" || me.ai) return { error: "רק מנהלים" };
+    const list = async () => {
+      const { data, error } = await db.from("ai_keys").select("id,label,created,last_used,revoked").eq("member_id", me.id);
+      if (error) throw new Error(`ai_keys: ${error.message}`);
+      return ((data ?? []) as Row[]).sort((x, y) => String(y.created).localeCompare(String(x.created)));
+    };
+    if (action === "ai_keys") return { ok: true, keys: await list(), url: opts.mcpUrl ?? null };
+    if (action === "ai_key_revoke") {
+      const id = typeof body.id === "string" ? body.id : "";
+      const { error } = await db.from("ai_keys").update({ revoked: new Date().toISOString() }).eq("id", id).eq("member_id", me.id);
+      if (error) throw new Error(`ai_keys: ${error.message}`);
+      return { ok: true, keys: await list() };
+    }
+    if (action === "ai_key_create") {
+      if ((await list() as Row[]).filter((k) => !k.revoked).length >= 5) return { error: "עד 5 מפתחות פעילים. בטלו מפתח ישן" };
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      const key = "rvr_" + deps.b64([...bytes], true).replace(/=+$/, "");
+      const hash = deps.sha256(key).map((b) => b.toString(16).padStart(2, "0")).join("");
+      const label = String(body.label ?? "ChatGPT").slice(0, 60);
+      const { error } = await db.from("ai_keys").insert({ id: deps.uuid(), member_id: me.id, hash, pin_ver: Number(me.pin_ver) || 0, label, created_by: me.name });
+      if (error) throw new Error(`ai_keys: ${error.message}`);
+      return { ok: true, key, url: opts.mcpUrl ? `${opts.mcpUrl}/${key}` : null, keys: await list() };
+    }
+    return { error: "בקשה לא תקינה" };
   }
 
   /** PropertiesService של Code.gs: הסוד לחתימת אסימונים, בטבלה app_config. נוצר פעם אחת, בלי מרוץ */
@@ -333,8 +375,10 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       } catch {}
       // מגבלת קצב לפני טעינת הנתונים: לכל IP על כל בקשה, ומגבלה צמודה יותר לכניסות ולהחלפת קוד
       const ip = clientIp(req), action = String(parsed?.action ?? "");
-      if (!(await allowed("any", ip, RATE.any))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
-      if (RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action]))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      // קריאה פנימית מ-rever-mcp (באותו תהליך, עם מגבלת קצב משלו לכל מפתח): בלי המונה לפי IP
+      if (!opts.internal && !(await allowed("any", ip, RATE.any))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      if (!opts.internal && RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action]))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      if (parsed && /^ai_key/.test(action)) return json(JSON.stringify(await aiKeyAction(parsed, action)));
       if (parsed && action === "patch") return json(JSON.stringify(await patchAction(parsed)));
       if (parsed && action === "load_card") return json(JSON.stringify(await loadCardAction(parsed)));
       let store: Store = { tables: {}, config: {} };

@@ -135,11 +135,12 @@ function handle_(req) {
   if (a === "portal_guests") return portalGuard_(function () { throttle_("guests", 300); return portalGuests_(req.session); });
   if (a === "portal_guests_save") return portalGuard_(function () { throttle_("guests", 300); return portalGuestsSave_(req.session, req); });
   var me = auth_(req.token);
+  if (me.ai && (AI_ACTIONS.indexOf(a) < 0 || (a === "upsert" && AI_TABLES.indexOf(req.table) < 0))) throw err_("לא זמין בחיבור ה-AI");
   if (a === "me") return { me: publicMember_(me) };
   if (a === "load") {
     // סשן מתארך בזמן שימוש: אחרי חצי מהזמן, הטעינה (כל דקה כשהמסך פתוח) מחזירה אסימון חדש
     // סשן מתארך בזמן שימוש: אחרי חצי מהזמן מקבלים אסימון חדש, באותו אורך (12 שעות, או 30 יום עם "זכור")
-    var tk = verifyToken_(req.token), renew = tk && tk.exp - Date.now() < tokenMs_(tk.r) / 2 ? makeToken_(me.id, me.pin_ver, tk.r) : undefined;
+    var tk = verifyToken_(req.token), renew = tk && !tk.a && tk.exp - Date.now() < tokenMs_(tk.r) / 2 ? makeToken_(me.id, me.pin_ver, tk.r) : undefined;
     return { db: loadAll_(me), sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null, renew: renew };
   }
   if (a === "upsert") return withLock_(function () { var r = upsert_(me, req.table, req.row, req.base); return { ok: true, notice: r && r.notice }; });
@@ -219,13 +220,30 @@ function auth_(token) {
   var m = findRow_("members", t.sid);
   if (!m || !m.active) throw err_("העובד לא פעיל", "auth");
   if ((Number(m.pin_ver) || 0) !== t.v) throw err_("הקוד הוחלף. נדרשת כניסה מחדש", "auth"); // החלפת קוד מנתקת אסימונים ישנים
-  return m;
+  return t.a ? aiMember_(m) : m;
+}
+
+/**
+ * חיבור ה-AI (ChatGPT דרך rever-mcp) פועל בשם העובד, אבל כעובד צוות בלי שום הרשאה נוספת:
+ * בלי מחירים / כספים (הכל מוסתר ונשמר כמו שהיה), בלי מחיקה / ארכיון, בלי תבניות, בלי קישור הזוג, בלי הגדרות וצוות.
+ * כל שינוי נרשם בשם "X (AI)". עותק: השורה של העובד לא נכתבת מכאן
+ */
+var AI_TOKEN_MS = 5 * 60000;
+var AI_ACTIONS = ["me", "load", "upsert"];
+var AI_TABLES = ["leads", "tasks", "activities"];
+function aiMember_(m) {
+  var c = {};
+  Object.keys(m).forEach(function (k) { c[k] = m[k]; });
+  c.name = String(m.name) + " (AI)"; c.ai = true; c.role = "team";
+  c.can_prices = false; c.can_finance = false; c.can_delete = false; c.can_templates = false; c.can_portal = false;
+  return c;
 }
 
 function tokenMs_(remember) { return remember ? REMEMBER_DAYS * 24 * 3600000 : SESSION_HOURS * 3600000; }
 /** אסימון עובד: 12 שעות, או 30 יום כשביקשו "זכור את המכשיר" (r). auth_ בודק בכל בקשה תפוגה, קוד (pin_ver) ועובד פעיל */
-function makeToken_(sid, ver, remember) {
-  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "staff", sid: sid, v: Number(ver) || 0, r: remember ? 1 : 0, exp: Date.now() + tokenMs_(remember) }));
+function makeToken_(sid, ver, remember, ai) {
+  // ai: אסימון קצר (5 דקות) שרק השרת מנפיק, לחיבור ה-AI (rever-mcp). auth_ הופך אותו לעובד בלי כסף, בלי מחיקה ובלי הגדרות
+  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "staff", sid: sid, v: Number(ver) || 0, r: remember && !ai ? 1 : 0, a: ai ? 1 : 0, exp: Date.now() + (ai ? AI_TOKEN_MS : tokenMs_(remember)) }));
   return payload + "." + sign_("staff:" + payload);
 }
 function verifyToken_(t) {
@@ -234,7 +252,7 @@ function verifyToken_(t) {
   if (p.length !== 2 || !safeEq_(sign_("staff:" + p[0]), p[1])) return null;
   try {
     var o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0])).getDataAsString());
-    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, exp: o.exp, r: o.r ? 1 : 0 } : null;
+    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, exp: o.exp, r: o.r ? 1 : 0, a: o.a ? 1 : 0 } : null;
   } catch (x) { return null; }
 }
 /** השוואה בזמן קבוע (לא מגלה כמה תווים נכונים) */
