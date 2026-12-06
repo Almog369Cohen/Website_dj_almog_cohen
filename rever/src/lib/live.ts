@@ -62,26 +62,39 @@ export function useCardLive(leadId: string) {
     let alive = true;
     let client: SupabaseClient | null = null;
     const timers: ReturnType<typeof setInterval>[] = [];
-    (async () => {
+    let removing: Promise<unknown> = Promise.resolve();
+    const join = async (attempt: number) => {
       const r = await refreshCard(leadId);
       const s = self.current;
       if (!alive || !r?.rt || !s) return;
       client = rtClient(r.rt.url, r.rt.key);
+      // ערוץ קודם לאותו כרטיס (כניסה חוזרת / ניווט בתוך האפליקציה) עדיין נסגר: מחכים שייסגר.
+      // אחרת supabase-js מחזיר את אותו ערוץ שנסגר, והנוכחות נשארת אבל "מקליד" לא יוצא לאף אחד
+      await removing;
+      const old = client.getChannels().find((x) => x.topic === "realtime:" + r.rt!.topic);
+      if (old) await client.removeChannel(old);
+      if (!alive) return;
       const c = client.channel(r.rt.topic, { config: { presence: { key: s.id + ":" + Math.random().toString(36).slice(2, 8) }, broadcast: { self: false } } });
       ch.current = c;
       const sync = () => setPeers(readPeers(c.presenceState() as Record<string, unknown[]>, s.id));
       c.on("broadcast", { event: "changed" }, () => refreshCard(leadId));
       c.on("presence", { event: "sync" }, sync);
       c.subscribe((status) => {
-        if (!alive) return;
+        if (!alive || ch.current !== c) return;
         setConnected(status === "SUBSCRIBED");
         if (status === "SUBSCRIBED") {
           track();
           refreshCard(leadId); // מה שקרה בזמן שלא היינו מחוברים
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          // הערוץ נפל: מתחברים מחדש לבד (עם המתנה שגדלה). בינתיים הרענון הרגיל ממשיך
+          ch.current = null;
+          removing = client!.removeChannel(c).catch(() => {});
+          setTimeout(() => alive && join(attempt + 1), Math.min(15000, 1000 * 2 ** Math.min(attempt, 4)));
         }
       });
       timers.push(setInterval(track, 10_000), setInterval(sync, 5_000)); // "עדיין כאן" + ניקוי מי שיצא בלי להודיע
-    })();
+    };
+    join(0);
     const refresh = () => refreshCard(leadId);
     const vis = () => document.visibilityState === "visible" && refresh();
     const leave = () => ch.current?.untrack().catch(() => {});
@@ -98,14 +111,14 @@ export function useCardLive(leadId: string) {
       ch.current = null;
       if (c) {
         c.untrack().catch(() => {});
-        client?.removeChannel(c);
+        client?.removeChannel(c).catch(() => {});
       }
       setPeers([]);
       setConnected(false);
     };
   }, [leadId, refreshCard, track]);
 
-  /** "אני מקליד כאן" (נשלח לכל היותר פעם ב-1.5 שניות; נמחק אחרי 4 שניות בלי הקלדה). null = הפסקתי */
+  /** "אני מקליד כאן" (נשלח לכל היותר פעם ב-1.5 שניות; נמחק אחרי 5 שניות בלי הקלדה). null = הפסקתי */
   const setTyping = useCallback(
     (at: string | null) => {
       const m = mine.current;
@@ -119,15 +132,20 @@ export function useCardLive(leadId: string) {
     [track],
   );
 
-  return { peers, connected, setTyping };
+  /** איפה אני מקליד ומאז מתי (כדי לדעת מי התחיל ראשון בשדה) */
+  const myClaim = useCallback(() => ({ at: mine.current.at, since: mine.current.since }), []);
+  return { peers, connected, setTyping, myClaim };
 }
 
 /** הקשר של הכרטיס החי: לשדות (מי מקליד כאן, "אני מקליד") */
 export interface LiveCtx {
   peers: Peer[];
   setTyping(at: string | null): void;
+  myClaim?(): { at: string | null; since: number };
   /** מי שמר אחרון (להודעה "גל שינה ל-…") */
   by?: string;
+  /** שמרתי על ערך שמישהו אחר שינה בזמן שכתבתי: הערך שלו נשמר בהיסטוריה (אפשר לשחזר) */
+  overwrote?(at: string, theirs: string): void;
 }
 export const CardLive = createContext<LiveCtx | null>(null);
 export const useLive = () => useContext(CardLive);
