@@ -58,7 +58,7 @@ const parse = <X,>(s: string | undefined, d: X): X => {
 };
 
 function EventCard({ l }: { l: Lead }) {
-  const { db, save, can, updateLead } = useStore();
+  const { db, save, can, updateLead, log, toast, me, refreshCard } = useStore();
   const live = useCardLive(l.id); // מי עוד בכרטיס, מי מקליד, ונקישה כשמישהו שמר
   const [date, setDate] = useState("");
   const [tab, setTab] = useState<Tab>("timeline");
@@ -97,8 +97,25 @@ function EventCard({ l }: { l: Lead }) {
   ];
 
   const typing = live.peers.filter((p) => p.at);
+  // מישהו מקליד בשורה שעוד אין אצלי (הוסיף אותה הרגע): טוענים את הכרטיס
+  const unknownRow = live.peers.some((p) => p.at?.startsWith("timeline:") && !v.timeline.some((t) => p.at!.startsWith("timeline:" + t.id + ":")));
+  useEffect(() => {
+    if (unknownRow) refreshCard(l.id);
+  }, [unknownRow, refreshCard, l.id]);
   return (
-    <CardLive.Provider value={{ peers: live.peers, setTyping: live.setTyping, by: v.plan.updated_by }}>
+    <CardLive.Provider
+      value={{
+        peers: live.peers,
+        setTyping: live.setTyping,
+        myClaim: live.myClaim,
+        by: v.plan.updated_by,
+        overwrote: (_at, theirs) => {
+          const who = v.plan.updated_by && v.plan.updated_by !== me?.name ? v.plan.updated_by : "מישהו";
+          log(l.id, "note", `שינוי במקביל: ${me?.name ?? ""} שמר על הערך של ${who}. הערך הקודם: "${theirs}"`);
+          toast(`${who} שינה את זה בזמן שכתבת. השינוי שלך נשמר, והערך שלו בהיסטוריה`);
+        },
+      }}
+    >
       <div className="top">
         <div>
           <div className="crumb">

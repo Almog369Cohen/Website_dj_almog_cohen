@@ -72,23 +72,27 @@ export function CommitInput({ value, onCommit, live, ...rest }: Omit<React.Input
   const [draft, setDraft] = useState(value);
   const [focus, setFocus] = useState(false);
   const [remote, setRemote] = useState<string | null>(null);
-  const atFocus = useRef(value);
+  const atFocus = useRef(value); // מה שהיה בשדה כשהתחלתי (לא מתעדכן ברקע): מולו נקבע אם הקלדתי ואם מישהו שינה
   const ref = useRef<HTMLInputElement>(null);
   const ctx = useLive();
-  // נעילת שדה: מישהו אחר מקליד כאן (והתחיל לפניי) = אצלי אפור ונעול, עם "🔒 גל מקליד…". מה שאני כבר הקלדתי לא נמחק.
-  // משתחרר כשהוא יוצא מהשדה / 5 שניות בלי הקלדה / סוגר / מתנתק. בלי נעילה (אין חיבור חי) השמירה עובדת כרגיל
-  const myStart = useRef(0);
+  // הקלדתי משהו? רק אז השדה נשמר ביציאה. שדה שרק לחצו עליו לא שולח כלום (לא דורס ערך ישן על חדש)
+  const dirty = focus && draft !== atFocus.current;
+  // נעילת שדה: מישהו אחר מקליד כאן, והתחיל לפניי (או שאני לא מקליד כרגע) = אצלי אפור ונעול, עם "🔒 גל מקליד…".
+  // הנעילה רק חוסמת המשך הקלדה: מה שכבר הקלדתי נשאר בשדה ותמיד נשמר ביציאה ממנו (ואם שנינו כתבנו:
+  // פס "שינה ל-…" + הערך שלו בהיסטוריה). משתחרר כשהוא יוצא מהשדה / 5 שניות בלי הקלדה / סוגר / מתנתק.
+  // בלי חיבור חי אין נעילה, והשמירה עובדת כרגיל
   const holder = live && ctx ? lockHolder(ctx.peers, live) : undefined;
-  const locked = !!holder && (!focus || !myStart.current || holder.since < myStart.current);
+  const claim = ctx?.myClaim?.();
+  const iHold = !!claim && claim.at === live && !!claim.since && (!holder || claim.since < holder.since);
+  const locked = !!holder && !iHold;
   useEffect(() => {
-    if (locked && focus && live) {
-      myStart.current = 0; // הפסדתי: לא מחזיק יותר את השדה
-      ctx?.setTyping(null);
-    }
-  }, [locked, focus, live, ctx]);
-  useEffect(() => {
-    if (!focus) setDraft(value);
-    else if (value !== atFocus.current) setRemote(value); // מישהו אחר שינה בזמן שאני כאן: לא דורסים את מה שאני כותב
+    if (!focus || !dirty) {
+      // לא מקליד כאן: השדה תמיד מציג את הערך העדכני
+      setDraft(value);
+      atFocus.current = value;
+      setRemote(null);
+    } else if (value !== atFocus.current) setRemote(value); // מישהו אחר שינה בזמן שאני כותב: לא דורסים את מה שאני כותב
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, focus]);
   const rect = remote !== null && ref.current ? ref.current.getBoundingClientRect() : null;
   return (
@@ -103,25 +107,22 @@ export function CommitInput({ value, onCommit, live, ...rest }: Omit<React.Input
         onFocus={() => {
           setFocus(true);
           atFocus.current = value;
-          if (live && !holder) {
-            myStart.current = Date.now();
-            ctx?.setTyping(live);
-          }
+          setDraft(value);
         }}
         onChange={(e) => {
-          if (locked) return;
+          if (locked) return; // שדה נעול: לא מקלידים ולא משדרים "מקליד"
           setDraft(e.target.value);
-          if (live) {
-            if (!myStart.current) myStart.current = Date.now();
-            ctx?.setTyping(live);
-          }
+          if (live) ctx?.setTyping(live); // "אני מקליד כאן" רק כשבאמת מקלידים
         }}
         onBlur={() => {
           setFocus(false);
-          setRemote(null);
-          myStart.current = 0;
           if (live) ctx?.setTyping(null);
-          if (draft !== value) onCommit(draft);
+          if (draft !== atFocus.current) {
+            // מה שהקלדתי נשמר תמיד. אם מישהו שינה בינתיים: הערך שלו לא נעלם (היסטוריה + הודעה)
+            if (value !== atFocus.current && draft !== value) ctx?.overwrote?.(live ?? "", value);
+            onCommit(draft);
+          }
+          setRemote(null);
         }}
       />
       {locked && holder && ref.current && (
