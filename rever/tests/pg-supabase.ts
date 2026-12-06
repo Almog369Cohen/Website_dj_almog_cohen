@@ -1,11 +1,14 @@
 // לקוח "supabase-js" מעל Postgres אמיתי (pglite): רק מה ששרת ה-Edge משתמש בו. כך ה-handler רץ בבדיקות מול
 // Postgres עם הטרנזקציות, הנעילות והטיפוסים האמיתיים (rever_patch, CAS, מפתח ראשי), לא מול מערכים בזיכרון.
-import type { PGlite } from "@electric-sql/pglite";
+/** pglite, או Pool של node-postgres (Postgres אמיתי עם חיבורים במקביל) */
+export interface PgLike {
+  query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
+}
 
 type Row = Record<string, unknown>;
 const q = (s: string) => '"' + s.replace(/"/g, '""') + '"';
 
-export function pgSupabase(pg: PGlite) {
+export function pgSupabase(pg: PgLike) {
   // pglite מריץ שאילתה אחת בכל רגע; בקשות במקביל משתלבות ביניהן ברמת השאילתה, כמו חיבורים שונים
   const objects = new Set<string>();
   const storage = {
