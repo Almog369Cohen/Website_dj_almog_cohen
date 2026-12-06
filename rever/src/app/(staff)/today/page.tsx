@@ -1,4 +1,5 @@
 "use client";
+import { onServer } from "@/lib/repo";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -71,12 +72,12 @@ export default function TodayPage() {
             יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} · {due.length} פולואפים להיום · {meetingsToday} פגישות
           </div>
         </div>
-        {db.settings[0]?.sheet_url && (
+        {db.settings[0]?.sheet_url && !onServer() && (
           <button className="btn ml" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
             {pulling ? "מושך…" : "🔄 משוך לידים מהגיליון"}
           </button>
         )}
-        <button className={"btn pri" + (db.settings[0]?.sheet_url ? "" : " ml")} onClick={() => setAdding(true)}>
+        <button className={"btn pri" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setAdding(true)}>
           + ליד חדש
         </button>
       </div>

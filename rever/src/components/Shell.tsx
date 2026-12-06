@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { usePullSheet } from "./ImportSheet";
 import { useStore } from "@/lib/store";
-import { sheetsUrl } from "@/lib/repo";
+import { onServer, sheetsUrl } from "@/lib/repo";
 import { useAuth } from "@/lib/auth";
 import { initials, isDueToday } from "@/lib/format";
 import type { Perm } from "@/lib/types";
@@ -35,7 +35,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const pulled = useRef(false);
   // משיכה אוטומטית של לידים חדשים מהגיליון, פעם אחת בכל כניסה
   useEffect(() => {
-    if (!ready || !me || pulled.current || !db.settings[0]?.sheet_url || !db.settings[0]?.sheet_auto) return;
+    // במערכת האמיתית הלידים נקלטים בצד השרת: בלי משיכה מגיליון ציבורי מהדפדפן
+    if (!ready || !me || pulled.current || onServer() || !db.settings[0]?.sheet_url || !db.settings[0]?.sheet_auto) return;
     pulled.current = true;
     pull(true);
   }, [ready, me, db.settings, pull]);
@@ -94,7 +95,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           ))}
           <div className="foot">
             {mode === "demo" && <span className="mode">מצב דמו · הנתונים נשמרים בדפדפן</span>}
-            {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר לשרת" : "מחובר לגוגל שיטס"}</span>}
+            {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגוגל שיטס"}</span>}
             <div className="userbox">
               <div className="av">{initials(me.name)}</div>
               <div style={{ minWidth: 0 }}>

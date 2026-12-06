@@ -214,7 +214,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const broken = makeHandler({ from: () => { throw new Error("db down secret-detail"); } }, CODE, () => {});
     const badRes = await broken(new Request("https://x/f", { method: "POST", body: "{}" }));
     assert.equal(badRes.status, 500);
-    assert.deepEqual(await badRes.json(), { error: "תקלה זמנית בשרת. נסו שוב", code: "net" });
+    assert.deepEqual(await badRes.json(), { error: "תקלה זמנית. נסו שוב בעוד רגע", code: "net" });
   });
 
   await ok("טעינה בדפים: סדר יציב (בלי שורות כפולות/חסרות), ושמירה על שורה בדף השני לא הולכת לאיבוד", async () => {

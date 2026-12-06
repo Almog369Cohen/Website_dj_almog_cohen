@@ -1,4 +1,5 @@
 "use client";
+import { onServer } from "@/lib/repo";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -65,14 +66,16 @@ function Leads() {
           </div>
         </div>
         <input className="search ml" placeholder="🔍 חיפוש שם, טלפון, מקום…" value={q} onChange={(e) => setQ(e.target.value)} />
-        {db.settings[0]?.sheet_url ? (
+        {db.settings[0]?.sheet_url && !onServer() ? (
           <button className="btn" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
             {pulling ? "מושך…" : "🔄 משוך מהגיליון"}
           </button>
         ) : null}
-        <button className="btn" onClick={() => setImporting(true)}>
-          ⬇ ייבוא מגוגל שיטס
-        </button>
+        {!onServer() && (
+          <button className="btn" onClick={() => setImporting(true)}>
+            ⬇ ייבוא מגוגל שיטס
+          </button>
+        )}
         <button className="btn pri" onClick={() => setAdding(true)}>
           + ליד חדש
         </button>

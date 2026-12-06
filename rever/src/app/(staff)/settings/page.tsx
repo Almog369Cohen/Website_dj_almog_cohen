@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Settings } from "@/lib/types";
 import { Field } from "@/components/ui";
-import { sheetsUrl, supabase } from "@/lib/repo";
+import { onServer, sheetsUrl, supabase } from "@/lib/repo";
 import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
 import ImportSheet from "@/components/ImportSheet";
@@ -18,6 +18,7 @@ export default function SettingsPage() {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
   const set = (p: Partial<Settings>) => setF((x) => ({ ...x, ...p }));
+  const live = onServer(); // המערכת האמיתית: בלי שום פרט טכני על המסך
 
   return (
     <>
@@ -49,8 +50,8 @@ export default function SettingsPage() {
             <input type="number" value={f.vat_rate} onChange={(e) => set({ vat_rate: Number(e.target.value) })} />
           </Field>
 
-          <h2 className="full" style={{ marginTop: 10 }}>שליחת וואטסאפ</h2>
-          <div className="full" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {!live && <h2 className="full" style={{ marginTop: 10 }}>שליחת וואטסאפ</h2>}
+          {!live && <div className="full" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <label className="radio">
               <input type="radio" checked={f.whatsapp_mode === "link"} onChange={() => set({ whatsapp_mode: "link" })} />
               <span>
@@ -65,8 +66,8 @@ export default function SettingsPage() {
                 <span className="muted"> · Make מעביר ל-WhatsApp API / ManyChat. כולל תזמון.</span>
               </span>
             </label>
-          </div>
-          {f.whatsapp_mode === "webhook" && (
+          </div>}
+          {!live && f.whatsapp_mode === "webhook" && (
             <Field label="כתובת Webhook של Make" full>
               <input
                 dir="ltr"
@@ -85,9 +86,11 @@ export default function SettingsPage() {
           <div className="card">
             <h2>חיבורים</h2>
             <div className="field">
-              <span>מסד נתונים</span>
+              <span>{live ? "המערכת" : "מסד נתונים"}</span>
               <b>
-                {mode === "supabase" ? (
+                {live ? (
+                  <span className="tag t-green">מחוברת ✓</span>
+                ) : mode === "supabase" ? (
                   <span className="tag t-green">Supabase מחובר</span>
                 ) : mode === "sheets" ? (
                   <span className="tag t-green">{/\/functions\/v1\/rever-api/.test(sheetsUrl() ?? "") ? "השרת מחובר" : "גוגל שיטס מחובר"}</span>
@@ -100,9 +103,9 @@ export default function SettingsPage() {
               <span>וואטסאפ</span>
               <b>
                 {settings.whatsapp_mode === "webhook" && settings.make_webhook_url ? (
-                  <span className="tag t-green">דרך Make</span>
+                  <span className="tag t-green">{live ? "שליחה אוטומטית" : "דרך Make"}</span>
                 ) : (
-                  <span className="tag t-gray">קישור wa.me</span>
+                  <span className="tag t-gray">{live ? "נפתח עם הודעה מוכנה" : "קישור wa.me"}</span>
                 )}
               </b>
             </div>
@@ -116,6 +119,12 @@ export default function SettingsPage() {
             </div>
           </div>
 
+          {live ? (
+            <div className="card">
+              <h2>קליטת לידים</h2>
+              <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>📥 לידים מפייסבוק נכנסים למערכת אוטומטית מהגיליון של רבר. ההגדרה נעשית על ידי אלמוג.</p>
+            </div>
+          ) : (
           <div className="card">
             <h2>קליטת לידים אוטומטית</h2>
             <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
@@ -134,8 +143,9 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
             </pre>
             {!supabase() && <div className="banner" style={{ marginTop: 10 }}>זמין אחרי חיבור Supabase (במצב דמו אין שרת לשמור אליו).</div>}
           </div>
+          )}
 
-          <div className="card">
+          {!live && <div className="card">
             <h2>📗 גוגל שיטס</h2>
             {sheet?.sheet_url ? (
               <>
@@ -172,7 +182,7 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
                 </button>
               </>
             )}
-          </div>
+          </div>}
 
           <div className="card">
             <h2>💾 הנתונים</h2>
@@ -193,9 +203,9 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
                   URL.revokeObjectURL(a.href);
                 }}
               >
-                ⬇ שמירת גיבוי
+                ⬇ {live ? "הורדת גיבוי" : "שמירת גיבוי"}
               </button>
-              {restoreDemo && (
+              {restoreDemo && !live && (
                 <label className="btn sm" style={{ cursor: "pointer" }}>
                   ⬆ שחזור מגיבוי
                   <input

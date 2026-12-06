@@ -1,4 +1,5 @@
 "use client";
+import { onServer } from "@/lib/repo";
 import Link from "next/link";
 import { SupplierModal } from "@/components/SupplierModal";
 import { useState } from "react";
@@ -31,7 +32,7 @@ export default function SuppliersPage() {
           <div className="sub">הספקים שרבר עובדים איתם. מכאן מציעים ספקים לזוג בכרטיס האירוע</div>
         </div>
         <button className="btn ml" onClick={() => setImporting(true)}>
-          ⬇️ ייבוא מגיליון
+          ⬇️ {onServer() ? "ייבוא מקובץ" : "ייבוא מגיליון"}
         </button>
         <button className="btn pri" onClick={() => setEditing({ id: "sp_" + uid(), category: "photo", name: "", active: true })}>
           + ספק
@@ -45,7 +46,7 @@ export default function SuppliersPage() {
           </label>
         )}
       </div>
-      {!db.suppliers.length && <div className="card empty">עוד אין ספקים בקטלוג. מוסיפים ידנית או מייבאים מגוגל שיטס.</div>}
+      {!db.suppliers.length && <div className="card empty">עוד אין ספקים בקטלוג. מוסיפים ידנית או מייבאים {onServer() ? "מקובץ" : "מגוגל שיטס"}.</div>}
       <div className="sup-grid">
         {groups.map((g) => (
           <div key={g.id} className="card">
@@ -90,18 +91,18 @@ function ImportModal({ onClose }: { onClose(): void }) {
     }
   };
   return (
-    <Modal title="ייבוא ספקים מגיליון" onClose={onClose}>
+    <Modal title={onServer() ? "ייבוא ספקים מקובץ" : "ייבוא ספקים מגיליון"} onClose={onClose}>
       <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
         עמודות שמזוהות לבד: <b>שם</b> (חובה), קטגוריה, אינסטגרם, טלפון, הערות. ספק שכבר קיים (אותו שם ואותה קטגוריה) לא נכנס פעמיים.
       </p>
-      <div className="row" style={{ gap: 8, marginTop: 8 }}>
+      {!onServer() && <div className="row" style={{ gap: 8, marginTop: 8 }}>
         <input className="search" style={{ flex: 1 }} dir="ltr" placeholder="קישור לגוגל שיטס" value={url} onChange={(e) => setUrl(e.target.value)} />
         <button className="btn" disabled={busy || !url.trim()} onClick={() => load(fetchSheet(url))}>
           {busy ? "קורא…" : "קריאה"}
         </button>
-      </div>
+      </div>}
       <label className="link" style={{ display: "inline-block", marginTop: 10, cursor: "pointer" }}>
-        או קובץ CSV
+        {onServer() ? "בחירת קובץ (CSV, שמירה מאקסל או מגוגל)" : "או קובץ CSV"}
         <input type="file" accept=".csv,text/csv" hidden onChange={async (e) => e.target.files?.[0] && load(parseCsv(await e.target.files[0].text()))} />
       </label>
       {err && <div className="banner err" style={{ marginTop: 10 }}>{err}</div>}

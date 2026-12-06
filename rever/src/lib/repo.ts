@@ -206,6 +206,12 @@ class ApiRepo implements Repo {
 const SHEETS_URL_KEY = "rever-sheets-url";
 const SHEETS_TOKEN_KEY = "rever-sheets-token";
 
+/**
+ * המערכת האמיתית (שרת rever-api ב-Supabase). במצב הזה המסכים של גל וליאל לא מציגים שום דבר טכני
+ * (כתובות, webhook, חיבור גיליון, דמו). תצוגה בלבד: הלוגיקה וההרשאות לא תלויות בזה.
+ */
+export const onServer = () => /\/functions\/v1\/rever-api/.test(sheetsUrl() ?? "");
+
 /** כתובת השרת בגיליון: נקבעת בבנייה, או פעם אחת במכשיר (?connect=...) */
 export function sheetsUrl(): string | null {
   const baked = process.env.NEXT_PUBLIC_SHEETS_URL;
