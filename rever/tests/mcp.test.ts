@@ -150,7 +150,10 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
     const pp = await post({ action: "patch", token: ai, table: "event_plans", id: "L1", ops: [{ op: "field", col: "requests", value: "x" }, { op: "set", col: "suppliers", id: "s1", fields: { cost: 1 } }, { op: "field", col: "portal_code", value: "123456" }] });
     assert.deepEqual(pp.results.map((x: R) => x.status), ["denied", "denied", "denied"]);
     assert.match((await post({ action: "admin_mode_unlock", token: ai, pin: "2222" })).error, /לא זמין|אין הרשאה/); // AI: אף פעם מצב מנהל
-    assert.doesNotMatch(JSON.stringify((await post({ action: "load", token: ai, am: gam })).db.leads), /30000|fee_/); // גם עם אסימון של מישהו אחר
+    await q("update leads set exp_fee_type = 'fixed', exp_fee_value = 7777, exp_fee_vat = 'excl' where id = 'L1'");
+    assert.doesNotMatch(JSON.stringify((await post({ action: "load", token: ai, am: gam })).db.leads), /30000|fee_|7777/); // גם עם אסימון של מישהו אחר; גם שכר הפקה צפוי
+    const pf = await post({ action: "patch", token: ai, table: "leads", id: "L1", ops: [{ op: "field", col: "exp_fee_value", value: 1 }] });
+    assert.deepEqual(pf.results.map((x: R) => x.status), ["denied"]);
     for (const b of [{ action: "remove", table: "tasks", id: "x" }, { action: "set_pin", staff_id: "liel", pin: "9999" }, { action: "upsert", table: "members", row: { id: "liel", name: "x", role: "admin", active: true } }, { action: "upsert", table: "settings", row: { id: "main" } }, { action: "upsert", table: "payments", row: { id: "p1", lead_id: "L1", amount: 1 } }, { action: "portal_preview", portal_token: "x" }, { action: "ai_key_create" }]) {
       const r = await post({ ...b, token: ai });
       assert.ok(r.error, JSON.stringify(b));

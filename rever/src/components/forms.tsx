@@ -1,4 +1,5 @@
 "use client";
+import { closingChoice } from "@/lib/money";
 import { H_LOST, H_WON } from "@/lib/leadSheet";
 import { UnlockModal, useAdminMode } from "./AdminMode";
 import { FeeFields } from "./ProductionFee";
@@ -327,7 +328,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
   const [owner, setOwner] = useState(lead.assigned_to || me?.id || "");
   const am = useAdminMode();
   const [askPin, setAskPin] = useState(false);
-  const [fee, setFee] = useState<Pick<Lead, "fee_type" | "fee_value" | "fee_vat">>({ fee_type: lead.fee_type ?? "fixed", fee_value: lead.fee_value, fee_vat: lead.fee_vat ?? "incl" });
+  const [fee, setFee] = useState<Pick<Lead, "fee_type" | "fee_value" | "fee_vat">>(() => closingChoice(lead)); // מה שנסגר, אחרת הבחירה הצפויה מהליד
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(false);

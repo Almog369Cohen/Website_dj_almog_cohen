@@ -15,7 +15,7 @@ export interface Ctx {
 export class ToolError extends Error {}
 
 /** מפתחות כסף / קוד הזוג: לא יוצאים מהחיבור לעולם (גם אם השרת היה מחזיר) */
-const SECRET_KEYS = new Set(["price", "cost", "cost_paid", "paid", "amount", "deposit", "rever_pct", "fee_type", "fee_value", "fee_vat", "money_items", "money_plan", "payment_plan", "payments", "portal_code", "portal_token", "portal_code_ver", "contract_url", "contract_note", "pin_hash", "expenses"]);
+const SECRET_KEYS = new Set(["price", "cost", "cost_paid", "paid", "amount", "deposit", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat", "money_items", "money_plan", "payment_plan", "payments", "portal_code", "portal_token", "portal_code_ver", "contract_url", "contract_note", "pin_hash", "expenses"]);
 export function scrub<T>(v: T): T {
   if (Array.isArray(v)) return v.map(scrub) as T;
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Row).filter(([k]) => !SECRET_KEYS.has(k)).map(([k, x]) => [k, scrub(x)])) as T;

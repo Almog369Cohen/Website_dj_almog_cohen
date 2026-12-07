@@ -1,6 +1,6 @@
 // כספים מכרטיס הלקוח: סה"כ / שולם / נותר, תשלומים שמגיעים, סיכום חודשי, ושמירת "שולם"
 import assert from "node:assert/strict";
-import { balanceOf, monthlyBalance, openBalances, byMonth, duePays, keepPaid, moneyOf, planRevealsHidden } from "../src/lib/money";
+import { closedFee, closingChoice, expectedChoice, expectedFee, feeOf, balanceOf, monthlyBalance, openBalances, byMonth, duePays, keepPaid, moneyOf, planRevealsHidden } from "../src/lib/money";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { clientView } from "../src/lib/portal";
@@ -104,5 +104,20 @@ ok("פתוחים: מי חייב לנו ולמי אנחנו חייבים, לפי 
   const o = openBalances(leads);
   assert.deepEqual(o.owedToUs.map((x) => [x.lead.id, x.amount]), [["late", 1000]]);
   assert.deepEqual(o.weOwe.map((x) => [x.lead.id, x.amount]), [["late", 600]]);
+});
+ok("שכר הפקה צפוי: שלוש אפשרויות כמו שנסגר; ברירת מחדל % מהעסקה לפי אחוז רבר; חלון הסגירה מתחיל מהבחירה הצפויה", () => {
+  const base = { id: "x", name: "x", phone: "", event_type: "", source: "", status: "talk", created_at: "", price: 100000 } as unknown as Lead;
+  assert.deepEqual(expectedChoice(base), { fee_type: "pct", fee_value: 10, fee_vat: "incl" });
+  assert.deepEqual(expectedFee(base), { amount: 10000, beforeVat: 8475, onTop: false });
+  assert.equal(expectedFee({ ...base, rever_pct: 7 })!.amount, 7000);
+  assert.deepEqual(expectedFee({ ...base, exp_fee_type: "fixed", exp_fee_value: 12000, exp_fee_vat: "excl" }), { amount: 12000, beforeVat: 12000, onTop: false });
+  assert.deepEqual(expectedFee({ ...base, exp_fee_type: "pct_plus", exp_fee_value: 8, exp_fee_vat: "incl" }, 17), { amount: 8000, beforeVat: Math.round(8000 / 1.17), onTop: true });
+  assert.equal(expectedFee({ ...base, price: undefined })!.amount, 0);
+  assert.equal(feeOf({ fee_type: "pct" }, 1000), null);
+  // חלון "אירוע נסגר": אם כבר נסגר — מה שנסגר; אחרת הבחירה הצפויה
+  assert.deepEqual(closingChoice({ ...base, exp_fee_type: "fixed", exp_fee_value: 12000, exp_fee_vat: "excl" }), { fee_type: "fixed", fee_value: 12000, fee_vat: "excl" });
+  assert.deepEqual(closingChoice(base), { fee_type: "pct", fee_value: 10, fee_vat: "incl" });
+  assert.deepEqual(closingChoice({ ...base, exp_fee_type: "fixed", exp_fee_value: 1, fee_type: "pct", fee_value: 9 }), { fee_type: "pct", fee_value: 9, fee_vat: "incl" });
+  assert.deepEqual(closedFee({ price: 50000, fee_type: "pct", fee_value: 10, fee_vat: "excl" }), { amount: 5000, beforeVat: 5000, onTop: false });
 });
 console.log(`\nכל ${n} בדיקות הכספים עברו`);

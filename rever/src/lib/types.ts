@@ -69,6 +69,10 @@ export interface Lead {
   fee_type?: "fixed" | "pct" | "pct_plus"; // סכום קבוע / % מהעסקה / % בנוסף לעסקה
   fee_value?: number;
   fee_vat?: "incl" | "excl"; // כולל מע"מ / לפני מע"מ
+  /** שכר הפקה צפוי (ליד): אותן שלוש אפשרויות. בלי = % מהעסקה לפי rever_pct (ברירת מחדל 10) */
+  exp_fee_type?: "fixed" | "pct" | "pct_plus";
+  exp_fee_value?: number;
+  exp_fee_vat?: "incl" | "excl";
 }
 export interface Contact { id: string; name: string; role?: string; phone?: string }
 /**

@@ -226,13 +226,23 @@ export function migrateSupplierCosts(lead: Pick<Lead, "money_items">, suppliersJ
 /* ───────── שכר הפקה (מצב מנהל בלבד) ───────── */
 export const DEFAULT_REVER_PCT = 10;
 export const FEE_TYPES: Record<NonNullable<Lead["fee_type"]>, string> = { fixed: "סכום קבוע", pct: "% מהעסקה", pct_plus: "% בנוסף לעסקה" };
-/** שכר הפקה צפוי: הסכום המוערך לאירוע × אחוז רבר */
-export const expectedFee = (l: Pick<Lead, "price" | "rever_pct">) => Math.round(((Number(l.price) || 0) * (l.rever_pct ?? DEFAULT_REVER_PCT)) / 100);
-/** שכר ההפקה שנסגר: סכום (כמו שהוזן: כולל / לפני מע"מ) ולפני מע"מ. null = עוד לא נסגר */
-export function closedFee(l: Pick<Lead, "price" | "fee_type" | "fee_value" | "fee_vat">, vatRate = 18) {
-  if (!l.fee_type || !Number(l.fee_value)) return null;
-  const v = Number(l.fee_value) || 0;
-  const amount = l.fee_type === "fixed" ? v : Math.round(((Number(l.price) || 0) * v) / 100);
-  const beforeVat = l.fee_vat === "incl" ? Math.round(amount / (1 + vatRate / 100)) : amount;
-  return { amount, beforeVat, onTop: l.fee_type === "pct_plus" };
+export type FeeChoice = Pick<Lead, "fee_type" | "fee_value" | "fee_vat">;
+/** שכר הפקה לפי הבחירה (סוג, ערך, מע"מ) על סכום העסקה: סכום (כמו שהוזן: כולל / לפני מע"מ) ולפני מע"מ. null = אין ערך */
+export function feeOf(c: FeeChoice, price: number | undefined, vatRate = 18) {
+  if (!c.fee_type || !Number(c.fee_value)) return null;
+  const v = Number(c.fee_value) || 0;
+  const amount = c.fee_type === "fixed" ? v : Math.round(((Number(price) || 0) * v) / 100);
+  const beforeVat = c.fee_vat === "incl" ? Math.round(amount / (1 + vatRate / 100)) : amount;
+  return { amount, beforeVat, onTop: c.fee_type === "pct_plus" };
 }
+/** הבחירה הצפויה בליד: מה שנבחר, אחרת % מהעסקה לפי אחוז רבר (ברירת מחדל 10), כולל מע"מ */
+export const expectedChoice = (l: Pick<Lead, "rever_pct" | "exp_fee_type" | "exp_fee_value" | "exp_fee_vat">): FeeChoice =>
+  l.exp_fee_type ? { fee_type: l.exp_fee_type, fee_value: l.exp_fee_value, fee_vat: l.exp_fee_vat ?? "incl" } : { fee_type: "pct", fee_value: l.rever_pct ?? DEFAULT_REVER_PCT, fee_vat: "incl" };
+/** בחירה צפויה → שדות הליד */
+export const toExpected = (c: FeeChoice): Pick<Lead, "exp_fee_type" | "exp_fee_value" | "exp_fee_vat"> => ({ exp_fee_type: c.fee_type, exp_fee_value: c.fee_value, exp_fee_vat: c.fee_vat });
+/** שכר הפקה צפוי: לפי הבחירה הצפויה על הסכום המוערך */
+export const expectedFee = (l: Pick<Lead, "price" | "rever_pct" | "exp_fee_type" | "exp_fee_value" | "exp_fee_vat">, vatRate = 18) => feeOf(expectedChoice(l), l.price, vatRate);
+/** שכר ההפקה שנסגר. null = עוד לא נסגר */
+export const closedFee = (l: Pick<Lead, "price" | "fee_type" | "fee_value" | "fee_vat">, vatRate = 18) => feeOf(l, l.price, vatRate);
+/** חלון "אירוע נסגר": מה שנסגר כבר, אחרת הבחירה הצפויה מהליד */
+export const closingChoice = (l: Lead): FeeChoice => (l.fee_type ? { fee_type: l.fee_type, fee_value: l.fee_value, fee_vat: l.fee_vat ?? "incl" } : expectedChoice(l));

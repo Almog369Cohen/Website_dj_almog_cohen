@@ -397,6 +397,17 @@ ok("(ג) מצב מנהל: עלויות ושכר הפקה רק עם הקוד שו
   assert.equal(ctx.readTable_("leads")[0].fee_type, "pct");
   assert.equal(call({ action: "load", token: arad }).db.leads[0].fee_type, undefined);
   assert.equal(call({ action: "load", token: arad, am }).db.leads[0].fee_value, 10);
+  // שכר הפקה צפוי (ליד): אותן שלוש אפשרויות, גם הוא רק במצב מנהל
+  const L2 = ctx.readTable_("leads")[0];
+  call({ action: "upsert", token: arad, table: "leads", row: { ...L2, exp_fee_type: "fixed", exp_fee_value: 9000, exp_fee_vat: "excl" } });
+  assert.ok(!ctx.readTable_("leads")[0].exp_fee_type);
+  call({ action: "upsert", token: arad, am, table: "leads", row: { ...L2, exp_fee_type: "fixed", exp_fee_value: 9000, exp_fee_vat: "excl" } });
+  assert.deepEqual(["exp_fee_type", "exp_fee_value", "exp_fee_vat"].map((k) => ctx.readTable_("leads")[0][k]), ["fixed", 9000, "excl"]);
+  assert.ok(!JSON.stringify(call({ action: "load", token: arad }).db.leads).includes("exp_fee"));
+  assert.equal(call({ action: "load", token: arad, am }).db.leads[0].exp_fee_value, 9000);
+  // שמירה רגילה בלי מצב מנהל לא מוחקת את הבחירה
+  call({ action: "upsert", token: arad, table: "leads", row: { ...call({ action: "load", token: arad }).db.leads[0], notes: "x" } });
+  assert.equal(ctx.readTable_("leads")[0].exp_fee_value, 9000);
   // כספת: בלי הרשאת כספת אין הוצאות גם במצב מנהל; מנהל רק עם האסימון
   const gam = amOf(gal, "1111");
   assert.ok(call({ action: "upsert", token: gal, am: gam, table: "expenses", row: { id: "X1", date: "2026-11-01", amount: 900, category: "משרד", supplier: "" } }).ok);
