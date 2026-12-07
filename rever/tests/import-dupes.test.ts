@@ -227,6 +227,11 @@ const book = writeXlsxBook([
     assert.deepEqual(JSON.parse(String(ts.regions)), ["צפון", "ירושלים"]);
     assert.deepEqual(JSON.parse(String(ts.dup_suspect)).map((d: R) => d.id), ["Z", "W"]);
     assert.deepEqual(JSON.parse(String(ts.dup_ok)), ["Q", "P", "=O"]);
+    // אותו טלפון כמו הכרטיס שנשאר, שם אחר: נכנס עם התפקיד (זהה בשני השרתים)
+    const k2 = { id: "K2", name: "בדיקה כפול אלף", phone: "050-0000201" }, o2 = { id: "O2", name: "בדיקה משפחה אחרת", phone: "0500000201" };
+    const a2 = mergeLeadRows(k2 as never, o2 as never, "אמא של הכלה", () => "z"), b2 = (ctx.mergeLeadRows_ as (...a: unknown[]) => unknown)(k2, o2, "אמא של הכלה", () => "z");
+    assert.deepEqual(JSON.parse(JSON.stringify(b2)), JSON.parse(JSON.stringify(a2)));
+    assert.deepEqual(JSON.parse(String(a2.contacts)), [{ id: "z", name: "בדיקה משפחה אחרת", role: "אמא של הכלה", phone: "0500000201" }]);
   });
 
   console.log(`כל ${n} בדיקות הכפילויות בייבוא עברו`);

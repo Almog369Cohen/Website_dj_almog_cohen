@@ -51,7 +51,7 @@ export function mergeLeadRows(keep: Lead, other: Lead, role: string | undefined,
   for (const x of ["created_at", "inquiry_at"] as const) if (other[x] && (!keep[x] || String(other[x]) < String(keep[x]))) out[x] = other[x];
   const key = (c: { phone?: string; name?: string }) => {
     const d = String(c.phone || "").replace(/\D/g, "").slice(-9);
-    return d.length >= 9 ? "p" + d : "n" + String(c.name || "").trim();
+    return (d.length >= 9 ? d : "") + "|" + String(c.name || "").replace(/\s+/g, " ").trim().toLowerCase(); // אותו טלפון + שם אחר (הורה מאותו מספר) = איש קשר נוסף
   };
   const seen = new Set([key({ phone: keep.phone, name: keep.name })]);
   const contacts: Contact[] = [];

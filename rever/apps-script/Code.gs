@@ -609,7 +609,7 @@ function mergeLeadRows_(keep, other, role, newId) {
   else if (!keep.handling_status && other.handling_status) out.handling_status = other.handling_status;
   ["created_at", "inquiry_at"].forEach(function (x) { if (other[x] && (!keep[x] || String(other[x]) < String(keep[x]))) out[x] = other[x]; });
   // אנשי קשר: השם והטלפון של השני (עם התפקיד), ואנשי הקשר של שניהם. בלי כפילויות לפי טלפון
-  var seen = {}, list = [], key = function (c) { var d = String(c.phone || "").replace(/\D/g, "").slice(-9); return d.length >= 9 ? "p" + d : "n" + String(c.name || "").trim(); };
+  var seen = {}, list = [], key = function (c) { var d = String(c.phone || "").replace(/\D/g, "").slice(-9); return (d.length >= 9 ? d : "") + "|" + String(c.name || "").replace(/\s+/g, " ").trim().toLowerCase(); }; // אותו טלפון + שם אחר (הורה מאותו מספר) = איש קשר נוסף
   seen[key({ phone: keep.phone, name: keep.name })] = 1;
   var add = function (c) { if (!c || (!c.name && !c.phone)) return; var kk = key(c); if (seen[kk]) return; seen[kk] = 1; list.push({ id: String(c.id || newId()), name: String(c.name || "").slice(0, 80), role: c.role ? String(c.role).slice(0, ROLE_MAX) : undefined, phone: c.phone ? String(c.phone).slice(0, 30) : undefined }); };
   jsonList_(keep.contacts).forEach(add);

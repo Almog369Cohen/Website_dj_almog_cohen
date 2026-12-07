@@ -881,6 +881,12 @@ ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם
   const acts = ctx.readTable_("activities");
   assert.equal(acts.find((a) => a.id === "act-d2").lead_id, "D1");
   assert.ok(acts.some((a) => a.lead_id === "D1" && /אוחד עם ליד כפול.*שירה כהן 050-2222222 \(הכלה\)/.test(a.text)));
+  // אותו טלפון, שם אחר (אמא של הכלה כותבת מהמספר שלה): נכנסת לאנשי הקשר עם התפקיד; כפילות מדויקת (אותו טלפון ואותו שם) לא
+  ctx.writeRow_("leads", L("D6", { name: "בדיקה כפול אלף", phone: "050-0000201", contacts: JSON.stringify([{ id: "c0", name: "בדיקה כפול אלף", phone: "050-0000201" }]) }));
+  ctx.writeRow_("leads", L("D7", { name: "בדיקה משפחה אחרת", phone: "050-0000201", contacts: JSON.stringify([{ id: "c9", name: "בדיקה כפול  אלף", phone: "0500000201" }]) }));
+  assert.ok(call({ action: "lead_merge", token: gal, keep: "D6", other: "D7", role: "אמא של הכלה" }).ok);
+  const c6 = JSON.parse(ctx.readTable_("leads").find((l) => l.id === "D6").contacts);
+  assert.deepEqual(c6.map((c) => [c.name, c.phone, c.role ?? ""]), [["בדיקה משפחה אחרת", "050-0000201", "אמא של הכלה"]]); // הכפילויות של הכרטיס עצמו (גם עם רווח כפול / פורמט טלפון אחר) לא נשמרות
   // חתונות שונות: כל עובד; שני הצדדים; נשמר ב-dup_ok
   assert.ok(call({ action: "lead_dup_dismiss", token: sapirT, a: "D4", b: "D5" }).ok);
   for (const [x, y] of [["D4", "D5"], ["D5", "D4"]]) {
