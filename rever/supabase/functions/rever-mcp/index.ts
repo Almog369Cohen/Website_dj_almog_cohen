@@ -9,4 +9,5 @@ import { makeMcp } from "./mcp.ts";
 const url = Deno.env.get("SUPABASE_URL")!, service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const db = createClient(url, service, { auth: { persistSession: false } });
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-Deno.serve(makeMcp(db, source, { realtime: anon ? makeRealtime(url, service, anon) : undefined }));
+// מפתח רק בכותרת Authorization. REVER_MCP_PATH_KEYS=1: זמני, גם בכתובת (ל-ChatGPT בלי OAuth)
+Deno.serve(makeMcp(db, source, { realtime: anon ? makeRealtime(url, service, anon) : undefined, allowPathKey: Deno.env.get("REVER_MCP_PATH_KEYS") === "1" }));

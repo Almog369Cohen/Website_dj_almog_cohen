@@ -67,7 +67,7 @@ export function officeTopicOf(secret: string) {
   return "office:" + deps.hmacSha256("office:" + month, secret).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean } = {}) {
+export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean; mcpPathKeys?: boolean } = {}) {
   const rt = createRuntime(source, deps);
   const TABLE_ORDER = rt.tables();
 
@@ -263,7 +263,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       const label = String(body.label ?? "ChatGPT").slice(0, 60);
       const { error } = await db.from("ai_keys").insert({ id: deps.uuid(), member_id: me.id, hash, pin_ver: Number(me.pin_ver) || 0, label, created_by: me.name });
       if (error) throw new Error(`ai_keys: ${error.message}`);
-      return { ok: true, key, url: opts.mcpUrl ? `${opts.mcpUrl}/${key}` : null, keys: await list() };
+      return { ok: true, key, url: opts.mcpUrl ?? null, path_url: opts.mcpUrl && opts.mcpPathKeys ? `${opts.mcpUrl}/${key}` : null, keys: await list() }; // המפתח נפרד מהכתובת (כותרת Authorization); path_url רק במצב הזמני
     }
     return { error: "בקשה לא תקינה" };
   }

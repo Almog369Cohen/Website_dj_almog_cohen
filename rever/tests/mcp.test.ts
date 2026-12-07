@@ -50,7 +50,7 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
   await ok("מפתח: מנהל יוצר (מוחזר פעם אחת עם הכתובת), נשמר רק sha256; עובד צוות לא יכול", async () => {
     const r = await post({ action: "ai_key_create", token: liel, label: "ChatGPT של ליאל" });
     assert.ok(r.ok && /^rvr_[A-Za-z0-9_-]{40,}$/.test(r.key), JSON.stringify(r));
-    assert.equal(r.url, `${MCP_URL}/${r.key}`);
+    assert.equal(r.url, MCP_URL); // המפתח לא בכתובת
     KEY = r.key;
     const rows = await q("select * from ai_keys");
     assert.equal(rows.length, 1);
@@ -64,7 +64,7 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
   });
 
   const rpc = async (body: unknown, key = KEY, init: RequestInit = {}) => {
-    const res = await mcp(new Request(`${MCP_URL}/${key}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...init }));
+    const res = await mcp(new Request(MCP_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(body), ...init }));
     return { status: res.status, body: res.status === 202 || res.status === 405 ? null : await res.json() };
   };
   let seq = 0;
@@ -200,15 +200,22 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
   });
 
   await ok("פרוטוקול: GET = 405, שיטה לא מוכרת = -32601, כלי לא מוכר = -32602, batch, JSON שבור = -32700, Bearer עובד גם", async () => {
-    assert.equal((await mcp(new Request(`${MCP_URL}/${KEY}`, { method: "GET" }))).status, 405);
+    assert.equal((await mcp(new Request(MCP_URL, { method: "GET", headers: { Authorization: `Bearer ${KEY}` } }))).status, 405);
     assert.equal((await rpc({ jsonrpc: "2.0", id: 9, method: "resources/list" })).body.error.code, -32601);
     assert.equal((await rpc({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "delete_lead", arguments: {} } })).body.error.code, -32602);
     const b = await rpc([{ jsonrpc: "2.0", id: 1, method: "ping" }, { jsonrpc: "2.0", method: "notifications/x" }, { jsonrpc: "2.0", id: 2, method: "ping" }]);
     assert.deepEqual(b.body.map((x: R) => x.id), [1, 2]);
-    const broken = await mcp(new Request(`${MCP_URL}/${KEY}`, { method: "POST", body: "{" }));
+    const broken = await mcp(new Request(MCP_URL, { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: "{" }));
     assert.equal((await broken.json()).error.code, -32700);
     const bearer = await mcp(new Request(MCP_URL, { method: "POST", headers: { Authorization: `Bearer ${KEY}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) }));
     assert.equal(bearer.status, 200);
+    // מפתח בכתובת (הדרך הישנה): נדחה, גם מפתח תקין
+    const inPath = await mcp(new Request(`${MCP_URL}/${KEY}`, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) }));
+    assert.equal(inPath.status, 401);
+    assert.match((await inPath.json()).error.message, /רק בכותרת Authorization/);
+    // מצב זמני (REVER_MCP_PATH_KEYS=1, עד OAuth): גם בכתובת
+    const legacy = makeMcp(pgSupabase(pg), CODE, { allowPathKey: true });
+    assert.equal((await legacy(new Request(`${MCP_URL}/${KEY}`, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) }))).status, 200);
   });
 
   await ok("אבטחה: בלי מפתח / מפתח מזויף / מבוטל / עובד מושבת / לא מנהל / קוד אישי הוחלף = 401", async () => {
@@ -237,7 +244,7 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
     assert.ok((await post({ action: "ai_key_revoke", token: liel2, id: id2 })).ok);
     assert.equal(await st(k2), 401);
     // הודעת 401 ברורה + WWW-Authenticate
-    const res = await mcp(new Request(`${MCP_URL}/${k2}`, { method: "POST", body: "{}" }));
+    const res = await mcp(new Request(MCP_URL, { method: "POST", headers: { Authorization: `Bearer ${k2}` }, body: "{}" }));
     assert.equal(res.headers.get("www-authenticate"), 'Bearer realm="rever"');
     assert.match((await res.json()).error.message, /Unauthorized/);
     KEY = (await post({ action: "ai_key_create", token: liel2 })).key;
