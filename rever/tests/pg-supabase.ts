@@ -33,7 +33,8 @@ export function pgSupabase(pg: PgLike) {
     rpc: async (fn: string, args: Row) => {
       const names = Object.keys(args);
       const sql = `select to_jsonb(${q(fn)}(${names.map((k, i) => `${q(k)} => $${i + 1}`).join(", ")})) as r`;
-      const params = names.map((k) => (args[k] !== null && typeof args[k] === "object" ? JSON.stringify(args[k]) : args[k]));
+      // רשימת מחרוזות = מערך text[] (כמו ש-PostgREST ממיר), כל אובייקט אחר = jsonb
+      const params = names.map((k) => (Array.isArray(args[k]) && (args[k] as unknown[]).every((x) => typeof x === "string") ? args[k] : args[k] !== null && typeof args[k] === "object" ? JSON.stringify(args[k]) : args[k]));
       const r = await run(sql, params);
       return { data: r.error ? null : r.rows[0], error: r.error };
     },

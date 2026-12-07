@@ -76,7 +76,7 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
   };
   await ok("החזרה מגוגל: state מזויף = נדחה; תקין = refresh token מוצפן, וברירת המחדל: רק ארבעת יומני העסק (לא האישי, לא ימי הולדת), בצבע של כל יומן", async () => {
     state = new URL((await gpost({ action: "gcal_connect", token: gal })).url).searchParams.get("state")!;
-    assert.match(await callback({ code: "good-code", state: state.slice(0, -2) + "00" }), /gcal=denied/);
+    assert.match(await callback({ code: "good-code", state: state.slice(0, -2) + (state.endsWith("00") ? "11" : "00") }), /gcal=denied/); // תמיד שונה מהחתימה
     assert.match(await callback({ code: "good-code", state: "x.y" }), /gcal=denied/);
     assert.match(await callback({ error: "access_denied", state }), /gcal=cancelled/);
     assert.equal((await q("select count(*)::int c from app_secrets"))[0].c, 0);
