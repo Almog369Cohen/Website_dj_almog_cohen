@@ -120,7 +120,7 @@ h1{font-size:28px;font-weight:800}
 .legend i{width:12px;height:12px;border-radius:4px;display:inline-block}
 
 /* lead page */
-.leadgrid{display:grid;grid-template-columns:330px minmax(0,1fr) 320px;gap:20px;align-items:start}
+.leadgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px 300px;gap:20px;align-items:start}
 .field{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2);font-size:15px}
 .field>span{color:var(--muted);flex:none}
 .field b{text-align:left}
@@ -632,9 +632,11 @@ a.sup-row{text-decoration:none}
 .clip2{font-size:13.5px;color:#3b414d;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media (max-width:720px){.sheet-wrap{display:none}.lead-cards{display:block}}
 .sheetfields{display:grid;grid-template-columns:1fr;gap:0}
-.sheetfields .sf{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line2);font-size:15px}
+.sheetfields .sf{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line2);font-size:15px}
 .sheetfields .sf-l{color:var(--muted);font-size:14px}
 .sheetfields .sf.wide{align-items:start}
+.sheetfields .sf>*{min-width:0}
+@media (max-width:1400px){.sheetfields .sf{grid-template-columns:120px minmax(0,1fr)}}
 .sheetfields .sf input,.sheetfields .sf textarea{width:100%;border:1px solid transparent;border-radius:8px;padding:6px 8px;background:transparent;font:inherit}
 .sheetfields .sf input:hover,.sheetfields .sf textarea:hover{border-color:var(--line)}
 .sheetfields .sf input:focus,.sheetfields .sf textarea:focus{border-color:var(--text);background:#fff;outline:none}
