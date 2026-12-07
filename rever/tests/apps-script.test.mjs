@@ -62,7 +62,10 @@ if (!EDGE) {
   // ---- שרת ה-Edge: Code.gs רץ מול "מסד" בזיכרון. כל קריאה מחושבת כשינויים ונשמרת כמו ב-Postgres (כולל השווה-והחלף) ----
   const { createRuntime } = await import("../supabase/functions/rever-api/runtime.ts");
   const { deps } = await import("../supabase/functions/rever-api/deps.ts");
-  const rt = createRuntime(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), deps);
+  // REVER_DEPLOY=1: Code.gs כמו שהוא נפרס (scripts/build-deploy.mjs, בלי הערות)
+  let gsSource = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8");
+  if (process.env.REVER_DEPLOY === "1") gsSource = (await import("../scripts/build-deploy.mjs")).stripGs(gsSource);
+  const rt = createRuntime(gsSource, deps);
   let store = { tables: Object.fromEntries(rt.tables().map((t) => [t, []])), config: {} };
   const commit = (r) => {
     for (const c of r.changes.filter((c) => c.expect)) {
@@ -900,4 +903,4 @@ ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם
   assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D3" }).error, /לשני הלידים/);
   assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D1" }).error, /לא נמצא/);
 });
-console.log(`\nכל ${n} בדיקות השרת ${EDGE ? "ב-Supabase Edge (Code.gs)" : "בגוגל שיטס"} עברו`);
+console.log(`\nכל ${n} בדיקות השרת ${EDGE ? (process.env.REVER_DEPLOY === "1" ? "ב-Supabase Edge (Code.gs כמו שנפרס)" : "ב-Supabase Edge (Code.gs)") : "בגוגל שיטס"} עברו`);
