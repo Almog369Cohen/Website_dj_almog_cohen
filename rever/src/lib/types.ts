@@ -69,6 +69,10 @@ export interface Lead {
   fee_type?: "fixed" | "pct" | "pct_plus"; // סכום קבוע / % מהעסקה / % בנוסף לעסקה
   fee_value?: number;
   fee_vat?: "incl" | "excl"; // כולל מע"מ / לפני מע"מ
+  /** שכר הפקה צפוי (ליד): אותן שלוש אפשרויות. בלי = % מהעסקה לפי rever_pct (ברירת מחדל 10) */
+  exp_fee_type?: "fixed" | "pct" | "pct_plus";
+  exp_fee_value?: number;
+  exp_fee_vat?: "incl" | "excl";
 }
 export interface Contact { id: string; name: string; role?: string; phone?: string }
 /**
@@ -91,6 +95,8 @@ export interface MoneyItem {
   /** מצב מנהל בלבד: עלות לרבר ומה שולם לספק */
   cost?: number;
   cost_paid?: MoneyPaid;
+  /** הערה פנימית לשורה (למשל "פרטים" מתיק האירוע). לא נשלחת לזוג */
+  note?: string;
 }
 export type PayMethod = "transfer" | "cash" | "check" | "bit" | "credit" | "other";
 export const PAY_METHODS: Record<PayMethod, string> = { transfer: "העברה", cash: "מזומן", check: "צ׳ק", bit: "ביט", credit: "אשראי", other: "אחר" };

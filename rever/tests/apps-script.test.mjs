@@ -397,6 +397,17 @@ ok("(ג) מצב מנהל: עלויות ושכר הפקה רק עם הקוד שו
   assert.equal(ctx.readTable_("leads")[0].fee_type, "pct");
   assert.equal(call({ action: "load", token: arad }).db.leads[0].fee_type, undefined);
   assert.equal(call({ action: "load", token: arad, am }).db.leads[0].fee_value, 10);
+  // שכר הפקה צפוי (ליד): אותן שלוש אפשרויות, גם הוא רק במצב מנהל
+  const L2 = ctx.readTable_("leads")[0];
+  call({ action: "upsert", token: arad, table: "leads", row: { ...L2, exp_fee_type: "fixed", exp_fee_value: 9000, exp_fee_vat: "excl" } });
+  assert.ok(!ctx.readTable_("leads")[0].exp_fee_type);
+  call({ action: "upsert", token: arad, am, table: "leads", row: { ...L2, exp_fee_type: "fixed", exp_fee_value: 9000, exp_fee_vat: "excl" } });
+  assert.deepEqual(["exp_fee_type", "exp_fee_value", "exp_fee_vat"].map((k) => ctx.readTable_("leads")[0][k]), ["fixed", 9000, "excl"]);
+  assert.ok(!JSON.stringify(call({ action: "load", token: arad }).db.leads).includes("exp_fee"));
+  assert.equal(call({ action: "load", token: arad, am }).db.leads[0].exp_fee_value, 9000);
+  // שמירה רגילה בלי מצב מנהל לא מוחקת את הבחירה
+  call({ action: "upsert", token: arad, table: "leads", row: { ...call({ action: "load", token: arad }).db.leads[0], notes: "x" } });
+  assert.equal(ctx.readTable_("leads")[0].exp_fee_value, 9000);
   // כספת: בלי הרשאת כספת אין הוצאות גם במצב מנהל; מנהל רק עם האסימון
   const gam = amOf(gal, "1111");
   assert.ok(call({ action: "upsert", token: gal, am: gam, table: "expenses", row: { id: "X1", date: "2026-11-01", amount: 900, category: "משרד", supplier: "" } }).ok);
@@ -870,6 +881,12 @@ ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם
   const acts = ctx.readTable_("activities");
   assert.equal(acts.find((a) => a.id === "act-d2").lead_id, "D1");
   assert.ok(acts.some((a) => a.lead_id === "D1" && /אוחד עם ליד כפול.*שירה כהן 050-2222222 \(הכלה\)/.test(a.text)));
+  // אותו טלפון, שם אחר (אמא של הכלה כותבת מהמספר שלה): נכנסת לאנשי הקשר עם התפקיד; כפילות מדויקת (אותו טלפון ואותו שם) לא
+  ctx.writeRow_("leads", L("D6", { name: "בדיקה כפול אלף", phone: "050-0000201", contacts: JSON.stringify([{ id: "c0", name: "בדיקה כפול אלף", phone: "050-0000201" }]) }));
+  ctx.writeRow_("leads", L("D7", { name: "בדיקה משפחה אחרת", phone: "050-0000201", contacts: JSON.stringify([{ id: "c9", name: "בדיקה כפול  אלף", phone: "0500000201" }]) }));
+  assert.ok(call({ action: "lead_merge", token: gal, keep: "D6", other: "D7", role: "אמא של הכלה" }).ok);
+  const c6 = JSON.parse(ctx.readTable_("leads").find((l) => l.id === "D6").contacts);
+  assert.deepEqual(c6.map((c) => [c.name, c.phone, c.role ?? ""]), [["בדיקה משפחה אחרת", "050-0000201", "אמא של הכלה"]]); // הכפילויות של הכרטיס עצמו (גם עם רווח כפול / פורמט טלפון אחר) לא נשמרות
   // חתונות שונות: כל עובד; שני הצדדים; נשמר ב-dup_ok
   assert.ok(call({ action: "lead_dup_dismiss", token: sapirT, a: "D4", b: "D5" }).ok);
   for (const [x, y] of [["D4", "D5"], ["D5", "D4"]]) {

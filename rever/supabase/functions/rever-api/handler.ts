@@ -222,7 +222,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     }
     // מה שחוזר (ערך קודם / פריט שנמחק) בלי עלויות למי שאין לו כספים
     const costs = !!(me as { am?: boolean }).am; // עלויות: רק במצב מנהל
-    const clean = (o?: PRow) => o && Object.fromEntries(Object.entries(o).filter(([k]) => costs || !["cost", "cost_paid", "rever_pct", "fee_type", "fee_value", "fee_vat"].includes(k)));
+    const clean = (o?: PRow) => o && Object.fromEntries(Object.entries(o).filter(([k]) => costs || !["cost", "cost_paid", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat"].includes(k)));
     const out = [...(applied.results ?? [])];
     const merged = results.map((r) => r ?? (out.shift() as OpResult)).map((r) => ({ ...r, prev: clean(r.prev), item: clean(r.item) as OpResult["item"] }));
     return { ok: true, row_rev: applied.row_rev ?? null, results: merged, by: me.name };

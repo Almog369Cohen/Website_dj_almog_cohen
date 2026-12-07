@@ -10,7 +10,7 @@ export { dupList, okList };
 export type { DupSuspect };
 
 const LEAD_COLS: (keyof Lead)[] = [
-  "id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes", "rever_pct", "fee_type", "fee_value", "fee_vat", "dup_suspect", "dup_ok",
+  "id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat", "dup_suspect", "dup_ok",
 ];
 const LONG = new Set(["notes", "call_notes", "liked_locations", "attractions", "khalif_notes", "followup_note"]);
 const LISTS = new Set(["regions", "location_types"]);
@@ -51,7 +51,7 @@ export function mergeLeadRows(keep: Lead, other: Lead, role: string | undefined,
   for (const x of ["created_at", "inquiry_at"] as const) if (other[x] && (!keep[x] || String(other[x]) < String(keep[x]))) out[x] = other[x];
   const key = (c: { phone?: string; name?: string }) => {
     const d = String(c.phone || "").replace(/\D/g, "").slice(-9);
-    return d.length >= 9 ? "p" + d : "n" + String(c.name || "").trim();
+    return (d.length >= 9 ? d : "") + "|" + String(c.name || "").replace(/\s+/g, " ").trim().toLowerCase(); // אותו טלפון + שם אחר (הורה מאותו מספר) = איש קשר נוסף
   };
   const seen = new Set([key({ phone: keep.phone, name: keep.name })]);
   const contacts: Contact[] = [];

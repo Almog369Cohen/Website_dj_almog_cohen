@@ -89,6 +89,11 @@ export function MoneyPanel({ l }: { l: Lead }) {
                   <tr key={i.id}>
                     <td>
                       <CommitInput live={`money:${i.id}:service`} className="cell" value={i.service} placeholder="למשל: צילום" onCommit={(val) => setItem(i.id, { service: val })} />
+                      {i.note && (
+                        <small className="muted money-note" title={i.note}>
+                          {i.note}
+                        </small>
+                      )}
                     </td>
                     <td>
                       <CommitInput live={`money:${i.id}:supplier`} className="cell" value={i.supplier ?? ""} placeholder="שם הספק" onCommit={(val) => setItem(i.id, { supplier: val || undefined })} />
