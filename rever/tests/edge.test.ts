@@ -433,7 +433,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const handle = makeHandler(fake, CODE, () => {});
     const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
     const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
-    await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
+    await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true, can_prices: true } });
     await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" });
     const arad = (await post({ action: "login", staff_id: "arad", pin: "3333" })).token;
     await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה ויובל", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
@@ -464,6 +464,25 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.match((await post({ action: "file_upload_url", token: arad, lead_id: "NOPE", name: "x" })).error, /לא נמצא/);
     // קישור כחלופה
     assert.ok((await post({ action: "upsert", token: arad, table: "files", row: { id: "F4", lead_id: "L1", kind: "quote", name: "הצעה", url: "https://drive.google.com/x" } })).ok);
+    // חוזה / הצעה / קבלה: רק עם הרשאת מחירים (העלאה, שמירה, הורדה, רשימה, מחיקה); "אחר": כל עובד
+    await post({ action: "upsert", token: gal, table: "members", row: { id: "noa", name: "נועה", role: "team", active: true } });
+    await post({ action: "set_pin", token: gal, staff_id: "noa", pin: "5151" });
+    const noa = (await post({ action: "login", staff_id: "noa", pin: "5151" })).token;
+    assert.match((await post({ action: "file_upload_url", token: noa, lead_id: "L1", name: "c.pdf", size: 10, kind: "contract" })).error, /הרשאת מחירים/);
+    assert.match((await post({ action: "file_upload_url", token: noa, lead_id: "L1", name: "r.pdf", size: 10, kind: "receipt" })).error, /הרשאת מחירים/);
+    const upN = await post({ action: "file_upload_url", token: noa, lead_id: "L1", name: "pic.jpg", size: 10, kind: "other" });
+    assert.ok(upN.upload_url);
+    assert.match((await post({ action: "upsert", token: noa, table: "files", row: { id: "N1", lead_id: "L1", kind: "contract", name: "x", path: upN.path } })).error, /הרשאת מחירים/);
+    assert.ok((await post({ action: "upsert", token: noa, table: "files", row: { id: "N1", lead_id: "L1", kind: "other", name: "תמונה", path: upN.path } })).ok);
+    assert.match((await post({ action: "file_download_url", token: noa, file_id: "F1" })).error, /לא נמצא/);
+    assert.ok((await post({ action: "file_download_url", token: noa, file_id: "N1" })).url);
+    assert.deepEqual((await post({ action: "load", token: noa })).db.files.map((f: { id: string }) => f.id), ["N1"]);
+    assert.match((await post({ action: "upsert", token: noa, table: "files", row: { ...fake.tables.files.find((f) => f.id === "F4"), kind: "other" } })).error, /הרשאת מחירים/); // לא "מורידים" סוג כדי לראות
+    assert.match((await post({ action: "remove", token: noa, table: "files", id: "F4" })).error, /אין הרשאה/);
+    // מגבלת העלאות לעובד: 20 בדקה
+    for (let i = 0; i < 19; i++) await post({ action: "file_upload_url", token: noa, lead_id: "L1", name: "p.jpg", size: 10 });
+    assert.match((await post({ action: "file_upload_url", token: noa, lead_id: "L1", name: "p.jpg", size: 10 })).error, /יותר מדי העלאות/);
+    assert.ok((await post({ action: "remove", token: gal, table: "files", id: "N1" })).ok);
     // מחיקה: גם מ-Storage
     assert.ok(fake.storage.objects.has(up.path));
     assert.ok((await post({ action: "remove", token: arad, table: "files", id: "F1" })).ok);

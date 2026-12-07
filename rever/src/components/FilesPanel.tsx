@@ -3,9 +3,9 @@ import { useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { downloadAll, downloadFile, fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
 import { shortDate, uid } from "@/lib/format";
-import { FILE_KINDS, type FileDoc, type FileKind } from "@/lib/types";
+import { FILE_KINDS, SENSITIVE_FILE_KINDS, type FileDoc, type FileKind } from "@/lib/types";
 
-const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", other: "📎" };
+const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", receipt: "🧾", other: "📎" };
 
 /**
  * מסמכים של אירוע או של ספק: קבצים שהועלו (Supabase Storage) או קישורים (Drive/PDF).
@@ -13,7 +13,9 @@ const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", other:
  */
 export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zipName = "מסמכים" }: { leadId?: string; supplierId?: string; title?: React.ReactNode; zipName?: string }) {
   const { db, me, save, remove, can, toast } = useStore();
-  const [kind, setKind] = useState<FileKind>("contract");
+  // חוזה / הצעה / קבלה: רק עם הרשאת מחירים (השרת בודק; כאן רק לא מציעים)
+  const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((k) => !SENSITIVE_FILE_KINDS.includes(k) || can("prices") || me?.role === "admin");
+  const [kind, setKind] = useState<FileKind>(kinds.includes("contract") ? "contract" : "other");
   const [busy, setBusy] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [link, setLink] = useState({ name: "", url: "" });
@@ -73,7 +75,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
       ))}
       <div className="file-add">
         <select aria-label="סוג מסמך" value={kind} onChange={(e) => setKind(e.target.value as FileKind)}>
-          {(Object.keys(FILE_KINDS) as FileKind[]).map((k) => (
+          {kinds.map((k) => (
             <option key={k} value={k}>
               {FILE_KINDS[k]}
             </option>
@@ -96,7 +98,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
                 if (file.size > 20 * 1024 * 1024) return toast("קובץ גדול מדי (עד 20MB)");
                 setBusy(true);
                 try {
-                  const path = await uploadFile(file, owner);
+                  const path = await uploadFile(file, owner, kind);
                   await add({ name: file.name.slice(0, 120), path, size: file.size });
                   toast("הקובץ הועלה ✓");
                 } catch (x) {

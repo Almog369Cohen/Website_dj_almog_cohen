@@ -541,7 +541,10 @@ ok("משימות צוות: כולם יוצרים ורואים; 'נוצר על י
 ok("מסמכים: כולם מוסיפים; 'הועלה על ידי' נקבע בשרת; נתיב לא זז; מוחקים רק את שלך (בלי הרשאת מחיקה)", () => {
   const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
   const lead = ctx.readTable_("leads")[0].id;
-  assert.ok(call({ action: "upsert", token: arad, table: "files", row: { id: "F1", lead_id: lead, kind: "contract", name: "חוזה", path: "events/" + lead + "/abc-file.pdf", uploaded_by: "x" } }).ok);
+  const aradPrices = !!ctx.readTable_("members").find((m) => m.id === "arad").can_prices;
+  const c = call({ action: "upsert", token: arad, table: "files", row: { id: "F0", lead_id: lead, kind: "contract", name: "חוזה", path: "events/" + lead + "/c0.pdf" } });
+  if (!aradPrices) assert.match(c.error, /הרשאת מחירים/); // חוזה / הצעה / קבלה: רק עם הרשאת מחירים
+  assert.ok(call({ action: "upsert", token: arad, table: "files", row: { id: "F1", lead_id: lead, kind: "other", name: "חוזה", path: "events/" + lead + "/abc-file.pdf", uploaded_by: "x" } }).ok);
   let f = ctx.readTable_("files").find((x) => x.id === "F1");
   assert.equal(f.uploaded_by, "arad");
   call({ action: "upsert", token: arad, table: "files", row: { ...f, name: "חוזה חתום", path: "events/" + lead + "/other.pdf" } });

@@ -184,9 +184,15 @@ function login_(staffId, pin, remember) {
 
 /** כללי שורת מסמך (חייב להתאים ל-checkFileRow ב-src/lib/files.ts) */
 var FILE_PATH = /^(events|suppliers)\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9._-]{1,200}$/;
+/** חוזה / הצעת מחיר / קבלה: רק עם הרשאת מחירים (או מנהל). חיבור ה-AI: אף פעם לא קבצים (חייב להתאים ל-access.ts) */
+var SENSITIVE_FILE = { contract: 1, quote: 1, receipt: 1 };
+function fileAllowed_(me, kind) {
+  if (!me || me.ai) return false;
+  return !SENSITIVE_FILE[String(kind || "other")] || me.role === "admin" || can_(me, "prices");
+}
 function checkFileRow_(r) {
   if (!String(r.name || "").trim() || String(r.name).length > 120) return "חסר שם למסמך";
-  if (["contract", "quote", "other"].indexOf(String(r.kind)) < 0) return "סוג מסמך לא תקין";
+  if (["contract", "quote", "receipt", "other"].indexOf(String(r.kind)) < 0) return "סוג מסמך לא תקין";
   if (!!r.lead_id === !!r.supplier_id) return "מסמך שייך לאירוע או לספק";
   var path = r.path ? String(r.path) : "", url = r.url ? String(r.url) : "";
   if (!path && !url) return "חסר קובץ או קישור";
@@ -362,6 +368,7 @@ function loadAll_(me) {
   var prices = can_(me, "prices"), finance = prices, costs = !!me.am, out = {};
   Object.keys(TABLES).forEach(function (t) {
     if (t === "tombstones") return; // פנימי לשרת
+    if (t === "files") return (out[t] = readTable_(t).filter(function (f) { return fileAllowed_(me, f.kind); }));
     if (FINANCE[t] && !finance) return (out[t] = []);
     if (VAULT[t] && !(can_(me, "vault") && costs)) return (out[t] = []);
     var rows = readTable_(t);
@@ -507,6 +514,7 @@ function upsert_(me, table, input, base) {
     row.rev = nextGuestRev_(prev, input.rev); // הזוג ערך בינתיים = לא דורסים
   }
   if (table === "files") {
+    if (!fileAllowed_(me, row.kind) || (prev && !fileAllowed_(me, prev.kind))) throw err_("חוזים, הצעות מחיר וקבלות: רק עם הרשאת מחירים");
     // מסמך קיים: השייכות והנתיב נשארים כמו שנשמרו (לא עובר לאירוע / ספק אחר, גם עם נתיב "מתאים")
     if (prev) { row.lead_id = prev.lead_id || ""; row.supplier_id = prev.supplier_id || ""; row.path = prev.path || ""; }
     var bad = checkFileRow_(row);
@@ -559,6 +567,7 @@ function remove_(me, table, id) {
     tombstone_("guests", id, me);
     return;
   }
+  if (table === "files" && !fileAllowed_(me, (findRow_("files", id) || {}).kind)) throw err_("אין הרשאה למחוק");
   if (table === "files" && !can_(me, "delete")) {
     var f0 = findRow_("files", id);
     if (!f0 || f0.uploaded_by !== me.id) throw err_("אין הרשאה למחוק"); // מי שהעלה יכול למחוק

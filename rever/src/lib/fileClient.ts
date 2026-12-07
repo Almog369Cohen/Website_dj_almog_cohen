@@ -9,8 +9,8 @@ const MIME: Record<string, string> = { heic: "image/heic", heif: "image/heif", j
 export const mimeByName = (name: string) => MIME[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
 
 /** מעלה קובץ ל-Storage דרך כתובת חתומה מ-rever-api, ומחזיר את הנתיב לשמירה בשורת המסמך */
-export async function uploadFile(file: File, owner: { lead_id?: string; supplier_id?: string }): Promise<string> {
-  const r = await sheetsCall<{ upload_url?: string; path?: string; error?: string }>("file_upload_url", { ...owner, name: file.name, size: file.size });
+export async function uploadFile(file: File, owner: { lead_id?: string; supplier_id?: string }, kind: string = "other"): Promise<string> {
+  const r = await sheetsCall<{ upload_url?: string; path?: string; error?: string }>("file_upload_url", { ...owner, name: file.name, size: file.size, kind });
   if (!r.upload_url || !r.path) throw new Error(r.error || "לא הצלחתי להתחיל העלאה");
   const body = new FormData();
   body.append("cacheControl", "3600");

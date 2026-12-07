@@ -139,6 +139,10 @@ export async function readAll(me: Member): Promise<DB> {
       if (t === "leads" && !prices) rows = rows.map(({ price: _p, money_items: _i, money_plan: _m, ...r }) => r);
       // מחירים בלי כספים: המחיר והשורות, בלי עלויות ובלי תוכנית התשלומים (מה ששולם / נותר)
       if (t === "leads" && prices && !finance) rows = rows.map(({ money_plan: _m, ...r }) => ({ ...r, money_items: stripItemCosts(r.money_items) }));
+      if (t === "files") {
+        const { fileAllowed } = await import("../files");
+        rows = rows.filter((r) => fileAllowed(me, memberCan(me, "prices"), r.kind));
+      }
       if (t === "activities" && !finance) rows = rows.filter((r) => r.kind !== "payment");
       if (t === "activities" && !prices) rows = rows.map((r) => ({ ...r, text: maskMoney(String(r.text)) }));
       if (t === "settings" && me.role !== "admin") rows = rows.map(({ make_webhook_url: _w, ...r }) => r);
@@ -314,8 +318,9 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     }
   }
   if (table === "files") {
-    const { checkFileRow } = await import("../files");
-    const { data } = await db.from("files").select("uploaded_by,created_at,path,lead_id,supplier_id").eq("id", row.id).maybeSingle();
+    const { checkFileRow, fileAllowed } = await import("../files");
+    const { data } = await db.from("files").select("uploaded_by,created_at,path,lead_id,supplier_id,kind").eq("id", row.id).maybeSingle();
+    if (!fileAllowed(me, memberCan(me, "prices"), row.kind) || (data && !fileAllowed(me, memberCan(me, "prices"), data.kind))) throw new Forbidden("חוזים, הצעות מחיר וקבלות: רק עם הרשאת מחירים");
     // מסמך קיים: השייכות והנתיב נשארים כמו שנשמרו (לא עובר לאירוע / ספק אחר, גם עם נתיב "מתאים")
     if (data) Object.assign(row, { lead_id: data.lead_id ?? null, supplier_id: data.supplier_id ?? null, path: data.path ?? null });
     if (data && only) only.delete("lead_id"), only.delete("supplier_id");
@@ -406,6 +411,11 @@ export async function deleteRow(me: Member, table: Table, id: string) {
     if (error) throw dbError(error);
     await tombstone("guests", id, me.id);
     return;
+  }
+  if (table === "files") {
+    const { fileAllowed } = await import("../files");
+    const { data } = await adminDb().from("files").select("kind").eq("id", id).maybeSingle();
+    if (data && !fileAllowed(me, memberCan(me, "prices"), data.kind)) throw new Forbidden("אין הרשאה למחוק");
   }
   if (table === "files" && !memberCan(me, "delete")) {
     const { data } = await adminDb().from("files").select("uploaded_by").eq("id", id).maybeSingle();

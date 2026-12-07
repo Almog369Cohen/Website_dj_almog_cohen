@@ -334,8 +334,10 @@ export interface TeamTask { id: string; title: string; assignee?: string; due?: 
  * מסמך של אירוע (lead_id) או של ספק (supplier_id): קובץ שהועלה (path ב-Storage, דרך rever-api) או קישור (url).
  * כל הצוות רואה; הזוג לא מקבל קבצים בכלל. uploaded_by / created_at נקבעים בשרת.
  */
-export type FileKind = "contract" | "quote" | "other";
-export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה", quote: "הצעה", other: "אחר" };
+export type FileKind = "contract" | "quote" | "receipt" | "other";
+export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה", quote: "הצעה", receipt: "קבלה", other: "אחר" };
+/** חוזה / הצעת מחיר / קבלה: רק עם הרשאת מחירים (או מנהל) */
+export const SENSITIVE_FILE_KINDS: FileKind[] = ["contract", "quote", "receipt"];
 export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
 
 /** מוזמן לאירוע. הזוג מוסיף ועורך מהדף שלו; הצוות בלשונית "מוזמנים". added_by = "couple" או שם העובד */

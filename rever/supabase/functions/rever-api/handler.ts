@@ -16,6 +16,8 @@ export const ALLOWED_MIME = [
   "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ];
 const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
+/** העלאות לעובד לדקה */
+export const UPLOADS_PER_MIN = 20;
 /** פעולות שמירה של עובד שהשרת מנסה שוב בעצמו בהתנגשות (טוען מחדש וממזג) לפני שמחזיר conflict למסך */
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
@@ -302,13 +304,21 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
    * הורדה: לפי מזהה שורה ב-files, כתובת חתומה ל-5 דקות.
    */
   async function fileAction(body: Record<string, unknown>, store: Store): Promise<Record<string, unknown>> {
+    let me: Row;
     try {
-      rt.invoke(store, "auth_", [body.token]);
+      me = rt.invoke(store, "auth_", [body.token]).result as Row;
     } catch (e) {
       const x = e as { message: string; code?: string };
       return { error: x.message, code: x.code ?? "auth" };
     }
+    if (me.ai) return { error: "לא זמין בחיבור ה-AI" };
+    const allowedKind = (kind: unknown) => rt.invoke(store, "fileAllowed_", [me, kind]).result === true;
     if (body.action === "file_upload_url") {
+      const kind = typeof body.kind === "string" ? body.kind : "other";
+      if (!allowedKind(kind)) return { error: "חוזים, הצעות מחיר וקבלות: רק עם הרשאת מחירים" };
+      // מגבלת העלאות לעובד: 20 בדקה (תקלה במונה = נחסם, כי זו פעולה שמייצרת כתובות חתומות)
+      const { data: okUp, error: eUp } = await db.rpc("rever_hit", { p_key: `upload:${String(me.id)}:${Math.floor(Date.now() / 60000)}`, p_limit: UPLOADS_PER_MIN });
+      if (eUp || okUp === false) return { error: "יותר מדי העלאות כרגע. נסו שוב בעוד דקה" };
       const lead = typeof body.lead_id === "string" ? body.lead_id : "", sup = typeof body.supplier_id === "string" ? body.supplier_id : "";
       if (!!lead === !!sup) return { error: "מסמך שייך לאירוע או לספק" };
       if (lead && !store.tables.leads.some((l) => l.id === lead)) return { error: "האירוע לא נמצא" };
@@ -321,7 +331,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       return { upload_url: up.signedUrl, path };
     }
     const f = store.tables.files.find((x) => x.id === body.file_id);
-    if (!f || !f.path) return { error: "הקובץ לא נמצא" };
+    if (!f || !f.path || !allowedKind(f.kind)) return { error: "הקובץ לא נמצא" };
     const { data, error } = await db.storage.from(BUCKET).createSignedUrl(String(f.path), 300, { download: String(f.name ?? "file") });
     if (error) throw new Error(`storage: ${error.message}`);
     return { url: data.signedUrl };
