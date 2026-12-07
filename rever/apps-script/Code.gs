@@ -36,7 +36,8 @@ var TABLES = {
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"]]],
-  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"]]]
+  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"]]],
+  tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
 };
 var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, row_rev: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1 };
@@ -360,6 +361,7 @@ function publicStaff_() {
 function loadAll_(me) {
   var prices = can_(me, "prices"), finance = prices, costs = !!me.am, out = {};
   Object.keys(TABLES).forEach(function (t) {
+    if (t === "tombstones") return; // פנימי לשרת
     if (FINANCE[t] && !finance) return (out[t] = []);
     if (VAULT[t] && !(can_(me, "vault") && costs)) return (out[t] = []);
     var rows = readTable_(t);
@@ -451,7 +453,7 @@ function merge3_(base, mine, theirs) {
 function changedKeys_(row, base) { return Object.keys(row).filter(function (k) { return k !== "id" && normVal_(row[k]) !== normVal_(base[k]); }); }
 
 function upsert_(me, table, input, base) {
-  if (!TABLES[table]) throw err_("טבלה לא קיימת");
+  if (!TABLES[table] || table === "tombstones") throw err_("טבלה לא קיימת");
   if (!input || typeof input.id !== "string" || !input.id) throw err_("חסר מזהה");
   if (FINANCE[table] && !can_(me, "finance")) throw err_("אין הרשאת כספים");
   if (VAULT[table] && !(can_(me, "vault") && me.am)) throw err_("הכספת: צריך מצב מנהל פתוח");
@@ -461,6 +463,8 @@ function upsert_(me, table, input, base) {
   var row = {};
   TABLES[table][1].forEach(function (c) { var k = c[0]; if (!PRIVATE_MEMBER[k]) row[k] = input[k] === undefined ? "" : input[k]; });
   var prev = findRow_(table, input.id), clashed = false;
+  // נמחק (אולי במכשיר אחר) ועכשיו מגיעה שמירה ישנה מהתור: לא יוצרים אותו מחדש
+  if (!prev && TOMB[table] && findRow_("tombstones", table + ":" + input.id)) throw err_("הפריט נמחק (אולי במכשיר אחר). השינוי לא נשמר", "gone");
   // ליד / אירוע בלי בסיס (גרסה ישנה של המסך): כאילו בסיס ריק = מיזוג, לא דריסה של מה שמישהו אחר שמר (חייב להתאים ל-access.ts)
   if ((table === "leads" || table === "event_plans") && (!base || typeof base !== "object")) base = { id: input.id };
   if (prev && base && typeof base === "object") {
@@ -545,13 +549,14 @@ function upsert_(me, table, input, base) {
 }
 
 function remove_(me, table, id) {
-  if (!TABLES[table]) throw err_("טבלה לא קיימת");
+  if (!TABLES[table] || table === "tombstones") throw err_("טבלה לא קיימת");
   if (table === "activities" && me.role !== "admin") throw err_("רק מנהלים מוחקים מההיסטוריה");
   if (table === "guests") {
     // מחיקת מוזמן: עם הרשאת מחיקה, או מי שהוסיף אותו (חייב להתאים ל-deleteRow ב-access.ts)
     var g0 = findRow_("guests", id);
     if (!g0 || !(can_(me, "delete") || g0.added_by === me.name)) throw err_("אין הרשאה למחוק");
     deleteRow_("guests", id);
+    tombstone_("guests", id, me);
     return;
   }
   if (table === "files" && !can_(me, "delete")) {
@@ -564,6 +569,7 @@ function remove_(me, table, id) {
     var t0 = findRow_("tasks", id);
     if (!t0 || t0.created_by !== me.id) throw err_("אין הרשאה למחוק"); // מי שיצר משימה יכול למחוק אותה
     deleteRow_("tasks", id);
+    tombstone_("tasks", id, me);
     return;
   }
   var ok = table === "templates" ? can_(me, "templates")
@@ -580,6 +586,16 @@ function remove_(me, table, id) {
     if (admins.length <= 1 && admins[0] && admins[0].id === id) throw err_("חייב להישאר מנהל אחד");
   }
   deleteRow_(table, id);
+  if (TOMB[table]) tombstone_(table, id, me);
+}
+
+/* ───────────── מחיקות: "מצבה" לכל שורה שנמחקה, כדי ששמירה ישנה (תור / מכשיר אחר) לא תיצור אותה מחדש ───────────── */
+var TOMB = { tasks: 1, calendar_items: 1, suppliers: 1, payments: 1, guests: 1 };
+var TOMB_DAYS = 90;
+function tombstone_(table, id, me) {
+  var now = new Date();
+  writeRow_("tombstones", { id: table + ":" + id, tbl: table, row_id: String(id), at: now.toISOString(), by: me && me.id ? me.id : "couple" });
+  if (Math.random() < 0.02) readTable_("tombstones").forEach(function (x) { if (now - new Date(x.at) > TOMB_DAYS * 864e5) deleteRow_("tombstones", x.id); });
 }
 
 /* ───────────── היסטוריה: הוספה בלבד. מי ומתי קובע השרת; סוגים מרשימה; עריכה ומחיקה: מנהלים בלבד ───────────── */
@@ -973,11 +989,15 @@ function saveGuestBatch_(leadId, req, addedBy) {
   var all = readTable_("guests"), existing = all.filter(function (g) { return g.lead_id === leadId; });
   var r = applyGuestBatch_(existing, all, leadId, req, new Date().toISOString(), addedBy);
   var known = {}; existing.forEach(function (g) { known[g.id] = 1; });
+  // מוזמן שנמחק ועכשיו מגיעה עליו שמירה ישנה (מכשיר אחר / תור): לא חוזר
+  var dead = {}; readTable_("tombstones").forEach(function (x) { if (x.tbl === "guests") dead[x.row_id] = 1; });
+  var gone = 0;
+  r.upserts = r.upserts.filter(function (g) { if (!known[g.id] && dead[g.id]) { gone++; return false; } return true; });
   var fresh = r.upserts.filter(function (g) { return !known[g.id]; });
   r.upserts.filter(function (g) { return known[g.id]; }).forEach(function (g) { writeRow_("guests", g); });
   if (fresh.length) appendRows_("guests", fresh);
-  r.deletes.forEach(function (id) { deleteRow_("guests", id); });
-  return { ok: true, count: existing.length + fresh.length - r.deletes.length };
+  r.deletes.forEach(function (id) { deleteRow_("guests", id); tombstone_("guests", id, addedBy === "couple" ? null : { id: addedBy }); });
+  return { ok: true, count: existing.length + fresh.length - r.deletes.length, gone: gone };
 }
 
 /* ───── המשימות של הזוג: ולידציה ושמירה (חייב להתאים ל-src/lib/tasks.ts + portal.ts) ───── */

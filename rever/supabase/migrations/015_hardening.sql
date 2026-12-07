@@ -1,2 +1,14 @@
 -- 015: הקשחה (סבב יועצים). idempotent. כל פונקציה עם search_path קבוע (לא תלוי במי שקורא)
 alter function rever_hit(text, integer) set search_path = public;
+
+-- מחיקות: "מצבה" לכל שורה שנמחקה (משימות, יומן, ספקים בקטלוג, תשלומים, מוזמנים), כדי ששמירה ישנה מתור לא מכשיר אחר לא תחזיר אותה. 90 יום
+create table if not exists tombstones (
+  id text primary key,  -- "<table>:<row id>"
+  tbl text not null,
+  row_id text not null,
+  at timestamptz not null default now(),
+  by text
+);
+create index if not exists tombstones_at on tombstones(at);
+alter table tombstones enable row level security;
+revoke all on tombstones from anon, authenticated;

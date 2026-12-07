@@ -155,6 +155,8 @@ export async function readAll(me: Member): Promise<DB> {
 
 import { dbError, DbUserError } from "../pgError";
 export class Forbidden extends Error {}
+/** נמחק (מצבה): שמירה ישנה לא מחזירה אותו */
+export class Gone extends Forbidden {}
 const GUEST_CONFLICT_MSG = "המוזמן עודכן בינתיים על ידי מישהו אחר. טענו את הגרסה החדשה, בדקו ונסו שוב";
 
 /**
@@ -239,6 +241,10 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   for (const [k, v] of Object.entries(row)) {
     const lim = TEXT_LIMITS[k] ?? 200000;
     if (typeof v === "string" && v.length > lim) throw new Forbidden(`טקסט ארוך מדי (עד ${lim.toLocaleString("en-US")} תווים)`);
+  }
+  if (TOMB.includes(table)) {
+    const { data: cur } = await db.from(table).select("id").eq("id", row.id).maybeSingle();
+    if (!cur && (await isTombstoned(table, String(row.id)))) throw new Gone("הפריט נמחק (אולי במכשיר אחר). השינוי לא נשמר");
   }
   if (FINANCE.includes(table) && !memberCan(me, "admin_mode")) throw new Forbidden("אין הרשאת כספים");
   if (ADMIN_ONLY.includes(table) && me.role !== "admin") throw new Forbidden("רק מנהלים");
@@ -379,6 +385,18 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   return { notice };
 }
 
+/** מחיקות: "מצבה" כדי ששמירה ישנה (תור / מכשיר אחר) לא תחזיר את השורה (חייב להתאים ל-tombstone_ ב-Code.gs) */
+const TOMB = ["tasks", "calendar_items", "suppliers", "payments", "guests"];
+async function tombstone(table: string, id: string, by: string) {
+  const { error } = await adminDb().from("tombstones").upsert({ id: `${table}:${id}`, tbl: table, row_id: id, at: new Date().toISOString(), by }, { onConflict: "id" });
+  if (error) throw dbError(error);
+}
+async function isTombstoned(table: string, id: string) {
+  if (!TOMB.includes(table)) return false;
+  const { data } = await adminDb().from("tombstones").select("id").eq("id", `${table}:${id}`).maybeSingle();
+  return !!data;
+}
+
 export async function deleteRow(me: Member, table: Table, id: string) {
   if (table === "guests") {
     // מחיקת מוזמן: עם הרשאת מחיקה, או מי שהוסיף אותו (חייב להתאים ל-remove_ ב-Code.gs)
@@ -386,6 +404,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
     if (!g0 || !(memberCan(me, "delete") || g0.added_by === me.name)) throw new Forbidden("אין הרשאה למחוק");
     const { error } = await adminDb().from("guests").delete().eq("id", id);
     if (error) throw dbError(error);
+    await tombstone("guests", id, me.id);
     return;
   }
   if (table === "files" && !memberCan(me, "delete")) {
@@ -401,6 +420,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
     if (data?.created_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
     const { error } = await adminDb().from("tasks").delete().eq("id", id);
     if (error) throw dbError(error);
+    await tombstone("tasks", id, me.id);
     return;
   }
   const ok =
@@ -428,6 +448,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
   }
   const { error } = await adminDb().from(table).delete().eq("id", id);
   if (error) throw dbError(error);
+  if (TOMB.includes(table)) await tombstone(table, id, me.id);
 }
 
 /* ───────────── הלקוח (הזוג) ───────────── */
@@ -581,7 +602,14 @@ async function saveGuestBatch(leadId: string, input: { upserts?: unknown; delete
     throw new Forbidden((e as Error).message);
   }
   const known = new Map((mine ?? []).map((m) => [String(m.id), Number(m.rev) || 0]));
-  const fresh = r.upserts.filter((g) => !known.has(g.id));
+  // מוזמן שנמחק ועכשיו מגיעה עליו שמירה ישנה: לא חוזר
+  const newIds = r.upserts.filter((g) => !known.has(g.id)).map((g) => "guests:" + g.id);
+  const dead = new Set<string>();
+  for (let i = 0; i < newIds.length; i += 500) {
+    const { data } = await db.from("tombstones").select("row_id").in("id", newIds.slice(i, i + 500));
+    for (const x of data ?? []) dead.add(String(x.row_id));
+  }
+  const fresh = r.upserts.filter((g) => !known.has(g.id) && !dead.has(g.id));
   for (let i = 0; i < fresh.length; i += 500) {
     const { error } = await db.from("guests").insert(fresh.slice(i, i + 500));
     if (error) throw dbError(error);
@@ -592,8 +620,11 @@ async function saveGuestBatch(leadId: string, input: { upserts?: unknown; delete
     if (error) throw dbError(error);
     if (!data?.length) throw new Conflict(GUEST_CONFLICT_MSG);
   }
-  for (const id of r.deletes) await db.from("guests").delete().eq("id", id).eq("lead_id", leadId);
-  return { ok: true, count: known.size + fresh.length - r.deletes.length };
+  for (const id of r.deletes) {
+    await db.from("guests").delete().eq("id", id).eq("lead_id", leadId);
+    await tombstone("guests", id, addedBy);
+  }
+  return { ok: true, count: known.size + fresh.length - r.deletes.length, gone: dead.size };
 }
 
 /** הדף של הזוג (אחרי כניסה). רושם צפייה. */

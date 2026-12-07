@@ -922,4 +922,30 @@ ok("היסטוריה: הוספה בלבד; מי ומתי קובע השרת; סו
   assert.deepEqual([b.text, b.by, b.at], ["תוקן ע״י מנהל", noaId, a.at]); // מי ומתי נשארים
   assert.ok(call({ action: "remove", token: gal, table: "activities", id: "act-h1" }).ok);
 });
+ok("מחיקה = מצבה: שמירה ישנה מהתור (משימה, יומן, ספק בקטלוג, מוזמן) לא מחזירה שורה שנמחקה; מצבות לא נשלחות ולא נערכות", () => {
+  const lead = ctx.readTable_("leads")[0].id;
+  const T = { id: "tk-gone", title: "למחוק", status: "open", lead_id: lead };
+  assert.ok(call({ action: "upsert", token: gal, table: "tasks", row: T }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "tasks", id: "tk-gone" }).ok);
+  const r1 = call({ action: "upsert", token: gal, table: "tasks", row: { ...T, title: "עריכה מהתור" } });
+  assert.equal(r1.code, "gone");
+  assert.ok(!ctx.readTable_("tasks").some((x) => x.id === "tk-gone"));
+  assert.ok(call({ action: "upsert", token: gal, table: "calendar_items", row: { id: "ci-gone", kind: "meeting", title: "x", start: "2027-01-01T10:00:00.000Z" } }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "calendar_items", id: "ci-gone" }).ok);
+  assert.equal(call({ action: "upsert", token: gal, table: "calendar_items", row: { id: "ci-gone", kind: "meeting", title: "y", start: "2027-01-01T10:00:00.000Z" } }).code, "gone");
+  assert.ok(call({ action: "upsert", token: gal, table: "suppliers", row: { id: "sp-gone", category: "dj", name: "x", active: true } }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "suppliers", id: "sp-gone" }).ok);
+  assert.equal(call({ action: "upsert", token: gal, table: "suppliers", row: { id: "sp-gone", category: "dj", name: "x", active: true } }).code, "gone");
+  // מוזמנים באצווה: המחוק לא חוזר, השאר נשמר
+  assert.ok(call({ action: "guests_save", token: gal, lead_id: lead, upserts: [{ id: "gg-1", name: "א", count: 1, rsvp: "pending" }, { id: "gg-2", name: "ב", count: 1, rsvp: "pending" }], deletes: [] }).ok);
+  assert.ok(call({ action: "guests_save", token: gal, lead_id: lead, upserts: [], deletes: ["gg-1"] }).ok);
+  const r2 = call({ action: "guests_save", token: gal, lead_id: lead, upserts: [{ id: "gg-1", name: "א (ישן)", count: 1, rsvp: "pending" }, { id: "gg-3", name: "ג", count: 1, rsvp: "pending" }], deletes: [] });
+  assert.equal(r2.gone, 1);
+  const ids = ctx.readTable_("guests").filter((g) => g.lead_id === lead).map((g) => g.id);
+  assert.ok(!ids.includes("gg-1") && ids.includes("gg-3"));
+  // המצבות: לא בטעינה, ואי אפשר לגעת בהן
+  assert.equal(call({ action: "load", token: gal }).db.tombstones, undefined);
+  assert.match(call({ action: "upsert", token: gal, table: "tombstones", row: { id: "tasks:tk-gone" } }).error, /טבלה לא קיימת/);
+  assert.match(call({ action: "remove", token: gal, table: "tombstones", id: "tasks:tk-gone" }).error, /טבלה לא קיימת/);
+});
 console.log(`\nכל ${n} בדיקות השרת ${EDGE ? (process.env.REVER_DEPLOY === "1" ? "ב-Supabase Edge (Code.gs כמו שנפרס)" : "ב-Supabase Edge (Code.gs)") : "בגוגל שיטס"} עברו`);

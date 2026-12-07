@@ -262,6 +262,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setTimeout(() => unsent.current.has(key) && enqueue(key), Math.min(30000, 1500 * 2 ** Math.min(u.tries, 5)) * (0.7 + Math.random() * 0.6));
           return false;
         }
+        if (code === "gone") {
+          // נמחק בינתיים (במכשיר אחר): השמירה הישנה לא מחזירה אותו. יורד מהתור, עם הסבר
+          unsent.current.delete(key);
+          persistOutbox();
+          toast("הפריט נמחק בינתיים (אולי במכשיר אחר), לכן השינוי לא נשמר");
+          load();
+          return false;
+        }
         if (code !== "rejected") {
           // השרת דחה (הרשאה / ערך לא תקין): נשאר באדום עם הסבר, עד "נסה שוב" או "בטל"
           unsent.current.set(key, { ...u, error: e instanceof Error ? e.message : String(e) });
@@ -270,7 +278,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [sendUnsent, persistOutbox],
+    [sendUnsent, persistOutbox, toast, load],
   );
 
   const refreshCard = useCallback(async (id: string): Promise<CardLoad | null> => {
