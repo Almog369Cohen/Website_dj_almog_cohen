@@ -97,6 +97,8 @@ export interface MoneyItem {
   cost_paid?: MoneyPaid;
   /** הערה פנימית לשורה (למשל "פרטים" מתיק האירוע). לא נשלחת לזוג */
   note?: string;
+  /** הכנה (P2, עוד לא בשימוש): מע"מ לשורה. חסר = כולל מע"מ, כמו היום. ראו src/lib/moneyV2.ts */
+  vat?: "incl" | "excl" | "none";
 }
 export type PayMethod = "transfer" | "cash" | "check" | "bit" | "credit" | "other";
 export const PAY_METHODS: Record<PayMethod, string> = { transfer: "העברה", cash: "מזומן", check: "צ׳ק", bit: "ביט", credit: "אשראי", other: "אחר" };
