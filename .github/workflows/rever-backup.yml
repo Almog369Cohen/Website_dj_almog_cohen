@@ -1,0 +1,94 @@
+# גיבוי לילי של מסד רבר (Supabase Postgres). כבוי עד שמגדירים:
+#   Settings → Secrets and variables → Actions:
+#     secret   REVER_DB_URL            מחרוזת חיבור ל-Postgres (Supabase → Connect → Session pooler, עם הסיסמה)
+#     secret   REVER_BACKUP_PASSPHRASE  סיסמה ארוכה להצפנת הגיבוי (שומרים גם מחוץ ל-GitHub! בלעדיה אי אפשר לשחזר)
+#     variable REVER_BACKUP_ENABLED     true
+# הריפו ציבורי: הגיבוי עולה רק מוצפן (AES-256), ולעולם לא מודפס ללוג.
+# כל לילה הגיבוי גם משוחזר למסד זמני בתוך הריצה ונבדק, כדי לדעת שהוא באמת עובד.
+# שחזור: rever/scripts/restore.md
+name: rever-backup
+
+on:
+  schedule:
+    - cron: "17 1 * * *" # 01:17 UTC (03:17/04:17 בישראל)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rever-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: ${{ vars.REVER_BACKUP_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      verify:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: verify
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_URL: ${{ secrets.REVER_DB_URL }}
+      PASS: ${{ secrets.REVER_BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check secrets
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then echo "::error::חסר REVER_DB_URL או REVER_BACKUP_PASSPHRASE"; exit 1; fi
+          if [ "${#PASS}" -lt 20 ]; then echo "::error::REVER_BACKUP_PASSPHRASE קצרה מדי (לפחות 20 תווים)"; exit 1; fi
+
+      - name: Dump (schema public + storage metadata)
+        run: |
+          set -euo pipefail
+          umask 077
+          STAMP=$(date -u +%Y-%m-%dT%H%MZ)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          # pg_dump בגרסה של השרת (Supabase): מתוך image רשמי, בלי להתקין
+          docker run --rm --network host -e DB_URL postgres:17 \
+            sh -c 'pg_dump "$DB_URL" --format=custom --no-owner --no-privileges --schema=public --compress=6' > db.dump
+          # רשימת הקבצים ב-Storage (לא הקבצים עצמם): מה היה קיים, לשחזור ידני אם צריך
+          cat > manifest.sql <<'SQL'
+          select coalesce(json_agg(json_build_object('bucket', bucket_id, 'name', name, 'size', (metadata->>'size')::bigint, 'updated', updated_at)), '[]') from storage.objects;
+          SQL
+          docker run --rm --network host -e DB_URL -v "$PWD:/w" postgres:17 sh -c 'psql "$DB_URL" -At -f /w/manifest.sql' > storage-manifest.json
+          test -s db.dump
+          ls -la db.dump storage-manifest.json
+
+      - name: Verify (restore into a temporary Postgres and count rows)
+        env:
+          VERIFY_URL: postgres://postgres:verify@localhost:5432/postgres
+        run: |
+          set -euo pipefail
+          # הגיבוי כולל את schema public עצמה: במסד חדש מוחקים את הריקה שלו קודם
+          docker run --rm --network host postgres:17 psql "$VERIFY_URL" -qc "drop schema if exists public cascade"
+          for r in anon authenticated service_role; do docker run --rm --network host postgres:17 psql "$VERIFY_URL" -qc "do \$\$ begin create role $r; exception when duplicate_object then null; end \$\$;"; done
+          docker run --rm --network host -v "$PWD:/w" postgres:17 pg_restore --no-owner --no-privileges --exit-on-error -d "$VERIFY_URL" /w/db.dump
+          docker run --rm --network host postgres:17 psql "$VERIFY_URL" -At -c \
+            "select 'leads=' || (select count(*) from leads) || ' event_plans=' || (select count(*) from event_plans) || ' guests=' || (select count(*) from guests) || ' members=' || (select count(*) from members)" | tee counts.txt
+          # מסד בלי אף עובד = משהו לא בסדר בגיבוי
+          grep -Eq 'members=[1-9]' counts.txt
+
+      - name: Encrypt
+        run: |
+          set -euo pipefail
+          umask 077
+          tar -cf "rever-$STAMP.tar" db.dump storage-manifest.json counts.txt
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+            -o "rever-$STAMP.tar.gpg" "rever-$STAMP.tar" 3<<<"$PASS"
+          shred -u db.dump "rever-$STAMP.tar" storage-manifest.json || rm -f db.dump "rever-$STAMP.tar" storage-manifest.json
+          sha256sum "rever-$STAMP.tar.gpg" | tee "rever-$STAMP.sha256"
+
+      - name: Upload (encrypted only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rever-backup-${{ env.STAMP }}
+          path: |
+            rever-${{ env.STAMP }}.tar.gpg
+            rever-${{ env.STAMP }}.sha256
+          retention-days: 30
+          if-no-files-found: error
