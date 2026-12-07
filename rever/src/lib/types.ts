@@ -73,6 +73,8 @@ export interface Lead {
   exp_fee_type?: "fixed" | "pct" | "pct_plus";
   exp_fee_value?: number;
   exp_fee_vat?: "incl" | "excl";
+  /** שורת "שכר הפקה" (רק "% בנוסף לעסקה") מוצגת לזוג בסכומים */
+  fee_show_client?: boolean;
 }
 export interface Contact { id: string; name: string; role?: string; phone?: string }
 /**

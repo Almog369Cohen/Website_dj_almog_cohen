@@ -139,6 +139,20 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
     assert.equal((await q(`select 1 from activities where id = 'pn2'`)).length, 0);
   });
 
+  await ok("P2: עובד עם מחירים בלי מצב מנהל רואה שכר '% בנוסף' (כדי שהסה\"כ זהה לכולם), לא אחוז רבר / צפוי / '% מהעסקה'; ולא יכול לשנות אותו", async () => {
+    assert.ok((await lead("F01", { price: 50000 })).ok);
+    assert.ok((await lead("F02", { price: 50000 })).ok);
+    await pg.query(`update leads set fee_type = 'pct_plus', fee_value = 10, fee_vat = 'excl', fee_show_client = true, rever_pct = 7, exp_fee_type = 'pct', exp_fee_value = 9 where id = 'F01'`);
+    await pg.query(`update leads set fee_type = 'pct', fee_value = 10, rever_pct = 7 where id = 'F02'`);
+    const l = await post({ action: "load", token: arad });
+    const f1 = l.db.leads.find((x: R) => x.id === "F01"), f2 = l.db.leads.find((x: R) => x.id === "F02");
+    assert.deepEqual([f1.fee_type, f1.fee_value, f1.fee_vat, f1.fee_show_client, f1.rever_pct, f1.exp_fee_type], ["pct_plus", 10, "excl", true, undefined, undefined]);
+    assert.deepEqual([f2.fee_type, f2.fee_value, f2.rever_pct], [undefined, undefined, undefined]);
+    const up = await post({ action: "upsert", token: arad, table: "leads", row: { ...f1, fee_value: 50, fee_show_client: false }, base: f1 });
+    assert.ok(up.ok, JSON.stringify(up));
+    assert.deepEqual(((r) => [Number(r.fee_value), r.fee_show_client])((await q(`select fee_value, fee_show_client from leads where id = 'F01'`))[0]), [10, true]);
+  });
+
   console.log(`כל ${n} בדיקות סל המחזור והאיחוד עברו`);
 })().catch((e) => {
   console.error("✗", e);

@@ -25,7 +25,7 @@ var PIN_ITER = 120000; // PBKDF2-SHA256
 
 /** טבלה → [שם הלשונית, [[מפתח, כותרת בעברית], ...]] */
 var TABLES = {
-  leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["archived_at", "בארכיון"], ["inquiry_at", "תאריך פניה"], ["handling_status", "סטאטוס טיפול"], ["call_notes", "הערות שיחה"], ["event_file_url", "לינק לתיק אירוע"], ["preferred_date", "תאריך מועדף"], ["guests_text", "כמות מוזמנים"], ["regions", "איזורים מועדפים לאולם"], ["location_types", "סוג לוקיישן מועדף"], ["guest_list_status", "עשו רשימת מוזמנים?"], ["liked_locations", "לוקיישנים ספציפיים שראיתי ואהבתי"], ["attractions", "אטרקציות שאני רוצה"], ["venue_closed", "סגרתם אולם"], ["venue_min", "מינימום אולם"], ["fb_status", "סטאטוס פייסבוק"], ["questionnaire_status", "שאלון"], ["khalif_notes", "הערות כליף"], ["rever_pct", "אחוז רבר"], ["fee_type", "שכר הפקה: סוג"], ["fee_value", "שכר הפקה: ערך"], ["fee_vat", "שכר הפקה: מעמ"], ["exp_fee_type", "שכר הפקה צפוי: סוג"], ["exp_fee_value", "שכר הפקה צפוי: ערך"], ["exp_fee_vat", "שכר הפקה צפוי: מעמ"], ["dup_suspect", "אולי כפול"], ["dup_ok", "סומנו כחתונות שונות"], ["deleted_at", "נמחק (סל מחזור)"], ["deleted_by", "נמחק על ידי"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"]]],
+  leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["archived_at", "בארכיון"], ["inquiry_at", "תאריך פניה"], ["handling_status", "סטאטוס טיפול"], ["call_notes", "הערות שיחה"], ["event_file_url", "לינק לתיק אירוע"], ["preferred_date", "תאריך מועדף"], ["guests_text", "כמות מוזמנים"], ["regions", "איזורים מועדפים לאולם"], ["location_types", "סוג לוקיישן מועדף"], ["guest_list_status", "עשו רשימת מוזמנים?"], ["liked_locations", "לוקיישנים ספציפיים שראיתי ואהבתי"], ["attractions", "אטרקציות שאני רוצה"], ["venue_closed", "סגרתם אולם"], ["venue_min", "מינימום אולם"], ["fb_status", "סטאטוס פייסבוק"], ["questionnaire_status", "שאלון"], ["khalif_notes", "הערות כליף"], ["rever_pct", "אחוז רבר"], ["fee_type", "שכר הפקה: סוג"], ["fee_value", "שכר הפקה: ערך"], ["fee_vat", "שכר הפקה: מעמ"], ["exp_fee_type", "שכר הפקה צפוי: סוג"], ["exp_fee_value", "שכר הפקה צפוי: ערך"], ["exp_fee_vat", "שכר הפקה צפוי: מעמ"], ["dup_suspect", "אולי כפול"], ["dup_ok", "סומנו כחתונות שונות"], ["deleted_at", "נמחק (סל מחזור)"], ["deleted_by", "נמחק על ידי"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"], ["fee_show_client", "שכר הפקה: להציג ללקוח"]]],
   activities: ["היסטוריה", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["text", "תיאור"], ["at", "מתי"], ["by", "מי"]]],
   calendar_items: ["יומן", [["id", "מזהה"], ["kind", "סוג"], ["title", "כותרת"], ["start", "מתי"], ["location", "מקום"], ["lead_id", "ליד"], ["ends_at", "עד"], ["cat", "קטגוריה"], ["gcal_id", "מזהה ביומן גוגל"], ["row_rev", "גרסת שורה"], ["source", "מקור"], ["all_day", "כל היום"], ["updated_at", "עודכן"]]],
   templates: ["תבניות", [["id", "מזהה"], ["name", "שם"], ["description", "מתי משתמשים"], ["body", "הודעה"], ["sort", "סדר"]]],
@@ -42,7 +42,7 @@ var TABLES = {
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
 };
 var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, tok_ver: 1, row_rev: 1 };
-var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1 };
+var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1, fee_show_client: 1 };
 // טבלאות עם גרסת שורה: שמירה במקביל = התנגשות שנשלחת שוב וממוזגת, לא דריסה (חייב להתאים ל-CAS_FIELDS ב-runtime.ts ול-access.ts)
 var VERSIONED = { leads: 1, event_plans: 1, tasks: 1, calendar_items: 1, suppliers: 1, payments: 1 };
 var PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
@@ -63,7 +63,23 @@ function staleAccess_(row, prev) {
 var FINANCE = { payments: 1, docs: 1 }; // תשלומי לקוחות: עם "מחירים"
 var VAULT = { expenses: 1 }; // הוצאות העסק (הכספת): "כספת" + מצב מנהל פתוח
 /** שכר הפקה ואחוז רבר: רק במצב מנהל (אסימון קצר אחרי הקלדת הקוד שוב). בלי האסימון לא נשלחים בכלל, גם לא למנהל */
-var FEE_FIELDS = ["rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat"];
+var FEE_FIELDS = ["rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat", "fee_show_client"];
+/** שכר הפקה "% בנוסף לעסקה" הוא חלק ממה שהזוג משלם: מי שרואה מחירים רואה אותו (כדי שהסה"כ יהיה זהה לכולם) */
+var FEE_CLIENT_FIELDS = ["fee_type", "fee_value", "fee_vat", "fee_show_client"];
+var FEE_ITEM_ID = "fee", FEE_ITEM_LABEL = "שכר הפקה";
+/**
+ * שורת "שכר הפקה" בסכומים (חייב להתאים ל-feeItem ב-src/lib/money.ts): רק שכר שנסגר מסוג "% בנוסף לעסקה".
+ * המחירים בשורות כוללים מע"מ, אז שכר שהוזן "לפני מע"מ" מומר לכולל. ללקוח: רק אם סומן fee_show_client
+ */
+function feeItem_(lead, vatRate) {
+  if (!lead || lead.fee_type !== "pct_plus") return null;
+  var v = Number(lead.fee_value) || 0, rate = Number(vatRate) || 18;
+  if (!v) return null;
+  var amount = Math.round(((Number(lead.price) || 0) * v) / 100);
+  if (!amount) return null;
+  var gross = lead.fee_vat === "excl" ? Math.round(amount * (1 + rate / 100)) : amount;
+  return { id: FEE_ITEM_ID, service: FEE_ITEM_LABEL, price: gross, show_client: lead.fee_show_client === true };
+}
 var PRIVATE_MEMBER = { pin_hash: 1, failed_attempts: 1, locked_until: 1, last_login: 1, login_seq: 1, pin_ver: 1, tok_ver: 1 };
 
 var DEFAULT_TEMPLATES = [
@@ -435,7 +451,7 @@ function loadAll_(me) {
     var rows = readTable_(t);
     if (t === "members") rows = rows.map(publicMember_);
     if (t === "leads" && !prices) rows.forEach(function (r) { delete r.price; delete r.money_items; delete r.money_plan; });
-    if (t === "leads" && !costs) rows.forEach(function (r) { FEE_FIELDS.forEach(function (k) { delete r[k]; }); });
+    if (t === "leads" && !costs) rows.forEach(function (r) { var keep = prices && r.fee_type === "pct_plus"; FEE_FIELDS.forEach(function (k) { if (!(keep && FEE_CLIENT_FIELDS.indexOf(k) >= 0)) delete r[k]; }); });
     // מחירים בלי כספים: המחיר והשורות, בלי עלויות ובלי תוכנית התשלומים
     if (t === "leads" && prices && !costs) rows.forEach(function (r) { r.money_items = stripItemCosts_(r.money_items); }); // בלי מצב מנהל: בלי עלות / שולם לספק
     if (t === "activities" && !finance) rows = rows.filter(function (r) { return r.kind !== "payment"; });
@@ -1368,19 +1384,22 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     var items = parse_(lead.money_items, []), mplan = parse_(lead.money_plan, []);
     if (!Array.isArray(items)) items = [];
     if (!Array.isArray(mplan)) mplan = [];
+    var base = items.length ? null : Number(lead.price) || 0; // בלי שורות: מחיר הליד (ושכר ההפקה נוסף עליו)
+    var fee = feeItem_(lead, settings.vat_rate);
+    if (fee) items = items.concat([fee]);
     // הסה"כ והיתרה רק מהשורות הגלויות (חייב להתאים ל-clientView ב-src/lib/portal.ts)
     // כלל אחד (חייב להתאים ל-isVisibleItem / isHiddenItem ב-money.ts): גלויה = לא כבויה ויש שם או מחיר; מוסתרת = כבויה ויש מחיר
     var visible = items.filter(function (i) { return i.show_client !== false && (String(i.service == null ? "" : i.service).trim() || (Number(i.price) || 0) !== 0); })
       .map(function (i) { var o = { service: String(i.service == null ? "" : i.service).trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0 }; payOf_(i, o); return o; });
-    var total = items.length ? visible.reduce(function (a, i) { return a + i.price; }, 0) : Number(lead.price) || 0;
+    var total = (base === null ? 0 : base) + visible.reduce(function (a, i) { return a + i.price; }, 0);
     var paid = mplan.reduce(function (a, p) { return a + (p.paid ? Number(p.paid.amount) || 0 : 0); }, 0);
     // חייב להתאים ל-planRevealsHidden ב-src/lib/money.ts: תוכנית שחושפת שורה מוסתרת = רק שמות ותאריכים
     var planned = mplan.reduce(function (a, p) { return a + (Number(p.amount) || 0); }, 0);
-    var reveals = mplan.length > 0 && items.some(function (i) { return i.show_client === false && (Number(i.price) || 0) !== 0; }) && Math.abs(planned - visible.reduce(function (a, i) { return a + i.price; }, 0)) > 0.5;
+    var reveals = mplan.length > 0 && items.some(function (i) { return i.show_client === false && (Number(i.price) || 0) !== 0; }) && Math.abs(planned - total) > 0.5;
     if (reveals) {
-      view.payments = { total: total, items: visible, plan: mplan.map(function (p) { return { name: p.name, due: p.due || undefined }; }), pending: true };
+      view.payments = { total: total, vat_included: true, items: visible, plan: mplan.map(function (p) { return { name: p.name, due: p.due || undefined }; }), pending: true };
     } else view.payments = {
-      total: total, paid: paid, balance: Math.max(0, total - paid),
+      total: total, vat_included: true, paid: paid, balance: Math.max(0, total - paid),
       items: visible,
       plan: mplan.map(function (p) { return { name: p.name, amount: Number(p.amount) || 0, due: p.due || undefined, paid: !!p.paid }; })
     };

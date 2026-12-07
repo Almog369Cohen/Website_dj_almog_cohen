@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useAdminMode } from "./AdminMode";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
-import { moneyOf, planRevealsHidden, todayIL } from "@/lib/money";
+import { FEE_ITEM_LABEL, VAT_NOTE, feeItem, moneyItems, moneyOf, planRevealsHidden, todayIL } from "@/lib/money";
 import { nis, shortDate, uid } from "@/lib/format";
 import { PAY_METHODS, type Lead, type MoneyItem, type MoneyPaid, type MoneyPay, type PayMethod } from "@/lib/types";
 
@@ -14,26 +14,30 @@ import { PAY_METHODS, type Lead, type MoneyItem, type MoneyPaid, type MoneyPay, 
  * רישום בלבד (בלי סליקה ובלי הנהלת חשבונות). מסך "כספים" מסכם את כל הכרטיסים.
  */
 export function MoneyPanel({ l }: { l: Lead }) {
-  const { updateLead, log, can, toast } = useStore();
-  const m = moneyOf(l);
+  const { updateLead, log, can, toast, db } = useStore();
+  const vat = Number(db.settings[0]?.vat_rate) || 18;
+  const m = moneyOf(l, undefined, vat);
+  // השורות שעורכים (שורת שכר ההפקה מחושבת מהליד, לא נשמרת בשורות)
+  const own = moneyItems(l);
+  const fee = feeItem(l, vat);
   const cards = useCardLabels<HTMLDivElement>();
   const [paying, setPaying] = useState<MoneyPay | null>(null);
   const [payingCost, setPayingCost] = useState<MoneyItem | null>(null);
-  const totalCost = m.items.reduce((s, i) => s + (Number(i.cost) || 0), 0);
+  const totalCost = own.reduce((s, i) => s + (Number(i.cost) || 0), 0);
   const today = todayIL();
   const canMark = can("prices"); // מקדמה, נותר, מועד, שיטה ותוכנית התשלומים: עם "מחירים"
   const am = useAdminMode(); // עלות, שולם לספק ורווח: רק במצב מנהל פתוח
   const showCost = am.on;
-  const deposits = m.items.reduce((s, i) => s + (Number(i.deposit) || 0), 0);
+  const deposits = own.reduce((s, i) => s + (Number(i.deposit) || 0), 0);
 
   const saveItems = (items: MoneyItem[]) => {
     const total = items.reduce((s, i) => s + (Number(i.price) || 0), 0);
     return updateLead(l, { money_items: items.length ? JSON.stringify(items) : undefined, price: items.length ? total : l.price });
   };
   const savePlan = (plan: MoneyPay[]) => updateLead(l, { money_plan: plan.length ? JSON.stringify(plan) : undefined });
-  const setItem = (id: string, p: Partial<MoneyItem>) => saveItems(m.items.map((i) => (i.id === id ? { ...i, ...p } : i)));
+  const setItem = (id: string, p: Partial<MoneyItem>) => saveItems(own.map((i) => (i.id === id ? { ...i, ...p } : i)));
   const setPay = (id: string, p: Partial<MoneyPay>) => savePlan(m.plan.map((x) => (x.id === id ? { ...x, ...p } : x)));
-  const suppliers = [...new Set(m.items.map((i) => i.supplier).filter(Boolean))] as string[];
+  const suppliers = [...new Set(own.map((i) => i.supplier).filter(Boolean))] as string[];
 
   return (
     <div className="money-panel" ref={cards}>
@@ -41,6 +45,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
         <div>
           <small>סה״כ ללקוח</small>
           <b>{nis(m.total)}</b>
+          <small className="muted">{VAT_NOTE}</small>
         </div>
         {canMark && (
           <>
@@ -83,7 +88,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
               </tr>
             </thead>
             <tbody>
-              {m.items.map((i) => {
+              {own.map((i) => {
                 const remaining = Math.max(0, (Number(i.price) || 0) - (Number(i.deposit) || 0));
                 return (
                   <tr key={i.id}>
@@ -182,19 +187,38 @@ export function MoneyPanel({ l }: { l: Lead }) {
                       <td className="am-col num">{i.cost ? <span style={{ color: (Number(i.price) || 0) - i.cost >= 0 ? "var(--green)" : "var(--red)" }}>{nis((Number(i.price) || 0) - i.cost)}</span> : "—"}</td>
                     )}
                     <td>
-                      <button className="muted" aria-label={`הסרת ${i.service}`} onClick={() => saveItems(m.items.filter((x) => x.id !== i.id))}>
+                      <button className="muted" aria-label={`הסרת ${i.service}`} onClick={() => saveItems(own.filter((x) => x.id !== i.id))}>
                         ✕
                       </button>
                     </td>
                   </tr>
                 );
               })}
+              {fee && (
+                <tr className="fee-row">
+                  <td>
+                    <b>{FEE_ITEM_LABEL}</b>
+                    <small className="muted money-note">% בנוסף לעסקה (מכרטיס שכר ההפקה)</small>
+                  </td>
+                  <td></td>
+                  <td className="num">{nis(fee.price)}</td>
+                  <td>
+                    <label className="switch" title={am.on ? "להציג את שורת שכר ההפקה לזוג" : "משנים במצב מנהל"}>
+                      <input type="checkbox" aria-label="להציג ללקוח: שכר הפקה" checked={fee.show_client !== false} disabled={!am.on} onChange={(e) => updateLead(l, { fee_show_client: e.target.checked })} />
+                      <span />
+                    </label>
+                  </td>
+                  {canMark && <td colSpan={5}></td>}
+                  {showCost && <td className="am-col" colSpan={3}></td>}
+                  <td></td>
+                </tr>
+              )}
             </tbody>
-            {m.items.length > 0 && (
+            {(own.length > 0 || fee) && (
               <tfoot>
                 <tr>
                   <td colSpan={2}>
-                    <b>סה״כ</b>
+                    <b>סה״כ</b> <small className="muted">{VAT_NOTE}</small>
                   </td>
                   <td>
                     <b>{nis(m.total)}</b>
@@ -228,15 +252,15 @@ export function MoneyPanel({ l }: { l: Lead }) {
             )}
           </table>
         </div>
-        <button className="link" style={{ marginTop: 10 }} onClick={() => saveItems([...m.items, { id: uid(), service: "", price: 0, show_client: true }])}>
+        <button className="link" style={{ marginTop: 10 }} onClick={() => saveItems([...own, { id: uid(), service: "", price: 0, show_client: true }])}>
           + שורה
         </button>
-        {m.items.length === 0 && l.price ? <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>כרגע הסכום הוא מחיר הליד ({nis(l.price)}). אפשר לפרט אותו כאן לשורות.</div> : null}
+        {own.length === 0 && l.price ? <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>כרגע הסכום הוא מחיר הליד ({nis(l.price)}). אפשר לפרט אותו כאן לשורות.</div> : null}
       </div>
 
       {canMark && (
         <>
-      {planRevealsHidden(l) && (
+      {planRevealsHidden(l, vat) && (
         <div className="banner err" role="alert" style={{ marginBottom: 12 }}>
           ⚠️ התוכנית לא תואמת לסכום שהזוג רואה (יש שורה מוסתרת). עד שתתאימו אותה, הזוג רואה רק את שמות התשלומים והתאריכים, עם "פרטי התשלום יעודכנו".
         </div>
