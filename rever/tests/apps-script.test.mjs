@@ -313,11 +313,15 @@ ok("צפייה של הלקוח נרשמת בהיסטוריה פעם אחת (לא
   call({ action: "portal_view", session });
   assert.equal(seen(), 1);
 });
-ok("טלפון של המטפל מוצג ללקוח (ואם אין, הטלפון הכללי)", () => {
+ok("איש הקשר בדף הזוג = העסק (הטלפון הכללי), לא העובד המטפל", () => {
   const g = ctx.readTable_("members").find((m) => m.role === "admin");
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(g), phone: "050-1112222" } });
   call({ action: "upsert", token: gal, table: "leads", row: { ...ctx.readTable_("leads")[0], assigned_to: g.id } });
-  assert.equal(call({ action: "portal_preview", token: gal, portal_token: TOK }).view.contact.phone, "050-1112222");
+  const st = ctx.readTable_("settings")[0];
+  call({ action: "upsert", token: gal, table: "settings", row: { ...st, contact_phone: "03-5550000" }, base: st });
+  const c = call({ action: "portal_preview", token: gal, portal_token: TOK }).view.contact;
+  assert.deepEqual([c.name, c.phone], [ctx.readTable_("settings")[0].business_name, "03-5550000"]);
+  assert.ok(!JSON.stringify(c).includes("050-1112222"));
 });
 const T = (id, title, extra = {}) => ({ id, title, owner: "both", category: "guests", status: "todo", done: false, section: "before", order: 0, ...extra });
 ok("הזוג שומר משימות וכותב רק אותן; היסטוריה מקובצת", () => {

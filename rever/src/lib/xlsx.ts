@@ -69,11 +69,18 @@ function openBook(data: Uint8Array) {
   const wb = files["xl/workbook.xml"] ? strFromU8(files["xl/workbook.xml"]) : "";
   const rels = files["xl/_rels/workbook.xml.rels"] ? strFromU8(files["xl/_rels/workbook.xml.rels"]) : "";
   // הגיליונות לפי סדר ה-workbook: שם + נתיב
-  const sheets = [...wb.matchAll(/<sheet\b([^>]*)\/?>/g)].map((m) => {
+  // קשרים: Id -> Target (סדר התכונות משתנה בין תוכנות: Excel, Google Sheets, openpyxl)
+  const relMap = new Map<string, string>();
+  for (const m of rels.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
+    const id = m[1].match(/\bId="([^"]+)"/)?.[1], target = m[1].match(/\bTarget="([^"]+)"/)?.[1];
+    if (id && target) relMap.set(id, target);
+  }
+  const sheets = [...wb.matchAll(/<sheet\b([^>]*)\/?>/g)].map((m, i) => {
     const name = unesc(m[1].match(/\bname="([^"]*)"/)?.[1] ?? "");
     const rid = m[1].match(/\br:id="([^"]+)"/)?.[1];
-    const target = rid && rels.match(new RegExp(`<Relationship\\b[^>]*Id="${rid}"[^>]*Target="([^"]+)"`))?.[1];
-    return { name, path: target ? "xl/" + target.replace(/^\/?xl\//, "").replace(/^\//, "") : "" };
+    const target = rid ? relMap.get(rid) : undefined;
+    // נתיב יחסי ("worksheets/sheet1.xml") או מוחלט ("/xl/worksheets/sheet1.xml")
+    return { name, path: target ? "xl/" + target.replace(/^\/?xl\//, "").replace(/^\//, "") : `xl/worksheets/sheet${i + 1}.xml` };
   });
   return { files, shared, sheets };
 }

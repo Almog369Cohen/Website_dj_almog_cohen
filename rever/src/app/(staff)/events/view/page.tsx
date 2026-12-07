@@ -145,25 +145,6 @@ function EventCard({ l }: { l: Lead }) {
             {l.venue ? ` · 📍 ${l.venue}` : ""}
             {l.guests ? ` · 👥 ${l.guests}` : ""}
           </div>
-          <label className="row owner-pick" style={{ gap: 6, marginTop: 8, fontSize: 14 }}>
-            <span className="muted">מי מטפל באירוע:</span>
-            <select
-              className="inline-select"
-              aria-label="מי מטפל באירוע"
-              value={l.assigned_to ?? ""}
-              onChange={(e) => updateLead(l, { assigned_to: e.target.value || undefined })}
-            >
-              <option value="">—</option>
-              {db.members
-                .filter((m) => m.active || m.id === l.assigned_to)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-            </select>
-            <small className="muted">(זה איש הקשר שהזוג רואה)</small>
-          </label>
         </div>
         <div className="ml" style={{ minWidth: 170 }}>
           <div className="row" style={{ justifyContent: "space-between", fontSize: 14, fontWeight: 600 }}>
@@ -183,6 +164,9 @@ function EventCard({ l }: { l: Lead }) {
             <T k="btn.client_link" />
           </button>
         )}
+        <Link className="btn" href={`/events/print?id=${encodeURIComponent(l.id)}&auto=1`} title="מה שהזוג רואה, להדפסה / שמירה כ-PDF">
+          📄 PDF ללקוח
+        </Link>
       </div>
 
       {!l.event_date && (
@@ -218,7 +202,7 @@ function EventCard({ l }: { l: Lead }) {
           {can("prices") && <SupplierCosts l={l} v={v} fresh={fresh} savePlan={savePlan} onOpenMoney={() => (setTab("payments"), history.replaceState(null, "", "#payments"))} />}
         </>
       )}
-      {tab === "docs" && <FilesPanel leadId={l.id} title={<T k="section.docs" />} />}
+      {tab === "docs" && <FilesPanel leadId={l.id} title={<T k="section.docs" />} zipName={`מסמכים - ${l.name}`} />}
       {tab === "guests" && <GuestsTab l={l} />}
       {tab === "prep" && <PrepTab l={l} v={v} days={days} savePlan={savePlan} fresh={fresh} />}
       {tab === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
@@ -658,12 +642,31 @@ function normTime(raw: string) {
 
 /** "מוזמנים": מה שהזוג העלה, וכל הצוות רואה ועורך. שמירה שורה-שורה דרך השרת */
 function GuestsTab({ l }: { l: Lead }) {
-  const { db, saveGuests, can, me } = useStore();
+  const { db, saveGuests, can, me, toast } = useStore();
   const list = (db.guests ?? []).filter((g) => g.lead_id === l.id);
+  const plan = db.event_plans.find((p) => p.id === l.id);
+  const [base, setBase] = useState("");
+  useEffect(() => setBase(window.location.origin + window.location.pathname.split("/events")[0]), []);
+  // קישור לרשימת המוזמנים = הקישור האישי של הזוג, ישר ללשונית המוזמנים (עם הקוד: מי שיש לו הרשאת "קישור ללקוח")
+  const linkOk = can("portal") && !!plan?.portal_enabled && !!plan?.portal_token && l.status === "won";
+  const guestUrl = linkOk ? base + clientPath(plan!.portal_token!) + "#guests" : "";
+  const guestMsg = `היי ${l.name} 🥂\nכאן ממלאים את רשימת המוזמנים שלכם (אפשר גם לייבא אקסל):\n\n🔗 ${guestUrl}\n🔑 קוד כניסה: ${plan?.portal_code ?? ""}`;
   return (
     <div className="card">
-      <h2>
+      <h2 className="row" style={{ flexWrap: "wrap", gap: 8 }}>
         <T k="section.guests" />
+        {linkOk ? (
+          <span className="row ml" style={{ gap: 6 }}>
+            <button className="btn sm" onClick={() => copyText(guestMsg).then(() => toast("הקישור לרשימת המוזמנים הועתק ✓"), () => toast("לא הצלחתי להעתיק"))}>
+              📋 קישור לרשימת המוזמנים
+            </button>
+            <a className="btn sm wa" href={waLink(l.phone, guestMsg)} target="_blank" rel="noreferrer">
+              💬 וואטסאפ
+            </a>
+          </span>
+        ) : can("portal") ? (
+          <small className="muted ml">קישור לזוג: מפעילים בלשונית &quot;קישור ללקוח&quot;</small>
+        ) : null}
       </h2>
       <GuestList
         variant="staff"

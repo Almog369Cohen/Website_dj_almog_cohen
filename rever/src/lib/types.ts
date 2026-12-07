@@ -277,7 +277,13 @@ export interface TimelineItem { id: string; time: string; title: string; who?: s
  * ספק באירוע. supplier_id = הספק בקטלוג (להיסטוריה אמינה, לא לפי שם).
  * cost / contract_url / contract_note: מנהלים בלבד (השרת מסיר ושומר אותם), והזוג לא מקבל אותם אף פעם.
  */
-export interface Supplier { id: string; role: string; name: string; phone?: string; cost?: number; confirmed?: boolean; category?: string; show_client?: boolean; supplier_id?: string; contract_url?: string; contract_note?: string }
+export interface Supplier {
+  id: string; role: string; name: string; phone?: string; cost?: number; confirmed?: boolean; category?: string; show_client?: boolean; supplier_id?: string; contract_url?: string; contract_note?: string;
+  /** תג מחיר ללקוח (ידני לאירוע, טקסט: "₪8,000"). ריק = לא מוצג בדף הזוג */
+  client_price?: string;
+  /** "מה השירות כולל" לאירוע הזה (בלי = מהקטלוג) */
+  includes?: string;
+}
 export interface PlanPayment { id: string; name: string; amount: number; due?: string }
 export type PortalSection = "status" | "tasks" | "guests" | "timeline" | "payments" | "suppliers" | "details";
 export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string }[] = [
@@ -286,7 +292,7 @@ export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string 
   { id: "guests", label: "👥 המוזמנים שלנו", hint: "הזוג עורך, מייבא ומייצא" },
   { id: "timeline", label: "🕒 לו״ז הערב", hint: "בלי \"מי אחראי\"" },
   { id: "payments", label: "💳 התשלומים שלו", hint: "בלי עלויות ורווח" },
-  { id: "suppliers", label: "🤝 ספקים", hint: "בלי מחירים" },
+  { id: "suppliers", label: "🤝 ספקים", hint: "שם, מה כולל, ותג מחיר רק אם הוזן" },
   { id: "details", label: "📍 פרטי האירוע ומה שסיכמנו" },
 ];
 export const SUPPLIER_CATEGORIES = [
@@ -306,6 +312,8 @@ export const SUPPLIER_CATEGORIES = [
  */
 export interface CatalogSupplier {
   id: string; category: string; name: string; instagram?: string; phone?: string; notes?: string; active: boolean;
+  /** מה השירות כולל (מוצג לזוג; אפשר לדרוס לכל אירוע) */
+  includes?: string;
   /** חוזה כללי (קישור ל-Drive/PDF), הערה ותוקף. מנהלים בלבד */
   contract_url?: string; contract_note?: string; contract_until?: string;
 }
@@ -325,7 +333,7 @@ export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; k
 /** מוזמן לאירוע. הזוג מוסיף ועורך מהדף שלו; הצוות בלשונית "מוזמנים". added_by = "couple" או שם העובד */
 export type GuestSide = "groom" | "bride" | "both";
 export type GuestRsvp = "pending" | "yes" | "no" | "maybe";
-export interface Guest { id: string; lead_id: string; name: string; phone?: string; side?: GuestSide; group_name?: string; count: number; rsvp: GuestRsvp; table_no?: string; notes?: string; added_by?: string; created_at?: string; /** גרסה: כל שמירה שולחת גרסה+1, והשרת דוחה אם מישהו שמר בינתיים */ rev?: number }
+export interface Guest { id: string; lead_id: string; name: string; phone?: string; side?: GuestSide; group_name?: string; count: number; rsvp: GuestRsvp; table_no?: string; /** הגיעו בפועל */ arrived?: number; /** ילדים */ kids?: number; notes?: string; added_by?: string; created_at?: string; /** גרסה: כל שמירה שולחת גרסה+1, והשרת דוחה אם מישהו שמר בינתיים */ rev?: number }
 
 export interface DB {
   leads: Lead[];

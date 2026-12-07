@@ -16,10 +16,10 @@ const COLUMNS: Record<Table, string[]> = {
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
   settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "can_admin_mode", "can_vault", "active", "created_at"],
-  guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "added_by", "created_at", "rev"],
+  guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at", "row_rev"],
-  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev"],
+  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev", "includes"],
   event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by"],
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
@@ -414,7 +414,7 @@ async function buildView(plan: Record<string, unknown>) {
     db.from("docs").select("*").eq("lead_id", plan.id),
     db.from("settings").select("*"),
     db.from("members").select("id,name,phone"),
-    db.from("suppliers").select("id,category,name,instagram"), // בלי טלפון והערות
+    db.from("suppliers").select("id,category,name,instagram,includes"), // בלי טלפון והערות
   ]);
   if (!lead || lead.status !== "won" || lead.archived_at) return null;
   const clean = (rows: Record<string, unknown>[] | null) => (rows ?? []).map(stripNulls);
@@ -423,7 +423,7 @@ async function buildView(plan: Record<string, unknown>) {
     plan: stripNulls(plan) as never,
     db: {
       payments: clean(payments) as never, docs: clean(docs) as never, settings: clean(settings) as never, members: clean(members) as never,
-      suppliers: clean(catalog).map((c) => ({ id: c.id, category: c.category, name: c.name, instagram: c.instagram })) as never,
+      suppliers: clean(catalog).map((c) => ({ id: c.id, category: c.category, name: c.name, instagram: c.instagram, includes: c.includes })) as never,
     },
   });
 }

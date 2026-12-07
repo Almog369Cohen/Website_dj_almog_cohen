@@ -32,13 +32,13 @@ var TABLES = {
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
   settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"]]],
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"]]],
-  guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
+  guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"]]],
-  suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"]]],
+  suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"]]],
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"]]]
 };
-var NUMBERS = { count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, row_rev: 1 };
+var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, row_rev: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1 };
 // טבלאות עם גרסת שורה: שמירה במקביל = התנגשות שנשלחת שוב וממוזגת, לא דריסה (חייב להתאים ל-CAS_FIELDS ב-runtime.ts ול-access.ts)
 var VERSIONED = { leads: 1, event_plans: 1, tasks: 1, calendar_items: 1, suppliers: 1, payments: 1 };
@@ -675,7 +675,7 @@ function viewOf_(lead, plan) { return clientView_(lead, plan, readTable_("paymen
 /** קטלוג הספקים לדף הלקוח: רק מזהה, קטגוריה, שם ואינסטגרם. גיליון ישן בלי הלשונית = רשימה ריקה */
 function catalogForClient_() {
   try {
-    return readTable_("suppliers").map(function (s) { return { id: s.id, category: s.category, name: s.name, instagram: s.instagram }; });
+    return readTable_("suppliers").map(function (s) { return { id: s.id, category: s.category, name: s.name, instagram: s.instagram, includes: s.includes }; });
   } catch (x) { return []; }
 }
 
@@ -792,6 +792,11 @@ function sanitizeGuest_(x) {
   var group = gstr_(o.group_name, 40); if (group) g.group_name = group;
   var table = gstr_(o.table_no, 10); if (table) g.table_no = table;
   var notes = gstr_(o.notes, 200); if (notes) g.notes = notes;
+  ["arrived", "kids"].forEach(function (k) { // חייב להתאים ל-sanitizeGuest ב-src/lib/guests.ts
+    if (o[k] === undefined || o[k] === null || o[k] === "") return;
+    var n = Math.round(Number(o[k]));
+    if (isFinite(n) && n >= 0) g[k] = Math.min(n, 30);
+  });
   return g;
 }
 function applyGuestBatch_(existing, all, leadId, input, now, addedBy) {
@@ -817,7 +822,7 @@ function applyGuestBatch_(existing, all, leadId, input, now, addedBy) {
   return { upserts: rows, deletes: dels };
 }
 /** מה שהזוג מקבל (חייב להתאים ל-viewGuest ב-src/lib/guests.ts) */
-var GUEST_VIEW = ["id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "rev"];
+var GUEST_VIEW = ["id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "rev"];
 function viewGuest_(g) {
   var o = {};
   GUEST_VIEW.forEach(function (k) { if (g[k] !== undefined && g[k] !== null && g[k] !== "") o[k] = g[k]; });
@@ -985,26 +990,31 @@ function clientSuppliers_(plan, catalog) {
   var closed = {};
   own.forEach(function (x) { if (x.confirmed && x.name) closed[key(x.name, x.category)] = 1; });
   var rows = [];
-  var push = function (name, cat, ig) {
+  // תג מחיר ללקוח (ידני לאירוע) ו"מה השירות כולל" (מהקטלוג, או דריסה לאירוע). חייב להתאים ל-clientSuppliers ב-portal.ts
+  var txt = function (v, n) { return String(v == null ? "" : v).replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n); };
+  var push = function (name, cat, ig, price, includes) {
     var n = String(name == null ? "" : name).trim().slice(0, 80);
     if (!n) return;
     var c = known(cat), k = key(n, c);
-    if (rows.some(function (r) { return r.k === k; })) return;
-    var item = { name: n, closed: !!closed[k] };
+    var have = rows.filter(function (r) { return r.k === k; })[0];
+    var item = have ? have.item : { name: n, closed: !!closed[k] };
     var h = igHandle_(ig);
-    if (h) item.instagram = h;
-    rows.push({ cat: c, k: k, item: item });
+    if (h && !item.instagram) item.instagram = h;
+    var p = txt(price, 40), inc = txt(includes, 300);
+    if (p) item.price = p;
+    if (inc) item.includes = inc;
+    if (!have) rows.push({ cat: c, k: k, item: item });
   };
   var ids = parse_(plan.suggested_suppliers, []);
   (Array.isArray(ids) ? ids : []).forEach(function (id) {
     if (typeof id !== "string") return;
     var s = catalog.filter(function (c) { return c.id === id; })[0];
-    if (s) push(s.name, s.category, s.instagram);
+    if (s) push(s.name, s.category, s.instagram, "", s.includes);
   });
   own.forEach(function (x) {
     if (!x.show_client || !x.name) return;
-    var m = catalog.filter(function (c) { return key(c.name, c.category) === key(x.name, known(x.category)); })[0];
-    push(x.name, x.category, m && m.instagram);
+    var m = catalog.filter(function (c) { return (x.supplier_id && c.id === x.supplier_id) || key(c.name, c.category) === key(x.name, known(x.category)); })[0];
+    push(x.name, x.category, m && m.instagram, x.client_price, x.includes || (m && m.includes));
   });
   return Object.keys(SUP_CATS).map(function (id) {
     var items = rows.filter(function (r) { return r.cat === id; }).map(function (r) { return r.item; });
@@ -1057,7 +1067,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
     sections: sections,
     // מי מלווה: המטפל בליד. אין מטפל = שם העסק (לא שם של עובד אחר)
-    contact: { name: owner && owner.name ? String(owner.name).split(" ")[0] : String(settings.business_name || ""), phone: (owner && owner.phone) || settings.contact_phone || undefined },
+    contact: { name: String(settings.business_name || ""), phone: settings.contact_phone || undefined }, // העסק (לא העובד המטפל). חייב להתאים ל-portal.ts
     labels: clientLabels_(settings.labels)
   };
   if (sections.status) {

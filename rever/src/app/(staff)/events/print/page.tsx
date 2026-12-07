@@ -1,0 +1,206 @@
+"use client";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { useStore } from "@/lib/store";
+import { clientView, forStaffPreview } from "@/lib/portal";
+import { nis, shortDate } from "@/lib/format";
+import { PAY_METHODS, type PayMethod } from "@/lib/types";
+
+/**
+ * כרטיס הלקוח להדפסה / PDF: בדיוק מה שהזוג רואה (אותו clientView, אותם מסכים שמוצגים לו), בעיצוב להדפסה.
+ * "שמירה כ-PDF" מחלון ההדפסה של הדפדפן. כסף: רק למי שרואה מחירים, ורק אם הלשונית מוצגת לזוג.
+ */
+export default function PrintPage() {
+  return (
+    <Suspense>
+      <ClientPrint />
+    </Suspense>
+  );
+}
+
+function ClientPrint() {
+  const id = useSearchParams().get("id") ?? "";
+  const { db, can, ready } = useStore();
+  const lead = db.leads.find((l) => l.id === id);
+  const plan = db.event_plans.find((p) => p.id === id) ?? { id };
+  const v = lead ? forStaffPreview(clientView({ lead, plan, db }), can("prices")) : null;
+  useEffect(() => {
+    if (!v || new URLSearchParams(window.location.search).get("auto") !== "1") return;
+    const t = setTimeout(() => window.print(), 600);
+    return () => clearTimeout(t);
+  }, [!!v]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ready) return <div className="empty">טוען…</div>;
+  if (!lead || !v) return <div className="empty">האירוע לא נמצא. <Link className="link" href="/events">לאירועים</Link></div>;
+  const s = v.sections;
+  return (
+    <div className="client-print">
+      <div className="cp-bar no-print">
+        <Link className="btn" href={`/events/view?id=${encodeURIComponent(id)}`}>
+          ← לכרטיס האירוע
+        </Link>
+        <button className="btn pri" onClick={() => window.print()}>
+          🖨️ הדפסה / שמירה כ-PDF
+        </button>
+        <small className="muted">מה שהזוג רואה בדף שלו, לפי מה שמוצג לו בלשונית &quot;קישור ללקוח&quot;</small>
+      </div>
+      <header className="cp-head">
+        <div className="cp-biz">{v.business}</div>
+        <h1>
+          {v.event.type}: {v.event.name}
+        </h1>
+        <div className="cp-sub">
+          {[v.event.date ? shortDate(v.event.date) : "", v.event.venue, v.event.guests ? `${v.event.guests} אורחים` : ""].filter(Boolean).join(" · ")}
+        </div>
+      </header>
+
+      {s.status && v.steps && v.steps.length > 0 && (
+        <section className="cp-sec">
+          <h2>✨ איפה אנחנו עומדים{v.readiness !== undefined ? ` · ${v.readiness}%` : ""}</h2>
+          <ul className="cp-steps">
+            {v.steps.map((x) => (
+              <li key={x.label} className={x.done ? "done" : ""}>
+                {x.done ? "✓" : "○"} {x.label}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {s.timeline && v.timeline && v.timeline.length > 0 && (
+        <section className="cp-sec">
+          <h2>🕒 לו״ז הערב</h2>
+          <table className="cp-tbl">
+            <tbody>
+              {v.timeline.map((t, i) => (
+                <tr key={i}>
+                  <td className="cp-time">{t.time}</td>
+                  <td>{t.title}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {s.suppliers && v.suppliers && v.suppliers.length > 0 && (
+        <section className="cp-sec">
+          <h2>🤝 הספקים</h2>
+          {v.suppliers.map((g) => (
+            <div key={g.category} className="cp-supgroup">
+              <b>
+                {g.icon} {g.category}
+              </b>
+              {g.items.map((x) => (
+                <div key={x.name} className="cp-sup">
+                  <span>
+                    {x.name}
+                    {x.closed ? " ✓" : ""}
+                    {x.price ? <span className="cp-tag">{x.price}</span> : null}
+                  </span>
+                  {x.includes && <small>כולל: {x.includes}</small>}
+                  {x.instagram && <small dir="ltr">instagram.com/{x.instagram}</small>}
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {s.payments && v.payments && (
+        <section className="cp-sec">
+          <h2>💳 התשלומים</h2>
+          <table className="cp-tbl">
+            <thead>
+              <tr>
+                <th>שירות</th>
+                <th>ספק</th>
+                <th>מחיר</th>
+                <th>פרטי תשלום</th>
+              </tr>
+            </thead>
+            <tbody>
+              {v.payments.items.map((i, k) => (
+                <tr key={k}>
+                  <td>{i.service}</td>
+                  <td>{i.supplier ?? ""}</td>
+                  <td>{nis(i.price)}</td>
+                  <td className="cp-pay">
+                    {i.deposit !== undefined
+                      ? [`מקדמה ${nis(i.deposit)}`, `נותר ${nis(i.remaining ?? 0)}`, i.due ? `עד ${shortDate(i.due)}` : "", i.method ? PAY_METHODS[i.method as PayMethod] ?? "" : ""].filter(Boolean).join(" · ")
+                      : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={2}>
+                  <b>סה״כ</b>
+                </td>
+                <td>
+                  <b>{nis(v.payments.total)}</b>
+                </td>
+                <td>{v.payments.paid !== undefined ? `שולם ${nis(v.payments.paid)} · נותר ${nis(v.payments.balance ?? 0)}` : ""}</td>
+              </tr>
+            </tfoot>
+          </table>
+          {v.payments.plan.length > 0 && (
+            <ul className="cp-plan">
+              {v.payments.plan.map((p, k) => (
+                <li key={k}>
+                  {p.paid ? "✓" : "○"} {p.name}
+                  {p.amount !== undefined ? ` · ${nis(p.amount)}` : ""}
+                  {p.due ? ` · עד ${shortDate(p.due)}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {s.details && v.details && (v.details.venue || v.details.arrival || v.details.guests || v.details.day_contact || v.details.requests) && (
+        <section className="cp-sec">
+          <h2>📍 פרטי האירוע ומה שסיכמנו</h2>
+          <dl className="cp-dl">
+            {v.details.venue && (
+              <>
+                <dt>מקום</dt>
+                <dd>{v.details.venue}</dd>
+              </>
+            )}
+            {v.details.arrival && (
+              <>
+                <dt>הגעה</dt>
+                <dd>{v.details.arrival}</dd>
+              </>
+            )}
+            {v.details.guests ? (
+              <>
+                <dt>אורחים</dt>
+                <dd>{v.details.guests}</dd>
+              </>
+            ) : null}
+            {v.details.day_contact && (
+              <>
+                <dt>איש קשר ביום האירוע</dt>
+                <dd>{v.details.day_contact}</dd>
+              </>
+            )}
+          </dl>
+          {v.details.requests && <p className="cp-req">{v.details.requests}</p>}
+        </section>
+      )}
+
+      <footer className="cp-foot">
+        <span>{v.contact.name}</span>
+        {v.contact.phone ? (
+          <>
+            <span aria-hidden="true">·</span>
+            <bdi dir="ltr">{v.contact.phone}</bdi>
+          </>
+        ) : null}
+      </footer>
+    </div>
+  );
+}

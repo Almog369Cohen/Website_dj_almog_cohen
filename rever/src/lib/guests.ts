@@ -48,6 +48,12 @@ export function sanitizeGuest(x: unknown): Omit<Guest, "lead_id" | "added_by" | 
   if (table) g.table_no = table;
   const notes = str(o.notes, LIM.notes);
   if (notes) g.notes = notes;
+  // הגיעו בפועל / ילדים (כמו ב"פורמט מוזמנים" של רבר): מספר שלם 0-30
+  for (const k of ["arrived", "kids"] as const) {
+    if (o[k] === undefined || o[k] === null || o[k] === "") continue;
+    const n = Math.round(Number(o[k]));
+    if (Number.isFinite(n) && n >= 0) g[k] = Math.min(n, 30);
+  }
   return g;
 }
 
@@ -77,7 +83,7 @@ export function applyGuestBatch(existing: Guest[], all: { id: string; lead_id?: 
 }
 
 /** מה שהזוג מקבל: רשימה סגורה של שדות (עמודה חדשה בטבלה לא מגיעה לזוג אוטומטית). added_by רק "couple" / "staff" */
-export const GUEST_VIEW_FIELDS = ["id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "rev"] as const;
+export const GUEST_VIEW_FIELDS = ["id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "rev"] as const;
 export function viewGuest(g: Record<string, unknown>) {
   const o: Record<string, unknown> = {};
   for (const k of GUEST_VIEW_FIELDS) if (g[k] !== undefined && g[k] !== null && g[k] !== "") o[k] = g[k];
@@ -87,23 +93,47 @@ export function viewGuest(g: Record<string, unknown>) {
 
 /* ───── ייבוא מקובץ ───── */
 
+/** עמודות הייבוא (כולל "פורמט מוזמנים" של רבר: שם מלא, צד, טלפון, כמות, סוג קבוצה, שולחן, אישורי הגעה, הגיעו בפועל, ילדים, הערות) */
 export const GUEST_COLUMNS = [
   { id: "name", keys: ["שם", "שם מלא", "שם המוזמן", "מוזמן", "name", "full name"] },
   { id: "phone", keys: ["טלפון", "נייד", "פלאפון", "מספר טלפון", "phone", "mobile"] },
   { id: "side", keys: ["צד", "side"] },
-  { id: "group_name", keys: ["קבוצה", "קטגוריה", "שייכות", "group", "category"] },
+  { id: "group_name", keys: ["סוג קבוצה", "קבוצה", "קטגוריה", "שייכות", "group", "category"] },
   { id: "count", keys: ["כמות", "מספר מוזמנים", "מספר אנשים", "כמה", "אנשים", "count", "qty", "guests"] },
+  { id: "table_no", keys: ["שולחן", "מספר שולחן", "table"] },
+  { id: "rsvp", keys: ["אישורי הגעה", "אישור הגעה", "אישור", "rsvp"] },
+  { id: "arrived", keys: ["הגיעו בפועל", "הגיעו", "arrived"] },
+  { id: "kids", keys: ["ילדים", "kids", "children"] },
+  { id: "notes", keys: ["הערות", "הערה", "notes"] },
 ] as const;
 type Col = (typeof GUEST_COLUMNS)[number]["id"];
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 export function guessGuestColumns(headers: string[]) {
   const out: Partial<Record<Col, number>> = {};
-  headers.forEach((h, i) => {
-    const t = norm(h);
-    for (const c of GUEST_COLUMNS) if (out[c.id] === undefined && (c.keys as readonly string[]).some((k) => t === k || (k.length > 2 && t.includes(k)))) out[c.id] = i;
-  });
+  const used = new Set<number>();
+  // קודם התאמה מדויקת ("סוג קבוצה" לא נתפס כ"קבוצה" של עמודה אחרת), אחר כך "מכיל"
+  for (const exact of [true, false])
+    headers.forEach((h, i) => {
+      const t = norm(h);
+      if (!t || used.has(i)) return;
+      for (const c of GUEST_COLUMNS)
+        if (out[c.id] === undefined && (c.keys as readonly string[]).some((k) => (exact ? t === k : k.length > 2 && t.includes(k)))) {
+          out[c.id] = i;
+          used.add(i);
+          return;
+        }
+    });
   return out;
+}
+/** אישור הגעה מטקסט ("מגיע", "כן", "לא מגיע", "אולי") */
+export function rsvpFrom(raw: unknown): GuestRsvp {
+  const t = norm(raw);
+  if (!t) return "pending";
+  if (/^(לא|no)\b|לא מגיע|לא יגיע|declin/.test(t)) return "no";
+  if (/אולי|maybe/.test(t)) return "maybe";
+  if (/מגיע|כן|מאשר|אישר|yes|✓|✔/.test(t)) return "yes";
+  return "pending";
 }
 export function sideFrom(raw: unknown): GuestSide | undefined {
   const t = norm(raw);
@@ -124,8 +154,11 @@ export const dupKey = (g: { name: string; phone?: string }) => (phoneKey(g.phone
 export function buildGuests(rows: string[][], existing: Pick<Guest, "name" | "phone">[], newId: () => string) {
   const res = { add: [] as Omit<Guest, "lead_id" | "added_by" | "created_at">[], empty: 0, dup: 0, over: 0, missingName: false };
   if (!rows.length) return { ...res, missingName: true };
-  const map = guessGuestColumns(rows[0]);
-  if (map.name === undefined) return { ...res, missingName: true };
+  // שורת הכותרות: הראשונה עם עמודת שם (בחלק מהקבצים של רבר הכותרת בשורה 2, מתחת לכותרת של הטבלה)
+  const headAt = rows.slice(0, 5).findIndex((r) => guessGuestColumns(r).name !== undefined);
+  if (headAt < 0) return { ...res, missingName: true };
+  const map = guessGuestColumns(rows[headAt]);
+  rows = rows.slice(headAt);
   const seen = new Set(existing.map(dupKey));
   const room = MAX_GUESTS - existing.length;
   for (const r of rows.slice(1)) {
@@ -136,7 +169,7 @@ export function buildGuests(rows: string[][], existing: Pick<Guest, "name" | "ph
       res.empty++;
       continue;
     }
-    const g = { id: newId(), name, phone: get("phone") || undefined, side: sideFrom(get("side")), group_name: get("group_name") || undefined, count: Number(get("count")) || 1, rsvp: "pending" as const };
+    const g = { id: newId(), name, phone: get("phone") || undefined, side: sideFrom(get("side")), group_name: get("group_name") || undefined, count: Number(get("count")) || 1, rsvp: rsvpFrom(get("rsvp")), table_no: get("table_no") || undefined, arrived: get("arrived") || undefined, kids: get("kids") || undefined, notes: get("notes") || undefined };
     const k = dupKey(g);
     if (seen.has(k)) {
       res.dup++;
@@ -164,6 +197,8 @@ export function importMessage(r: { add: unknown[]; empty: number; dup: number; o
 export function guestSummary(list: Guest[]) {
   const people = (f: (g: Guest) => boolean) => list.filter(f).reduce((s, g) => s + (Number(g.count) || 1), 0);
   return {
+    arrived: list.reduce((s, g) => s + (Number(g.arrived) || 0), 0),
+    kids: list.reduce((s, g) => s + (Number(g.kids) || 0), 0),
     rows: list.length,
     people: people(() => true),
     yes: people((g) => g.rsvp === "yes"),
@@ -174,9 +209,34 @@ export function guestSummary(list: Guest[]) {
   };
 }
 
-export const EXPORT_HEADER = ["שם", "טלפון", "צד", "קבוצה", "כמות", "אישור הגעה", "שולחן", "הערות"];
+/** "פורמט מוזמנים" של רבר: אותן עמודות ואותו סדר */
+export const EXPORT_HEADER = ["שם מלא", "צד", "טלפון", "כמות", "סוג קבוצה", "שולחן", "אישורי הגעה", "הגיעו בפועל", "ילדים", "הערות"];
+export const GUEST_SHEET = "Rever_Guest_Listt_Manager";
+export const SUMMARY_SHEET = "טבלת_סיכום";
 export function exportRows(list: Guest[]): (string | number)[][] {
-  return [EXPORT_HEADER, ...[...list].sort((a, b) => a.name.localeCompare(b.name, "he")).map((g) => [g.name, g.phone ?? "", g.side ? SIDES[g.side] : "", g.group_name ?? "", Number(g.count) || 1, RSVP[g.rsvp ?? "pending"], g.table_no ?? "", g.notes ?? ""])];
+  return [EXPORT_HEADER, ...[...list].sort((a, b) => a.name.localeCompare(b.name, "he")).map((g) => [g.name, g.side ? SIDES[g.side] : "", g.phone ?? "", Number(g.count) || 1, g.group_name ?? "", g.table_no ?? "", RSVP[g.rsvp ?? "pending"], g.arrived ?? "", g.kids ?? "", g.notes ?? ""])];
+}
+/** הלשונית השנייה בקובץ: סיכום */
+export function summaryRows(list: Guest[]): (string | number)[][] {
+  const s = guestSummary(list);
+  return [
+    ["סיכום", "כמות"],
+    ["סה״כ מוזמנים (אנשים)", s.people],
+    ["שורות", s.rows],
+    ["מגיעים", s.yes],
+    ["לא מגיעים", s.no],
+    ["ממתינים", s.pending],
+    ["אולי", s.maybe],
+    ["הגיעו בפועל", s.arrived],
+    ["ילדים", s.kids],
+    ["צד חתן", s.bySide.groom],
+    ["צד כלה", s.bySide.bride],
+    ["משותף", s.bySide.both],
+  ];
+}
+/** מהקובץ: הלשונית של רשימת המוזמנים (Rever_Guest_Listt_Manager), אחרת הראשונה שאינה הסיכום */
+export function pickGuestSheet(sheets: { name: string; rows: string[][] }[]) {
+  return (sheets.find((s) => s.name.trim() === GUEST_SHEET) ?? sheets.find((s) => s.name.trim() !== SUMMARY_SHEET) ?? sheets[0])?.rows ?? [];
 }
 /** CSV עם BOM (עברית נפתחת נכון באקסל), עם אותה הגנה מנוסחאות */
 export function toCsv(rows: (string | number)[][]) {

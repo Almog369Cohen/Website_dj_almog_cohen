@@ -138,7 +138,7 @@ function SupplierView() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <FilesPanel supplierId={s.id} title="📎 חוזים וקבצים" />
+          <FilesPanel supplierId={s.id} title="📎 חוזים וקבצים" zipName={`מסמכים - ${s.name}`} />
           <div className="card">
             <h2>📇 פרטים</h2>
             {s.instagram && (

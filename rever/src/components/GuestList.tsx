@@ -1,8 +1,8 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import type { Guest, GuestRsvp, GuestSide } from "@/lib/types";
-import { buildGuests, exportName, exportRows, guestSummary, importMessage, RSVP, SIDES, toCsv } from "@/lib/guests";
-import { readXlsx, writeXlsx } from "@/lib/xlsx";
+import { buildGuests, exportName, exportRows, GUEST_SHEET, guestSummary, importMessage, pickGuestSheet, RSVP, SIDES, SUMMARY_SHEET, summaryRows, toCsv } from "@/lib/guests";
+import { readXlsxSheets, writeXlsxBook } from "@/lib/xlsx";
 import { parseCsv } from "@/lib/sheets";
 import { uid } from "@/lib/format";
 import { T } from "./Labels";
@@ -39,10 +39,11 @@ export function download(name: string, data: BlobPart, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** ייצוא ב"פורמט מוזמנים" של רבר: לשונית הרשימה + לשונית סיכום */
 export function exportGuests(list: Guest[], eventName: string) {
   const rows = exportRows(list);
   try {
-    download(exportName(eventName), writeXlsx(rows, "מוזמנים") as BlobPart, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    download(exportName(eventName), writeXlsxBook([{ name: GUEST_SHEET, rows }, { name: SUMMARY_SHEET, rows: summaryRows(list) }]) as BlobPart, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   } catch {
     download(exportName(eventName).replace(/\.xlsx$/, ".csv"), toCsv(rows), "text/csv;charset=utf-8");
   }
@@ -53,7 +54,7 @@ export async function readRows(file: File): Promise<string[][]> {
   if (file.size > MAX_FILE) throw new Error("הקובץ גדול מדי (עד 5MB)");
   const buf = new Uint8Array(await file.arrayBuffer());
   const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
-  if (isZip) return readXlsx(buf);
+  if (isZip) return pickGuestSheet(readXlsxSheets(buf)); // הלשונית של הרשימה (לא "טבלת_סיכום")
   if (/\.xls$/i.test(file.name)) throw new Error("קובץ xls ישן לא נתמך. שמרו אותו כ-xlsx או CSV ונסו שוב");
   return parseCsv(new TextDecoder("utf-8").decode(buf));
 }
@@ -120,6 +121,8 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
         <div className="y"><b>{sum.yes}</b><small>מגיעים</small></div>
         <div className="n"><b>{sum.no}</b><small>לא מגיעים</small></div>
         <div><b>{sum.pending + sum.maybe}</b><small>ממתינים{sum.maybe ? ` (${sum.maybe} אולי)` : ""}</small></div>
+        {sum.arrived > 0 && <div className="y"><b>{sum.arrived}</b><small>הגיעו בפועל</small></div>}
+        {sum.kids > 0 && <div><b>{sum.kids}</b><small>ילדים</small></div>}
       </div>
       <div className="gl-sides">
         {(["groom", "bride", "both"] as GuestSide[]).map((s) => (
@@ -197,7 +200,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
 
       {list.length > 0 && (
         <div className="gl-filters">
-          <input type="search" placeholder="חיפוש שם / טלפון / קבוצה" value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש" />
+          <input type="search" placeholder="🔍 חיפוש שם / טלפון / קבוצה" value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש" />
           <select value={side} onChange={(e) => setSide(e.target.value as typeof side)} aria-label="צד">
             <option value="">כל הצדדים</option>
             {(Object.keys(SIDES) as GuestSide[]).map((s) => (
@@ -231,7 +234,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
               {g.count > 1 && <small> ×{g.count}</small>}
             </span>
             <span className="gl-meta">
-              {[g.side && SIDES[g.side], g.group_name, g.table_no && `שולחן ${g.table_no}`].filter(Boolean).join(" · ")}
+              {[g.side && SIDES[g.side], g.group_name, g.table_no && `שולחן ${g.table_no}`, g.kids ? `${g.kids} ילדים` : "", g.arrived !== undefined ? `הגיעו ${g.arrived}` : ""].filter(Boolean).join(" · ")}
               {g.phone && <span className="gl-phone" dir="ltr">{g.phone}</span>}
             </span>
             <span className={"gl-rsvp r-" + (g.rsvp ?? "pending")}>{RSVP[g.rsvp ?? "pending"]}</span>
@@ -303,6 +306,16 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
               <label>
                 שולחן
                 <input maxLength={10} value={edit.table_no ?? ""} onChange={(e) => setEdit({ ...edit, table_no: e.target.value })} />
+              </label>
+            </div>
+            <div className="gl-two">
+              <label>
+                ילדים
+                <input type="number" min={0} max={30} inputMode="numeric" value={edit.kids ?? ""} onChange={(e) => setEdit({ ...edit, kids: e.target.value === "" ? undefined : Number(e.target.value) })} />
+              </label>
+              <label>
+                הגיעו בפועל
+                <input type="number" min={0} max={30} inputMode="numeric" value={edit.arrived ?? ""} onChange={(e) => setEdit({ ...edit, arrived: e.target.value === "" ? undefined : Number(e.target.value) })} />
               </label>
             </div>
             <label>

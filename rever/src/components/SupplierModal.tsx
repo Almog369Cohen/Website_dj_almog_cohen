@@ -27,6 +27,7 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
             instagram: ig,
             phone: f.phone?.trim() || undefined,
             notes: f.notes?.trim() || undefined,
+            includes: f.includes?.trim() || undefined,
             contract_url: safeUrl(f.contract_url),
             contract_note: f.contract_note?.trim() || undefined,
           }, isNew ? undefined : s); // עריכה: רק מה ששיניתי בחלון
@@ -65,6 +66,10 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
           <div className="f">
             <label>טלפון (פנימי)</label>
             <input dir="ltr" inputMode="tel" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          </div>
+          <div className="f full">
+            <label>מה השירות כולל (מוצג לזוג; אפשר לשנות לכל אירוע)</label>
+            <textarea rows={2} maxLength={300} placeholder="למשל: 6 שעות צילום, אלבום, מגנטים" value={f.includes ?? ""} onChange={(e) => setF({ ...f, includes: e.target.value })} />
           </div>
           <div className="f full">
             <label>הערות (פנימי, הזוג לא רואה)</label>
