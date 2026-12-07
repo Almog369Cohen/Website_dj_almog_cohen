@@ -49,7 +49,10 @@ export function pgSupabase(pg: PgLike) {
         const T = q(table);
         if (op === "select") {
           const list = cols === "*" ? null : cols.split(",").map((c) => c.trim());
-          const proj = list ? `jsonb_build_object(${list.map((c) => `'${c}', t.${q(c)}`).join(", ")})` : "to_jsonb(t)";
+          // jsonb_build_object: עד 100 ארגומנטים, אז בחלקים של 40 עמודות מחוברים ב-||
+          const parts: string[] = [];
+          for (let i = 0; list && i < list.length; i += 40) parts.push(`jsonb_build_object(${list.slice(i, i + 40).map((c) => `'${c}', t.${q(c)}`).join(", ")})`);
+          const proj = list ? parts.join(" || ") : "to_jsonb(t)";
           const r = await run(`select ${proj} as r from ${T} t${filt()}${order ? ` order by t.${q(order)} collate "C"` : ""}${limit !== null ? ` limit ${limit}` : ""}`, params);
           return { data: single ? (r.rows[0] ?? null) : r.rows, error: r.error };
         }

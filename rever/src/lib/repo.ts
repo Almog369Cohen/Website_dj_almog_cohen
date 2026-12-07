@@ -32,6 +32,12 @@ export interface Repo {
   saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }, by: string): Promise<unknown>;
   /** "אולי כפול": לאחד (אותה חתונה) / חתונות שונות. בשרת (Code.gs) ובמצב מקומי; לא בשרת Next */
   leadDup?(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }): Promise<void>;
+  /** סל מחזור (מנהלים, רק בשרת): לידים שנמחקו / אוחדו, 30 יום */
+  recycle?: {
+    list(): Promise<{ items: RecycleItem[]; days: number }>;
+    restore(id: string): Promise<void>;
+    purge(id: string): Promise<void>;
+  };
 }
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -381,6 +387,17 @@ export const deletedOf = (db: object) => syncMeta.get(db)?.deleted ?? {};
 /** טעינה מלאה לפחות פעם ב-10 דקות (גם עם רענון מצטבר) */
 const FULL_EVERY_MS = 10 * 60_000;
 
+export interface RecycleItem {
+  id: string;
+  name: string;
+  phone?: string;
+  event_date: string | null;
+  deleted_at: string;
+  deleted_by: string;
+  /** אוחד לתוך הליד הזה (שחזור מחזיר אליו את מה שעבר) */
+  merged_into: string | null;
+}
+
 export interface CardLoad {
   lead: Lead | null;
   plan: EventPlan | null;
@@ -425,6 +442,11 @@ class SheetsRepo implements Repo {
   async saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }) {
     return sheetsCall("guests_save", { lead_id: leadId, ...input });
   }
+  recycle = {
+    list: () => sheetsCall<{ items: RecycleItem[]; days: number }>("recycle_list"),
+    restore: async (id: string) => void (await sheetsCall("lead_restore", { id })),
+    purge: async (id: string) => void (await sheetsCall("lead_purge", { id })),
+  };
   async leadDup(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) {
     if (op === "merge") await sheetsCall("lead_merge", { keep: input.keep, other: input.other, role: input.role });
     else await sheetsCall("lead_dup_dismiss", { a: input.keep, b: input.other });

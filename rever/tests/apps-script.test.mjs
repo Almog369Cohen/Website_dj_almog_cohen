@@ -909,7 +909,9 @@ ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם
   assert.match(call({ action: "lead_merge", token: sapirT, keep: "D1", other: "D2", role: "הכלה" }).error, /הרשאת מחיקה/);
   assert.ok(call({ action: "lead_merge", token: gal, keep: "D1", other: "D2", role: "הכלה" }).ok);
   const leads = ctx.readTable_("leads");
-  assert.ok(!leads.some((l) => l.id === "D2"));
+  const d2 = leads.find((l) => l.id === "D2"); // לא נמחק: בסל המחזור, כמו שהיה, עם "אוחד לתוך"
+  assert.ok(d2 && d2.deleted_at && d2.merged_into === "D1" && d2.notes === "מפייסבוק");
+  assert.ok(!call({ action: "load", token: gal }).db.leads.some((l) => l.id === "D2"));
   r1 = leads.find((l) => l.id === "D1");
   const contacts = JSON.parse(r1.contacts);
   assert.deepEqual(contacts.map((c) => [c.name, c.phone, c.role]), [["שירה כהן", "050-2222222", "הכלה"]]);

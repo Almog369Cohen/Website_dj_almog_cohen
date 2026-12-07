@@ -61,6 +61,8 @@ interface Store {
   discardFailed(key: string): void;
   /** טוען מחדש רק כרטיס אחד (ליד + כרטיס אירוע). מחזיר גם את פרטי הערוץ החי. null = אין שרת שתומך */
   refreshCard(id: string): Promise<CardLoad | null>;
+  /** סל מחזור (מנהלים, רק מול השרת). null = לא זמין */
+  recycle: Repo["recycle"] | null;
   /** פריט שמחקתי בזמן שמישהו ערך אותו: "שחזר" */
   restorable: Restorable | null;
   restore(): void;
@@ -134,6 +136,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const drop = new Set([...fresh.map((r) => r.id), ...(deleted[t] ?? [])]);
           (next as unknown as Record<string, unknown[]>)[t] = [...((prev[t] ?? []) as { id: string }[]).filter((r) => !drop.has(r.id)), ...fresh];
         }
+        // ליד שנמחק / עבר לסל המחזור: גם מה ששייך לו יורד מהמסך
+        const goneLeads = new Set(deleted.leads ?? []);
+        if (goneLeads.size)
+          for (const t of TABLES) {
+            const rows = (next as unknown as Record<string, { id: string; lead_id?: string }[]>)[t];
+            if (Array.isArray(rows)) (next as unknown as Record<string, unknown[]>)[t] = rows.filter((r) => !goneLeads.has(t === "event_plans" ? r.id : (r.lead_id ?? "")));
+          }
         return overlay(overlay(next, confirm.current.values()), unsent.current.values());
       });
       repo.synced?.(data);
@@ -597,6 +606,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toastMsg,
       outbox,
       refreshCard,
+      recycle: repoRef.current?.recycle ?? null,
       retryFailed,
       discardFailed,
       restorable,

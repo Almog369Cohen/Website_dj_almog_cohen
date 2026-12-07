@@ -40,19 +40,20 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
     assert.equal((await q(`select 1 from activities where id = 'act-a'`)).length, 0);
   });
 
-  await ok("איחוד לידים שנפל באמצע (המחיקה של השני נכשלה): ההיסטוריה לא עברה, הליד שנשאר לא השתנה", async () => {
+  await ok("איחוד לידים שנפל בסוף (רשומת ההיסטוריה האחרונה נכשלה): ההיסטוריה לא עברה, אף ליד לא השתנה", async () => {
     assert.ok((await lead("M01", { notes: "ראשון" })).ok);
     assert.ok((await lead("M02", { notes: "שני" })).ok);
     for (const i of [1, 2, 3]) assert.ok((await post({ action: "upsert", token: gal, table: "activities", row: { id: `ma${i}`, lead_id: "M02", kind: "note", text: "של השני " + i } })).ok);
     const before = await q(`select id, lead_id from activities where lead_id in ('M01','M02') order by id`);
     const keepBefore = (await q(`select * from leads where id = 'M01'`))[0];
-    await boom("leads", "delete", true);
+    const otherBefore = (await q(`select * from leads where id = 'M02'`))[0];
+    await boom("activities", "insert", true);
     const r = await post({ action: "lead_merge", token: gal, keep: "M01", other: "M02", role: "החתן" });
-    await boom("leads", "delete", false);
+    await boom("activities", "insert", false);
     assert.ok(r.error, JSON.stringify(r));
     assert.deepEqual(await q(`select id, lead_id from activities where lead_id in ('M01','M02') order by id`), before);
     assert.deepEqual((await q(`select * from leads where id = 'M01'`))[0], keepBefore);
-    assert.equal((await q(`select 1 from leads where id = 'M02'`)).length, 1);
+    assert.deepEqual((await q(`select * from leads where id = 'M02'`))[0], otherBefore); // לא עבר לסל
     // ובלי התקלה: האיחוד עובר במלואו
     const ok2 = await post({ action: "lead_merge", token: gal, keep: "M01", other: "M02", role: "החתן" });
     assert.ok(ok2.ok, JSON.stringify(ok2));
@@ -70,11 +71,12 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
     assert.deepEqual((await q(`select id from guests where lead_id = 'G01'`)).map((x) => x.id), ["gx1"]);
   });
 
-  await ok("מחיקת ליד שנפלה באמצע (ההיסטוריה שלו לא נמחקה): הליד והכל נשארים", async () => {
+  await ok("מחיקה לצמיתות שנפלה באמצע (ההיסטוריה לא נמחקה): הליד והכל נשארים בסל", async () => {
     assert.ok((await lead("D01", { archived_at: "2026-02-01T00:00:00Z" })).ok);
     assert.ok((await post({ action: "upsert", token: gal, table: "activities", row: { id: "da1", lead_id: "D01", kind: "note", text: "x" } })).ok);
+    assert.ok((await post({ action: "remove", token: gal, table: "leads", id: "D01" })).ok); // לסל המחזור
     await boom("activities", "delete", true);
-    const r = await post({ action: "remove", token: gal, table: "leads", id: "D01" });
+    const r = await post({ action: "lead_purge", token: gal, id: "D01" }); // מחיקה לצמיתות שנופלת באמצע
     await boom("activities", "delete", false);
     assert.ok(r.error, JSON.stringify(r));
     assert.equal((await q(`select 1 from leads where id = 'D01'`)).length, 1);

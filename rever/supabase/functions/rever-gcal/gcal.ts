@@ -294,7 +294,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       /** יום חתונה שנרשם ידנית ב"רבר הפקה": המערכת לא דורסת אותו (לא כותבת אליו, וגוגל תמיד קובע) */
       const lockedIn = (cal: unknown, it: Row) => it.source === "google" && cal === wedCal && isEventTitle(it.title);
       const items = new Map((await all("calendar_items", "id,kind,title,start,ends_at,location,lead_id,cat,gcal_id,row_rev,source,all_day,updated_at")).map((r) => [String(r.id), r as Item]));
-      const leads = await all("leads", "id,name,event_type,status,event_date,venue,archived_at");
+      const leads = await all("leads", "id,name,event_type,status,event_date,venue,archived_at,deleted_at");
       const map = new Map((await all("gcal_map", "key,cal,gcal_id,etag,local_hash")).map((m) => [String(m.key), m]));
       const byG = () => new Map([...map.values()].map((m) => [`${m.cal}|${m.gcal_id}`, m]));
       const mapPut = async (m: Row) => {
@@ -461,7 +461,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         // ימי חתונה שכבר רשומים ידנית ב"רבר הפקה" ("אירוע X ו-Y" באותו יום): לא מוסיפים כפילות
         const manual = [...items.values()].filter((it) => lockedIn(map.get("item:" + it.id)?.cal, it));
         for (const l of leads) {
-          if (l.status !== "won" || !l.event_date || l.archived_at) continue;
+          if (l.status !== "won" || !l.event_date || l.archived_at || l.deleted_at) continue; // בסל המחזור = כמו שנמחק
           const day = String(l.event_date).slice(0, 10);
           if (manual.some((it) => israelDay(iso(it.start)) === day && sameWedding(it.title, l.name))) continue;
           wanted.set("lead:" + l.id, { cal: wedCal, body: leadBody(l) });

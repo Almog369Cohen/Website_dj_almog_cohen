@@ -22,7 +22,9 @@ export const UPLOADS_PER_MIN = 20;
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
 /** פעולות שמירה של עובד (לנקישה בערוץ המשרד) */
-const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "lead_dup_dismiss", "lead_merge"];
+const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list"];
+/** מה ששייך לליד (חוץ ממוזמנים והיסטוריה) ועובר איתו באיחוד / נמחק איתו */
+const MERGE_KIDS = ["calendar_items", "payments", "expenses", "docs", "files", "tasks"];
 
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
@@ -159,6 +161,11 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     if (!Number.isFinite(t) || t > Date.now() + 60_000 || Date.now() - t > 2 * 86_400_000) return null;
     return new Date(t - (opts.syncOverlapMs ?? SYNC_OVERLAP_MS)).toISOString();
   }
+  /** ליד שעבר לסל המחזור: למסך זה כמו שנמחק (והמסך מוריד גם את מה ששייך לו) */
+  function withGone(d: Record<string, string[]>, gone: unknown) {
+    if (Array.isArray(gone) && gone.length) d.leads = uniq([...(d.leads ?? []), ...gone]);
+    return d;
+  }
   async function deletedSince(since: string): Promise<Record<string, string[]>> {
     const { data, error } = await db.from("row_deletes").select("tbl,row_id").gt("at", since).limit(20_000);
     if (error) throw new Error(`row_deletes: ${error.message}`);
@@ -235,9 +242,28 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
           return [...a, ...b.filter((r) => !seen.has(String(r.id)))];
         };
         // כל מה ששייך לשני הלידים (עובר לזה שנשאר): רק השורות שלהם, לא הטבלאות כולן
-        const kids = Object.fromEntries(["calendar_items", "payments", "expenses", "docs", "files", "tasks"].map((t) => [t, byLead(t, ids)]));
+        const kids = Object.fromEntries(MERGE_KIDS.map((t) => [t, byLead(t, ids)]));
         const plansOf = () => (ids.length ? selectIn("event_plans", "id", ids) : none());
         return { preload: ["members"], partial: { ...scope(ids), ...kids, leads, event_plans: plansOf } };
+      }
+      case "recycle_list":
+      case "lead_restore":
+      case "lead_purge": {
+        // סל המחזור: הלידים שבו (או הליד הזה) + מה ששייך להם; שחזור של איחוד: גם מה שאצל הליד שנשאר
+        let ids: Promise<string[]> | null = null;
+        const leadIds = () =>
+          (ids ??= (action === "recycle_list" ? selectWhere("leads", (q) => q.not("deleted_at", "is", null)) : selectIn("leads", "id", uniq([p?.id]))).then((rows) =>
+            uniq(rows.flatMap((r) => [r.id, r.merged_into])),
+          ));
+        const of = (t: string) => async () => {
+          const x = await leadIds();
+          return x.length ? selectIn(t, "lead_id", x) : [];
+        };
+        const kids = Object.fromEntries([...MERGE_KIDS, "guests", "activities"].map((t) => [t, of(t)]));
+        return {
+          preload: ["members"],
+          partial: { ...kids, leads: async () => { const x = await leadIds(); return x.length ? selectIn("leads", "id", x) : []; }, event_plans: async () => { const x = await leadIds(); return x.length ? selectIn("event_plans", "id", x) : []; } },
+        };
       }
       case "file_upload_url":
       case "file_download_url":
@@ -668,7 +694,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
           const since = sinceOf(parsed);
           // מצטבר: כל הטבלאות (חוץ מהצוות) ממוזגות, ומה שנמחק יוצא. "since" הבא = תחילת הבקשה הזו
           const sync = since
-            ? { partial: TABLE_ORDER.filter((t) => t !== "members" && t !== "tombstones"), deleted: await deletedSince(since), delta: true }
+            ? { partial: TABLE_ORDER.filter((t) => t !== "members" && t !== "tombstones"), deleted: withGone(await deletedSince(since), body.gone), delta: true }
             : { partial: ["guests", "activities"] };
           return json(JSON.stringify({ ...body, ...sync, since: startedAt, ...rtInfo }));
         }

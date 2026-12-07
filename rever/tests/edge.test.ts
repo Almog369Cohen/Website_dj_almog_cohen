@@ -539,7 +539,10 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     fake.tables.leads.find((l) => l.id === "L2")!.archived_at = "2027-01-01T00:00:00.000Z"; // מחיקה סופית רק מהארכיון
     const delLead = await post({ action: "remove", token: gal, table: "leads", id: "L2" });
     assert.ok(delLead.ok, JSON.stringify(delLead));
-    assert.ok(!fake.storage.objects.has(up2.path), "קובץ של אירוע שנמחק נשאר ב-Storage");
+    assert.ok(fake.storage.objects.has(up2.path), "ליד בסל המחזור: הקבצים נשארים (אפשר לשחזר)");
+    const purge = await post({ action: "lead_purge", token: gal, id: "L2" });
+    assert.ok(purge.ok, JSON.stringify(purge));
+    assert.ok(!fake.storage.objects.has(up2.path), "קובץ של אירוע שנמחק לצמיתות נשאר ב-Storage");
     await post({ action: "upsert", token: gal, table: "suppliers", row: { id: "SP1", category: "dj", name: "ספק", active: true } });
     const up3 = await post({ action: "file_upload_url", token: gal, supplier_id: "SP1", name: "c.pdf", size: 100 });
     assert.ok((await post({ action: "upsert", token: gal, table: "files", row: { id: "S5", supplier_id: "SP1", kind: "contract", name: "חוזה", path: up3.path } })).ok);
