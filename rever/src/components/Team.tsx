@@ -155,7 +155,7 @@ export default function Team() {
                     </button>
                     {me?.role === "admin" && onServer() && m.active && (
                       // לינק אישי: פותח ישר את מסך הקוד של העובד (בלי רשימת הצוות). הלינק לבד לא נותן גישה: הקוד חובה
-                      <span className="row" style={{ gap: 4, marginTop: 4 }}>
+                      <span className="row" style={{ gap: 4, marginTop: 4, flexWrap: "wrap" }}>
                         <button className="btn sm" onClick={() => copyText(personalLink(m)).then((ok) => toast(ok ? `הלינק של ${m.name} הועתק` : "לא הצלחנו להעתיק"))}>
                           🔗 לינק אישי
                         </button>
