@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 // @ts-expect-error סקריפט JS
 import { build, verify, stripGs, FUNCTIONS } from "../scripts/build-deploy.mjs";
+// @ts-expect-error סקריפט JS
+import { headersFor, hashOf } from "../scripts/csp-headers.mjs";
 
 let n = 0;
 const ok = async (name: string, fn: () => Promise<void> | void) => {
@@ -50,6 +52,24 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
     assert.ok(tok);
     assert.ok(call({ action: "upsert", token: tok, table: "leads", row: { id: "L1", name: "בדיקה", phone: "050", status: "new", event_type: "חתונה", source: "x", created_at: new Date().toISOString() } }).ok);
     assert.equal(call({ action: "load", token: tok }).db.leads[0].name, "בדיקה");
+  });
+  await ok("CSP (_headers): לכל דף ה-sha256 של הסקריפטים המוטמעים שלו בלבד, בלי unsafe-inline; connect-src = האתר + השרת (https + wss); בלי CSP בכלל הכללי", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rever-csp-"));
+    mkdirSync(join(dir, "leads"));
+    writeFileSync(join(dir, "index.html"), '<html><script src="/a.js"></script><script>self.a=1</script></html>');
+    writeFileSync(join(dir, "leads.html"), "<html><script>self.b=2</script><script>self.c=3</script></html>");
+    const txt = headersFor(dir, "/demo/rever", "https://abc.supabase.co/functions/v1/rever-api");
+    const rule = (path: string) => txt.split("\n").findIndex((l: string) => l === path);
+    const cspAt = (path: string) => txt.split("\n")[rule(path) + 1];
+    assert.ok(rule("/demo/rever/leads") >= 0 && rule("/demo/rever/leads.html") >= 0 && rule("/demo/rever/") >= 0 && rule("/demo/rever") >= 0);
+    assert.ok(cspAt("/demo/rever/leads").includes(hashOf("self.b=2")) && cspAt("/demo/rever/leads").includes(hashOf("self.c=3")));
+    assert.ok(!cspAt("/demo/rever/leads").includes(hashOf("self.a=1")));
+    assert.ok(cspAt("/demo/rever/").includes(hashOf("self.a=1")));
+    assert.ok(!txt.includes("unsafe-inline';") || !/script-src[^;]*unsafe-inline/.test(txt));
+    assert.match(cspAt("/demo/rever/leads"), /connect-src 'self' https:\/\/abc\.supabase\.co wss:\/\/abc\.supabase\.co/);
+    assert.match(cspAt("/demo/rever/leads"), /frame-ancestors 'none'/);
+    const general = txt.split("\n/demo")[0];
+    assert.ok(general.startsWith("/*") && !general.includes("Content-Security-Policy") && general.includes("X-Content-Type-Options: nosniff"));
   });
   console.log(`כל ${n} בדיקות חבילות הפריסה עברו`);
 })().catch((e) => {

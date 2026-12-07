@@ -17,7 +17,7 @@
 
 var VERSION = 1;
 var SESSION_HOURS = 12;
-var REMEMBER_DAYS = 30; // "זכור את המכשיר הזה": אסימון ל-30 יום (רק כשביקשו). החלפת קוד / השבתת עובד מבטלים אותו
+var REMEMBER_DAYS = 14; // "זכור את המכשיר הזה": אסימון ל-14 יום (רק כשביקשו). החלפת קוד / השבתת עובד מבטלים אותו
 var MAX_TRIES = 5;
 var LOCK_MIN = 10;
 
@@ -31,7 +31,7 @@ var TABLES = {
   expenses: ["הוצאות", [["id", "מזהה"], ["date", "תאריך"], ["amount", "סכום"], ["category", "קטגוריה"], ["supplier", "ספק"], ["note", "הערה"], ["lead_id", "אירוע"]]],
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
   settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"]]],
-  members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"]]],
+  members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"]]],
@@ -39,7 +39,7 @@ var TABLES = {
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"]]],
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
 };
-var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, row_rev: 1 };
+var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, tok_ver: 1, row_rev: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1 };
 // טבלאות עם גרסת שורה: שמירה במקביל = התנגשות שנשלחת שוב וממוזגת, לא דריסה (חייב להתאים ל-CAS_FIELDS ב-runtime.ts ול-access.ts)
 var VERSIONED = { leads: 1, event_plans: 1, tasks: 1, calendar_items: 1, suppliers: 1, payments: 1 };
@@ -62,7 +62,7 @@ var FINANCE = { payments: 1, docs: 1 }; // תשלומי לקוחות: עם "מח
 var VAULT = { expenses: 1 }; // הוצאות העסק (הכספת): "כספת" + מצב מנהל פתוח
 /** שכר הפקה ואחוז רבר: רק במצב מנהל (אסימון קצר אחרי הקלדת הקוד שוב). בלי האסימון לא נשלחים בכלל, גם לא למנהל */
 var FEE_FIELDS = ["rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat"];
-var PRIVATE_MEMBER = { pin_hash: 1, failed_attempts: 1, locked_until: 1, last_login: 1, login_seq: 1, pin_ver: 1 };
+var PRIVATE_MEMBER = { pin_hash: 1, failed_attempts: 1, locked_until: 1, last_login: 1, login_seq: 1, pin_ver: 1, tok_ver: 1 };
 
 var DEFAULT_TEMPLATES = [
   ["t1", "👋 הודעת היכרות", "לליד חדש, בפעם הראשונה", "היי {שם}! 🎉 כאן {בעלים} מ{עסק}. ראינו שהשארתם פרטים ל{אירוע} ב-{תאריך}, מזל טוב! מתי נוח לכם לשיחה קצרה?", 1],
@@ -140,6 +140,7 @@ function handle_(req) {
   var me = authAm_(req.token, req.am);
   if (me.ai && (AI_ACTIONS.indexOf(a) < 0 || (a === "upsert" && AI_TABLES.indexOf(req.table) < 0))) throw err_("לא זמין בחיבור ה-AI");
   if (a === "me") return { me: publicMember_(me) };
+  if (a === "logout_all") return withLock_(function () { return logoutAll_(me, req.staff_id); });
   if (a === "admin_mode_unlock") { throttle_("staff_login", 60); return adminModeUnlock_(me, req.pin); }
   if (a === "load") {
     // סשן מתארך בזמן שימוש: אחרי חצי מהזמן, הטעינה (כל דקה כשהמסך פתוח) מחזירה אסימון חדש
@@ -232,6 +233,7 @@ function auth_(token) {
   var m = findRow_("members", t.sid);
   if (!m || !m.active) throw err_("העובד לא פעיל", "auth");
   if ((Number(m.pin_ver) || 0) !== t.v) throw err_("הקוד הוחלף. נדרשת כניסה מחדש", "auth"); // החלפת קוד מנתקת אסימונים ישנים
+  if ((Number(m.tok_ver) || 0) !== (Number(t.tv) || 0)) throw err_("נותקת מכל המכשירים. נדרשת כניסה מחדש", "auth");
   return t.a ? aiMember_(m) : m;
 }
 
@@ -297,7 +299,8 @@ function tokenMs_(remember) { return remember ? REMEMBER_DAYS * 24 * 3600000 : S
 /** אסימון עובד: 12 שעות, או 30 יום כשביקשו "זכור את המכשיר" (r). auth_ בודק בכל בקשה תפוגה, קוד (pin_ver) ועובד פעיל */
 function makeToken_(sid, ver, remember, ai) {
   // ai: אסימון קצר (5 דקות) שרק השרת מנפיק, לחיבור ה-AI (rever-mcp). auth_ הופך אותו לעובד בלי כסף, בלי מחיקה ובלי הגדרות
-  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "staff", sid: sid, v: Number(ver) || 0, r: remember && !ai ? 1 : 0, a: ai ? 1 : 0, exp: Date.now() + (ai ? AI_TOKEN_MS : tokenMs_(remember)) }));
+  var tv = Number((findRow_("members", sid) || {}).tok_ver) || 0; // "התנתקות מכל המכשירים" מעלה אותו
+  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "staff", sid: sid, v: Number(ver) || 0, tv: tv, r: remember && !ai ? 1 : 0, a: ai ? 1 : 0, exp: Date.now() + (ai ? AI_TOKEN_MS : tokenMs_(remember)) }));
   return payload + "." + sign_("staff:" + payload);
 }
 function verifyToken_(t) {
@@ -306,7 +309,7 @@ function verifyToken_(t) {
   if (p.length !== 2 || !safeEq_(sign_("staff:" + p[0]), p[1])) return null;
   try {
     var o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0])).getDataAsString());
-    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, exp: o.exp, r: o.r ? 1 : 0, a: o.a ? 1 : 0 } : null;
+    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, tv: Number(o.tv) || 0, exp: o.exp, r: o.r ? 1 : 0, a: o.a ? 1 : 0 } : null;
   } catch (x) { return null; }
 }
 /** השוואה בזמן קבוע (לא מגלה כמה תווים נכונים) */
@@ -712,6 +715,17 @@ function mergeLeads_(me, keepId, otherId, role) {
   var who = [String(other.name || "").slice(0, 80), other.phone, role ? "(" + String(role).trim().slice(0, ROLE_MAX) + ")" : ""].filter(Boolean).join(" ");
   writeRow_("activities", { id: Utilities.getUuid(), lead_id: keepId, kind: "note", text: "🔗 אוחד עם ליד כפול (אותה חתונה): " + who, at: new Date().toISOString(), by: me.id });
   return { ok: true, id: keepId };
+}
+
+/** "התנתקות מכל המכשירים": כל האסימונים של העובד (כולל "זכור את המכשיר") מפסיקים לעבוד. לעצמי, או מנהל לעובד אחר */
+function logoutAll_(me, staffId) {
+  if (me.ai) throw err_("לא זמין בחיבור ה-AI");
+  var id = staffId ? String(staffId) : me.id;
+  if (id !== me.id && me.role !== "admin") throw err_("רק מנהלים");
+  var m = findRow_("members", id);
+  if (!m) throw err_("העובד לא נמצא");
+  writeRow_("members", { id: m.id, tok_ver: (Number(m.tok_ver) || 0) + 1 });
+  return { ok: true, self: id === me.id };
 }
 
 function setPin_(me, staffId, pin, oldPin, remember) {

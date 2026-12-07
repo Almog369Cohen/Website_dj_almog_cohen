@@ -12,3 +12,6 @@ create table if not exists tombstones (
 create index if not exists tombstones_at on tombstones(at);
 alter table tombstones enable row level security;
 revoke all on tombstones from anon, authenticated;
+
+-- "התנתקות מכל המכשירים": גרסת התחברות לכל עובד (כל אסימון נושא אותה; העלאה = כולם מנותקים)
+alter table members add column if not exists tok_ver integer not null default 0;

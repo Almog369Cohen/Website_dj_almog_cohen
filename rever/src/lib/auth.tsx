@@ -403,7 +403,7 @@ function StaffPicker({
             {sheets && (
               <label className="row remember" style={{ gap: 8, justifyContent: "center", fontSize: 14 }}>
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                זכור את המכשיר הזה (30 יום)
+                זכור את המכשיר הזה (14 יום)
               </label>
             )}
             <button className="link" onClick={notMe}>

@@ -11,4 +11,5 @@ rm -rf "$TMP/src/app/api"            # נתיבי שרת לא נכנסים לג�
 ln -s "$ROOT/node_modules" "$TMP/node_modules"
 ( cd "$TMP" && NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= NEXT_PUBLIC_SHEETS_URL="${SHEETS_URL:-}" NEXT_PUBLIC_REVER_DEMO=1 REVER_STATIC=1 REVER_BASE_PATH="$BASE" npx next build --webpack )  
 rm -rf "$ROOT/out-demo" && cp -r "$TMP/out" "$ROOT/out-demo"
+node "$ROOT/scripts/csp-headers.mjs" "$ROOT/out-demo" "$BASE" "${SHEETS_URL:-}"   # _headers: CSP לכל דף (Cloudflare Pages)
 echo "✓ demo built at out-demo/ for base path $BASE"

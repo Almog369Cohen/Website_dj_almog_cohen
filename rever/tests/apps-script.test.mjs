@@ -693,22 +693,22 @@ ok("ארכיון ומחיקה: ארכיון/שחזור = הרשאת מחיקה; 
   assert.ok(call({ action: "remove", token: gal, table: "leads", id: "LD" }).ok);
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", active: false } });
 });
-ok("זכור את המכשיר: אסימון ל-30 יום רק כשביקשו (אחרת 12 שעות); מתחדש באותו אורך; פג / קוד הוחלף / עובד הושבת = נדרשת כניסה; ברשימת הכניסה שם בלבד", () => {
+ok("זכור את המכשיר: אסימון ל-14 יום רק כשביקשו (אחרת 12 שעות); מתחדש באותו אורך; פג / קוד הוחלף / עובד הושבת = נדרשת כניסה; ברשימת הכניסה שם בלבד", () => {
   const dec = (t) => JSON.parse(Buffer.from(t.split(".")[0], "base64url").toString());
   const day = 864e5, now = Date.now();
   const short = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
   const long = call({ action: "login", staff_id: "arad", pin: "3333", remember: true }).token;
   assert.ok(Math.abs(dec(short).exp - now - 12 * 3600000) < 60000 && !dec(short).r, "בלי זכור: 12 שעות");
-  assert.ok(Math.abs(dec(long).exp - now - 30 * day) < 60000 && dec(long).r === 1, "עם זכור: 30 יום");
+  assert.ok(Math.abs(dec(long).exp - now - 14 * day) < 60000 && dec(long).r === 1, "עם זכור: 14 יום");
   assert.ok(call({ action: "load", token: long }).db);
   // אסימון שפג (חתום כמו שצריך) = נדרשת כניסה
   const forge = (o) => { const p = Buffer.from(JSON.stringify(o)).toString("base64url"); return p + "." + ctx.sign_("staff:" + p); };
   const aradId = dec(long).sid;
   assert.equal(call({ action: "load", token: forge({ typ: "staff", sid: aradId, v: 0, r: 1, exp: now - 1000 }) }).code, "auth");
   // אסימון "זכור" שעבר חצי מהזמן: הטעינה מחזירה אסימון חדש, שוב ל-30 יום
-  const old = forge({ typ: "staff", sid: aradId, v: dec(long).v, r: 1, exp: now + 10 * day });
+  const old = forge({ typ: "staff", sid: aradId, v: dec(long).v, tv: dec(long).tv, r: 1, exp: now + 5 * day });
   const renew = call({ action: "load", token: old }).renew;
-  assert.ok(renew && dec(renew).r === 1 && dec(renew).exp - now > 29 * day, "התחדשות שומרת על 30 יום");
+  assert.ok(renew && dec(renew).r === 1 && dec(renew).exp - now > 13 * day, "התחדשות שומרת על 14 יום");
   assert.equal(call({ action: "load", token: long }).renew, undefined); // אסימון טרי לא מתחדש
   // עובד שהושבת: גם אסימון של 30 יום לא עובד
   const m = ctx.readTable_("members").find((x) => x.id === aradId);
@@ -950,5 +950,27 @@ ok("מחיקה = מצבה: שמירה ישנה מהתור (משימה, יומן,
   assert.equal(call({ action: "load", token: gal }).db.tombstones, undefined);
   assert.match(call({ action: "upsert", token: gal, table: "tombstones", row: { id: "tasks:tk-gone" } }).error, /טבלה לא קיימת/);
   assert.match(call({ action: "remove", token: gal, table: "tombstones", id: "tasks:tk-gone" }).error, /טבלה לא קיימת/);
+});
+ok("התנתקות מכל המכשירים: כל האסימונים של העובד (גם 'זכור') מנותקים; של אחרים לא; מנהל יכול לעובד אחר; עובד לא", () => {
+  const a1 = call({ action: "login", staff_id: "arad", pin: "3333", remember: true }).token;
+  const a2 = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const g1 = call({ action: "login", staff_id: "liel", pin: "2222" }).token;
+  assert.match(call({ action: "logout_all", token: a1, staff_id: "liel" }).error, /רק מנהלים/);
+  assert.deepEqual(call({ action: "logout_all", token: a2 }), { ok: true, self: true });
+  assert.equal(call({ action: "load", token: a1 }).code, "auth");
+  assert.match(call({ action: "load", token: a2 }).error, /נותקת מכל המכשירים/);
+  assert.ok(call({ action: "load", token: g1 }).db); // של עובד אחר: לא
+  const a3r = call({ action: "login", staff_id: "arad", pin: "3333" });
+  const a3 = a3r.token;
+  const l3 = call({ action: "load", token: a3 });
+  assert.ok(l3.db && a3r.ok); // כניסה חדשה עובדת
+  assert.ok(call({ action: "logout_all", token: g1, staff_id: "arad" }).ok); // מנהל לעובד אחר
+  assert.equal(call({ action: "load", token: a3 }).code, "auth");
+  assert.ok(call({ action: "load", token: g1 }).db);
+  // tok_ver לא נשלח ולא נשמר מהדפדפן
+  const m = call({ action: "load", token: g1 }).db.members.find((x) => x.id === "arad");
+  assert.equal(m.tok_ver, undefined);
+  call({ action: "upsert", token: g1, table: "members", row: { ...m, tok_ver: 0 } });
+  assert.equal(Number(ctx.readTable_("members").find((x) => x.id === "arad").tok_ver), 2);
 });
 console.log(`\nכל ${n} בדיקות השרת ${EDGE ? (process.env.REVER_DEPLOY === "1" ? "ב-Supabase Edge (Code.gs כמו שנפרס)" : "ב-Supabase Edge (Code.gs)") : "בגוגל שיטס"} עברו`);
