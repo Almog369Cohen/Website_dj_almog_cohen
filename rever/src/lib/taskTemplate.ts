@@ -17,7 +17,7 @@ export const DEFAULT_TASK_TEMPLATE: TaskTemplateItem[] = [
   { id: "chk:invoice", label: "חשבונית הופקה", days_before: -3 },
 ];
 
-export const MAX_TEMPLATE_ITEMS = 60;
+export const MAX_TEMPLATE_ITEMS = 200;
 export const TEMPLATE_BY = "🔁 תבנית";
 const ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);

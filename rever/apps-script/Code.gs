@@ -1347,7 +1347,7 @@ function sanitizeTaskTemplate_(raw) {
   var seen = {}, out = [];
   var clean = function (v, max) { return String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max); };
   arr.forEach(function (o) {
-    if (!o || typeof o !== "object" || out.length >= 60) return;
+    if (!o || typeof o !== "object" || out.length >= 200) return;
     var id = String(o.id == null ? "" : o.id), label = clean(o.label, 200);
     if (!/^[A-Za-z0-9_:-]{1,40}$/.test(id) || !label || seen[id]) return;
     seen[id] = 1;

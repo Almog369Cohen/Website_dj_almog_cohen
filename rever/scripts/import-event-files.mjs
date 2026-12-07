@@ -34,6 +34,7 @@ import { readXlsxSheets } from "../src/lib/xlsx.ts";
 import { buildGuests } from "../src/lib/guests.ts";
 import { H_WON, dupList, maybeSameWedding, nameTokens, namesCompatible, okList, parseDay } from "../supabase/functions/_shared/leadSheet.ts";
 import { inlineSql } from "./import-sheet.mjs";
+import { parseTaskTemplate } from "../src/lib/taskTemplate.ts";
 
 export const IMPORT_BY = "ייבוא מתיק אירוע";
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
@@ -167,6 +168,7 @@ export function parseFile(buf, fileId) {
           }
           const note = [doing ? "בעבודה" : "", cell(r, "owner") ? `אחראי: ${cell(r, "owner")}` : "", cell(r, "note")].filter(Boolean).join(" · ");
           if (note) t.note = note.slice(0, 500);
+          if (cell(r, "owner")) t.owner = cell(r, "owner").slice(0, 60);
           out.gantt.push(t);
         });
       }
@@ -196,7 +198,9 @@ export const EXPORT_SQL = `select json_build_object(
   'leads', (select coalesce(json_agg(t), '[]'::json) from (select id, name, phone, event_file_url, status, event_date, money_items, dup_suspect, dup_ok from leads) t),
   'plans', (select coalesce(json_agg(t), '[]'::json) from (select id, suppliers, checklist, extra_checks, check_meta from event_plans) t),
   'guests', (select coalesce(json_object_agg(lead_id, n), '{}'::json) from (select lead_id, count(*)::int n from guests group by lead_id) t),
-  'catalog', (select coalesce(json_agg(t), '[]'::json) from (select id, name, category from suppliers) t)
+  'catalog', (select coalesce(json_agg(t), '[]'::json) from (select id, name, category from suppliers) t),
+  'members', (select coalesce(json_agg(t), '[]'::json) from (select id, name from members) t),
+  'task_template', (select task_template from settings where id = 'main')
 ) as existing;`;
 export async function loadExisting(db) {
   const r = (await db.query(EXPORT_SQL)).rows[0];
@@ -204,7 +208,7 @@ export async function loadExisting(db) {
 }
 export function normExisting(x) {
   const j = Array.isArray(x) ? (x[0]?.existing ?? x[0]) : (x?.existing ?? x);
-  return { leads: j?.leads ?? [], plans: j?.plans ?? [], guests: j?.guests ?? {}, catalog: j?.catalog ?? [] };
+  return { leads: j?.leads ?? [], plans: j?.plans ?? [], guests: j?.guests ?? {}, catalog: j?.catalog ?? [], members: j?.members ?? [], task_template: j?.task_template ?? null };
 }
 
 /* ───────── תוכנית: מה ייכתב ───────── */
@@ -239,8 +243,13 @@ export function planImport(files, existing, opts = {}) {
   const plans = new Map(existing.plans.map((p) => [p.id, p]));
   const catalog = [...existing.catalog];
   const catByName = () => new Map(catalog.map((c) => [norm(c.name), c]));
-  const ops = { newLeads: [], money: [], suppliers: [], checklist: [], guests: [], catalog: [], flags: [], notes: [], ensurePlans: new Set() };
-  const stats = { files: files.length, linked: 0, created: 0, templateB: 0, past: 0, pastNoDate: 0, money: 0, suppliers: 0, checks: 0, guests: 0, catalog: 0, skipped: { money: 0, suppliers: 0, checklist: 0, guests: 0 } };
+  const ops = { newLeads: [], money: [], suppliers: [], tasks: [], guests: [], catalog: [], flags: [], notes: [], ensurePlans: new Set() };
+  const stats = { files: files.length, linked: 0, created: 0, templateB: 0, past: 0, pastNoDate: 0, money: 0, suppliers: 0, tasks: 0, tasksTpl: 0, guests: 0, catalog: 0, skipped: { money: 0, suppliers: 0, checklist: 0, guests: 0, pastTasks: 0 } };
+  // גאנט → משימות (מקור אחד: טבלת tasks). שורה ששמה (מנורמל) תואם פריט בתבנית = משימת התבנית tpl:<ליד>:<פריט>
+  const today = opts.today ?? new Date().toISOString().slice(0, 10);
+  const tplByKey = new Map();
+  for (const it of parseTaskTemplate(existing.task_template)) if (norm(it.label) && !tplByKey.has(norm(it.label))) tplByKey.set(norm(it.label), it.id);
+  const memberByName = new Map((existing.members ?? []).map((m) => [norm(m.name), m.id]));
   const flagPairs = new Map();
   for (const { fileId, parsed } of files) {
     let lead = leadByFile.get(fileId);
@@ -300,18 +309,40 @@ export function planImport(files, existing, opts = {}) {
         stats.suppliers += sup.length;
       } else stats.skipped.suppliers++;
     }
-    // גאנט → צ'קליסט ההכנה (רק אם עוד לא הוסיפו פריטים ולא ערכו את הצ'קליסט)
+    // גאנט → משימות. אירוע שעבר: לא (כמו המשימות מהתבנית, כדי לא למלא את היומן במשימות היסטוריות).
+    // אירוע שהגאנט שלו כבר יובא בעבר לצ'קליסט (g_…): לא שוב, כדי שיהיה מקור אחד
     if (parsed.gantt.length) {
-      if (emptyJson(plan?.extra_checks) && emptyJson(plan?.check_meta)) {
-        const g = parsed.gantt.slice(0, 90);
-        if (parsed.gantt.length > 90) X(fileId, `גאנט: ${parsed.gantt.length} משימות, נכנסו 90 הראשונות`);
-        const extra = g.map((t) => t.id);
-        const items = Object.fromEntries(g.map((t) => [`x:${t.id}`, { label: t.label, ...(t.due ? { due: t.due } : {}), ...(t.note ? { note: t.note } : {}) }]));
-        const done = Object.fromEntries(g.filter((t) => t.done).map((t) => [`x:${t.id}`, true]));
-        ops.checklist.push({ id: lead.id, extra, meta: { items }, done });
-        ops.ensurePlans.add(lead.id);
-        stats.checks += g.length;
-      } else stats.skipped.checklist++;
+      const ev = lead.event_date ? String(lead.event_date).slice(0, 10) : "";
+      const oldChecks = (() => {
+        try {
+          return (JSON.parse(plan?.extra_checks || "[]") || []).some((x) => String(x).startsWith("g_"));
+        } catch {
+          return false;
+        }
+      })();
+      if (ev && ev < today) stats.skipped.pastTasks++;
+      else if (oldChecks) stats.skipped.checklist++;
+      else {
+        const used = new Set();
+        for (const t of parsed.gantt.slice(0, 300)) {
+          const tid = tplByKey.get(norm(t.label));
+          const tpl = tid && !used.has(tid);
+          if (tpl) used.add(tid);
+          ops.tasks.push({
+            id: tpl ? `tpl:${lead.id}:${tid}` : "gt_" + sha(lead.id + "|" + t.id).slice(0, 14),
+            lead_id: lead.id,
+            title: t.label,
+            due: t.due ?? null,
+            status: t.done ? "done" : "open",
+            notes: t.note ?? null,
+            assignee: (t.owner && memberByName.get(norm(t.owner))) || null,
+            template_id: tpl ? tid : null,
+          });
+          stats.tasks++;
+          if (tpl) stats.tasksTpl++;
+        }
+        if (parsed.gantt.length > 300) X(fileId, `גאנט: ${parsed.gantt.length} משימות, נכנסו 300 הראשונות`);
+      }
     }
     // מוזמנים: רק אם לאירוע עוד אין
     if (parsed.guestsRows) {
@@ -336,7 +367,7 @@ export function planImport(files, existing, opts = {}) {
       }
     }
     if (parsed.template === "B") ops.notes.push({ id: "efb-" + sha(lead.id + "|" + fileId), lead_id: lead.id, text: "📁 תיק אירוע בתבנית הישנה (לשונית לכל אולם): לא יובאו כספים / ספקים. לבדוק ידנית" });
-    else if (ops.money.some((m) => m.id === lead.id) || ops.checklist.some((m) => m.id === lead.id) || ops.guests.some((m) => m.id === lead.id)) ops.notes.push({ id: "efa-" + sha(lead.id + "|" + fileId), lead_id: lead.id, text: "📁 יובא מתיק האירוע (Google Sheets)" });
+    else if (ops.money.some((m) => m.id === lead.id) || ops.tasks.some((m) => m.lead_id === lead.id) || ops.guests.some((m) => m.id === lead.id)) ops.notes.push({ id: "efa-" + sha(lead.id + "|" + fileId), lead_id: lead.id, text: "📁 יובא מתיק האירוע (Google Sheets)" });
   }
   // "אולי כפול": לידים חדשים מקבצים + הלידים הקיימים
   const known = (id) => new Set(dupList((byId.get(id) ?? ops.newLeads.find((l) => l.id === id))?.dup_suspect).map((d) => d.id));
@@ -364,8 +395,16 @@ export function statementsByLead(ops) {
   for (const id of ops.ensurePlans) push(id, `insert into event_plans (id) values ($1) on conflict (id) do nothing`, [id]);
   for (const m of ops.money) push(m.id, `update leads set money_items = $2, row_rev = coalesce(row_rev, 0) + 1, updated_by = $3 where id = $1 and coalesce(nullif(trim(money_items), '[]'), '') = ''`, [m.id, JSON.stringify(m.items), IMPORT_BY]);
   for (const s of ops.suppliers) push(s.id, `update event_plans set suppliers = $2, row_rev = coalesce(row_rev, 0) + 1, updated_by = $3 where id = $1 and coalesce(nullif(trim(suppliers), '[]'), '') = ''`, [s.id, JSON.stringify(s.suppliers), IMPORT_BY]);
-  for (const c of ops.checklist)
-    push(c.id, `update event_plans set extra_checks = $2, check_meta = $3, checklist = (case when coalesce(checklist, '') ~ '^\\s*\\{' then checklist::jsonb else '{}'::jsonb end || $4::jsonb)::text, row_rev = coalesce(row_rev, 0) + 1, updated_by = $5 where id = $1 and coalesce(nullif(trim(extra_checks), '[]'), '') = '' and coalesce(nullif(trim(check_meta), '{}'), '') = ''`, [c.id, JSON.stringify(c.extra), JSON.stringify(c.meta), JSON.stringify(c.done), IMPORT_BY]);
+  // משימה מהגאנט. משימת תבנית (שהטריגר של 023 אולי כבר יצר): הייבוא הראשון קובע סטטוס / תאריך יעד (= ידני, לא זז) / הערה / אחראי;
+  // הרצה חוזרת לא דורסת (created_by כבר של הייבוא). משימה שנמחקה (tombstone) לא חוזרת
+  for (const t of ops.tasks)
+    push(
+      t.lead_id,
+      t.template_id
+        ? `insert into tasks (id, title, assignee, due, status, lead_id, notes, created_by, template_id, due_manual, row_rev) select $1, $2, $3, $4::date, $5, $6, $7, $8, $9, $4::date is not null, 1 where not exists (select 1 from tombstones where id = 'tasks:' || $1) on conflict (id) do update set status = excluded.status, due = coalesce(excluded.due, tasks.due), due_manual = tasks.due_manual or excluded.due is not null, notes = coalesce(excluded.notes, case when excluded.due is not null and tasks.notes like 'אין תאריך חתונה%' then null else tasks.notes end), assignee = coalesce(excluded.assignee, tasks.assignee), created_by = excluded.created_by, row_rev = coalesce(tasks.row_rev, 0) + 1 where tasks.created_by is distinct from excluded.created_by`
+        : `insert into tasks (id, title, assignee, due, status, lead_id, notes, created_by, row_rev) select $1, $2, $3, $4::date, $5, $6, $7, $8, 1 where not exists (select 1 from tombstones where id = 'tasks:' || $1) on conflict (id) do nothing`,
+      t.template_id ? [t.id, t.title, t.assignee, t.due, t.status, t.lead_id, t.notes, IMPORT_BY, t.template_id] : [t.id, t.title, t.assignee, t.due, t.status, t.lead_id, t.notes, IMPORT_BY],
+    );
   for (const g of ops.guests) {
     const params = [g.id];
     const rows = g.guests.map((x) => {
@@ -413,8 +452,8 @@ export function report(r, mode = "dry") {
   const s = r.stats;
   const lines = [
     `קבצים: ${s.files} · מקושרים לליד: ${s.linked} · לידים חדשים מקבצים: ${s.created} · תבנית ישנה (לבדיקה): ${s.templateB}`,
-    `ייכתב: ${s.money} שורות כסף, ${s.suppliers} ספקי אירוע, ${s.checks} פריטי צ'קליסט (גאנט), ${s.guests} מוזמנים${s.catalog ? `, ${s.catalog} ספקים לקטלוג` : ""}`,
-    `דולג (כבר יש במערכת, לא נדרס): כספים ${s.skipped.money}, ספקים ${s.skipped.suppliers}, צ'קליסט ${s.skipped.checklist}, מוזמנים ${s.skipped.guests}`,
+    `ייכתב: ${s.money} שורות כסף, ${s.suppliers} ספקי אירוע, ${s.tasks} משימות מהגאנט (מתוכן ${s.tasksTpl} משימות תבנית), ${s.guests} מוזמנים${s.catalog ? `, ${s.catalog} ספקים לקטלוג` : ""}`,
+    `דולג (כבר יש במערכת, לא נדרס): כספים ${s.skipped.money}, ספקים ${s.skipped.suppliers}, גאנט שכבר בצ'קליסט ${s.skipped.checklist}, מוזמנים ${s.skipped.guests}; גאנט של אירוע שעבר (לא יובא) ${s.skipped.pastTasks}`,
     `"אולי כפול" (קובץ בלי ליד מול שם דומה): ${s.suspects} זוגות`,
     `"אירועים שהתקיימו": ${s.past} (בלי תאריך: ${s.pastNoDate})`,
     mode === "apply" ? "נכתב." : mode === "sql" ? "SQL מוכן." : "בדיקה בלבד: שום דבר לא נכתב.",

@@ -10,7 +10,7 @@ import { writeXlsxBook } from "../src/lib/xlsx";
 import { clientView } from "../src/lib/portal";
 import { freshPg } from "./pg";
 // @ts-expect-error סקריפט JS
-import { parseFile, planImport, loadExisting, applyEventFiles, sqlBatches, report, readDir, driveId, num, nameFromTitle, normExisting, EXPORT_SQL } from "../scripts/import-event-files.mjs";
+import { parseFile, planImport, loadExisting, applyEventFiles, sqlBatches, report, readDir, driveId, num, nameFromTitle, normExisting, EXPORT_SQL, deriveTemplate } from "../scripts/import-event-files.mjs";
 
 let n = 0;
 const ok = async (name: string, fn: () => Promise<void> | void) => {
@@ -115,8 +115,9 @@ const seed = async (db: R) => {
     plan = planImport(files, await loadExisting(db), { names, past, catalog: true });
     const s = plan.stats;
     assert.deepEqual([s.files, s.linked, s.created, s.templateB], [4, 3, 1, 1]);
-    assert.deepEqual([s.money, s.suppliers, s.checks, s.guests, s.catalog], [3 + 1, 2 + 1 + 1, 4 + 1, 2 + 1, 1]); // קובץ 2: כסף דולג (כבר יש) אבל הספק נכנס לספקי האירוע (הרשימה ריקה); מוזמנים של קובץ 2 דולגו
-    assert.deepEqual(s.skipped, { money: 1, suppliers: 0, checklist: 0, guests: 1 });
+    assert.deepEqual([s.money, s.suppliers, s.tasks, s.guests, s.catalog], [3 + 1, 2 + 1 + 1, 0, 2 + 1, 1]); // קובץ 2: כסף דולג (כבר יש) אבל הספק נכנס לספקי האירוע (הרשימה ריקה); מוזמנים של קובץ 2 דולגו
+    // הגאנט של קובץ 1 (2025) ושל קובץ 3 (06/2026) לא נכנס: אירועים שעברו (משימות היסטוריות לא ממלאות את היומן)
+    assert.deepEqual(s.skipped, { money: 1, suppliers: 0, checklist: 0, guests: 1, pastTasks: 2 });
     const nl = plan.ops.newLeads[0];
     assert.deepEqual([nl.name, nl.status, nl.event_date, nl.source], ["נועה וגיא", "won", "2026-06-12", "תיק אירוע"]);
     assert.deepEqual(nl.dup_suspect.map((d: R) => d.id), ["L5"]);
@@ -140,10 +141,8 @@ const seed = async (db: R) => {
     assert.equal(JSON.parse(L1.money_items).length, 3);
     const P1 = (await db.query("select * from event_plans where id = 'L1'")).rows[0] as R;
     assert.equal(JSON.parse(P1.suppliers).length, 2);
-    assert.equal(JSON.parse(P1.extra_checks).length, 4);
-    const done = JSON.parse(P1.checklist);
-    assert.equal(Object.values(done).filter(Boolean).length, 1);
-    assert.equal(JSON.parse(P1.check_meta).items[`x:${JSON.parse(P1.extra_checks)[1]}`].note, "בעבודה");
+    assert.equal(P1.extra_checks, null, "הגאנט לא נכנס יותר לצ'קליסט (המשימות הן המקור)");
+    assert.equal(((await db.query("select count(*)::int c from tasks where lead_id = 'L1' or created_by = 'ייבוא מתיק אירוע'")).rows[0] as R).c, 0, "אירועים שעברו: בלי משימות מהגאנט (ל-L2 / L4 בלי תאריך יש משימות תבנית מהסגירה)");
     assert.equal(((await db.query("select count(*)::int c from guests where lead_id = 'L1'")).rows[0] as R).c, 2);
     assert.equal(((await db.query("select count(*)::int c from guests where lead_id = 'L2'")).rows[0] as R).c, 1); // לא נגע
     assert.equal(JSON.parse(((await db.query("select money_items from leads where id = 'L2'")).rows[0] as R).money_items)[0].service, "הפקה");
@@ -159,7 +158,7 @@ const seed = async (db: R) => {
     await db.query("update event_plans set suppliers = '[]' where id = 'L4'");
     const again = planImport(files, await loadExisting(db), { names, past, catalog: true });
     const o = again.ops;
-    assert.deepEqual([o.newLeads.length, o.money.length, o.suppliers.length, o.checklist.length, o.guests.length, o.catalog.length, o.flags.length], [0, 0, 0, 0, 0, 0, 0]);
+    assert.deepEqual([o.newLeads.length, o.money.length, o.suppliers.length, o.tasks.length, o.guests.length, o.catalog.length, o.flags.length], [0, 0, 0, 0, 0, 0, 0]);
     const before = JSON.stringify((await db.query("select * from leads order by id")).rows);
     await applyEventFiles(db, o);
     assert.equal(JSON.stringify((await db.query("select * from leads order by id")).rows), before);
@@ -186,6 +185,7 @@ const seed = async (db: R) => {
       ((await d.query("select id, name, status, money_items, dup_suspect from leads order by id")).rows as R[]).map((r) => ({ ...r, id: r.id })),
       (await d.query("select id, suppliers, extra_checks, checklist, check_meta from event_plans order by id")).rows,
       (await d.query("select lead_id, name, count, side, rsvp, kids from guests order by id")).rows,
+      (await d.query("select id, title, due::text, status, notes, template_id, due_manual from tasks order by id")).rows,
       (await d.query("select name, category from suppliers order by name")).rows,
     ]);
     assert.equal(await pick(db2), await pick(db));
@@ -208,6 +208,87 @@ const seed = async (db: R) => {
     run(join(dir, "files"), "--names", join(dir, "names.json"), "--sql", "--existing", join(dir, "existing.json"), "--out", join(dir, "sql"));
     const out = readdirSync(join(dir, "sql"));
     assert.ok(out.length >= 1 && readFileSync(join(dir, "sql", out[0]), "utf8").includes("insert into leads"));
+  });
+
+  await ok("גאנט → משימות בלי כפילויות מול התבנית: מספר המשימות = שורות הגאנט; סטטוס / יעד (ידני) / הערה / אחראי מהתיק; הרצה חוזרת לא משנה; --sql זהה", async () => {
+    const day = (k: number) => new Date(Date.now() + k * 864e5).toISOString().slice(0, 10);
+    const W = day(300); // חתונה עתידית
+    const fmt = (iso: string) => iso.split("-").reverse().join("/");
+    const gantt = (extra: string[][] = []) =>
+      writeXlsxBook([
+        { name: "הוצאות ותשלומים", rows: [["שירות", "מחיר"]] },
+        { name: "מוזמנים", rows: [GUEST_HEAD] },
+        {
+          name: "גאנט",
+          rows: [
+            ["משימה", "סטטוס", "תאריך יעד", "אחראי", "הערות"],
+            ["חתימה על חוזה אולם", "הושלמה", fmt(day(10)), "גל", ""],
+            ["בחירת צלם", "בעבודה", fmt(day(100)), "", "שלושה מועמדים"],
+            ["טעימות", "לא התחילה", "", "", ""],
+            ...extra,
+          ],
+        },
+      ]);
+    const A = "1EeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeE5", B = "1FfffffffffffffffffffffffffffffffffffffffffF6";
+    const fa = { fileId: A, parsed: parseFile(gantt(), A) };
+    const fb = { fileId: B, parsed: parseFile(gantt([["סידורי הושבה", "לא התחילה", fmt(day(280)), "", ""]]), B) };
+    // התבנית נגזרת מאותם שמות (קובץ A), ועוד פריט שלא בגאנט לא קיים בה
+    const tpl = deriveTemplate([fa], { leads: [{ id: "x", name: "", event_file_url: A, event_date: W }], plans: [], guests: {}, catalog: [] }, { minFiles: 1 }).template;
+    assert.equal(tpl.length, 2, "טעימות בלי תאריך יעד לא נכנסת לתבנית");
+    const t3 = [...tpl, { id: "d_tasting", label: "טעימות", days_before: 60 }];
+    for (const d of [await freshPg(), await freshPg()]) {
+      await d.query("update settings set task_template = $1 where id = 'main'", [JSON.stringify(t3)]);
+      await d.query("insert into members (id, name, role) values ('m-gal', 'גל', 'admin')");
+      for (const [id, f] of [["LA", A], ["LB", B]]) await d.query("insert into leads (id, name, phone, status, event_type, source, event_file_url, event_date) values ($1, 'זוג', '', 'won', 'חתונה', 'שאלון', $2, $3)", [id, `https://docs.google.com/spreadsheets/d/${f}`, W]);
+    }
+    const db3 = await freshPg();
+    await db3.query("update settings set task_template = $1 where id = 'main'", [JSON.stringify(t3)]);
+    await db3.query("insert into members (id, name, role) values ('m-gal', 'גל', 'admin')");
+    for (const [id, f] of [["LA", A], ["LB", B]]) await db3.query("insert into leads (id, name, phone, status, event_type, source, event_file_url, event_date) values ($1, 'זוג', '', 'won', 'חתונה', 'שאלון', $2, $3)", [id, `https://docs.google.com/spreadsheets/d/${f}`, W]);
+    assert.equal(((await db3.query("select count(*)::int c from tasks where lead_id = 'LA'")).rows[0] as R).c, 3, "הטריגר יצר את משימות התבנית");
+    const p3 = planImport([fa, fb], await loadExisting(db3), {});
+    assert.deepEqual([p3.stats.tasks, p3.stats.tasksTpl], [3 + 4, 3 + 3]);
+    await applyEventFiles(db3, p3.ops);
+    const rows = async (lead: string) => (await db3.query("select id, title, due::text as due, status, notes, assignee, template_id, due_manual from tasks where lead_id = $1 order by title", [lead])).rows as R[];
+    const la = await rows("LA");
+    assert.equal(la.length, 3, "LA: 3 שורות גאנט = 3 משימות, אפס כפילויות");
+    assert.deepEqual(la.map((t) => [t.title, t.status, t.due, t.due_manual, t.assignee, t.notes]), [
+      ["בחירת צלם", "open", day(100), true, null, "בעבודה · שלושה מועמדים"],
+      ["חתימה על חוזה אולם", "done", day(10), true, "m-gal", "אחראי: גל"],
+      ["טעימות", "open", day(300 - 60), false, null, null], // בלי תאריך בתיק: נשאר מהתבנית וזז עם החתונה
+    ]);
+    assert.ok(la.every((t) => t.template_id && t.id === `tpl:LA:${t.template_id}`));
+    const lb = await rows("LB");
+    assert.equal(lb.length, 4, "LB: 4 שורות גאנט = 4 משימות");
+    assert.deepEqual(lb.filter((t) => !t.template_id).map((t) => [t.title, t.due]), [["סידורי הושבה", day(280)]]);
+    // הרצה חוזרת: לא משנה כלום (גם אחרי שהצוות ערך משימה)
+    await db3.query("update tasks set status = 'open' where id = $1", [la[1].id]);
+    const snap = JSON.stringify(await db3.query("select * from tasks order by id").then((r) => r.rows));
+    await applyEventFiles(db3, planImport([fa, fb], await loadExisting(db3), {}).ops);
+    assert.equal(JSON.stringify(await db3.query("select * from tasks order by id").then((r) => r.rows)), snap);
+    // החתונה זזה: רק המשימה בלי תאריך מהתיק זזה
+    await db3.query("update leads set event_date = $1 where id = 'LA'", [day(310)]);
+    assert.deepEqual((await rows("LA")).map((t) => t.due), [day(100), day(10), day(310 - 60)]);
+    // --sql מול existing.json = אותה תוצאה
+    const db4 = await freshPg();
+    await db4.query("update settings set task_template = $1 where id = 'main'", [JSON.stringify(t3)]);
+    await db4.query("insert into members (id, name, role) values ('m-gal', 'גל', 'admin')");
+    for (const [id, f] of [["LA", A], ["LB", B]]) await db4.query("insert into leads (id, name, phone, status, event_type, source, event_file_url, event_date) values ($1, 'זוג', '', 'won', 'חתונה', 'שאלון', $2, $3)", [id, `https://docs.google.com/spreadsheets/d/${f}`, W]);
+    const ex = ((await db4.query(EXPORT_SQL)).rows[0] as R).existing;
+    for (const b of sqlBatches(planImport([fa, fb], normExisting(JSON.parse(JSON.stringify(ex))), {}).ops, 1)) await db4.exec(b);
+    const pickT = async (d: R) => JSON.stringify((await d.query("select id, title, status, notes, assignee, template_id, due_manual from tasks where lead_id = 'LB' order by id")).rows);
+    assert.equal(await pickT(db4), await pickT(db3));
+  });
+
+  await ok("גאנט שכבר יובא בעבר לצ'קליסט (g_…): לא נכנס שוב כמשימות (מקור אחד)", async () => {
+    const day = new Date(Date.now() + 200 * 864e5).toISOString().slice(0, 10);
+    const C = "1GgggggggggggggggggggggggggggggggggggggggggG7";
+    const d = await freshPg();
+    await d.query("insert into leads (id, name, phone, status, event_type, source, event_file_url, event_date) values ('LC', 'זוג', '', 'quote', 'חתונה', 'שאלון', $1, $2)", [C, day]);
+    await d.query(`insert into event_plans (id, extra_checks) values ('LC', '["g_abc"]')`);
+    const fc = { fileId: C, parsed: parseFile(writeXlsxBook([{ name: "הוצאות ותשלומים", rows: [["שירות", "מחיר"]] }, { name: "גאנט", rows: [["משימה", "סטטוס"], ["משהו", "הושלמה"]] }]), C) };
+    const p = planImport([fc], await loadExisting(d), {});
+    assert.deepEqual([p.ops.tasks.length, p.stats.skipped.checklist], [0, 1]);
   });
 
   console.log(`כל ${n} בדיקות ייבוא תיקי האירוע עברו`);

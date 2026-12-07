@@ -38,7 +38,7 @@ exception when others then
   return null;
 end $$;
 
--- התבנית הפעילה: רק פריטים תקינים (id + label), עד 60
+-- התבנית הפעילה: רק פריטים תקינים (id + label), עד 200
 create or replace function rever_task_template() returns jsonb language plpgsql stable set search_path = public as $$
 declare raw jsonb;
 begin
@@ -47,7 +47,7 @@ begin
   if jsonb_typeof(raw) <> 'array' then return '[]'::jsonb; end if;
   return coalesce((
     select jsonb_agg(e order by n) from jsonb_array_elements(raw) with ordinality as x(e, n)
-    where jsonb_typeof(e) = 'object' and coalesce(e->>'id', '') ~ '^[A-Za-z0-9_:-]{1,40}$' and coalesce(btrim(e->>'label'), '') <> '' and n <= 60
+    where jsonb_typeof(e) = 'object' and coalesce(e->>'id', '') ~ '^[A-Za-z0-9_:-]{1,40}$' and coalesce(btrim(e->>'label'), '') <> '' and n <= 200
   ), '[]'::jsonb);
 end $$;
 
