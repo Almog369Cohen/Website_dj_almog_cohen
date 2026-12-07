@@ -30,10 +30,35 @@ export const conflictBody = (e: CasConflict) => JSON.stringify({ error: e.fields
 type Q = any;
 export interface DbLike {
   from(table: string): Q;
+  rpc?(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
+}
+
+/** הפונקציה rever_apply (מיגרציה 017) עוד לא במסד: שומרים בדרך הישנה, שינוי אחרי שינוי */
+const missingFn = (e: { message: string; code?: string }) => e.code === "PGRST202" || e.code === "42883" || /unknown rpc|could not find the function/i.test(e.message);
+
+/**
+ * שמירה בטרנזקציה אחת (rever_apply): הכל או כלום, בקריאה אחת. אותו סדר ואותן שגיאות כמו persistSteps
+ */
+export async function persist(db: DbLike, changes: Change[], tableOrder: string[]) {
+  if (!changes.length) return;
+  if (db.rpc) {
+    const { error } = await db.rpc("rever_apply", { p_changes: changes.map(({ table, op, id, values, expect }) => ({ table, op, id, ...(values ? { values } : {}), ...(expect ? { expect } : {}) })), p_order: tableOrder });
+    if (!error) return;
+    if (!missingFn(error)) {
+      if (error.code === "RV409") {
+        const [, t = "", fields = ""] = /^cas:([^:]*):(.*)$/.exec(error.message) ?? [];
+        throw new CasConflict(t, fields.split(",").filter(Boolean));
+      }
+      if (error.code && PG_MESSAGES[error.code]) throw new DbUserError(PG_MESSAGES[error.code]); // המשתמש יכול לתקן: הודעה בעברית
+      throw new Error(`rever_apply: ${error.message}`);
+    }
+  }
+  await persistSteps(db, changes, tableOrder);
 }
 
 export const INSERT_CHUNK = 500;
-export async function persist(db: DbLike, changes: Change[], tableOrder: string[]) {
+/** הדרך הישנה (בלי 017 / בלי rpc): שינוי אחרי שינוי. נפילה באמצע משאירה חצי */
+export async function persistSteps(db: DbLike, changes: Change[], tableOrder: string[]) {
   const rank = (t: string) => tableOrder.indexOf(t);
   const fail = (t: string, error: { message: string; code?: string } | null) => {
     if (!error) return;

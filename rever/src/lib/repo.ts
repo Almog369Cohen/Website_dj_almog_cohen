@@ -10,7 +10,10 @@ export interface Repo {
   mode: "supabase" | "sheets" | "demo";
   /** קביעת קוד לעובד (בשרת) */
   setPin?(staffId: string, pin: string, oldPin?: string): Promise<void>;
-  loadAll(): Promise<DB>;
+  /** delta: רענון ברקע, רק מה שהשתנה מאז הטעינה הקודמת שהוחלה (synced) */
+  loadAll(opts?: { delta?: boolean }): Promise<DB>;
+  /** הטעינה הזו הוחלה על המסך: הרענון הבא ממשיך ממנה */
+  synced?(db: DB): void;
   /** base = השורה כפי שנטענה. השרת כותב רק את השדות שהשתנו מולה (שמירות במקביל לא דורסות) */
   /** notice: שניים שינו את אותו פרט, השינוי שלי נשמר ("גל עדכן את זה עכשיו") */
   upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]): Promise<{ notice?: string } | void>;
@@ -29,6 +32,12 @@ export interface Repo {
   saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }, by: string): Promise<unknown>;
   /** "אולי כפול": לאחד (אותה חתונה) / חתונות שונות. בשרת (Code.gs) ובמצב מקומי; לא בשרת Next */
   leadDup?(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }): Promise<void>;
+  /** סל מחזור (מנהלים, רק בשרת): לידים שנמחקו / אוחדו, 30 יום */
+  recycle?: {
+    list(): Promise<{ items: RecycleItem[]; days: number }>;
+    restore(id: string): Promise<void>;
+    purge(id: string): Promise<void>;
+  };
 }
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -270,7 +279,7 @@ export function disconnectSheets() {
   } catch {}
 }
 /**
- * אסימון העובד במכשיר. "זכור את המכשיר" (r=1 באסימון, 30 יום) = localStorage: נשאר גם אחרי סגירת הדפדפן.
+ * אסימון העובד במכשיר. "זכור את המכשיר" (r=1 באסימון, 14 יום) = localStorage: נשאר גם אחרי סגירת הדפדפן.
  * בלי "זכור" (12 שעות) = sessionStorage: נמחק כשסוגרים את הדפדפן. "התנתקות" מוחקת משניהם.
  */
 const tokenRemembers = (t: string) => {
@@ -361,9 +370,40 @@ export async function sheetsCall<T = Record<string, unknown>>(action: string, pa
 let officeRt: { url: string; key: string; topic: string } | null = null;
 export const getOfficeRt = () => officeRt;
 
+/**
+ * טבלאות שהטעינה החזירה חלקית: מוזמנים והיסטוריה (באים לכל כרטיס ב-load_card), או הכל ברענון מצטבר.
+ * המסך ממזג במקום להחליף, ומוציא את מה שנמחק
+ */
+interface SyncMeta {
+  partial: string[];
+  deleted: Record<string, string[]>;
+  since?: string;
+  pk?: string;
+  token: string | null;
+}
+const syncMeta = new WeakMap<object, SyncMeta>();
+export const partialOf = (db: object) => syncMeta.get(db)?.partial ?? [];
+export const deletedOf = (db: object) => syncMeta.get(db)?.deleted ?? {};
+/** טעינה מלאה לפחות פעם ב-10 דקות (גם עם רענון מצטבר) */
+const FULL_EVERY_MS = 10 * 60_000;
+
+export interface RecycleItem {
+  id: string;
+  name: string;
+  phone?: string;
+  event_date: string | null;
+  deleted_at: string;
+  deleted_by: string;
+  /** אוחד לתוך הליד הזה (שחזור מחזיר אליו את מה שעבר) */
+  merged_into: string | null;
+}
+
 export interface CardLoad {
   lead: Lead | null;
   plan: EventPlan | null;
+  /** מוזמנים והיסטוריה של הכרטיס (שרת חדש). חסר = שרת ישן, הטעינה הכללית כוללת אותם */
+  guests?: DB["guests"];
+  activities?: DB["activities"];
   me: { id: string; name: string };
   rt: { url: string; key: string; topic: string } | null;
 }
@@ -372,11 +412,26 @@ class SheetsRepo implements Repo {
   mode = "sheets" as const;
   loadCard = onServer() ? (id: string) => sheetsCall<CardLoad>("load_card", { id }) : undefined;
   patch = onServer() ? (table: string, id: string, ops: Op[]) => sheetsCall<{ ok: boolean; row_rev: number | null; results: OpResult[]; by: string }>("patch", { table, id, ops }) : undefined;
-  async loadAll() {
-    const r = await sheetsCall<{ db: DB; renew?: string; rt?: { url: string; key: string; topic: string } }>("load");
+  private sync: { since: string; pk: string; token: string | null; fullAt: number } | null = null;
+  async loadAll(opts: { delta?: boolean } = {}) {
+    const token = sheetsToken.get();
+    const s = this.sync;
+    const delta = !!opts.delta && !!s && s.token === token && Date.now() - s.fullAt < FULL_EVERY_MS;
+    const r = await sheetsCall<{ db: DB; renew?: string; rt?: { url: string; key: string; topic: string }; partial?: string[]; deleted?: Record<string, string[]>; since?: string; pk?: string }>(
+      "load",
+      delta ? { since: s!.since, pk: s!.pk } : {},
+    );
     if (r.renew) sheetsToken.set(r.renew); // הסשן מתארך כל עוד עובדים
     if (r.rt) officeRt = r.rt; // ערוץ המשרד (נקישה כששומרים ברשימות)
+    if (r.db) syncMeta.set(r.db, { partial: Array.isArray(r.partial) ? r.partial : [], deleted: r.deleted ?? {}, since: r.since, pk: r.pk, token: r.renew ?? token });
     return r.db;
+  }
+  synced(db: DB) {
+    const m = syncMeta.get(db);
+    if (!m?.since || m.pk === undefined) return void (this.sync = null); // שרת ישן: בלי רענון מצטבר
+    // מצטבר (כל הטבלאות חלקיות) לא מאפס את שעון הטעינה המלאה
+    const full = !m.partial.includes("leads");
+    this.sync = { since: m.since, pk: m.pk, token: m.token, fullAt: full ? Date.now() : (this.sync?.fullAt ?? 0) };
   }
   async upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]) {
     return sheetsCall<{ notice?: string }>("upsert", { table, row, base });
@@ -387,6 +442,11 @@ class SheetsRepo implements Repo {
   async saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }) {
     return sheetsCall("guests_save", { lead_id: leadId, ...input });
   }
+  recycle = {
+    list: () => sheetsCall<{ items: RecycleItem[]; days: number }>("recycle_list"),
+    restore: async (id: string) => void (await sheetsCall("lead_restore", { id })),
+    purge: async (id: string) => void (await sheetsCall("lead_purge", { id })),
+  };
   async leadDup(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) {
     if (op === "merge") await sheetsCall("lead_merge", { keep: input.keep, other: input.other, role: input.role });
     else await sheetsCall("lead_dup_dismiss", { a: input.keep, b: input.other });

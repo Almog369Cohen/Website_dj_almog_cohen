@@ -20,11 +20,36 @@ export const todayIL = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { ti
 const today = () => todayIL();
 const dayDiff = (ymd: string, now = today()) => Math.round((+new Date(ymd + "T12:00:00") - +new Date(now + "T12:00:00")) / 86400000);
 
-/** סה"כ (מהשורות, ואם אין שורות: מחיר הליד), שולם ונותר */
-export function moneyOf(l: Lead, now = today()) {
-  const items = moneyItems(l);
+export const FEE_ITEM_ID = "fee";
+export const FEE_ITEM_LABEL = "שכר הפקה";
+/** המחירים בשורות כוללים מע"מ (החלטה: P2). מוצג ליד כל סה"כ */
+export const VAT_NOTE = "כולל מע״מ";
+/**
+ * שורת "שכר הפקה" בסכומים (חייב להתאים ל-feeItem_ ב-Code.gs): רק שכר שנסגר מסוג "% בנוסף לעסקה" (על מחיר העסקה).
+ * שכר "לפני מע"מ" מומר לכולל, כמו כל שורה. ללקוח רק כש-fee_show_client. "% מהעסקה" / סכום קבוע: בתוך העסקה, לא שורה
+ */
+export function feeItem(l: Pick<Lead, "fee_type" | "fee_value" | "fee_vat" | "price" | "fee_show_client">, vatRate = 18): MoneyItem | null {
+  if (l.fee_type !== "pct_plus") return null;
+  const v = Number(l.fee_value) || 0;
+  if (!v) return null;
+  const amount = Math.round(((Number(l.price) || 0) * v) / 100);
+  if (!amount) return null;
+  const gross = l.fee_vat === "excl" ? Math.round(amount * (1 + (Number(vatRate) || 18) / 100)) : amount;
+  return { id: FEE_ITEM_ID, service: FEE_ITEM_LABEL, price: gross, show_client: l.fee_show_client === true };
+}
+/** השורות כמו שהן נספרות: שורות הליד + שורת שכר ההפקה (אם יש) */
+export const itemsWithFee = (l: Lead, vatRate = 18) => {
+  const f = feeItem(l, vatRate);
+  return f ? [...moneyItems(l), f] : moneyItems(l);
+};
+
+/** סה"כ (מהשורות, ואם אין שורות: מחיר הליד) + שכר הפקה "% בנוסף", שולם ונותר */
+export function moneyOf(l: Lead, now = today(), vatRate = 18) {
+  const own = moneyItems(l);
+  const fee = feeItem(l, vatRate);
+  const items = fee ? [...own, fee] : own;
   const plan = moneyPlan(l);
-  const total = items.length ? items.reduce((s, i) => s + (Number(i.price) || 0), 0) : Number(l.price) || 0;
+  const total = (own.length ? own.reduce((s, i) => s + (Number(i.price) || 0), 0) : Number(l.price) || 0) + (fee ? fee.price : 0);
   const paid = plan.reduce((s, p) => s + (p.paid ? Number(p.paid.amount) || 0 : 0), 0);
   const open = plan.filter((p) => !p.paid);
   const late = open.filter((p) => p.due && dayDiff(p.due, now) < 0);
@@ -42,10 +67,13 @@ export function moneyOf(l: Lead, now = today()) {
  */
 export const isHiddenItem = (i: MoneyItem) => i.show_client === false && (Number(i.price) || 0) !== 0;
 export const isVisibleItem = (i: MoneyItem) => i.show_client !== false && (!!String(i.service ?? "").trim() || (Number(i.price) || 0) !== 0);
-export function planRevealsHidden(l: Pick<Lead, "money_items" | "money_plan">) {
-  const items = moneyItems(l), plan = moneyPlan(l);
+export function planRevealsHidden(l: Pick<Lead, "money_items" | "money_plan" | "price" | "fee_type" | "fee_value" | "fee_vat" | "fee_show_client">, vatRate = 18) {
+  const own = moneyItems(l), plan = moneyPlan(l);
+  const fee = feeItem(l, vatRate);
+  const items = fee ? [...own, fee] : own;
   if (!plan.length || !items.some(isHiddenItem)) return false;
-  const visible = items.filter(isVisibleItem).reduce((s, i) => s + (Number(i.price) || 0), 0);
+  // מה שהזוג רואה (חייב להתאים ל-clientView): בלי שורות = מחיר הליד, ועוד השורות הגלויות
+  const visible = (own.length ? 0 : Number(l.price) || 0) + items.filter(isVisibleItem).reduce((s, i) => s + (Number(i.price) || 0), 0);
   const planned = plan.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   return Math.abs(planned - visible) > 0.5;
 }

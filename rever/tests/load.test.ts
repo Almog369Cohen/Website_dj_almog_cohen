@@ -27,8 +27,8 @@ const CODE = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "u
 
   const handle = makeHandler(pgSupabase(pool), CODE, () => {});
   const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
-  const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
-  for (const [id, name, pin] of [["liel", "ליאל", "2222"], ["arad", "ארד", "3333"], ["sapir", "ספיר", "4444"]]) {
+  const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
+  for (const [id, name, pin] of [["liel", "ליאל", "222222"], ["arad", "ארד", "333333"], ["sapir", "ספיר", "444444"]]) {
     await post({ action: "upsert", token: gal, table: "members", row: { id, name, role: "team", active: true, can_prices: true, can_finance: true, can_delete: true } });
     await post({ action: "set_pin", token: gal, staff_id: id, pin });
   }
@@ -36,10 +36,10 @@ const CODE = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "u
   const galId = (await pool.query<{ id: string }>(`select id from members where name = 'גל'`)).rows[0].id;
   const clients = [
     { c: "gal", token: gal },
-    { c: "gal2", token: await tok(galId, "1111") }, // טאב שני של גל
-    { c: "liel", token: await tok("liel", "2222") },
-    { c: "arad", token: await tok("arad", "3333") },
-    { c: "sapir", token: await tok("sapir", "4444") },
+    { c: "gal2", token: await tok(galId, "111111") }, // טאב שני של גל
+    { c: "liel", token: await tok("liel", "222222") },
+    { c: "arad", token: await tok("arad", "333333") },
+    { c: "sapir", token: await tok("sapir", "444444") },
   ];
   await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "עומס", phone: "050", status: "won", event_type: "חתונה", source: "אתר", created_at: "2026-01-01T00:00:00Z" } });
   // שורה משותפת שכולם משנים את הכותרת שלה (אותו שדה), ונוצרת לפני כולם

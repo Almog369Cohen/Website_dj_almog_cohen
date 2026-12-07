@@ -16,11 +16,15 @@ export const ALLOWED_MIME = [
   "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ];
 const FILE_ACTIONS = ["file_upload_url", "file_download_url"];
+/** העלאות לעובד לדקה */
+export const UPLOADS_PER_MIN = 20;
 /** פעולות שמירה של עובד שהשרת מנסה שוב בעצמו בהתנגשות (טוען מחדש וממזג) לפני שמחזיר conflict למסך */
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
 /** פעולות שמירה של עובד (לנקישה בערוץ המשרד) */
-const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "lead_dup_dismiss", "lead_merge"];
+const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list"];
+/** מה ששייך לליד (חוץ ממוזמנים והיסטוריה) ועובר איתו באיחוד / נמחק איתו */
+const MERGE_KIDS = ["calendar_items", "payments", "expenses", "docs", "files", "tasks"];
 
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
@@ -29,9 +33,10 @@ export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/, /^https
 export const DEV_ORIGINS = [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
 /** מגבלת קצב לכניסות (ב-Apps Script זה CacheService; כאן מונה ב-Postgres, rever_hit). לכל IP ובסך הכל, לדקה */
-export const RATE: Record<string, { ip: number; all: number }> = {
-  login: { ip: 30, all: 1000 },
-  portal_login: { ip: 30, all: 1000 },
+export const RATE: Record<string, { ip: number; all?: number }> = {
+  // כניסות: רק לפי IP. מונה כללי לכל הכתובות היה מאפשר לתוקף אחד לחסום את כל המשרד
+  login: { ip: 30 },
+  portal_login: { ip: 30 },
   setup_first: { ip: 10, all: 100 },
   set_pin: { ip: 30, all: 300 },
   admin_mode_unlock: { ip: 30, all: 300 },
@@ -39,6 +44,13 @@ export const RATE: Record<string, { ip: number; all: number }> = {
   any: { ip: 600, all: 20000 },
 };
 export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
+/** טעויות קוד מאותה רשת ב-10 דקות, ואז רק ממכשיר מוכר */
+export const IP_PIN_FAILS = 20;
+/** גודל בקשה מקסימלי (1,500 מוזמנים בבקשה אחת = בערך חצי מזה) */
+export const MAX_BODY = 1_000_000;
+const SYNC_OVERLAP_MS = 60_000;
+/** פעולות בלי הזדהות: מגבלת הקצב שלהן נחסמת כשהמונה לא זמין */
+const UNAUTH_ACTIONS = ["login", "portal_login", "setup_first", "staff"];
 
 export function corsHeaders(origin: string | null, dev = false): Record<string, string> {
   const h: Record<string, string> = { Vary: "Origin" };
@@ -67,16 +79,22 @@ export function officeTopicOf(secret: string) {
   return "office:" + deps.hmacSha256("office:" + month, secret).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean } = {}) {
+export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean; mcpPathKeys?: boolean; syncOverlapMs?: number } = {}) {
   const rt = createRuntime(source, deps);
   const TABLE_ORDER = rt.tables();
 
   /** כל הטבלאות ש-Code.gs מכיר, רק העמודות שלו, בדפים של 1000 */
   async function loadTables(only?: string[]): Promise<Record<string, Row[]>> {
+    const raw = await loadTablesRaw(only);
+    for (const t of TABLE_ORDER) raw[t] ??= [];
+    return rt.normalize(raw);
+  }
+  /** רק הטבלאות שביקשו (בלי למלא את השאר) */
+  async function loadTablesRaw(only?: string[]): Promise<Record<string, Row[]>> {
     const out: Record<string, Row[]> = {};
     await Promise.all(
       TABLE_ORDER.map(async (t) => {
-        if (only && !only.includes(t)) return void (out[t] = []);
+        if (only && !only.includes(t)) return;
         // דפים לפי מזהה (keyset): סדר יציב, בלי שורה כפולה או חסרה גם כשנוספות שורות באמצע
         const rows: Row[] = [];
         const seen = new Set<string>();
@@ -97,7 +115,189 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         out[t] = rows;
       }),
     );
-    return rt.normalize(out);
+    return out;
+  }
+
+  /** שורות מטבלה לפי מסנן (בדפים לפי מזהה, כמו בטעינה המלאה) */
+  /** שורות לפי רשימת מזהים, במנות (רשימה ארוכה בכתובת אחת נכשלת ב-REST) */
+  async function selectIn(t: string, col: string, ids: string[]): Promise<Row[]> {
+    const parts: string[][] = [];
+    for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100));
+    return (await Promise.all(parts.map((p) => selectWhere(t, (q) => q.in(col, p))))).flat();
+  }
+  async function selectWhere(t: string, filter: (q: Client) => Client): Promise<Row[]> {
+    const rows: Row[] = [];
+    for (let last: string | null = null; ; ) {
+      let q = filter(db.from(t).select(rt.columns(t).join(","))).order("id", { ascending: true }).limit(PAGE);
+      if (last !== null) q = q.gt("id", last);
+      const { data, error } = await q;
+      if (error) throw new Error(`${t}: ${error.message}`);
+      rows.push(...((data ?? []) as Row[]));
+      if (!data || data.length < PAGE) break;
+      last = String((data as Row[])[data.length - 1].id);
+    }
+    return rows;
+  }
+  const uniq = (xs: unknown[]) => [...new Set(xs.filter((x): x is string => typeof x === "string" && !!x && x.length <= 200))];
+  /** מזהה האירוע מתוך אסימון הזוג (לא נבדק כאן; Code.gs בודק את החתימה). רק כדי לדעת אילו שורות לטעון */
+  const pidOf = (session: unknown) => {
+    try {
+      const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(session).split(".")[0].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
+      return typeof o.pid === "string" ? o.pid : "";
+    } catch {
+      return "";
+    }
+  };
+
+  /**
+   * מה לטעון לכל פעולה. שלוש הטבלאות הגדולות (לידים, מוזמנים, היסטוריה) נטענות חלקית: רק השורות שהפעולה נוגעת בהן.
+   * כל שאר הטבלאות: רק כש-Code.gs קורא אותן (need → טוענים את כל הטבלה ומריצים שוב). כך ההזדהות רצה ראשונה, על הצוות בלבד.
+   * preload: טבלאות שברור שנצטרך (חוסך סבבים)
+   */
+  /** נקודת ההתחלה של רענון מצטבר (פחות דקה), או null = טעינה מלאה. ישן מיומיים / עתידי / לא תקין = מלאה */
+  function sinceOf(p: Record<string, unknown> | null): string | null {
+    if (typeof p?.since !== "string") return null;
+    const t = Date.parse(p.since);
+    if (!Number.isFinite(t) || t > Date.now() + 60_000 || Date.now() - t > 2 * 86_400_000) return null;
+    return new Date(t - (opts.syncOverlapMs ?? SYNC_OVERLAP_MS)).toISOString();
+  }
+  /** ליד שעבר לסל המחזור: למסך זה כמו שנמחק (והמסך מוריד גם את מה ששייך לו) */
+  function withGone(d: Record<string, string[]>, gone: unknown) {
+    if (Array.isArray(gone) && gone.length) d.leads = uniq([...(d.leads ?? []), ...gone]);
+    return d;
+  }
+  async function deletedSince(since: string): Promise<Record<string, string[]>> {
+    const { data, error } = await db.from("row_deletes").select("tbl,row_id").gt("at", since).limit(20_000);
+    if (error) throw new Error(`row_deletes: ${error.message}`);
+    const out: Record<string, string[]> = {};
+    for (const r of (data ?? []) as { tbl: string; row_id: string }[]) if (TABLE_ORDER.includes(r.tbl)) (out[r.tbl] ??= []).push(r.row_id);
+    return out;
+  }
+
+  function loadPlan(action: string, p: Record<string, unknown> | null, plans?: Row[]): { preload: string[]; partial: Record<string, () => Promise<Row[]>> } {
+    const row = (p?.row ?? {}) as Row;
+    const table = String(p?.table ?? "");
+    const none = async () => [] as Row[];
+    const leadsIn = (ids: string[]) => () => (ids.length ? selectIn("leads", "id", ids) : none());
+    const byLead = (t: string, ids: string[], extraIds: string[] = []) => async () => {
+      const a = ids.length ? await selectIn(t, "lead_id", ids) : [];
+      const b = extraIds.length ? await selectIn(t, "id", extraIds) : [];
+      const seen = new Set(a.map((r) => String(r.id)));
+      return [...a, ...b.filter((r) => !seen.has(String(r.id)))];
+    };
+    const scope = (ids: string[], extra: { guests?: string[]; activities?: string[] } = {}) => ({ leads: leadsIn(ids), guests: byLead("guests", ids, extra.guests), activities: byLead("activities", ids, extra.activities) });
+    switch (action) {
+      case "staff":
+      case "login":
+      case "setup_first":
+      case "set_pin":
+      case "logout_all":
+      case "me":
+      case "admin_mode_unlock":
+        return { preload: ["members"], partial: { leads: none, guests: none, activities: none } };
+      case "load": {
+        // רענון מצטבר: רק מה שהשתנה מאז הפעם הקודמת (עם חפיפה של דקה לשעונים / שמירות שהתחילו לפני ונגמרו אחרי)
+        const since = sinceOf(p);
+        if (since) {
+          const changed = (t: string) => () => selectWhere(t, (q) => q.gt("sync_at", since));
+          const tables = TABLE_ORDER.filter((t) => t !== "members" && t !== "tombstones");
+          return { preload: ["members"], partial: Object.fromEntries(tables.map((t) => [t, changed(t)])) };
+        }
+        // הכל חוץ ממוזמנים והיסטוריה (נטענים לכל כרטיס ב-load_card). מהם: רק של לידים בארכיון (למסך הארכיון)
+        let archived: Promise<string[]> | null = null;
+        const ofArchived = (t: string) => async () => {
+          archived ??= selectWhere("leads", (q) => q.not("archived_at", "is", null)).then((rows) => rows.map((r) => String(r.id)));
+          const ids = await archived;
+          return ids.length ? selectIn(t, "lead_id", ids) : [];
+        };
+        return { preload: TABLE_ORDER.filter((t) => !["guests", "activities", "tombstones"].includes(t)), partial: { guests: ofArchived("guests"), activities: ofArchived("activities") } };
+      }
+      case "upsert": {
+        const ids = uniq([table === "leads" || table === "event_plans" ? row.id : null, row.lead_id]);
+        return { preload: ["members", table].filter((t) => t !== "leads" && t !== "guests" && t !== "activities"), partial: scope(ids, { guests: table === "guests" ? uniq([row.id]) : [], activities: table === "activities" ? uniq([row.id]) : [] }) };
+      }
+      case "remove": {
+        const id = typeof p?.id === "string" ? p.id : "";
+        const ids = table === "leads" ? [id] : [];
+        // מחיקה: גם הקבצים (קובץ של אירוע / ספק שנמחק יוצא מ-Storage)
+        return { preload: ["members", "files", table].filter((t) => !["leads", "guests", "activities"].includes(t)), partial: scope(ids, { guests: table === "guests" ? [id] : [], activities: table === "activities" ? [id] : [] }) };
+      }
+      case "guests_save": {
+        const lead = uniq([p?.lead_id]);
+        const upIds = uniq(((p?.upserts ?? []) as Row[]).map((g) => g?.id));
+        return { preload: ["members", "tombstones"], partial: scope(lead, { guests: upIds }) };
+      }
+      case "tasks_save":
+        return { preload: ["members", "event_plans"], partial: scope(uniq([p?.id])) };
+      case "lead_merge":
+      case "lead_dup_dismiss": {
+        const ids = uniq([p?.keep, p?.other, p?.a, p?.b]);
+        const other = typeof p?.other === "string" ? p.other : "";
+        // איחוד: גם לידים אחרים שסימנו את השני כ"אולי כפול"
+        const leads = async () => {
+          const a = await leadsIn(ids)();
+          if (!other) return a;
+          const b = await selectWhere("leads", (q) => q.like("dup_suspect", `%${other.replace(/[%_\\]/g, "")}%`));
+          const seen = new Set(a.map((r) => String(r.id)));
+          return [...a, ...b.filter((r) => !seen.has(String(r.id)))];
+        };
+        // כל מה ששייך לשני הלידים (עובר לזה שנשאר): רק השורות שלהם, לא הטבלאות כולן
+        const kids = Object.fromEntries(MERGE_KIDS.map((t) => [t, byLead(t, ids)]));
+        const plansOf = () => (ids.length ? selectIn("event_plans", "id", ids) : none());
+        return { preload: ["members"], partial: { ...scope(ids), ...kids, leads, event_plans: plansOf } };
+      }
+      case "recycle_list":
+      case "lead_restore":
+      case "lead_purge": {
+        // סל המחזור: הלידים שבו (או הליד הזה) + מה ששייך להם; שחזור של איחוד: גם מה שאצל הליד שנשאר
+        let ids: Promise<string[]> | null = null;
+        const leadIds = () =>
+          (ids ??= (action === "recycle_list" ? selectWhere("leads", (q) => q.not("deleted_at", "is", null)) : selectIn("leads", "id", uniq([p?.id]))).then((rows) =>
+            uniq(rows.flatMap((r) => [r.id, r.merged_into])),
+          ));
+        const of = (t: string) => async () => {
+          const x = await leadIds();
+          return x.length ? selectIn(t, "lead_id", x) : [];
+        };
+        const kids = Object.fromEntries([...MERGE_KIDS, "guests", "activities"].map((t) => [t, of(t)]));
+        return {
+          preload: ["members"],
+          partial: { ...kids, leads: async () => { const x = await leadIds(); return x.length ? selectIn("leads", "id", x) : []; }, event_plans: async () => { const x = await leadIds(); return x.length ? selectIn("event_plans", "id", x) : []; } },
+        };
+      }
+      case "file_upload_url":
+      case "file_download_url":
+        return { preload: ["members", "files", "suppliers"], partial: scope(uniq([p?.lead_id])) };
+      case "portal_login":
+      case "portal_view":
+      case "portal_tasks":
+      case "portal_guests":
+      case "portal_guests_save": {
+        const tokenPlan = action === "portal_login" ? plans?.find((x) => x.portal_token === p?.portal_token)?.id : null;
+        const pid = String(tokenPlan ?? pidOf(p?.session) ?? "");
+        return { preload: ["members", "event_plans", "settings"], partial: scope(pid ? [pid] : []) };
+      }
+      default:
+        // פעולה שלא מופיעה כאן: בלי טעינה חלקית בכלל (כל טבלה שנקראת נטענת שלמה). בטוח, רק פחות מהיר
+        return { preload: ["members"], partial: {} };
+    }
+  }
+  /** טעינה לפי התוכנית + טבלאות שלמות שהתבקשו (need) */
+  async function loadPlanned(action: string, p: Record<string, unknown> | null, full: Set<string>): Promise<Record<string, Row[]>> {
+    const out: Record<string, Row[]> = {};
+    // הזוג: צריך את כרטיסי האירוע כדי לדעת איזה ליד לטעון
+    let plans: Row[] | undefined;
+    if (action === "portal_login") plans = (await loadTables(["event_plans"])).event_plans;
+    const plan = loadPlan(action, p, plans);
+    const want = new Set([...plan.preload, ...full]);
+    const partial = Object.entries(plan.partial).filter(([t]) => !full.has(t));
+    const fullList = [...want].filter((t) => !partial.some(([pt]) => pt === t));
+    const [tables] = await Promise.all([
+      fullList.length ? loadTablesRaw(fullList) : Promise.resolve({} as Record<string, Row[]>),
+      ...partial.map(async ([t, f]) => void (out[t] = await f())),
+    ]);
+    Object.assign(out, tables);
+    return rt.normalize(out, true);
   }
 
   /**
@@ -126,8 +326,15 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
   async function loadCardAction(body: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = typeof body.id === "string" ? body.id : "";
     if (!id) return { error: "בקשה לא תקינה" };
-    const [tables, config, lead, plan] = await Promise.all([loadTables(["members"]), loadConfig(), loadRow("leads", id), loadRow("event_plans", id)]);
-    const store: Store = { tables: rt.normalize({ ...tables, leads: lead ? [lead] : [], event_plans: plan ? [plan] : [] }), config };
+    const [tables, config, lead, plan, guests, activities] = await Promise.all([
+      loadTables(["members"]),
+      loadConfig(),
+      loadRow("leads", id),
+      loadRow("event_plans", id),
+      selectWhere("guests", (q) => q.eq("lead_id", id)),
+      selectWhere("activities", (q) => q.eq("lead_id", id)),
+    ]);
+    const store: Store = { tables: rt.normalize({ ...tables, leads: lead ? [lead] : [], event_plans: plan ? [plan] : [], guests, activities }), config };
     let me: { id: string; name: string };
     try {
       me = rt.invoke(store, "authAm_", [body.token, body.am]).result as { id: string; name: string };
@@ -139,6 +346,9 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     return {
       lead: (out.leads ?? [])[0] ?? null,
       plan: (out.event_plans ?? [])[0] ?? null,
+      // מוזמנים והיסטוריה של הכרטיס: לא באים בטעינה הכללית, רק כאן (אחרי אותו סינון הרשאות של Code.gs)
+      guests: out.guests ?? [],
+      activities: out.activities ?? [],
       me: { id: me.id, name: me.name },
       rt: opts.realtime && config.SECRET ? { url: opts.realtime.url, key: opts.realtime.anonKey, topic: cardTopic(config, id) } : null,
     };
@@ -263,7 +473,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       const label = String(body.label ?? "ChatGPT").slice(0, 60);
       const { error } = await db.from("ai_keys").insert({ id: deps.uuid(), member_id: me.id, hash, pin_ver: Number(me.pin_ver) || 0, label, created_by: me.name });
       if (error) throw new Error(`ai_keys: ${error.message}`);
-      return { ok: true, key, url: opts.mcpUrl ? `${opts.mcpUrl}/${key}` : null, keys: await list() };
+      return { ok: true, key, url: opts.mcpUrl ?? null, path_url: opts.mcpUrl && opts.mcpPathKeys ? `${opts.mcpUrl}/${key}` : null, keys: await list() }; // המפתח נפרד מהכתובת (כותרת Authorization); path_url רק במצב הזמני
     }
     return { error: "בקשה לא תקינה" };
   }
@@ -302,13 +512,21 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
    * הורדה: לפי מזהה שורה ב-files, כתובת חתומה ל-5 דקות.
    */
   async function fileAction(body: Record<string, unknown>, store: Store): Promise<Record<string, unknown>> {
+    let me: Row;
     try {
-      rt.invoke(store, "auth_", [body.token]);
+      me = rt.invoke(store, "auth_", [body.token]).result as Row;
     } catch (e) {
       const x = e as { message: string; code?: string };
       return { error: x.message, code: x.code ?? "auth" };
     }
+    if (me.ai) return { error: "לא זמין בחיבור ה-AI" };
+    const allowedKind = (kind: unknown) => rt.invoke(store, "fileAllowed_", [me, kind]).result === true;
     if (body.action === "file_upload_url") {
+      const kind = typeof body.kind === "string" ? body.kind : "other";
+      if (!allowedKind(kind)) return { error: "חוזים, הצעות מחיר וקבלות: רק עם הרשאת מחירים" };
+      // מגבלת העלאות לעובד: 20 בדקה (תקלה במונה = נחסם, כי זו פעולה שמייצרת כתובות חתומות)
+      const { data: okUp, error: eUp } = await db.rpc("rever_hit", { p_key: `upload:${String(me.id)}:${Math.floor(Date.now() / 60000)}`, p_limit: UPLOADS_PER_MIN });
+      if (eUp || okUp === false) return { error: "יותר מדי העלאות כרגע. נסו שוב בעוד דקה" };
       const lead = typeof body.lead_id === "string" ? body.lead_id : "", sup = typeof body.supplier_id === "string" ? body.supplier_id : "";
       if (!!lead === !!sup) return { error: "מסמך שייך לאירוע או לספק" };
       if (lead && !store.tables.leads.some((l) => l.id === lead)) return { error: "האירוע לא נמצא" };
@@ -321,7 +539,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       return { upload_url: up.signedUrl, path };
     }
     const f = store.tables.files.find((x) => x.id === body.file_id);
-    if (!f || !f.path) return { error: "הקובץ לא נמצא" };
+    if (!f || !f.path || !allowedKind(f.kind)) return { error: "הקובץ לא נמצא" };
     const { data, error } = await db.storage.from(BUCKET).createSignedUrl(String(f.path), 300, { download: String(f.name ?? "file") });
     if (error) throw new Error(`storage: ${error.message}`);
     return { url: data.signedUrl };
@@ -349,19 +567,35 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const xff = (h("x-forwarded-for") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     return (h("cf-connecting-ip") || h("x-real-ip") || xff[xff.length - 1] || "?").slice(0, 64);
   };
-  /** false = חרגו מהמגבלה. תקלה במונה = מאפשרים (ונרשם ביומן), כדי שהמערכת לא תיחסם בגלל המונה */
-  async function allowed(action: string, ip: string, limit: { ip: number; all: number }) {
+  /**
+   * false = חרגו מהמגבלה. תקלה במונה: בפעולות בלי הזדהות (כניסה / הגדרה ראשונה / רשימת הצוות) = נחסם (fail-closed);
+   * בשאר = מאפשרים (ונרשם ביומן), כדי שהעבודה לא תיעצר בגלל המונה
+   */
+  async function allowed(action: string, ip: string, limit: { ip: number; all?: number }, failClosed = false) {
     const minute = Math.floor(Date.now() / 60000);
     try {
       const [a, b] = await Promise.all([
         db.rpc("rever_hit", { p_key: `${action}:ip:${ip}:${minute}`, p_limit: limit.ip }),
-        db.rpc("rever_hit", { p_key: `${action}:all:${minute}`, p_limit: limit.all }),
+        limit.all ? db.rpc("rever_hit", { p_key: `${action}:all:${minute}`, p_limit: limit.all }) : Promise.resolve({ data: true, error: null }),
       ]);
       if (a.error || b.error) throw a.error ?? b.error;
       return a.data !== false && b.data !== false;
     } catch (e) {
+      if (failClosed) throw e; // בלי מונה: "תקלה זמנית" (לא ממשיכים בלי מגבלה)
       log(e);
       return true;
+    }
+  }
+  /** טעויות קוד מאותה רשת (10 דקות): מעל IP_PIN_FAILS הכניסה מותרת רק ממכשיר מוכר (Code.gs, ip_blocked) */
+  const pinFailKey = (ip: string) => `pinfail:${ip}:${Math.floor(Date.now() / 600000)}`;
+  async function ipBlocked(ip: string) {
+    try {
+      const { data, error } = await db.rpc("rever_peek", { p_key: pinFailKey(ip) });
+      if (error) throw error;
+      return Number(data) >= IP_PIN_FAILS;
+    } catch (e) {
+      log(e);
+      return true; // fail-closed: בלי מונה, רק מכשיר מוכר
     }
   }
 
@@ -371,8 +605,11 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method === "GET") return json(rt.get());
     if (req.method !== "POST") return json(JSON.stringify({ error: "בקשה לא תקינה" }), 405);
+    // גוף גדול מדי: נדחה לפני שקוראים אותו (קבצים עולים ישר ל-Storage, לא דרך כאן)
+    if (Number(req.headers.get("content-length") || 0) > MAX_BODY) return json(JSON.stringify({ error: "הבקשה גדולה מדי" }), 413);
     try {
       const body = await req.text();
+      if (body.length > MAX_BODY) return json(JSON.stringify({ error: "הבקשה גדולה מדי" }), 413);
       let parsed: Record<string, unknown> | null = null;
       try {
         parsed = JSON.parse(body);
@@ -380,8 +617,15 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       // מגבלת קצב לפני טעינת הנתונים: לכל IP על כל בקשה, ומגבלה צמודה יותר לכניסות ולהחלפת קוד
       const ip = clientIp(req), action = String(parsed?.action ?? "");
       // קריאה פנימית מ-rever-mcp (באותו תהליך, עם מגבלת קצב משלו לכל מפתח): בלי המונה לפי IP
-      if (!opts.internal && !(await allowed("any", ip, RATE.any))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
-      if (!opts.internal && RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action]))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      const unauth = UNAUTH_ACTIONS.includes(action) || !parsed?.token;
+      if (!opts.internal && !(await allowed("any", ip, RATE.any, unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      if (!opts.internal && RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action], unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      // כניסת עובד: האם מהרשת הזו היו יותר מדי טעויות (הדפדפן לא קובע את זה)
+      let reqBody = body;
+      if (parsed && action === "login") {
+        parsed.ip_blocked = opts.internal ? false : await ipBlocked(ip);
+        reqBody = JSON.stringify(parsed);
+      }
       if (parsed && /^ai_key/.test(action)) return json(JSON.stringify(await aiKeyAction(parsed, action)));
       if (parsed && action === "patch") return json(JSON.stringify(await patchAction(parsed)));
       if (parsed && action === "load_card") return json(JSON.stringify(await loadCardAction(parsed)));
@@ -389,11 +633,38 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       let r: ReturnType<typeof rt.post> | null = null;
       // שמירה של עובד שהתנגשה (מישהו שמר את אותה שורה בדיוק עכשיו): טוענים שוב ומריצים מול המצב הטרי, עד 5 פעמים.
       // הבסיס מגיע מהבקשה, אז המיזוג מול המצב הטרי נכון. כניסות לא: שם ההתנגשות מכוונת (ניסיון אחד לכל מצב)
+      const full = new Set<string>(); // טבלאות ש-Code.gs ביקש ושלא היו בתוכנית: נטענות שלמות
+      let startedAt = "";
       for (let attempt = 1; ; attempt++) {
-        const [tables, config] = await Promise.all([loadTables(), loadConfig()]);
+        startedAt = new Date().toISOString();
+        const [tables, config] = await Promise.all([loadPlanned(action, parsed, full), loadConfig()]);
         store = { tables, config };
-        if (parsed && FILE_ACTIONS.includes(action)) return json(JSON.stringify(await fileAction(parsed, store)));
-        r = rt.post(store, body);
+        if (parsed && FILE_ACTIONS.includes(action)) {
+          try {
+            return json(JSON.stringify(await fileAction(parsed, store)));
+          } catch (e) {
+            const need = (e as { code?: string; message?: string }).code === "need" ? String((e as Error).message).slice(7) : "";
+            if (!need || full.has(need) || attempt > 8) throw e;
+            full.add(need);
+            continue;
+          }
+        }
+        r = rt.post(store, reqBody);
+        // רענון מצטבר והרשאות העובד השתנו מאז (נחשף / הוסתר משהו): טוענים הכל
+        if (parsed && action === "load" && sinceOf(parsed)) {
+          const pk = /"pk":"([^"]*)"/.exec(r.body)?.[1];
+          if (pk !== undefined && pk !== parsed.pk) {
+            delete parsed.since;
+            reqBody = JSON.stringify(parsed);
+            continue;
+          }
+        }
+        const need = /^\{"error":"__need:([a-z_]+)"/.exec(r.body)?.[1];
+        if (need) {
+          if (full.has(need) || attempt > 8) throw new Error("need loop: " + need);
+          full.add(need);
+          continue;
+        }
         try {
           await persist(db, r.changes, TABLE_ORDER);
           break;
@@ -409,13 +680,24 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       for (const c of r.changes) if (c.table === "guests" && c.values?.lead_id) touched.push(String(c.values.lead_id));
       if (parsed && action === "guests_save") touched.push(String(parsed.lead_id ?? ""));
       const okBody = !/"error"/.test(r.body.slice(0, 20));
+      // כניסה שנכשלה (קוד שגוי / עובד לא קיים / בהשהיה): נספרת לרשת
+      if (action === "login" && !okBody && /קוד שגוי|לא נמצא|יותר מדי ניסיונות/.test(r.body) && !opts.internal) await db.rpc("rever_hit", { p_key: pinFailKey(ip), p_limit: 1e9 }).then((x: { error: unknown }) => x.error && log(x.error), log);
       if (touched.length && okBody) ping(store.config, touched.filter(Boolean), { by: null });
       // שמירה של עובד: נקישה לערוץ המשרד (שמות הטבלאות בלבד), כדי שרשימות פתוחות אצל אחרים יתרעננו
       if (okBody && STAFF_WRITES.includes(action)) pingOffice(store.config, r.changes.map((c) => c.table));
       // טעינה של עובד: מוסיפים את פרטי ערוץ המשרד (לעובד מחובר בלבד)
-      if (okBody && action === "load" && opts.realtime && store.config.SECRET) {
+      // ומסמנים שמוזמנים והיסטוריה חלקיים (באים לכל כרטיס ב-load_card), כדי שהמסך לא ימחק את מה שכבר טען
+      if (okBody && action === "load") {
         const body = JSON.parse(r.body);
-        if (body.db) return json(JSON.stringify({ ...body, rt: { url: opts.realtime.url, key: opts.realtime.anonKey, topic: officeTopic(store.config) } }));
+        if (body.db) {
+          const rtInfo = opts.realtime && store.config.SECRET ? { rt: { url: opts.realtime.url, key: opts.realtime.anonKey, topic: officeTopic(store.config) } } : {};
+          const since = sinceOf(parsed);
+          // מצטבר: כל הטבלאות (חוץ מהצוות) ממוזגות, ומה שנמחק יוצא. "since" הבא = תחילת הבקשה הזו
+          const sync = since
+            ? { partial: TABLE_ORDER.filter((t) => t !== "members" && t !== "tombstones"), deleted: withGone(await deletedSince(since), body.gone), delta: true }
+            : { partial: ["guests", "activities"] };
+          return json(JSON.stringify({ ...body, ...sync, since: startedAt, ...rtInfo }));
+        }
       }
       const gone = goneFiles(store, r.changes);
       if (gone.length) {

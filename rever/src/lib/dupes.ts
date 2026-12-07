@@ -97,6 +97,17 @@ export function keepOf(a: Lead, b: Lead, db: Pick<DB, "event_plans">): { keep: L
   return pb ? { keep: b, other: a } : { keep: a, other: b };
 }
 
+/** שדות שבגללם לא מאחדים כשהם שונים (חייב להתאים ל-MERGE_MUST_MATCH ב-Code.gs) */
+const MERGE_MUST_MATCH: [keyof Lead, string][] = [["event_date", "תאריך האירוע"], ["price", "המחיר"], ["money_items", "הסכומים ללקוח"], ["money_plan", "תוכנית התשלומים"]];
+const norm = (v: unknown) => (v === undefined || v === null || v === "" ? null : typeof v === "object" ? JSON.stringify(v) : String(v));
+const emptyVal = (v: unknown) => [null, "[]", "{}"].includes(norm(v));
+/** סיבה לא לאחד (שני אירועים / שתי עסקאות שונות), או null */
+export function mergeConflict(keep: Lead, other: Lead): string | null {
+  for (const [k, label] of MERGE_MUST_MATCH)
+    if (!emptyVal(keep[k]) && !emptyVal(other[k]) && norm(keep[k]) !== norm(other[k])) return `לא מאחדים: ${label} שונה בין שני הלידים. תקנו באחד מהם ואז אחדו`;
+  return null;
+}
+
 const CHILDREN = ["activities", "calendar_items", "payments", "expenses", "docs", "guests", "files", "tasks"] as const;
 /** מצב מקומי (דמו): אותה פעולה כמו בשרת */
 export function applyMergeLocal(db: DB, keepId: string, otherId: string, role: string | undefined, me: { id: string; name: string }, newId: () => string) {
@@ -105,6 +116,8 @@ export function applyMergeLocal(db: DB, keepId: string, otherId: string, role: s
   const pk = db.event_plans.some((p) => p.id === keepId), po = db.event_plans.some((p) => p.id === otherId);
   if (pk && po) throw new Error("לשני הלידים יש כרטיס אירוע. אי אפשר לאחד אוטומטית");
   if (po) throw new Error("מאחדים לתוך הליד שיש לו כרטיס אירוע");
+  const conflict = mergeConflict(keep, other);
+  if (conflict) throw new Error(conflict);
   const row = { ...mergeLeadRows(keep, other, role, newId), row_rev: (Number(keep.row_rev) || 0) + 1, updated_by: me.name };
   db.leads = db.leads.filter((l) => l.id !== otherId).map((l) => {
     if (l.id === keepId) return row;

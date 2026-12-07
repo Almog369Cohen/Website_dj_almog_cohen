@@ -327,7 +327,8 @@ async function main() {
   });
   await ok("מסמכים: 'הועלה על ידי' נקבע בשרת; נתיב לא זז; נתיב מזויף נדחה; מוחקים רק את שלך", async () => {
     tables.files = [];
-    await writeRow(pub("sapir"), "files", { id: "F1", lead_id: "L1", kind: "contract", name: "חוזה", path: "events/L1/abc-file.pdf", uploaded_by: "gal" });
+    await denied(writeRow(pub("sapir"), "files", { id: "F0", lead_id: "L1", kind: "contract", name: "חוזה", path: "events/L1/abc-file.pdf" })); // חוזה: רק עם הרשאת מחירים
+    await writeRow(pub("sapir"), "files", { id: "F1", lead_id: "L1", kind: "other", name: "חוזה", path: "events/L1/abc-file.pdf", uploaded_by: "gal" });
     assert.equal(tables.files[0].uploaded_by, "sapir");
     await writeRow(pub("sapir"), "files", { ...tables.files[0], path: "events/L1/other.pdf", name: "חוזה חתום" });
     assert.deepEqual([tables.files[0].name, tables.files[0].path], ["חוזה חתום", "events/L1/abc-file.pdf"]);

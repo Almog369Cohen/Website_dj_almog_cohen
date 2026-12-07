@@ -73,6 +73,8 @@ export interface Lead {
   exp_fee_type?: "fixed" | "pct" | "pct_plus";
   exp_fee_value?: number;
   exp_fee_vat?: "incl" | "excl";
+  /** שורת "שכר הפקה" (רק "% בנוסף לעסקה") מוצגת לזוג בסכומים */
+  fee_show_client?: boolean;
 }
 export interface Contact { id: string; name: string; role?: string; phone?: string }
 /**
@@ -97,6 +99,8 @@ export interface MoneyItem {
   cost_paid?: MoneyPaid;
   /** הערה פנימית לשורה (למשל "פרטים" מתיק האירוע). לא נשלחת לזוג */
   note?: string;
+  /** הכנה (P2, עוד לא בשימוש): מע"מ לשורה. חסר = כולל מע"מ, כמו היום. ראו src/lib/moneyV2.ts */
+  vat?: "incl" | "excl" | "none";
 }
 export type PayMethod = "transfer" | "cash" | "check" | "bit" | "credit" | "other";
 export const PAY_METHODS: Record<PayMethod, string> = { transfer: "העברה", cash: "מזומן", check: "צ׳ק", bit: "ביט", credit: "אשראי", other: "אחר" };
@@ -223,6 +227,7 @@ export interface Member {
   can_vault?: boolean; // כספת
   active: boolean;
   has_pin?: boolean; // מגיע מהשרת: האם הוגדר קוד
+  handle?: string; // מגיע מהשרת: הידית ללינק האישי (?u=), במקום המזהה
   pin?: string; // מצב דמו בלבד
   created_at?: string;
 }
@@ -334,8 +339,10 @@ export interface TeamTask { id: string; title: string; assignee?: string; due?: 
  * מסמך של אירוע (lead_id) או של ספק (supplier_id): קובץ שהועלה (path ב-Storage, דרך rever-api) או קישור (url).
  * כל הצוות רואה; הזוג לא מקבל קבצים בכלל. uploaded_by / created_at נקבעים בשרת.
  */
-export type FileKind = "contract" | "quote" | "other";
-export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה", quote: "הצעה", other: "אחר" };
+export type FileKind = "contract" | "quote" | "receipt" | "other";
+export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה", quote: "הצעה", receipt: "קבלה", other: "אחר" };
+/** חוזה / הצעת מחיר / קבלה: רק עם הרשאת מחירים (או מנהל) */
+export const SENSITIVE_FILE_KINDS: FileKind[] = ["contract", "quote", "receipt"];
 export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
 
 /** מוזמן לאירוע. הזוג מוסיף ועורך מהדף שלו; הצוות בלשונית "מוזמנים". added_by = "couple" או שם העובד */

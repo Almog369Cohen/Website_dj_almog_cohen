@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { DbUserError } from "@/lib/pgError";
-import { Conflict, currentMember, deleteRow, Forbidden, isTable, readAll, staffGuestsSave, staffTasksSave, writeRow } from "@/lib/server/access";
+import { Conflict, currentMember, deleteRow, Forbidden, Gone, isTable, readAll, staffGuestsSave, staffTasksSave, writeRow } from "@/lib/server/access";
 
 export const dynamic = "force-dynamic";
 
 const fail = (e: unknown) =>
-  NextResponse.json({ error: e instanceof Error ? e.message : String(e), code: e instanceof Conflict ? "conflict" : undefined }, { status: e instanceof Conflict ? 409 : e instanceof Forbidden ? 403 : e instanceof DbUserError ? 400 : 500 });
+  NextResponse.json({ error: e instanceof Error ? e.message : String(e), code: e instanceof Conflict ? "conflict" : e instanceof Gone ? "gone" : undefined }, { status: e instanceof Conflict ? 409 : e instanceof Forbidden ? 403 : e instanceof DbUserError ? 400 : 500 });
 
 export async function GET() {
   try {

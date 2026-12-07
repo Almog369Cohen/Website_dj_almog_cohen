@@ -2,7 +2,7 @@ import type { MoneyItem } from "./types";
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { CHECKS, byTime } from "./events";
-import { isVisibleItem, moneyOf, planRevealsHidden } from "./money";
+import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
 import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeDismissed, sanitizeTasks, viewTasks, type ClientTask } from "./tasks";
@@ -40,6 +40,8 @@ export interface ClientView {
   timeline?: { time: string; title: string }[];
   payments?: {
     total: number;
+    /** הסכומים כוללים מע"מ (מוצג "כולל מע״מ" ליד הסה"כ) */
+    vat_included?: true;
     /** בלי paid / balance / סכומי תוכנית כש-pending: התוכנית חושפת שורה מוסתרת */
     paid?: number;
     balance?: number;
@@ -125,14 +127,17 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
   if (sections.payments) {
     // מכרטיס הלקוח: הסכומים שרבר מציגים + תוכנית התשלומים. בלי "איך שולם" ובלי הערות.
     // הסה"כ והיתרה רק מהשורות הגלויות: אחרת ההפרש חושף את הסכום של שורה מוסתרת
-    const m = moneyOf(lead);
+    const vat = Number(settings?.vat_rate) || 18;
+    const m = moneyOf(lead, undefined, vat);
     const items = m.items.filter(isVisibleItem).map((i) => ({ service: String(i.service ?? "").trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0, ...payOf(i) }));
-    const total = m.items.length ? items.reduce((s, i) => s + i.price, 0) : Number(lead.price) || 0; // בלי שורות בכלל: מחיר הליד
+    // בלי שורות בכלל: מחיר הליד (ושורת שכר ההפקה, אם גלויה, נוספת עליו)
+    const total = (moneyItems(lead).length ? 0 : Number(lead.price) || 0) + items.reduce((s, i) => s + i.price, 0);
     // תוכנית שלא תואמת לסכום הגלוי כשיש שורה מוסתרת: ההפרש (או מה ששולם) חושף אותה. שולחים רק שמות ותאריכים
-    view.payments = planRevealsHidden(lead)
-      ? { total, items, plan: m.plan.map((p) => ({ name: p.name, due: p.due || undefined })), pending: true }
+    view.payments = planRevealsHidden(lead, vat)
+      ? { total, vat_included: true, items, plan: m.plan.map((p) => ({ name: p.name, due: p.due || undefined })), pending: true }
       : {
           total,
+          vat_included: true,
           paid: m.paid,
           balance: Math.max(0, total - m.paid),
           items,

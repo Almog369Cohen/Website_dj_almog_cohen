@@ -692,3 +692,10 @@ a.sup-row{text-decoration:none}
 .dup-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .dup-who{display:flex;flex-direction:column;min-width:0}
 .money-note{display:block;font-size:12px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* הגדרות בטלפון: בלי גלילה לרוחב (רשימת הצוות, היומנים בחשבון, בטיחות היומן) */
+@media (max-width: 600px){
+  .titleinput{width:100%;max-width:100%}
+  .field.gcal-cal,.gcal-cals .field{flex-wrap:wrap}
+  .gcal-cal select,.gcal-cals .field select{max-width:100%;min-width:0}
+  .field > select{min-width:0;max-width:100%}
+}

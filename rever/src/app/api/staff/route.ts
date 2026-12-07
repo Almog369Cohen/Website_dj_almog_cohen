@@ -23,8 +23,8 @@ export async function POST(req: Request) {
   try {
     if (!(await verifyGoogle(req))) return NextResponse.json({ error: "החשבון הזה לא מורשה" }, { status: 403 });
     const { name, pin } = await req.json();
-    const { validPin, hashPin, makeSession, COOKIE, cookieOpts } = await import("@/lib/server/session");
-    if (typeof name !== "string" || !name.trim() || !validPin(pin)) return NextResponse.json({ error: "שם וקוד של 4-8 ספרות" }, { status: 400 });
+    const { validNewPin: validPin, hashPin, makeSession, COOKIE, cookieOpts } = await import("@/lib/server/session");
+    if (typeof name !== "string" || !name.trim() || !validPin(pin)) return NextResponse.json({ error: "שם וקוד של 6-8 ספרות" }, { status: 400 });
     const db = adminDb();
     const { count } = await db.from("members").select("id", { count: "exact", head: true });
     if (count) return NextResponse.json({ error: "המערכת כבר הוגדרה" }, { status: 409 });

@@ -1,5 +1,5 @@
 "use client";
-import { useArchive } from "@/components/Archive";
+import { RecycleBin, useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -138,7 +138,10 @@ function Leads() {
         )}
       </div>
       {inArchive ? (
-        <ArchiveList q={q} />
+        <>
+          <ArchiveList q={q} />
+          <RecycleBin />
+        </>
       ) : (
       <>
       <SheetTable rows={rows} onWon={(l) => setFlow({ l, kind: "won" })} onLost={(l) => setFlow({ l, kind: "lost" })} />
@@ -285,7 +288,7 @@ function ArchiveList({ q }: { q: string }) {
               </button>
               {isAdmin && (
                 <button className="btn sm danger" onClick={() => deleteForever(l)}>
-                  מחיקה סופית
+                  🗑️ מחיקה
                 </button>
               )}
             </span>

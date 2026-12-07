@@ -1,6 +1,5 @@
 "use client";
 import { handlingOf } from "./leadSheet";
-import type { CardLoad } from "./repo";
 import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
 import { sameValue } from "./merge";
 import { applyOp, diffOps, type Op, type Row } from "../../supabase/functions/rever-api/patchOps";
@@ -8,7 +7,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { Activity, ActivityKind, DB, EventPlan, Lead, LeadStatus, Member, Perm, Settings, Table } from "./types";
 import { useAuth } from "./auth";
 import { memberCan, statusLabel, TABLES } from "./types";
-import { errorCode, makeRepo, type Repo } from "./repo";
+import { deletedOf, errorCode, makeRepo, partialOf, type CardLoad, type Repo } from "./repo";
 import { emptyDB } from "./seed";
 import { uid } from "./format";
 import { freshLoad } from "./freshLoad";
@@ -62,6 +61,8 @@ interface Store {
   discardFailed(key: string): void;
   /** טוען מחדש רק כרטיס אחד (ליד + כרטיס אירוע). מחזיר גם את פרטי הערוץ החי. null = אין שרת שתומך */
   refreshCard(id: string): Promise<CardLoad | null>;
+  /** סל מחזור (מנהלים, רק מול השרת). null = לא זמין */
+  recycle: Repo["recycle"] | null;
   /** פריט שמחקתי בזמן שמישהו ערך אותו: "שחזר" */
   restorable: Restorable | null;
   restore(): void;
@@ -108,7 +109,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (background && pending.current) return;
     try {
       const data = await freshLoad({
-        loadAll: () => repo.loadAll(),
+        loadAll: () => repo.loadAll({ delta: background }),
         waitWrites: () => writes.current.catch(() => {}),
         seq: () => writeSeq.current,
         pending: () => pending.current,
@@ -116,15 +117,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
       if (!data) return; // השמירות לא נגמרות: נשאר עם מה שעל המסך, הרענון הבא יביא את העדכני
       for (const t of TABLES) if (!Array.isArray(data[t])) (data as unknown as Record<string, unknown[]>)[t] = [];
-      if (!data.settings?.length) data.settings = emptyDB().settings;
-      if (!data.templates?.length) data.templates = emptyDB().templates;
-      // נשמר ואושר, והטעינה כבר כוללת את הגרסה הזאת: לא צריך יותר להציג מעל
+      const partial = partialOf(data) as Table[], deleted = deletedOf(data);
+      if (!partial.includes("settings") && !data.settings?.length) data.settings = emptyDB().settings;
+      if (!partial.includes("templates") && !data.templates?.length) data.templates = emptyDB().templates;
+      // נשמר ואושר, והטעינה כבר כוללת את הגרסה הזאת: לא צריך יותר להציג מעל.
+      // ברענון מצטבר: שורה שלא באה = לא השתנתה מאז, נשארת מעל עד שתגיע (או שנמחקה)
       for (const [k, c] of confirm.current) {
         const srv = (data[c.table as Table] as { id: string; row_rev?: number }[]).find((r) => r.id === c.row.id);
-        if (!srv || (Number(srv.row_rev) || 0) >= c.rev) confirm.current.delete(k);
+        const gone = deleted[c.table]?.includes(c.row.id);
+        if (srv ? (Number(srv.row_rev) || 0) >= c.rev : gone || !partial.includes(c.table as Table)) confirm.current.delete(k);
       }
-      // מה שהשרת החזיר + שינויים שלי שעוד לא נשמרו (לא נזרקים ברענון) + מה שנשמר ועוד לא הגיע בטעינה
-      setDb(overlay(overlay(data, confirm.current.values()), unsent.current.values()));
+      // מה שהשרת החזיר + שינויים שלי שעוד לא נשמרו (לא נזרקים ברענון) + מה שנשמר ועוד לא הגיע בטעינה.
+      // טבלה חלקית (מוזמנים / היסטוריה שבאות לכל כרטיס, או הכל ברענון מצטבר): מה שכבר על המסך נשאר, מה שבא מעדכן, מה שנמחק יוצא
+      setDb((prev) => {
+        const next = { ...data } as DB;
+        for (const t of partial) {
+          const fresh = data[t] as { id: string }[];
+          const drop = new Set([...fresh.map((r) => r.id), ...(deleted[t] ?? [])]);
+          (next as unknown as Record<string, unknown[]>)[t] = [...((prev[t] ?? []) as { id: string }[]).filter((r) => !drop.has(r.id)), ...fresh];
+        }
+        // ליד שנמחק / עבר לסל המחזור: גם מה ששייך לו יורד מהמסך
+        const goneLeads = new Set(deleted.leads ?? []);
+        if (goneLeads.size)
+          for (const t of TABLES) {
+            const rows = (next as unknown as Record<string, { id: string; lead_id?: string }[]>)[t];
+            if (Array.isArray(rows)) (next as unknown as Record<string, unknown[]>)[t] = rows.filter((r) => !goneLeads.has(t === "event_plans" ? r.id : (r.lead_id ?? "")));
+          }
+        return overlay(overlay(next, confirm.current.values()), unsent.current.values());
+      });
+      repo.synced?.(data);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -262,6 +283,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setTimeout(() => unsent.current.has(key) && enqueue(key), Math.min(30000, 1500 * 2 ** Math.min(u.tries, 5)) * (0.7 + Math.random() * 0.6));
           return false;
         }
+        if (code === "gone") {
+          // נמחק בינתיים (במכשיר אחר): השמירה הישנה לא מחזירה אותו. יורד מהתור, עם הסבר
+          unsent.current.delete(key);
+          persistOutbox();
+          toast("הפריט נמחק בינתיים (אולי במכשיר אחר), לכן השינוי לא נשמר");
+          load();
+          return false;
+        }
         if (code !== "rejected") {
           // השרת דחה (הרשאה / ערך לא תקין): נשאר באדום עם הסבר, עד "נסה שוב" או "בטל"
           unsent.current.set(key, { ...u, error: e instanceof Error ? e.message : String(e) });
@@ -270,7 +299,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
     },
-    [sendUnsent, persistOutbox],
+    [sendUnsent, persistOutbox, toast, load],
   );
 
   const refreshCard = useCallback(async (id: string): Promise<CardLoad | null> => {
@@ -285,6 +314,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setDb((prev) => {
       const put = <T extends { id: string }>(list: T[], row: T | null) => (row ? [...list.filter((x) => x.id !== id), row] : list.filter((x) => x.id !== id));
       const next = { ...prev, leads: r.lead ? put(prev.leads, r.lead) : prev.leads, event_plans: put(prev.event_plans, r.plan) };
+      // מוזמנים והיסטוריה של הכרטיס: מה שהשרת החזיר מחליף את מה שהיה לכרטיס הזה
+      if (Array.isArray(r.guests)) next.guests = [...(prev.guests ?? []).filter((g) => g.lead_id !== id), ...r.guests];
+      if (Array.isArray(r.activities)) next.activities = [...prev.activities.filter((a) => a.lead_id !== id), ...r.activities];
       for (const [k, c] of confirm.current) {
         if (c.row.id !== id) continue;
         const srv = (c.table === "leads" ? r.lead : r.plan) as { row_rev?: number } | null;
@@ -574,6 +606,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toastMsg,
       outbox,
       refreshCard,
+      recycle: repoRef.current?.recycle ?? null,
       retryFailed,
       discardFailed,
       restorable,

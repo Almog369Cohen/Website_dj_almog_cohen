@@ -1,8 +1,8 @@
 // rever-mcp: חיבור ChatGPT (או כל לקוח MCP) למערכת של רבר. MCP על Streamable HTTP, בלי מצב (כל בקשה עומדת בפני עצמה):
 // POST עם JSON-RPC, תשובה JSON. GET (זרם SSE) לא נתמך = 405, כמו שהתקן מאפשר.
 //
-// הזדהות: מפתח AI אישי של מנהל (נוצר בהגדרות, נשמר רק sha256 בטבלה ai_keys), בנתיב: …/rever-mcp/<key>
-// (או Authorization: Bearer <key>). בכל בקשה: מפתח פעיל, עובד פעיל ומנהל, וגרסת הקוד האישי לא השתנתה. מגבלת קצב לכל מפתח.
+// הזדהות: מפתח AI אישי של מנהל (נוצר בהגדרות, נשמר רק sha256 בטבלה ai_keys), רק בכותרת Authorization: Bearer <key>.
+// לא בכתובת (כתובות נשמרות בלוגים / בהיסטוריה). OAuth: בהמשך. בכל בקשה: מפתח פעיל, עובד פעיל ומנהל, וגרסת הקוד האישי לא השתנתה. מגבלת קצב לכל מפתח.
 // אחרי זה מונפק אסימון AI קצר (Code.gs makeToken_ עם ai) וכל כלי רץ דרך rever-api באותו תהליך:
 // אותן הרשאות (עובד בלי כסף / מחיקה / הגדרות), אותו rever_patch, אותן נקישות Realtime, ו"X (AI)" בכל שינוי.
 import { createRuntime, type Store } from "../rever-api/runtime.ts";
@@ -21,7 +21,7 @@ const INSTRUCTIONS =
   "סטאטוס טיפול ושדות הליד בדיוק כמו בגיליון של רבר. לפני עדכון: get_lead, ואז update_lead רק עם השדות שצריך לשנות. " +
   "Rever Productions CRM. Acts as the staff member who created the key (marked \"(AI)\"). No prices, payments, deletion or messaging.";
 
-export function makeMcp(db: Client, source: string, opts: { realtime?: RealtimeOpts; log?: (e: unknown) => void; now?: () => Date } = {}) {
+export function makeMcp(db: Client, source: string, opts: { realtime?: RealtimeOpts; log?: (e: unknown) => void; now?: () => Date; /** זמני, עד OAuth: מפתח גם בכתובת (REVER_MCP_PATH_KEYS=1). ברירת מחדל: רק בכותרת */ allowPathKey?: boolean } = {}) {
   const log = opts.log ?? console.error;
   const api = makeHandler(db, source, log, { realtime: opts.realtime, internal: true });
   const rt = createRuntime(source, deps);
@@ -106,12 +106,14 @@ export function makeMcp(db: Client, source: string, opts: { realtime?: RealtimeO
   return async function handle(req: Request): Promise<Response> {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(req.url);
-    const fromPath = url.pathname.match(/\/rever-mcp\/(rvr_[A-Za-z0-9_-]+)\/?$/)?.[1];
-    const fromHeader = req.headers.get("authorization")?.match(/^Bearer\s+(rvr_[A-Za-z0-9_-]+)$/i)?.[1];
-    const key = fromPath ?? fromHeader ?? "";
+    // מפתח בכתובת (הדרך הישנה): נדחה, בלי לבדוק אותו
+    const pathKey = url.pathname.match(/\/rever-mcp\/(rvr_[A-Za-z0-9_-]+)\/?$/)?.[1];
+    const inPath = !!pathKey && !opts.allowPathKey;
+    const key = inPath ? "" : (pathKey ?? req.headers.get("authorization")?.match(/^Bearer\s+(rvr_[A-Za-z0-9_-]+)$/i)?.[1] ?? "");
     const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "?").slice(0, 64);
     const unauthorized = () => reply(rpcErr(null, -32001, "Unauthorized: המפתח לא פעיל (בוטל, העובד הושבת או שהקוד האישי הוחלף). צרו מפתח חדש בהגדרות"), 401, { "WWW-Authenticate": 'Bearer realm="rever"' });
     try {
+      if (inPath) return reply(rpcErr(null, -32001, "Unauthorized: המפתח עובר רק בכותרת Authorization: Bearer (לא בכתובת). צרו מפתח חדש בהגדרות"), 401, { "WWW-Authenticate": 'Bearer realm="rever"' });
       if (!key) return unauthorized();
       const auth = await authenticate(key);
       if (!auth) {

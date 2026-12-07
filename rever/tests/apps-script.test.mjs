@@ -62,7 +62,10 @@ if (!EDGE) {
   // ---- שרת ה-Edge: Code.gs רץ מול "מסד" בזיכרון. כל קריאה מחושבת כשינויים ונשמרת כמו ב-Postgres (כולל השווה-והחלף) ----
   const { createRuntime } = await import("../supabase/functions/rever-api/runtime.ts");
   const { deps } = await import("../supabase/functions/rever-api/deps.ts");
-  const rt = createRuntime(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), deps);
+  // REVER_DEPLOY=1: Code.gs כמו שהוא נפרס (scripts/build-deploy.mjs, בלי הערות)
+  let gsSource = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8");
+  if (process.env.REVER_DEPLOY === "1") gsSource = (await import("../scripts/build-deploy.mjs")).stripGs(gsSource);
+  const rt = createRuntime(gsSource, deps);
   let store = { tables: Object.fromEntries(rt.tables().map((t) => [t, []])), config: {} };
   const commit = (r) => {
     for (const c of r.changes.filter((c) => c.expect)) {
@@ -100,46 +103,82 @@ ok("התקנה יוצרת לשוניות בעברית, תבניות והגדרו
 let gal, liel, sapir;
 ok("הגדרה ראשונה: גל נכנס כמאסטר, ואי אפשר לעשות את זה שוב", () => {
   assert.equal(call({ action: "staff" }).setup, true);
-  const r = call({ action: "setup_first", name: "גל", pin: "1111" });
+  const r = call({ action: "setup_first", name: "גל", pin: "111111" });
   assert.ok(r.token); gal = r.token;
-  assert.match(call({ action: "setup_first", name: "x", pin: "9999" }).error, /כבר הוגדרה/);
+  assert.match(call({ action: "setup_first", name: "x", pin: "999999" }).error, /כבר הוגדרה/);
 });
 ok("גל מוסיף את ליאל (מאסטר) ואת ספיר (עובדת) עם קודים", () => {
   call({ action: "upsert", token: gal, table: "members", row: { id: "liel", name: "ליאל", role: "admin", active: true } });
   call({ action: "upsert", token: gal, table: "members", row: { id: "sapir", name: "ספיר", title: "מזכירה", role: "team", active: true } });
-  assert.equal(call({ action: "set_pin", token: gal, staff_id: "liel", pin: "2222" }).ok, true);
-  assert.equal(call({ action: "set_pin", token: gal, staff_id: "sapir", pin: "4444" }).ok, true);
+  assert.equal(call({ action: "set_pin", token: gal, staff_id: "liel", pin: "222222" }).ok, true);
+  assert.equal(call({ action: "set_pin", token: gal, staff_id: "sapir", pin: "444444" }).ok, true);
   const staff = call({ action: "staff" }).staff;
   assert.deepEqual(staff.map((s) => s.name), ["גל", "ליאל", "ספיר"]);
   assert.ok(staff.every((s) => !("pin_hash" in s)));
 });
 ok("קוד שגוי נדחה, קוד נכון נכנס", () => {
-  assert.match(call({ action: "login", staff_id: "sapir", pin: "0000" }).error, /שגוי/);
-  sapir = call({ action: "login", staff_id: "sapir", pin: "4444" }).token;
-  liel = call({ action: "login", staff_id: "liel", pin: "2222" }).token;
+  assert.match(call({ action: "login", staff_id: "sapir", pin: "000000" }).error, /שגוי/);
+  sapir = call({ action: "login", staff_id: "sapir", pin: "444444" }).token;
+  liel = call({ action: "login", staff_id: "liel", pin: "222222" }).token;
   assert.ok(sapir && liel);
 });
 ok("הקוד נשמר מוצפן בגיליון", () => {
   const flat = JSON.stringify(sheets["צוות"].rows);
   assert.ok(!flat.includes('"4444"') && !flat.includes('"1111"'));
 });
-ok("5 ניסיונות שגויים נועלים את העובד", () => {
+ok("טעויות קוד: אחרי 5 השהיה הדרגתית (30 שנ׳, דקה… עד רבע שעה, לא נעילה ליממה); מכשיר מוכר עוקף; כניסה נכונה מאפסת", () => {
   call({ action: "upsert", token: gal, table: "members", row: { id: "temp", name: "זמני", role: "team", active: true } });
-  call({ action: "set_pin", token: gal, staff_id: "temp", pin: "5555" });
-  for (let i = 0; i < 5; i++) call({ action: "login", staff_id: "temp", pin: "0000" });
-  assert.match(call({ action: "login", staff_id: "temp", pin: "5555" }).error, /ניסיונות/);
-  // נעילה שמתארכת: אחרי שהנעילה פגה, עוד 5 טעויות = 20 דקות (ולא שוב 10). כניסה נכונה מאפסת
-  const minsLeft = () => Math.round((new Date(ctx.readTable_("members").find((m) => m.id === "temp").locked_until) - Date.now()) / 60000);
-  assert.ok(Math.abs(minsLeft() - 10) <= 1);
+  call({ action: "set_pin", token: gal, staff_id: "temp", pin: "555555" });
+  // מכשיר מוכר: כניסה עם "זכור" מחזירה אסימון מכשיר
+  const dev = call({ action: "login", staff_id: "temp", pin: "555555", remember: true }).device;
+  assert.ok(dev);
+  for (let i = 0; i < 4; i++) assert.equal(call({ action: "login", staff_id: "temp", pin: "000000" }).error, "קוד שגוי");
+  assert.match(call({ action: "login", staff_id: "temp", pin: "000000" }).error, /קוד שגוי\. אפשר לנסות שוב בעוד 30 שניות/);
+  assert.match(call({ action: "login", staff_id: "temp", pin: "555555" }).error, /יותר מדי ניסיונות/); // גם הנכון מחכה
+  const secsLeft = () => Math.round((new Date(ctx.readTable_("members").find((m) => m.id === "temp").locked_until) - Date.now()) / 1000);
+  assert.ok(Math.abs(secsLeft() - 30) <= 2);
   const expire = () => { const m = ctx.readTable_("members").find((x) => x.id === "temp"); m.locked_until = new Date(Date.now() - 1000).toISOString(); ctx.writeRow_("members", m); };
   expire();
-  for (let i = 0; i < 4; i++) assert.match(call({ action: "login", staff_id: "temp", pin: "0000" }).error, /קוד שגוי/);
-  assert.match(call({ action: "login", staff_id: "temp", pin: "0000" }).error, /ננעל ל-20 דקות/);
-  assert.ok(Math.abs(minsLeft() - 20) <= 1);
-  assert.equal(ctx.lockMinutes_(50), 24 * 60); // תקרה: יממה
-  expire();
-  assert.ok(call({ action: "login", staff_id: "temp", pin: "5555" }).token);
+  assert.match(call({ action: "login", staff_id: "temp", pin: "000000" }).error, /בעוד 60 שניות|בעוד 1 דקות/);
+  assert.ok(Math.abs(secsLeft() - 60) <= 2);
+  assert.equal(ctx.delaySeconds_(50), 15 * 60); // תקרה: רבע שעה
+  // ממכשיר מוכר: עוקף את ההשהיה (עם הקוד הנכון)
+  assert.ok(call({ action: "login", staff_id: "temp", pin: "555555", device: dev }).token);
   assert.equal(ctx.readTable_("members").find((m) => m.id === "temp").failed_attempts, 0);
+  // אסימון מכשיר של עובד אחר / מזויף: לא עוקף
+  for (let i = 0; i < 5; i++) call({ action: "login", staff_id: "temp", pin: "000000" });
+  const other = call({ action: "login", staff_id: "liel", pin: "222222", remember: true }).device;
+  assert.match(call({ action: "login", staff_id: "temp", pin: "555555", device: other }).error, /יותר מדי/);
+  assert.match(call({ action: "login", staff_id: "temp", pin: "555555", device: dev.slice(0, -2) + "xx" }).error, /יותר מדי/);
+  // הרבה טעויות מאותה רשת (השרת מסמן ip_blocked): רק ממכשיר מוכר
+  expire();
+  assert.match(call({ action: "login", staff_id: "temp", pin: "555555", ip_blocked: true }).error, /מהרשת הזו/);
+  assert.ok(call({ action: "login", staff_id: "temp", pin: "555555", ip_blocked: true, device: dev }).token);
+});
+ok("קוד: חדש 6-8 ספרות; קוד ישן בן 4 ממשיך לעבוד; גיבוב ישן מוחלף ב-PBKDF2 בכניסה בלי לנתק", () => {
+  assert.match(call({ action: "set_pin", token: gal, staff_id: "temp", pin: "1234" }).error, /6-8 ספרות/);
+  assert.match(call({ action: "setup_first", name: "x", pin: "12345" }).error, /כבר הוגדרה|6-8/);
+  // קוד ישן בן 4 ספרות עם גיבוב ישן (כמו שנשמר בעבר)
+  const m = ctx.readTable_("members").find((x) => x.id === "temp");
+  ctx.writeRow_("members", { ...m, pin_hash: ctx.legacyHash_("4321", "salt-1"), failed_attempts: 0, locked_until: "" });
+  const t1 = call({ action: "login", staff_id: "temp", pin: "4321" }).token;
+  assert.ok(t1);
+  const h = String(ctx.readTable_("members").find((x) => x.id === "temp").pin_hash);
+  if (EDGE) assert.match(h, /^p2\$120000\$/); // בשרת Supabase: הוחלף ל-PBKDF2
+  else assert.equal(h, ctx.legacyHash_("4321", "salt-1")); // בגוגל שיטס אין PBKDF2: נשאר
+  assert.ok(call({ action: "load", token: t1 }).db); // האסימון עדיין תקף (pin_ver לא השתנה)
+  assert.ok(call({ action: "login", staff_id: "temp", pin: "4321" }).token); // ועדיין נכנס
+  assert.ok(call({ action: "login", staff_id: "temp", pin: "1234" }).error);
+});
+ok("מסך הכניסה: במקום מזהה העובד ידית חתומה; כניסה עם הידית מחזירה את המזהה; אחרי כניסה הידית זמינה ללינק האישי", () => {
+  const st = call({ action: "staff" }).staff;
+  const temp = st.find((x) => x.name === "זמני");
+  assert.ok(temp && /^h[A-Za-z0-9_-]{20}$/.test(temp.id) && temp.id !== "temp");
+  assert.ok(!JSON.stringify(st).includes('"temp"') && !JSON.stringify(st).includes('"liel"'));
+  const r = call({ action: "login", staff_id: temp.id, pin: "4321" });
+  assert.equal(r.id, "temp");
+  assert.equal(call({ action: "load", token: gal }).db.members.find((x) => x.id === "temp").handle, temp.id);
+  assert.match(call({ action: "login", staff_id: "hAAAAAAAAAAAAAAAAAAAAA", pin: "4321" }).error, /לא נמצא/);
 });
 ok("סשן מזויף נדחה", () => {
   const [p] = sapir.split(".");
@@ -174,7 +213,7 @@ ok("אנשי קשר נוספים נשמרים בגיליון בעמודה משל
 const amOf = (token, pin) => call({ action: "admin_mode_unlock", token, pin }).am;
 ok("כספים בכרטיס (כולל עלות פנימית): עובד תפעול לא מקבל ולא משנה", () => {
   const MI = JSON.stringify([{ id: "i1", service: "אולם", price: 20000, cost: 14000, cost_paid: { date: "2026-11-01", amount: 14000, method: "transfer" } }]);
-  call({ action: "upsert", token: gal, am: amOf(gal, "1111"), table: "leads", row: { ...ctx.readTable_("leads")[0], money_items: MI } });
+  call({ action: "upsert", token: gal, am: amOf(gal, "111111"), table: "leads", row: { ...ctx.readTable_("leads")[0], money_items: MI } });
   const row = call({ action: "load", token: sapir }).db.leads[0];
   assert.equal(row.money_items, undefined);
   call({ action: "upsert", token: sapir, table: "leads", row: { ...row, money_items: "[]" } });
@@ -196,7 +235,7 @@ ok("ספיר לא יכולה: לשנות מחיר, לרשום תשלום, למח
 });
 ok("עדכון עובד מהמסך לא מוחק לו את הקוד", () => {
   call({ action: "upsert", token: gal, table: "members", row: { id: "sapir", name: "ספיר", title: "מזכירה", role: "team", can_prices: true, active: true } });
-  assert.ok(call({ action: "login", staff_id: "sapir", pin: "4444" }).token);
+  assert.ok(call({ action: "login", staff_id: "sapir", pin: "444444" }).token);
   const sd = call({ action: "load", token: sapir }).db;
   assert.equal(sd.leads[0].price, 24500); // מנהל הדליק לה "רואה מחירים"
   assert.equal(sd.payments.length, 1); // "מחירים" = גם תשלומי הלקוח (מקדמה, נותר, מועד, שיטה)
@@ -216,9 +255,9 @@ ok("מחיקה ע\"י מאסטר עובדת", () => {
 });
 ok("כרטיס אירוע: עלויות ספקים מוסתרות ממי שאין לו מחירים, ונשמרות כשהוא עורך", () => {
   call({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
-  call({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" });
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
-  call({ action: "upsert", token: gal, am: amOf(gal, "1111"), table: "event_plans", row: { id: "L1", suppliers: JSON.stringify([{ id: "s1", role: "DJ", name: "דני", cost: 8000, confirmed: false }]) } });
+  call({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" });
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
+  call({ action: "upsert", token: gal, am: amOf(gal, "111111"), table: "event_plans", row: { id: "L1", suppliers: JSON.stringify([{ id: "s1", role: "DJ", name: "דני", cost: 8000, confirmed: false }]) } });
   const seen = JSON.parse(call({ action: "load", token: arad }).db.event_plans[0].suppliers);
   assert.equal("cost" in seen[0], false);
   seen[0].confirmed = true; seen[0].cost = 1;
@@ -296,7 +335,7 @@ ok("שני אירועים: קוד של אירוע אחד לא פותח את הש
   ctx.deleteRow_("event_plans", "L9"); ctx.deleteRow_("leads", "L9");
 });
 ok("עובד בלי הרשאת קישור ללקוח לא רואה קישור/קוד ולא יכול לשנות; בלי מחירים לא רואה תוכנית תשלומים", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   const row = call({ action: "load", token: arad }).db.event_plans[0];
   assert.equal(row.portal_token, undefined); assert.equal(row.portal_code, undefined); assert.equal(row.portal_fails, undefined);
   assert.equal(row.payment_plan, undefined);
@@ -349,7 +388,7 @@ ok("התנגשות גרסה, ולידציה, וחלק משימות כבוי חו
 ok("שמירה רגילה של הצוות לא דורסת משימות; הצוות שומר משימות בגרסה; קוד חדש מנתק", () => {
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], client_tasks: "[]", client_tasks_rev: 0 } });
   assert.equal(JSON.parse(ctx.readTable_("event_plans")[0].client_tasks).length, 2);
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   assert.equal(call({ action: "tasks_save", token: arad, id: "L1", tasks: [T("k1", "טבעות")], rev: 2 }).rev, 3);
   assert.equal(call({ action: "tasks_save", token: arad, id: "L1", tasks: [], rev: 2 }).code, "conflict");
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_code: "777777", portal_code_ver: ctx.readTable_("event_plans")[0].portal_code_ver + 1 } });
@@ -358,10 +397,10 @@ ok("שמירה רגילה של הצוות לא דורסת משימות; הצוו
 ok("(ב) מחירים בלבד: מחיר, תוכנית ותשלומים כן; עלות ושולם לספק לא נשלחים ונשמרים כמו שהיו", () => {
   const a = ctx.readTable_("members").find((m) => m.id === "arad");
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(a), can_prices: true, can_finance: false } });
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   const MI = JSON.stringify([{ id: "i1", service: "אולם", price: 20000, deposit: 5000, due: "2026-12-01", method: "bit", show_pay: true, cost: 14000, cost_paid: { date: "2026-11-01", amount: 14000, method: "transfer" } }]);
   const lead0 = ctx.readTable_("leads")[0];
-  call({ action: "upsert", token: gal, am: amOf(gal, "1111"), table: "leads", row: { ...lead0, money_items: MI, money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000 }]) } });
+  call({ action: "upsert", token: gal, am: amOf(gal, "111111"), table: "leads", row: { ...lead0, money_items: MI, money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000 }]) } });
   const db = call({ action: "load", token: arad }).db;
   const l = db.leads[0], items = JSON.parse(l.money_items);
   assert.deepEqual([items[0].price, items[0].deposit, items[0].method, "cost" in items[0], "cost_paid" in items[0], "money_plan" in l], [20000, 5000, "bit", false, false, true]);
@@ -370,18 +409,18 @@ ok("(ב) מחירים בלבד: מחיר, תוכנית ותשלומים כן; ע
   const saved = ctx.readTable_("leads")[0];
   assert.deepEqual([JSON.parse(saved.money_items)[0].price, JSON.parse(saved.money_items)[0].cost], [21000, 14000]);
   assert.equal(JSON.parse(db.event_plans[0].suppliers)[0].cost, undefined);
-  call({ action: "upsert", token: gal, am: amOf(gal, "1111"), table: "leads", row: { ...ctx.readTable_("leads")[0], money_items: lead0.money_items ?? "", money_plan: lead0.money_plan ?? "" } });
+  call({ action: "upsert", token: gal, am: amOf(gal, "111111"), table: "leads", row: { ...ctx.readTable_("leads")[0], money_items: lead0.money_items ?? "", money_plan: lead0.money_plan ?? "" } });
 });
 ok("(ג) מצב מנהל: עלויות ושכר הפקה רק עם הקוד שוב (גם למנהל); קוד שגוי נספר בנעילה; כספת = הרשאה נפרדת", () => {
   const a = ctx.readTable_("members").find((m) => m.id === "arad");
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(a), can_prices: true, can_admin_mode: true, can_vault: false } });
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   // בלי האסימון: אין עלות, גם למנהל
   assert.equal(JSON.parse(call({ action: "load", token: gal }).db.event_plans[0].suppliers)[0].cost, undefined);
   // קוד שגוי: נדחה ונספר
-  assert.match(call({ action: "admin_mode_unlock", token: arad, pin: "0000" }).error, /שגוי/);
+  assert.match(call({ action: "admin_mode_unlock", token: arad, pin: "000000" }).error, /שגוי/);
   assert.equal(ctx.readTable_("members").find((m) => m.id === "arad").failed_attempts, 1);
-  const am = amOf(arad, "3333");
+  const am = amOf(arad, "333333");
   assert.ok(am);
   assert.equal(ctx.readTable_("members").find((m) => m.id === "arad").failed_attempts, 0);
   assert.equal(JSON.parse(call({ action: "load", token: arad, am }).db.event_plans[0].suppliers)[0].cost, 8000);
@@ -409,7 +448,7 @@ ok("(ג) מצב מנהל: עלויות ושכר הפקה רק עם הקוד שו
   call({ action: "upsert", token: arad, table: "leads", row: { ...call({ action: "load", token: arad }).db.leads[0], notes: "x" } });
   assert.equal(ctx.readTable_("leads")[0].exp_fee_value, 9000);
   // כספת: בלי הרשאת כספת אין הוצאות גם במצב מנהל; מנהל רק עם האסימון
-  const gam = amOf(gal, "1111");
+  const gam = amOf(gal, "111111");
   assert.ok(call({ action: "upsert", token: gal, am: gam, table: "expenses", row: { id: "X1", date: "2026-11-01", amount: 900, category: "משרד", supplier: "" } }).ok);
   assert.match(call({ action: "upsert", token: gal, table: "expenses", row: { id: "X3", amount: 1 } }).error, /מצב מנהל/);
   assert.equal(call({ action: "load", token: arad, am }).db.expenses.length, 0);
@@ -418,15 +457,15 @@ ok("(ג) מצב מנהל: עלויות ושכר הפקה רק עם הקוד שו
   assert.equal(call({ action: "load", token: gal, am: gam }).db.expenses.length, 1);
   // עובד בלי מצב מנהל ובלי כספת: לא יכול לפתוח
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(a), can_prices: true, can_admin_mode: false, can_finance: false } });
-  const arad2 = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
-  assert.match(call({ action: "admin_mode_unlock", token: arad2, pin: "3333" }).error, /אין הרשאה/);
+  const arad2 = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
+  assert.match(call({ action: "admin_mode_unlock", token: arad2, pin: "333333" }).error, /אין הרשאה/);
   assert.equal(JSON.parse(call({ action: "load", token: arad2, am }).db.event_plans[0].suppliers)[0].cost, undefined); // אסימון ישן בלי ההרשאה
   assert.ok(call({ action: "remove", token: gal, am: gam, table: "expenses", id: "X1" }).ok);
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(a), can_prices: false, can_finance: false } });
 });
 ok("צ'קליסט: כל עובד שומר פרטים (תאריך יעד, הערה, סדר), נשמרים בעמודה משלהם ונטענים חזרה", () => {
   const meta = JSON.stringify({ order: ["venue"], items: { venue: { due: "2027-01-01", note: "הערה" } } });
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token; // עובד בלי הרשאות מיוחדות
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token; // עובד בלי הרשאות מיוחדות
   const res = call({ action: "upsert", token: arad, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], check_meta: meta } });
   assert.ok(res.ok, JSON.stringify(res));
   assert.equal(ctx.readTable_("event_plans")[0].check_meta, meta);
@@ -434,7 +473,7 @@ ok("צ'קליסט: כל עובד שומר פרטים (תאריך יעד, הער�
   assert.equal(call({ action: "load", token: arad }).db.event_plans[0].check_meta, meta);
 });
 ok("שמירה במקביל: שני עובדים משנים שדות שונים מאותה גרסה, ושני השינויים נשמרים", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   const basePlan = { ...ctx.readTable_("event_plans")[0], requests: "ישן", internal_notes: "ישן" };
   ctx.writeRow_("event_plans", basePlan);
   assert.ok(call({ action: "upsert", token: arad, table: "event_plans", row: { ...basePlan, requests: "בלי עשן" }, base: basePlan }).ok);
@@ -453,7 +492,7 @@ ok("שמירה במקביל: שני עובדים משנים שדות שונים 
   assert.equal(ctx.readTable_("calendar_items").find((c) => c.id === "C9").title, "פגישה");
 });
 ok("עבודה במקביל על רשימות: שתי הוספות נשמרות; מחיקה + עריכת פריט אחר נשמרות; אותו שדה = האחרון + הודעה עם השם", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   const J = JSON.stringify, P = () => ctx.readTable_("event_plans")[0];
   const tl = [{ id: "t1", time: "19:00", title: "קבלת פנים" }, { id: "t2", time: "20:00", title: "חופה" }];
   const base = { ...P(), timeline: J(tl), requests: "ישן" };
@@ -478,7 +517,7 @@ ok("עבודה במקביל על רשימות: שתי הוספות נשמרות;
   assert.equal(P().updated_by, "ארד");
 });
 ok("יומן: קטגוריה ושעת סיום נשמרות; מזהה גוגל ומקור נקבעים בשרת (לא מהדפדפן); קטגוריות היומן בהגדרות רק למנהל", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   assert.ok(call({ action: "upsert", token: arad, table: "calendar_items", row: { id: "C7", kind: "meeting", title: "סיור", start: "2027-01-01T10:00:00.000Z", ends_at: "2027-01-01T11:30:00.000Z", cat: "k1", gcal_id: "g1" } }).ok);
   const c = ctx.readTable_("calendar_items").find((x) => x.id === "C7");
   assert.deepEqual([c.ends_at, c.cat, c.gcal_id || "", c.source], ["2027-01-01T11:30:00.000Z", "k1", "", "system"]);
@@ -491,7 +530,7 @@ ok("יומן: קטגוריה ושעת סיום נשמרות; מזהה גוגל �
   for (const h of ["עד", "קטגוריה", "מזהה ביומן גוגל"]) assert.ok(sheets["יומן"].rows[0].includes(h));
 });
 ok("קטלוג ספקים: עובד תפעול מוסיף ורואה; לשונית משלו; הצעה לזוג נשמרת", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   assert.ok(call({ action: "upsert", token: arad, table: "suppliers", row: { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", active: true } }).ok);
   const s = call({ action: "load", token: arad }).db.suppliers.find((x) => x.id === "sp1");
   assert.deepEqual([s.name, s.phone, s.active], ["סטודיו", "050-1", true]);
@@ -500,7 +539,7 @@ ok("קטלוג ספקים: עובד תפעול מוסיף ורואה; לשוני
   assert.equal(ctx.readTable_("event_plans")[0].suggested_suppliers, '["sp1"]');
 });
 ok("חוזים גלויים ונערכים לכל הצוות (קטלוג + ספקי האירוע); עלות הספק נשארת למנהלים ונשמרת", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   assert.ok(call({ action: "upsert", token: gal, table: "suppliers", row: { id: "sp9", category: "dj", name: "די ג'יי", active: true, contract_url: "https://drive/c", contract_note: "10% הנחה", contract_until: "2027-12-31" } }).ok);
   const ops = call({ action: "load", token: arad }).db.suppliers.find((x) => x.id === "sp9");
   assert.deepEqual([ops.contract_url, ops.contract_note, ops.contract_until], ["https://drive/c", "10% הנחה", "2027-12-31"]);
@@ -518,7 +557,7 @@ ok("חוזים גלויים ונערכים לכל הצוות (קטלוג + ספ�
   for (const h of ["חוזה (קישור)", "הערת חוזה", "חוזה בתוקף עד"]) assert.ok(sheets["קטלוג ספקים"].rows[0].includes(h));
 });
 ok("משימות צוות: כולם יוצרים ורואים; 'נוצר על ידי' נקבע בשרת; מוחקים רק את שלך (בלי הרשאת מחיקה)", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   const aradId = "arad", galId = ctx.readTable_("members").find((m) => m.name === "גל").id;
   assert.ok(call({ action: "upsert", token: arad, table: "tasks", row: { id: "t1", title: "לאשר תאורה", assignee: galId, status: "weird", created_by: galId } }).ok);
   let t = ctx.readTable_("tasks").find((x) => x.id === "t1");
@@ -536,9 +575,12 @@ ok("משימות צוות: כולם יוצרים ורואים; 'נוצר על י
   assert.ok(sheets["משימות צוות"].rows[0].includes("אחראי"));
 });
 ok("מסמכים: כולם מוסיפים; 'הועלה על ידי' נקבע בשרת; נתיב לא זז; מוחקים רק את שלך (בלי הרשאת מחיקה)", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   const lead = ctx.readTable_("leads")[0].id;
-  assert.ok(call({ action: "upsert", token: arad, table: "files", row: { id: "F1", lead_id: lead, kind: "contract", name: "חוזה", path: "events/" + lead + "/abc-file.pdf", uploaded_by: "x" } }).ok);
+  const aradPrices = !!ctx.readTable_("members").find((m) => m.id === "arad").can_prices;
+  const c = call({ action: "upsert", token: arad, table: "files", row: { id: "F0", lead_id: lead, kind: "contract", name: "חוזה", path: "events/" + lead + "/c0.pdf" } });
+  if (!aradPrices) assert.match(c.error, /הרשאת מחירים/); // חוזה / הצעה / קבלה: רק עם הרשאת מחירים
+  assert.ok(call({ action: "upsert", token: arad, table: "files", row: { id: "F1", lead_id: lead, kind: "other", name: "חוזה", path: "events/" + lead + "/abc-file.pdf", uploaded_by: "x" } }).ok);
   let f = ctx.readTable_("files").find((x) => x.id === "F1");
   assert.equal(f.uploaded_by, "arad");
   call({ action: "upsert", token: arad, table: "files", row: { ...f, name: "חוזה חתום", path: "events/" + lead + "/other.pdf" } });
@@ -563,7 +605,7 @@ ok("שדות דיג'יי ישנים (שירים, רגעים, ציוד) לא נש
 });
 ok("תצוגה מקדימה: רק לעובד מחובר; בלי מחירים+כספים אין תשלומים", () => {
   assert.equal(call({ action: "portal_preview", portal_token: TOK }).code, "auth");
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(ctx.readTable_("members").find((m) => m.id === "arad")), can_prices: false, can_finance: false, can_portal: true } });
   ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ payments: true }) });
   const v = call({ action: "portal_preview", token: arad, portal_token: ctx.readTable_("event_plans")[0].portal_token }).view;
@@ -632,7 +674,7 @@ ok("מוזמנים: 1501 נדחים (בבת אחת ובהצטברות), שורה
   assert.match(call({ action: "portal_guests_save", session: sB, upserts: [{ id: "x1", name: "x" }] }).error, /לא פתוחה/);
 });
 ok("מוזמנים בצוות: כל עובד רואה, מוסיף, עורך ומוחק; added_by = העובד; lead_id לא זז", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   const aradName = ctx.readTable_("members").find((m) => m.id === "arad").name;
   assert.ok(call({ action: "load", token: arad }).db.guests.some((g) => g.id === "ga1"));
   call({ action: "upsert", token: arad, table: "guests", row: { id: "st1", lead_id: "GA", name: "אורח מהצוות", added_by: "couple", count: 99 } });
@@ -658,19 +700,19 @@ ok("מוזמנים בצוות: כל עובד רואה, מוסיף, עורך ומ
 });
 ok("ארכיון ומחיקה: ארכיון/שחזור = הרשאת מחיקה; מחיקה סופית = רק מנהל ורק מהארכיון", () => {
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", can_delete: true, active: true } });
-  call({ action: "set_pin", token: gal, staff_id: "deleter", pin: "5555" });
-  const d = call({ action: "login", staff_id: "deleter", pin: "5555" }).token;
+  call({ action: "set_pin", token: gal, staff_id: "deleter", pin: "555555" });
+  const d = call({ action: "login", staff_id: "deleter", pin: "555555" }).token;
   ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], id: "LD", name: "למחיקה" });
   ctx.writeRow_("event_plans", { id: "LD" });
   assert.match(call({ action: "remove", token: d, table: "leads", id: "LD" }).error, /אין הרשאה/);
   assert.match(call({ action: "remove", token: d, table: "event_plans", id: "LD" }).error, /אין הרשאה/);
   assert.ok(ctx.readTable_("leads").some((l) => l.id === "LD"));
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", can_delete: true, can_finance: true, active: true } });
-  const d2 = call({ action: "login", staff_id: "deleter", pin: "5555" }).token;
+  const d2 = call({ action: "login", staff_id: "deleter", pin: "555555" }).token;
   assert.match(call({ action: "remove", token: d2, table: "leads", id: "LD" }).error, /אין הרשאה/); // גם עם כספים: רק מנהל
   assert.ok(call({ action: "remove", token: gal, table: "event_plans", id: "LD" }).ok);
   // ארכיון: מי שיש לו הרשאת מחיקה מעביר לארכיון ומשחזר; עובד בלי הרשאה לא
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token; // צוות בלי הרשאת מחיקה
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token; // צוות בלי הרשאת מחיקה
   const lead = () => ctx.readTable_("leads").find((l) => l.id === "LD");
   assert.match(call({ action: "upsert", token: arad, table: "leads", row: { ...lead(), archived_at: "2027-01-01T00:00:00.000Z" }, base: lead() }).error, /ארכיון/);
   assert.ok(!lead().archived_at);
@@ -687,22 +729,22 @@ ok("ארכיון ומחיקה: ארכיון/שחזור = הרשאת מחיקה; 
   assert.ok(call({ action: "remove", token: gal, table: "leads", id: "LD" }).ok);
   call({ action: "upsert", token: gal, table: "members", row: { id: "deleter", name: "מוחק", role: "team", active: false } });
 });
-ok("זכור את המכשיר: אסימון ל-30 יום רק כשביקשו (אחרת 12 שעות); מתחדש באותו אורך; פג / קוד הוחלף / עובד הושבת = נדרשת כניסה; ברשימת הכניסה שם בלבד", () => {
+ok("זכור את המכשיר: אסימון ל-14 יום רק כשביקשו (אחרת 12 שעות); מתחדש באותו אורך; פג / קוד הוחלף / עובד הושבת = נדרשת כניסה; ברשימת הכניסה שם בלבד", () => {
   const dec = (t) => JSON.parse(Buffer.from(t.split(".")[0], "base64url").toString());
   const day = 864e5, now = Date.now();
-  const short = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
-  const long = call({ action: "login", staff_id: "arad", pin: "3333", remember: true }).token;
+  const short = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
+  const long = call({ action: "login", staff_id: "arad", pin: "333333", remember: true }).token;
   assert.ok(Math.abs(dec(short).exp - now - 12 * 3600000) < 60000 && !dec(short).r, "בלי זכור: 12 שעות");
-  assert.ok(Math.abs(dec(long).exp - now - 30 * day) < 60000 && dec(long).r === 1, "עם זכור: 30 יום");
+  assert.ok(Math.abs(dec(long).exp - now - 14 * day) < 60000 && dec(long).r === 1, "עם זכור: 14 יום");
   assert.ok(call({ action: "load", token: long }).db);
   // אסימון שפג (חתום כמו שצריך) = נדרשת כניסה
   const forge = (o) => { const p = Buffer.from(JSON.stringify(o)).toString("base64url"); return p + "." + ctx.sign_("staff:" + p); };
   const aradId = dec(long).sid;
   assert.equal(call({ action: "load", token: forge({ typ: "staff", sid: aradId, v: 0, r: 1, exp: now - 1000 }) }).code, "auth");
   // אסימון "זכור" שעבר חצי מהזמן: הטעינה מחזירה אסימון חדש, שוב ל-30 יום
-  const old = forge({ typ: "staff", sid: aradId, v: dec(long).v, r: 1, exp: now + 10 * day });
+  const old = forge({ typ: "staff", sid: aradId, v: dec(long).v, tv: dec(long).tv, r: 1, exp: now + 5 * day });
   const renew = call({ action: "load", token: old }).renew;
-  assert.ok(renew && dec(renew).r === 1 && dec(renew).exp - now > 29 * day, "התחדשות שומרת על 30 יום");
+  assert.ok(renew && dec(renew).r === 1 && dec(renew).exp - now > 13 * day, "התחדשות שומרת על 14 יום");
   assert.equal(call({ action: "load", token: long }).renew, undefined); // אסימון טרי לא מתחדש
   // עובד שהושבת: גם אסימון של 30 יום לא עובד
   const m = ctx.readTable_("members").find((x) => x.id === aradId);
@@ -714,28 +756,28 @@ ok("זכור את המכשיר: אסימון ל-30 יום רק כשביקשו (�
   assert.ok(st.length && st.every((x) => Object.keys(x).sort().join() === "has_pin,id,name"), JSON.stringify(st[0]));
 });
 ok("קוד לעצמי דורש את הקוד הנוכחי; החלפת קוד מנתקת אסימונים ישנים (גם כשמנהל מאפס לעובד)", () => {
-  const l1 = call({ action: "login", staff_id: "liel", pin: "2222" }).token;
-  assert.match(call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777" }).error, /הנוכחי שגוי/);
-  assert.match(call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777", old_pin: "1234" }).error, /הנוכחי שגוי/);
-  const r = call({ action: "set_pin", token: l1, staff_id: "liel", pin: "7777", old_pin: "2222" });
+  const l1 = call({ action: "login", staff_id: "liel", pin: "222222" }).token;
+  assert.match(call({ action: "set_pin", token: l1, staff_id: "liel", pin: "777777" }).error, /הנוכחי שגוי/);
+  assert.match(call({ action: "set_pin", token: l1, staff_id: "liel", pin: "777777", old_pin: "123456" }).error, /הנוכחי שגוי/);
+  const r = call({ action: "set_pin", token: l1, staff_id: "liel", pin: "777777", old_pin: "222222" });
   assert.ok(r.ok && r.token);
   // קוד לעצמי ממכשיר "זכור": האסימון החדש נשאר ל-30 יום; אסימון של 30 יום ממכשיר אחר נותק
-  const longOther = call({ action: "login", staff_id: "liel", pin: "7777", remember: true }).token;
-  const r2 = call({ action: "set_pin", token: longOther, staff_id: "liel", pin: "7777", old_pin: "7777" });
+  const longOther = call({ action: "login", staff_id: "liel", pin: "777777", remember: true }).token;
+  const r2 = call({ action: "set_pin", token: longOther, staff_id: "liel", pin: "777777", old_pin: "777777" });
   assert.equal(JSON.parse(Buffer.from(r2.token.split(".")[0], "base64url").toString()).r, 1);
   assert.equal(call({ action: "load", token: longOther }).code, "auth");
   assert.equal(call({ action: "load", token: l1 }).code, "auth"); // הישן נותק
   assert.equal(call({ action: "load", token: r.token }).code, "auth"); // (הוחלף שוב למעלה)
   r.token = r2.token;
   assert.ok(call({ action: "load", token: r.token }).db); // החדש עובד
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
-  assert.ok(call({ action: "set_pin", token: r.token, staff_id: "arad", pin: "3333" }).ok); // מנהל מאפס (בלי קוד ישן)
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
+  assert.ok(call({ action: "set_pin", token: r.token, staff_id: "arad", pin: "333333" }).ok); // מנהל מאפס (בלי קוד ישן)
   assert.equal(call({ action: "load", token: arad }).code, "auth");
-  assert.ok(call({ action: "set_pin", token: r.token, staff_id: "liel", pin: "2222", old_pin: "7777" }).ok);
+  assert.ok(call({ action: "set_pin", token: r.token, staff_id: "liel", pin: "222222", old_pin: "777777" }).ok);
 });
 ok("טקסטים ערוכים: רק מנהל שומר, השרת מנקה (בלי HTML, עד 120), והזוג מקבל רק client.*", () => {
   const st = ctx.readTable_("settings")[0];
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token;
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   assert.match(call({ action: "upsert", token: arad, table: "settings", row: { ...st, labels: JSON.stringify({ "nav.leads": "x" }) } }).error, /מנהלים/);
   assert.ok(call({ action: "upsert", token: gal, table: "settings", row: { ...st, labels: JSON.stringify({ "nav.leads": "<b>פניות</b>", "client.status": "מה המצב", "x y": "z" }) } }).ok);
   const saved = JSON.parse(ctx.readTable_("settings")[0].labels);
@@ -766,7 +808,7 @@ ok("טבלת הכספים לזוג: מקדמה / נותר / מועד / שיטה 
   assert.ok(!JSON.stringify(v).includes("15000") && !JSON.stringify(v).includes("5000,"));
 });
 ok("לפני הניסיון: מחיקת מוזמן לפי הרשאה; מי מלווה = המטפל או שם העסק; ליד לא רלוונטי = 'הדף אינו פעיל'", () => {
-  const arad = call({ action: "login", staff_id: "arad", pin: "3333" }).token; // בלי הרשאת מחיקה
+  const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token; // בלי הרשאת מחיקה
   const L = ctx.readTable_("leads")[0];
   ctx.writeRow_("guests", { id: "gc1", lead_id: L.id, name: "של הזוג", count: 1, rsvp: "pending", added_by: "couple", rev: 1 });
   assert.match(call({ action: "remove", token: arad, table: "guests", id: "gc1" }).error, /אין הרשאה/);
@@ -809,7 +851,7 @@ ok("ללקוח אין שום פעולת כתיבה מלבד המשימות", () 
   }
 });
 if (!EDGE) ok("סשן מתארך בזמן שימוש: אחרי חצי מהזמן, load מחזיר אסימון חדש; בתחילת הסשן לא", () => {
-  const fresh = call({ action: "login", staff_id: "liel", pin: "2222" }).token;
+  const fresh = call({ action: "login", staff_id: "liel", pin: "222222" }).token;
   assert.equal(call({ action: "load", token: fresh }).renew, undefined);
   const H = ctx.SESSION_HOURS;
   ctx.SESSION_HOURS = 1; const old = ctx.makeToken_("liel", ctx.readTable_("members").find((m) => m.id === "liel").pin_ver); ctx.SESSION_HOURS = H; // אסימון שנשארה לו שעה
@@ -855,8 +897,8 @@ ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם
   ctx.writeRow_("leads", L("D5", { name: "משפחה אחרת", phone: "050-4444444", dup_suspect: JSON.stringify([{ id: "D4", reason: "אותו טלפון, שם אחר" }]) }));
   ctx.writeRow_("activities", { id: "act-d2", lead_id: "D2", kind: "note", text: "שיחה ראשונה", at: "2026-01-02T10:00:00.000Z" });
   call({ action: "upsert", token: gal, table: "members", row: { id: "noa", name: "נועה", role: "team", active: true } });
-  call({ action: "set_pin", token: gal, staff_id: "noa", pin: "5151" });
-  const sapirT = call({ action: "login", staff_id: "noa", pin: "5151" }).token; // עובדת בלי הרשאת מחיקה
+  call({ action: "set_pin", token: gal, staff_id: "noa", pin: "515151" });
+  const sapirT = call({ action: "login", staff_id: "noa", pin: "515151" }).token; // עובדת בלי הרשאת מחיקה
   // שמירה רגילה לא מוחקת / מוסיפה סימון
   const d1 = call({ action: "load", token: gal }).db.leads.find((l) => l.id === "D1");
   const up = call({ action: "upsert", token: sapirT, table: "leads", row: { ...d1, dup_suspect: "", dup_ok: JSON.stringify(["D9"]), notes: "מהשאלון!" }, base: d1 });
@@ -867,7 +909,9 @@ ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם
   assert.match(call({ action: "lead_merge", token: sapirT, keep: "D1", other: "D2", role: "הכלה" }).error, /הרשאת מחיקה/);
   assert.ok(call({ action: "lead_merge", token: gal, keep: "D1", other: "D2", role: "הכלה" }).ok);
   const leads = ctx.readTable_("leads");
-  assert.ok(!leads.some((l) => l.id === "D2"));
+  const d2 = leads.find((l) => l.id === "D2"); // לא נמחק: בסל המחזור, כמו שהיה, עם "אוחד לתוך"
+  assert.ok(d2 && d2.deleted_at && d2.merged_into === "D1" && d2.notes === "מפייסבוק");
+  assert.ok(!call({ action: "load", token: gal }).db.leads.some((l) => l.id === "D2"));
   r1 = leads.find((l) => l.id === "D1");
   const contacts = JSON.parse(r1.contacts);
   assert.deepEqual(contacts.map((c) => [c.name, c.phone, c.role]), [["שירה כהן", "050-2222222", "הכלה"]]);
@@ -900,4 +944,71 @@ ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם
   assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D3" }).error, /לשני הלידים/);
   assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D1" }).error, /לא נמצא/);
 });
-console.log(`\nכל ${n} בדיקות השרת ${EDGE ? "ב-Supabase Edge (Code.gs)" : "בגוגל שיטס"} עברו`);
+ok("היסטוריה: הוספה בלבד; מי ומתי קובע השרת; סוג מרשימה; שליחה חוזרת זהה = בסדר; עריכה ומחיקה רק למנהל", () => {
+  const lead = ctx.readTable_("leads")[0].id;
+  const noa = call({ action: "login", staff_id: "noa", pin: "515151" }).token;
+  const noaId = "noa";
+  const row = { id: "act-h1", lead_id: lead, kind: "call", text: "שיחה", at: "2020-01-01T00:00:00.000Z", by: "someone-else" };
+  assert.ok(call({ action: "upsert", token: noa, table: "activities", row }).ok);
+  const a = ctx.readTable_("activities").find((x) => x.id === "act-h1");
+  assert.equal(a.by, noaId); // לא "someone-else"
+  assert.notEqual(a.at, "2020-01-01T00:00:00.000Z");
+  assert.ok(call({ action: "upsert", token: noa, table: "activities", row }).ok); // אותה שורה שוב (התור): בסדר
+  assert.match(call({ action: "upsert", token: noa, table: "activities", row: { ...row, text: "שיחה ששונתה" } }).error, /רק מנהלים/);
+  assert.match(call({ action: "upsert", token: noa, table: "activities", row: { ...row, id: "act-h2", kind: "hack" } }).error, /סוג לא מוכר/);
+  assert.match(call({ action: "upsert", token: noa, table: "activities", row: { ...row, id: "act-h3", lead_id: "nope" } }).error, /הליד לא נמצא/);
+  assert.match(call({ action: "remove", token: noa, table: "activities", id: "act-h1" }).error, /רק מנהלים/);
+  assert.ok(call({ action: "upsert", token: gal, table: "activities", row: { ...row, text: "תוקן ע״י מנהל" } }).ok);
+  const b = ctx.readTable_("activities").find((x) => x.id === "act-h1");
+  assert.deepEqual([b.text, b.by, b.at], ["תוקן ע״י מנהל", noaId, a.at]); // מי ומתי נשארים
+  assert.ok(call({ action: "remove", token: gal, table: "activities", id: "act-h1" }).ok);
+});
+ok("מחיקה = מצבה: שמירה ישנה מהתור (משימה, יומן, ספק בקטלוג, מוזמן) לא מחזירה שורה שנמחקה; מצבות לא נשלחות ולא נערכות", () => {
+  const lead = ctx.readTable_("leads")[0].id;
+  const T = { id: "tk-gone", title: "למחוק", status: "open", lead_id: lead };
+  assert.ok(call({ action: "upsert", token: gal, table: "tasks", row: T }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "tasks", id: "tk-gone" }).ok);
+  const r1 = call({ action: "upsert", token: gal, table: "tasks", row: { ...T, title: "עריכה מהתור" } });
+  assert.equal(r1.code, "gone");
+  assert.ok(!ctx.readTable_("tasks").some((x) => x.id === "tk-gone"));
+  assert.ok(call({ action: "upsert", token: gal, table: "calendar_items", row: { id: "ci-gone", kind: "meeting", title: "x", start: "2027-01-01T10:00:00.000Z" } }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "calendar_items", id: "ci-gone" }).ok);
+  assert.equal(call({ action: "upsert", token: gal, table: "calendar_items", row: { id: "ci-gone", kind: "meeting", title: "y", start: "2027-01-01T10:00:00.000Z" } }).code, "gone");
+  assert.ok(call({ action: "upsert", token: gal, table: "suppliers", row: { id: "sp-gone", category: "dj", name: "x", active: true } }).ok);
+  assert.ok(call({ action: "remove", token: gal, table: "suppliers", id: "sp-gone" }).ok);
+  assert.equal(call({ action: "upsert", token: gal, table: "suppliers", row: { id: "sp-gone", category: "dj", name: "x", active: true } }).code, "gone");
+  // מוזמנים באצווה: המחוק לא חוזר, השאר נשמר
+  assert.ok(call({ action: "guests_save", token: gal, lead_id: lead, upserts: [{ id: "gg-1", name: "א", count: 1, rsvp: "pending" }, { id: "gg-2", name: "ב", count: 1, rsvp: "pending" }], deletes: [] }).ok);
+  assert.ok(call({ action: "guests_save", token: gal, lead_id: lead, upserts: [], deletes: ["gg-1"] }).ok);
+  const r2 = call({ action: "guests_save", token: gal, lead_id: lead, upserts: [{ id: "gg-1", name: "א (ישן)", count: 1, rsvp: "pending" }, { id: "gg-3", name: "ג", count: 1, rsvp: "pending" }], deletes: [] });
+  assert.equal(r2.gone, 1);
+  const ids = ctx.readTable_("guests").filter((g) => g.lead_id === lead).map((g) => g.id);
+  assert.ok(!ids.includes("gg-1") && ids.includes("gg-3"));
+  // המצבות: לא בטעינה, ואי אפשר לגעת בהן
+  assert.equal(call({ action: "load", token: gal }).db.tombstones, undefined);
+  assert.match(call({ action: "upsert", token: gal, table: "tombstones", row: { id: "tasks:tk-gone" } }).error, /טבלה לא קיימת/);
+  assert.match(call({ action: "remove", token: gal, table: "tombstones", id: "tasks:tk-gone" }).error, /טבלה לא קיימת/);
+});
+ok("התנתקות מכל המכשירים: כל האסימונים של העובד (גם 'זכור') מנותקים; של אחרים לא; מנהל יכול לעובד אחר; עובד לא", () => {
+  const a1 = call({ action: "login", staff_id: "arad", pin: "333333", remember: true }).token;
+  const a2 = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
+  const g1 = call({ action: "login", staff_id: "liel", pin: "222222" }).token;
+  assert.match(call({ action: "logout_all", token: a1, staff_id: "liel" }).error, /רק מנהלים/);
+  assert.deepEqual(call({ action: "logout_all", token: a2 }), { ok: true, self: true });
+  assert.equal(call({ action: "load", token: a1 }).code, "auth");
+  assert.match(call({ action: "load", token: a2 }).error, /נותקת מכל המכשירים/);
+  assert.ok(call({ action: "load", token: g1 }).db); // של עובד אחר: לא
+  const a3r = call({ action: "login", staff_id: "arad", pin: "333333" });
+  const a3 = a3r.token;
+  const l3 = call({ action: "load", token: a3 });
+  assert.ok(l3.db && a3r.ok); // כניסה חדשה עובדת
+  assert.ok(call({ action: "logout_all", token: g1, staff_id: "arad" }).ok); // מנהל לעובד אחר
+  assert.equal(call({ action: "load", token: a3 }).code, "auth");
+  assert.ok(call({ action: "load", token: g1 }).db);
+  // tok_ver לא נשלח ולא נשמר מהדפדפן
+  const m = call({ action: "load", token: g1 }).db.members.find((x) => x.id === "arad");
+  assert.equal(m.tok_ver, undefined);
+  call({ action: "upsert", token: g1, table: "members", row: { ...m, tok_ver: 0 } });
+  assert.equal(Number(ctx.readTable_("members").find((x) => x.id === "arad").tok_ver), 2);
+});
+console.log(`\nכל ${n} בדיקות השרת ${EDGE ? (process.env.REVER_DEPLOY === "1" ? "ב-Supabase Edge (Code.gs כמו שנפרס)" : "ב-Supabase Edge (Code.gs)") : "בגוגל שיטס"} עברו`);

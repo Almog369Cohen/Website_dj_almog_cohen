@@ -33,7 +33,8 @@ export function pgSupabase(pg: PgLike) {
     rpc: async (fn: string, args: Row) => {
       const names = Object.keys(args);
       const sql = `select to_jsonb(${q(fn)}(${names.map((k, i) => `${q(k)} => $${i + 1}`).join(", ")})) as r`;
-      const params = names.map((k) => (args[k] !== null && typeof args[k] === "object" ? JSON.stringify(args[k]) : args[k]));
+      // רשימת מחרוזות = מערך text[] (כמו ש-PostgREST ממיר), כל אובייקט אחר = jsonb
+      const params = names.map((k) => (Array.isArray(args[k]) && (args[k] as unknown[]).every((x) => typeof x === "string") ? args[k] : args[k] !== null && typeof args[k] === "object" ? JSON.stringify(args[k]) : args[k]));
       const r = await run(sql, params);
       return { data: r.error ? null : r.rows[0], error: r.error };
     },
@@ -48,7 +49,10 @@ export function pgSupabase(pg: PgLike) {
         const T = q(table);
         if (op === "select") {
           const list = cols === "*" ? null : cols.split(",").map((c) => c.trim());
-          const proj = list ? `jsonb_build_object(${list.map((c) => `'${c}', t.${q(c)}`).join(", ")})` : "to_jsonb(t)";
+          // jsonb_build_object: עד 100 ארגומנטים, אז בחלקים של 40 עמודות מחוברים ב-||
+          const parts: string[] = [];
+          for (let i = 0; list && i < list.length; i += 40) parts.push(`jsonb_build_object(${list.slice(i, i + 40).map((c) => `'${c}', t.${q(c)}`).join(", ")})`);
+          const proj = list ? parts.join(" || ") : "to_jsonb(t)";
           const r = await run(`select ${proj} as r from ${T} t${filt()}${order ? ` order by t.${q(order)} collate "C"` : ""}${limit !== null ? ` limit ${limit}` : ""}`, params);
           return { data: single ? (r.rows[0] ?? null) : r.rows, error: r.error };
         }
@@ -83,7 +87,11 @@ export function pgSupabase(pg: PgLike) {
         delete() { op = "delete"; return b; },
         eq(k: string, v: unknown) { where.push(`t.${q(k)}::text = ${p(String(v))}`); return b; },
         is(k: string, _v: null) { where.push(`t.${q(k)} is null`); return b; },
-        gt(k: string, v: unknown) { where.push(`t.${q(k)} collate "C" > ${p(String(v))}`); return b; },
+        in(k: string, vs: unknown[]) { where.push(vs.length ? `t.${q(k)}::text = any(${p(vs.map(String) as never)}::text[])` : "false"); return b; },
+        like(k: string, pat: string) { where.push(`t.${q(k)}::text like ${p(pat)}`); return b; },
+        not(k: string, op: string, _v: null) { if (op !== "is") throw new Error("not: רק is null"); where.push(`t.${q(k)} is not null`); return b; },
+        // זמנים (sync_at / at) כזמן, כל השאר כטקסט בסדר בתים (כמו מזהים ב-PostgREST)
+        gt(k: string, v: unknown) { where.push(/(^|_)at$/.test(k) ? `t.${q(k)} > ${p(String(v))}::timestamptz` : `t.${q(k)} collate "C" > ${p(String(v))}`); return b; },
         order(k: string) { order = k; return b; },
         limit(n: number) { limit = n; return b; },
         maybeSingle() { single = true; return b; },

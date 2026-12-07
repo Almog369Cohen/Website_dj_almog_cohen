@@ -15,14 +15,14 @@ const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), cons
   const realtime = { url: "https://rt.test", anonKey: "anon-key", broadcast: async (topic: string, event: string, payload: Record<string, unknown>) => void pings.push({ topic, event, payload }) };
   const handle = makeHandler(pgSupabase(pg), CODE, () => {}, { realtime });
   const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
-  const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+  const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
   assert.ok(gal);
-  for (const [id, name, pin, extra] of [["arad", "ארד", "3333", {}], ["sapir", "ספיר", "4444", { can_prices: true }], ["liel", "ליאל", "2222", { can_prices: true, can_finance: true, can_delete: true }]] as const) {
+  for (const [id, name, pin, extra] of [["arad", "ארד", "333333", {}], ["sapir", "ספיר", "444444", { can_prices: true }], ["liel", "ליאל", "222222", { can_prices: true, can_finance: true, can_delete: true }]] as const) {
     assert.ok((await post({ action: "upsert", token: gal, table: "members", row: { id, name, role: "team", active: true, ...extra } })).ok);
     assert.ok((await post({ action: "set_pin", token: gal, staff_id: id, pin })).ok);
   }
   const tok = async (id: string, pin: string) => (await post({ action: "login", staff_id: id, pin })).token as string;
-  const T = { gal, arad: await tok("arad", "3333"), sapir: await tok("sapir", "4444"), liel: await tok("liel", "2222") };
+  const T = { gal, arad: await tok("arad", "333333"), sapir: await tok("sapir", "444444"), liel: await tok("liel", "222222") };
   assert.ok((await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה", phone: "050", status: "won", event_type: "חתונה", source: "אתר", created_at: "2026-01-01T00:00:00Z" } })).ok);
   const patch = (token: string, table: string, ops: object[], am?: string) => post({ action: "patch", token, table, id: "L1", ops, am });
   const amOf = async (token: string, pin: string) => (await post({ action: "admin_mode_unlock", token, pin })).am as string; // מצב מנהל
@@ -47,7 +47,7 @@ const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), cons
     assert.deepEqual([s.name, s.cost], ["דני", undefined]);
     await patch(T.liel, "event_plans", [{ op: "set", col: "suppliers", id: "s1", fields: { cost: 8000 } }]); // בלי מצב מנהל: לא נשמר
     assert.equal((await list("event_plans", "suppliers"))[0].cost, undefined);
-    await patch(T.liel, "event_plans", [{ op: "set", col: "suppliers", id: "s1", fields: { cost: 8000 } }], await amOf(T.liel, "2222"));
+    await patch(T.liel, "event_plans", [{ op: "set", col: "suppliers", id: "s1", fields: { cost: 8000 } }], await amOf(T.liel, "222222"));
     const r2 = await patch(T.arad, "event_plans", [{ op: "set", col: "suppliers", id: "s1", fields: { name: "דני כהן", cost: 1 } }]);
     assert.equal(r2.results[0].status, "ok");
     assert.deepEqual([(await list("event_plans", "suppliers"))[0].name, (await list("event_plans", "suppliers"))[0].cost], ["דני כהן", 8000]);

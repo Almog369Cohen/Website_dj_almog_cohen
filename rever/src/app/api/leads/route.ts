@@ -32,7 +32,7 @@ export async function POST(req: Request) {
 
   // אותו טלפון כבר קיים? לא יוצרים כפילות, רק מקפיצים פולואפ
   const digits = phone.replace(/\D/g, "").slice(-9);
-  const { data: existing } = await sb.from("leads").select("id,phone").ilike("phone", `%${digits.slice(-7)}%`);
+  const { data: existing } = await sb.from("leads").select("id,phone").is("deleted_at", null).ilike("phone", `%${digits.slice(-7)}%`);
   const dup = existing?.find((l) => String(l.phone).replace(/\D/g, "").endsWith(digits));
   if (dup) {
     await sb.from("leads").update({ next_followup: now, followup_note: "השאירו פרטים שוב" }).eq("id", dup.id);

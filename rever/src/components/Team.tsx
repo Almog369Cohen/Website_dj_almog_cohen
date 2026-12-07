@@ -11,9 +11,9 @@ import { copyText } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 
 /** הלינק האישי של עובד: האתר + ?u=<מזהה>. פותח ישר את מסך הקוד שלו */
-export const personalLink = (m: Pick<Member, "id">) => {
+export const personalLink = (m: Pick<Member, "id" | "handle">) => {
   const base = window.location.origin + window.location.pathname.replace(/\/settings\/?$/, "").replace(/\/$/, "");
-  return `${base}/?u=${encodeURIComponent(m.id)}`;
+  return `${base}/?u=${encodeURIComponent(m.handle ?? m.id)}`; // הידית מהשרת (לא המזהה)
 };
 const personalText = (m: Pick<Member, "id" | "name">) =>
   `היי ${m.name} 👋\nזה הלינק האישי שלך למערכת של רבר:\n${personalLink(m)}\nנכנסים עם הקוד האישי שלך. כדאי לשמור אותו במסך הבית של הטלפון.`;
@@ -155,7 +155,7 @@ export default function Team() {
                     </button>
                     {me?.role === "admin" && onServer() && m.active && (
                       // לינק אישי: פותח ישר את מסך הקוד של העובד (בלי רשימת הצוות). הלינק לבד לא נותן גישה: הקוד חובה
-                      <span className="row" style={{ gap: 4, marginTop: 4 }}>
+                      <span className="row" style={{ gap: 4, marginTop: 4, flexWrap: "wrap" }}>
                         <button className="btn sm" onClick={() => copyText(personalLink(m)).then((ok) => toast(ok ? `הלינק של ${m.name} הועתק` : "לא הצלחנו להעתיק"))}>
                           🔗 לינק אישי
                         </button>
@@ -202,19 +202,20 @@ export default function Team() {
   );
 }
 
-function PinInput({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+/** current: הקוד הקיים (אולי ישן בן 4 ספרות). קוד חדש: 6-8 */
+function PinInput({ value, onChange, label, current }: { value: string; onChange: (v: string) => void; label: string; current?: boolean }) {
   return (
     <Field label={label}>
       <input
         required
         inputMode="numeric"
-        pattern="\d{4,8}"
-        minLength={4}
+        pattern={current ? "\\d{4,8}" : "\\d{6,8}"}
+        minLength={current ? 4 : 6}
         maxLength={8}
         dir="ltr"
         value={value}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 8))}
-        placeholder="4-8 ספרות"
+        placeholder={current ? "הקוד שלך" : "6-8 ספרות"}
       />
     </Field>
   );
@@ -240,7 +241,7 @@ function PinModal({ m, self, onClose, onSave }: { m: Member; self: boolean; onCl
       >
         {self && (
           <div className="full">
-            <PinInput label="הקוד הנוכחי שלך" value={old} onChange={setOld} />
+            <PinInput label="הקוד הנוכחי שלך" value={old} onChange={setOld} current />
           </div>
         )}
         <div className="full">

@@ -5,6 +5,7 @@ import { Suspense, useEffect } from "react";
 import { useStore } from "@/lib/store";
 import { clientView, forStaffPreview } from "@/lib/portal";
 import { nis, shortDate } from "@/lib/format";
+import { VAT_NOTE } from "@/lib/money";
 import { PAY_METHODS, type PayMethod } from "@/lib/types";
 
 /**
@@ -137,6 +138,7 @@ function ClientPrint() {
               <tr>
                 <td colSpan={2}>
                   <b>סה״כ</b>
+                  {v.payments.vat_included && <small> ({VAT_NOTE})</small>}
                 </td>
                 <td>
                   <b>{nis(v.payments.total)}</b>

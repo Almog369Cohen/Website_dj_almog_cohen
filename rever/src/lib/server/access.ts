@@ -7,7 +7,7 @@ import { makeClientSession, readSession, verifyClientSession } from "./session";
 
 /** העמודות שמותר לכתוב לכל טבלה (כל השאר נזרק). */
 const COLUMNS: Record<Table, string[]> = {
-  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat", "dup_suspect", "dup_ok"],
+  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat", "dup_suspect", "dup_ok", "fee_show_client"],
   activities: ["id", "lead_id", "kind", "text", "at", "by"],
   calendar_items: ["id", "kind", "title", "start", "location", "lead_id", "ends_at", "cat", "gcal_id", "row_rev"],
   templates: ["id", "name", "description", "body", "sort"],
@@ -139,6 +139,10 @@ export async function readAll(me: Member): Promise<DB> {
       if (t === "leads" && !prices) rows = rows.map(({ price: _p, money_items: _i, money_plan: _m, ...r }) => r);
       // מחירים בלי כספים: המחיר והשורות, בלי עלויות ובלי תוכנית התשלומים (מה ששולם / נותר)
       if (t === "leads" && prices && !finance) rows = rows.map(({ money_plan: _m, ...r }) => ({ ...r, money_items: stripItemCosts(r.money_items) }));
+      if (t === "files") {
+        const { fileAllowed } = await import("../files");
+        rows = rows.filter((r) => fileAllowed(me, memberCan(me, "prices"), r.kind));
+      }
       if (t === "activities" && !finance) rows = rows.filter((r) => r.kind !== "payment");
       if (t === "activities" && !prices) rows = rows.map((r) => ({ ...r, text: maskMoney(String(r.text)) }));
       if (t === "settings" && me.role !== "admin") rows = rows.map(({ make_webhook_url: _w, ...r }) => r);
@@ -155,15 +159,41 @@ export async function readAll(me: Member): Promise<DB> {
 
 import { dbError, DbUserError } from "../pgError";
 export class Forbidden extends Error {}
+/** נמחק (מצבה): שמירה ישנה לא מחזירה אותו */
+export class Gone extends Forbidden {}
 const GUEST_CONFLICT_MSG = "המוזמן עודכן בינתיים על ידי מישהו אחר. טענו את הגרסה החדשה, בדקו ונסו שוב";
 
 /**
  * כתיבה: בדיקת הרשאה לפי טבלה + סינון עמודות.
  * base = השורה כפי שהמסך טען אותה. כשהוא נשלח, נכתבים רק השדות שהשתנו מולו (שמירות במקביל לא דורסות זו את זו).
  */
+/** היסטוריה: הוספה בלבד; מי ומתי קובע השרת; סוגים מרשימה; עריכה: מנהלים (חייב להתאים ל-addActivity_ ב-Code.gs) */
+export const ACTIVITY_KINDS = ["created", "message", "call", "status", "note", "meeting", "payment"];
+async function addActivity(me: Member, input: Record<string, unknown>): Promise<{ notice?: string }> {
+  const db = adminDb();
+  const kind = String(input.kind ?? ""), text = String(input.text ?? "").trim(), lead = String(input.lead_id ?? "");
+  if (!ACTIVITY_KINDS.includes(kind)) throw new Forbidden("סוג לא מוכר בהיסטוריה");
+  if (!text) throw new Forbidden("חסר תיאור");
+  if (text.length > 2000) throw new Forbidden("טקסט ארוך מדי (עד 2,000 תווים)");
+  const { data: prev } = await db.from("activities").select("*").eq("id", String(input.id)).maybeSingle();
+  if (prev) {
+    if (prev.lead_id === lead && prev.kind === kind && String(prev.text) === text) return {};
+    if (me.role !== "admin") throw new Forbidden("רק מנהלים עורכים את ההיסטוריה");
+    const { error } = await db.from("activities").update({ kind, text }).eq("id", prev.id);
+    if (error) throw new Error(error.message);
+    return {};
+  }
+  const { data: l } = await db.from("leads").select("id").eq("id", lead).maybeSingle();
+  if (!l) throw new Forbidden("הליד לא נמצא");
+  const { error } = await db.from("activities").insert({ id: String(input.id), lead_id: lead, kind, text, at: new Date().toISOString(), by: me.id });
+  if (error) throw new Error(error.message);
+  return {};
+}
+
 export async function writeRow(me: Member, table: Table, input: Record<string, unknown>, base?: Record<string, unknown> | null) {
   const db = adminDb();
   if (typeof input?.id !== "string" || !input.id) throw new Error("חסר id");
+  if (table === "activities") return addActivity(me, input);
   const row: Record<string, unknown> = {};
   for (const c of COLUMNS[table]) if (c in input) row[c] = input[c] === undefined ? null : input[c];
   // שדות שנשלחו כ"לא קיימים" (undefined → נמחקו ב-JSON) צריכים להתאפס
@@ -215,6 +245,10 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   for (const [k, v] of Object.entries(row)) {
     const lim = TEXT_LIMITS[k] ?? 200000;
     if (typeof v === "string" && v.length > lim) throw new Forbidden(`טקסט ארוך מדי (עד ${lim.toLocaleString("en-US")} תווים)`);
+  }
+  if (TOMB.includes(table)) {
+    const { data: cur } = await db.from(table).select("id").eq("id", row.id).maybeSingle();
+    if (!cur && (await isTombstoned(table, String(row.id)))) throw new Gone("הפריט נמחק (אולי במכשיר אחר). השינוי לא נשמר");
   }
   if (FINANCE.includes(table) && !memberCan(me, "admin_mode")) throw new Forbidden("אין הרשאת כספים");
   if (ADMIN_ONLY.includes(table) && me.role !== "admin") throw new Forbidden("רק מנהלים");
@@ -284,8 +318,9 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     }
   }
   if (table === "files") {
-    const { checkFileRow } = await import("../files");
-    const { data } = await db.from("files").select("uploaded_by,created_at,path,lead_id,supplier_id").eq("id", row.id).maybeSingle();
+    const { checkFileRow, fileAllowed } = await import("../files");
+    const { data } = await db.from("files").select("uploaded_by,created_at,path,lead_id,supplier_id,kind").eq("id", row.id).maybeSingle();
+    if (!fileAllowed(me, memberCan(me, "prices"), row.kind) || (data && !fileAllowed(me, memberCan(me, "prices"), data.kind))) throw new Forbidden("חוזים, הצעות מחיר וקבלות: רק עם הרשאת מחירים");
     // מסמך קיים: השייכות והנתיב נשארים כמו שנשמרו (לא עובר לאירוע / ספק אחר, גם עם נתיב "מתאים")
     if (data) Object.assign(row, { lead_id: data.lead_id ?? null, supplier_id: data.supplier_id ?? null, path: data.path ?? null });
     if (data && only) only.delete("lead_id"), only.delete("supplier_id");
@@ -355,6 +390,18 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   return { notice };
 }
 
+/** מחיקות: "מצבה" כדי ששמירה ישנה (תור / מכשיר אחר) לא תחזיר את השורה (חייב להתאים ל-tombstone_ ב-Code.gs) */
+const TOMB = ["tasks", "calendar_items", "suppliers", "payments", "guests"];
+async function tombstone(table: string, id: string, by: string) {
+  const { error } = await adminDb().from("tombstones").upsert({ id: `${table}:${id}`, tbl: table, row_id: id, at: new Date().toISOString(), by }, { onConflict: "id" });
+  if (error) throw dbError(error);
+}
+async function isTombstoned(table: string, id: string) {
+  if (!TOMB.includes(table)) return false;
+  const { data } = await adminDb().from("tombstones").select("id").eq("id", `${table}:${id}`).maybeSingle();
+  return !!data;
+}
+
 export async function deleteRow(me: Member, table: Table, id: string) {
   if (table === "guests") {
     // מחיקת מוזמן: עם הרשאת מחיקה, או מי שהוסיף אותו (חייב להתאים ל-remove_ ב-Code.gs)
@@ -362,7 +409,13 @@ export async function deleteRow(me: Member, table: Table, id: string) {
     if (!g0 || !(memberCan(me, "delete") || g0.added_by === me.name)) throw new Forbidden("אין הרשאה למחוק");
     const { error } = await adminDb().from("guests").delete().eq("id", id);
     if (error) throw dbError(error);
+    await tombstone("guests", id, me.id);
     return;
+  }
+  if (table === "files") {
+    const { fileAllowed } = await import("../files");
+    const { data } = await adminDb().from("files").select("kind").eq("id", id).maybeSingle();
+    if (data && !fileAllowed(me, memberCan(me, "prices"), data.kind)) throw new Forbidden("אין הרשאה למחוק");
   }
   if (table === "files" && !memberCan(me, "delete")) {
     const { data } = await adminDb().from("files").select("uploaded_by").eq("id", id).maybeSingle();
@@ -377,6 +430,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
     if (data?.created_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
     const { error } = await adminDb().from("tasks").delete().eq("id", id);
     if (error) throw dbError(error);
+    await tombstone("tasks", id, me.id);
     return;
   }
   const ok =
@@ -395,7 +449,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
             : FINANCE.includes(table)
             ? memberCan(me, "admin_mode") && memberCan(me, "delete")
             : table === "activities"
-              ? memberCan(me, "delete")
+              ? me.role === "admin" // היסטוריה: רק מנהלים מוחקים (חייב להתאים ל-Code.gs)
               : memberCan(me, "delete");
   if (!ok) throw new Forbidden("אין הרשאה למחוק");
   if (table === "members") {
@@ -404,6 +458,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
   }
   const { error } = await adminDb().from(table).delete().eq("id", id);
   if (error) throw dbError(error);
+  if (TOMB.includes(table)) await tombstone(table, id, me.id);
 }
 
 /* ───────────── הלקוח (הזוג) ───────────── */
@@ -557,7 +612,14 @@ async function saveGuestBatch(leadId: string, input: { upserts?: unknown; delete
     throw new Forbidden((e as Error).message);
   }
   const known = new Map((mine ?? []).map((m) => [String(m.id), Number(m.rev) || 0]));
-  const fresh = r.upserts.filter((g) => !known.has(g.id));
+  // מוזמן שנמחק ועכשיו מגיעה עליו שמירה ישנה: לא חוזר
+  const newIds = r.upserts.filter((g) => !known.has(g.id)).map((g) => "guests:" + g.id);
+  const dead = new Set<string>();
+  for (let i = 0; i < newIds.length; i += 500) {
+    const { data } = await db.from("tombstones").select("row_id").in("id", newIds.slice(i, i + 500));
+    for (const x of data ?? []) dead.add(String(x.row_id));
+  }
+  const fresh = r.upserts.filter((g) => !known.has(g.id) && !dead.has(g.id));
   for (let i = 0; i < fresh.length; i += 500) {
     const { error } = await db.from("guests").insert(fresh.slice(i, i + 500));
     if (error) throw dbError(error);
@@ -568,8 +630,11 @@ async function saveGuestBatch(leadId: string, input: { upserts?: unknown; delete
     if (error) throw dbError(error);
     if (!data?.length) throw new Conflict(GUEST_CONFLICT_MSG);
   }
-  for (const id of r.deletes) await db.from("guests").delete().eq("id", id).eq("lead_id", leadId);
-  return { ok: true, count: known.size + fresh.length - r.deletes.length };
+  for (const id of r.deletes) {
+    await db.from("guests").delete().eq("id", id).eq("lead_id", leadId);
+    await tombstone("guests", id, addedBy);
+  }
+  return { ok: true, count: known.size + fresh.length - r.deletes.length, gone: dead.size };
 }
 
 /** הדף של הזוג (אחרי כניסה). רושם צפייה. */

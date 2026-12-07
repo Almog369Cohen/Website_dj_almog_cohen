@@ -28,6 +28,9 @@ type Client = any; // supabase-js (Deno) / מתאם pglite (בדיקות)
 export const SCOPE = "https://www.googleapis.com/auth/calendar";
 const TZ = "Asia/Jerusalem";
 const FULL_DAYS_BACK = 90; // סנכרון מלא: מ-90 יום אחורה
+/** יותר מחיקות מזה בכיוון אחד בריצה אחת = עוצרים את כולן ומחכים לאישור מנהל (תקלה / יומן שהתרוקן, לא מחיקה אמיתית) */
+export const MAX_DELETES = 25;
+const LOCK_SECONDS = 120;
 
 export interface GcalOpts {
   clientId?: string;
@@ -264,15 +267,53 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   }
 
   /* ───────── הסנכרון ───────── */
-  async function sync(trigger: string) {
-    if (!(await db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: 120 })).data) return { busy: true };
-    const stats = { pulled: { created: 0, updated: 0, deleted: 0 }, pushed: { created: 0, updated: 0, deleted: 0 }, conflicts: [] as string[], skipped: [] as string[], trigger };
+  /**
+   * dry: מחשבים מה היה קורה (stats.plan) בלי לכתוב כלום, לא בגוגל ולא אצלנו.
+   * allowDeletes: מנהל אישר מחיקות שנעצרו (יותר מ-MAX_DELETES בבת אחת)
+   */
+  async function sync(trigger: string, o: { dry?: boolean; allowDeletes?: boolean } = {}) {
+    if (!(await db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: LOCK_SECONDS })).data) return { busy: true };
+    const stats = {
+      pulled: { created: 0, updated: 0, deleted: 0 },
+      pushed: { created: 0, updated: 0, deleted: 0 },
+      conflicts: [] as string[],
+      skipped: [] as string[],
+      trigger,
+      dry: false,
+      held: { local: 0, google: 0 },
+      guard: [] as string[],
+      plan: [] as string[],
+    };
     let cfg: Record<string, string> = {};
+    // המנעול מתארך כל 30 שניות; אם אבד (פג ומישהו אחר לקח) עוצרים, לא רצים במקביל
+    let renewedAt = Date.now();
+    const renew = async () => {
+      if (Date.now() - renewedAt < 30_000) return;
+      const r = await db.rpc("rever_renew_lock", { p_key: "gcal-sync", p_seconds: LOCK_SECONDS });
+      if (r.error) log(r.error);
+      else if (r.data === false) throw new Error("gcal-sync: lock lost");
+      renewedAt = Date.now();
+    };
     try {
       cfg = await config();
       if (!cfg.SECRET) throw new GcalAuthError("לא מחובר ליומן Google");
+      const dry = !!o.dry || cfg.gcal_dry_run === "1";
+      stats.dry = dry;
+      const plan = (x: string) => void (dry && stats.plan.length < 200 && stats.plan.push(x));
+      /** כתיבה לגוגל: במצב ניסיון לא נשלחת (תשובה מדומה) */
+      const gw = async (method: "POST" | "PATCH" | "DELETE", path: string, body?: Row) => {
+        await renew();
+        if (!dry) return g(cfg, method, path, body);
+        plan(`${method} ${decodeURIComponent(path.split("/events")[0].replace("/calendars/", ""))}: ${String(body?.summary ?? "")}`.trim());
+        return { status: 200, json: { id: "dry-" + deps.uuid(), etag: "" } as Row };
+      };
       const settings = (await all("settings", "id,calendar_cats"))[0] ?? {};
-      const cm = gcalCalMap(String(settings.calendar_cats ?? ""));
+      const cm0 = gcalCalMap(String(settings.calendar_cats ?? ""));
+      // יומן ניסיון (לסנכרון הראשון): הכל נכתב ונקרא רק ממנו, כאילו הוא היומן של כל הקטגוריות
+      const testCal = cfg.gcal_test_cal || "";
+      const cm = testCal
+        ? { ...cm0, calendars: [testCal], calOfCat: (cat: string) => (cm0.calOfCat(cat) ? testCal : undefined), catOfCal: (cal: string) => (cal === testCal ? "event" : undefined) }
+        : cm0;
       const synced = new Set(cm.calendars);
       let catIds = new Set<string>();
       try {
@@ -294,22 +335,29 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       /** יום חתונה שנרשם ידנית ב"רבר הפקה": המערכת לא דורסת אותו (לא כותבת אליו, וגוגל תמיד קובע) */
       const lockedIn = (cal: unknown, it: Row) => it.source === "google" && cal === wedCal && isEventTitle(it.title);
       const items = new Map((await all("calendar_items", "id,kind,title,start,ends_at,location,lead_id,cat,gcal_id,row_rev,source,all_day,updated_at")).map((r) => [String(r.id), r as Item]));
-      const leads = await all("leads", "id,name,event_type,status,event_date,venue,archived_at");
+      const leads = await all("leads", "id,name,event_type,status,event_date,venue,archived_at,deleted_at");
       const map = new Map((await all("gcal_map", "key,cal,gcal_id,etag,local_hash")).map((m) => [String(m.key), m]));
       const byG = () => new Map([...map.values()].map((m) => [`${m.cal}|${m.gcal_id}`, m]));
       const mapPut = async (m: Row) => {
         map.set(String(m.key), m);
+        if (dry) return;
         const { error } = await db.from("gcal_map").upsert({ ...m, updated: now().toISOString() }, { onConflict: "key" });
         if (error) throw new Error(`gcal_map: ${error.message}`);
       };
       const mapDel = async (key: string) => {
         map.delete(key);
+        if (dry) return;
         const { error } = await db.from("gcal_map").delete().eq("key", key);
         if (error) throw new Error(`gcal_map: ${error.message}`);
       };
       const itemSave = async (id: string, values: Row, isNew: boolean) => {
         const prev = items.get(id);
         const row = { ...(prev ?? {}), ...values, id, row_rev: (Number(prev?.row_rev) || 0) + 1 } as Item;
+        if (dry) {
+          plan(`${isNew ? "חדש במערכת" : "עדכון במערכת"}: ${String(row.title ?? "")}`);
+          items.set(id, row);
+          return row;
+        }
         const q = isNew ? db.from("calendar_items").insert(row) : db.from("calendar_items").update({ ...values, row_rev: row.row_rev }).eq("id", id);
         const { error } = await q;
         if (error) throw new Error(`calendar_items: ${error.message}`);
@@ -317,29 +365,32 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         return row;
       };
       const itemDel = async (id: string) => {
+        const it = items.get(id);
         items.delete(id);
+        if (dry) return void plan(`נמחק במערכת: ${String(it?.title ?? id)}`);
         const { error } = await db.from("calendar_items").delete().eq("id", id);
         if (error) throw new Error(`calendar_items: ${error.message}`);
       };
       const conflict = async (it: Item | undefined, text: string) => {
         stats.conflicts.push(text);
-        if (it?.lead_id) await db.from("activities").insert({ id: deps.uuid(), lead_id: it.lead_id, kind: "note", text: "📅 " + text, at: now().toISOString() });
+        if (it?.lead_id && !dry) await db.from("activities").insert({ id: deps.uuid(), lead_id: it.lead_id, kind: "note", text: "📅 " + text, at: now().toISOString() });
       };
       let localChanged = false;
+      /** מחיקות במערכת (מה שנמחק בגוגל): נאספות, ומבוצעות בסוף רק אם הן לא "יותר מדי בבת אחת" */
+      const localDel: { id: string; key: string; note?: { lead_id: string; text: string } }[] = [];
+      const tokens: Record<string, string> = {};
 
       // יומן שהפסיקו לסנכרן: מה שנמשך ממנו יוצא מהמערכת, והמיפוי נמחק. ביומן עצמו בגוגל לא נוגעים
       for (const m of [...map.values()]) {
         if (synced.has(String(m.cal))) continue;
         const it = String(m.key).startsWith("item:") ? items.get(String(m.key).slice(5)) : undefined;
-        if (it && it.source === "google") {
-          await itemDel(it.id);
-          localChanged = true;
-        }
-        await mapDel(String(m.key));
+        if (it && it.source === "google") localDel.push({ id: it.id, key: String(m.key) });
+        else await mapDel(String(m.key));
       }
 
       // ── גוגל → מערכת: כל יומן מסונכרן, עם syncToken משלו ──
       for (const cal of cm.calendars) {
+        await renew();
         const tk = tokenKey(cal);
         let token = cfg[tk] || "";
         let events: Row[] = [];
@@ -396,11 +447,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
             const it = items.get(id);
             if (!it) continue; // נמחק במערכת: יימחק בגוגל בשלב הבא
             if (cancelled) {
-              await itemDel(id);
-              await mapDel(String(m.key));
-              if (it.lead_id) await db.from("activities").insert({ id: deps.uuid(), lead_id: it.lead_id, kind: "note", text: `📅 "${it.title}" נמחק ביומן Google`, at: now().toISOString() });
-              stats.pulled.deleted++;
-              localChanged = true;
+              localDel.push({ id, key: String(m.key), ...(it.lead_id ? { note: { lead_id: String(it.lead_id), text: `📅 "${it.title}" נמחק ביומן Google` } } : {}) });
               continue;
             }
             const localEdited = bodyHash(itemBody(it)) !== m.local_hash && !lockedIn(cal, it);
@@ -430,21 +477,38 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         }
         // סנכרון מלא: אירוע מגוגל שכבר לא קיים שם (ובטווח שנבדק) = נמחק גם במערכת
         if (full) {
-          for (const m of [...map.values()]) {
-            if (m.cal !== cal || !String(m.key).startsWith("item:") || seen.has(String(m.gcal_id))) continue;
+          const gone = [...map.values()].filter((m) => {
+            if (m.cal !== cal || !String(m.key).startsWith("item:") || seen.has(String(m.gcal_id))) return false;
             const it = items.get(String(m.key).slice(5));
-            if (!it || it.source !== "google" || iso(it.start) < fullFrom) continue;
-            await itemDel(it.id);
-            await mapDel(String(m.key));
-            stats.pulled.deleted++;
-            localChanged = true;
-          }
+            return !!it && it.source === "google" && iso(it.start) >= fullFrom;
+          });
+          // גוגל החזיר יומן ריק לגמרי אבל אצלנו יש ממנו אירועים: לא מוחקים (תקלה / הרשאה, לא מחיקה של הכל)
+          if (gone.length && !events.length) stats.guard.push(`היומן ${cal} חזר ריק מגוגל: ${gone.length} אירועים לא נמחקו`);
+          else for (const m of gone) localDel.push({ id: String(m.key).slice(5), key: String(m.key) });
         }
-        if (next) {
-          cfg[tk] = next;
-          await setConfig({ [tk]: next });
-        }
+        if (next) tokens[tk] = next;
       }
+
+      // מחיקות במערכת: יותר מדי בבת אחת = לא מוחקים אף אחת (ולא מתקדמים ב-syncToken, כדי שאישור יבצע אותן)
+      const holdLocal = localDel.length > MAX_DELETES && !o.allowDeletes;
+      if (holdLocal) {
+        stats.held.local = localDel.length;
+        for (const d of localDel) items.delete(d.id); // לא נכתבים חזרה לגוגל בריצה הזו
+      } else {
+        for (const d of localDel) {
+          await itemDel(d.id);
+          await mapDel(d.key);
+          if (d.note && !dry) await db.from("activities").insert({ id: deps.uuid(), lead_id: d.note.lead_id, kind: "note", text: d.note.text, at: now().toISOString() });
+          stats.pulled.deleted++;
+          localChanged = true;
+        }
+        if (!dry)
+          for (const [tk, next] of Object.entries(tokens)) {
+            cfg[tk] = next;
+            await setConfig({ [tk]: next });
+          }
+      }
+      const heldKeys = new Set(holdLocal ? localDel.map((d) => d.key) : []);
 
       // ── מערכת → גוגל: כל פריט ליומן של הקטגוריה שלו; תאריכי חתונה ליומן של "אירוע" ──
       const wanted = new Map<string, { cal: string; body: Row; keep?: boolean }>();
@@ -461,17 +525,18 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         // ימי חתונה שכבר רשומים ידנית ב"רבר הפקה" ("אירוע X ו-Y" באותו יום): לא מוסיפים כפילות
         const manual = [...items.values()].filter((it) => lockedIn(map.get("item:" + it.id)?.cal, it));
         for (const l of leads) {
-          if (l.status !== "won" || !l.event_date || l.archived_at) continue;
+          if (l.status !== "won" || !l.event_date || l.archived_at || l.deleted_at) continue; // בסל המחזור = כמו שנמחק
           const day = String(l.event_date).slice(0, 10);
           if (manual.some((it) => israelDay(iso(it.start)) === day && sameWedding(it.title, l.name))) continue;
           wanted.set("lead:" + l.id, { cal: wedCal, body: leadBody(l) });
         }
       }
       const gDelete = async (m: Row) => {
-        const r = await g(cfg, "DELETE", `/calendars/${enc(String(m.cal))}/events/${enc(String(m.gcal_id))}`);
+        const r = await gw("DELETE", `/calendars/${enc(String(m.cal))}/events/${enc(String(m.gcal_id))}`);
         if (r.status >= 300 && r.status !== 404 && r.status !== 410) ok(r, "delete event");
       };
       for (const [key, w] of wanted) {
+        if (heldKeys.has(key)) continue;
         let m = map.get(key);
         const h = bodyHash(w.body);
         if (w.keep) continue; // יום חתונה ידני: גוגל קובע
@@ -485,7 +550,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         const body = { ...w.body, extendedProperties: { private: { rever: key } } };
         let res: Row | null = null;
         if (m) {
-          const r = await g(cfg, "PATCH", `/calendars/${enc(String(m.cal))}/events/${enc(String(m.gcal_id))}`, body);
+          const r = await gw("PATCH", `/calendars/${enc(String(m.cal))}/events/${enc(String(m.gcal_id))}`, body);
           if (r.status === 404 || r.status === 410) await mapDel(key); // נמחק בגוגל: נוצר מחדש
           else {
             res = ok(r, "update event");
@@ -493,7 +558,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           }
         }
         if (!res) {
-          res = ok(await g(cfg, "POST", `/calendars/${enc(w.cal)}/events`, body), "create event");
+          res = ok(await gw("POST", `/calendars/${enc(w.cal)}/events`, body), "create event");
           stats.pushed.created++;
           if (key.startsWith("item:")) {
             await itemSave(key.slice(5), { gcal_id: String(res.id) }, false);
@@ -503,8 +568,9 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         await mapPut({ key, cal: w.cal, gcal_id: String(res.id), etag: String(res.etag ?? ""), local_hash: h });
       }
       // נמחק במערכת / הקטגוריה כבר לא מסונכרנת / האירוע כבר לא סגור / בלי תאריך / בארכיון = נמחק בגוגל
+      const gDel: Row[] = [];
       for (const m of [...map.values()]) {
-        if (wanted.has(String(m.key))) continue;
+        if (wanted.has(String(m.key)) || heldKeys.has(String(m.key))) continue;
         if (String(m.key).startsWith("item:") && m.cal === wedCal) {
           // נמחק במערכת, ביומן "רבר הפקה": יום חתונה ידני ("אירוע …") לא נמחק מגוגל
           const r = await g(cfg, "GET", `/calendars/${enc(String(m.cal))}/events/${enc(String(m.gcal_id))}`);
@@ -513,12 +579,31 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
             continue;
           }
         }
-        await gDelete(m);
-        await mapDel(String(m.key));
-        stats.pushed.deleted++;
+        gDel.push(m);
       }
+      // המערכת "ריקה" (אין אף פריט ואף חתונה) אבל בגוגל יש מה שכתבנו: לא מוחקים כלום (טעינה שנכשלה, לא מחיקה של הכל)
+      const sourceEmpty = items.size === 0 && ![...wanted.keys()].some((k) => k.startsWith("lead:"));
+      if (gDel.length && sourceEmpty) stats.guard.push(`המערכת חזרה ריקה: ${gDel.length} אירועים בגוגל לא נמחקו`);
+      else if (gDel.length > MAX_DELETES && !o.allowDeletes) stats.held.google = gDel.length;
+      else
+        for (const m of gDel) {
+          await gDelete(m);
+          await mapDel(String(m.key));
+          stats.pushed.deleted++;
+        }
+      const held = stats.held.local + stats.held.google;
 
-      await setConfig({ gcal_last_sync: now().toISOString(), gcal_last_result: JSON.stringify({ ...stats, conflicts: stats.conflicts.slice(0, 10) }), gcal_error: stats.skipped.length ? "יומן שנבחר לסנכרון לא נמצא בחשבון (נמחק או שהשיתוף הוסר). בחרו מחדש בהגדרות" : null });
+      if (dry) {
+        // מצב ניסיון: רק התוצאה נשמרת (להצגה בהגדרות), שום דבר אחר
+        await setConfig({ gcal_last_dry: JSON.stringify({ at: now().toISOString(), ...stats, conflicts: stats.conflicts.slice(0, 10) }) });
+        return { ok: true, ...stats };
+      }
+      const err = stats.skipped.length
+        ? "יומן שנבחר לסנכרון לא נמצא בחשבון (נמחק או שהשיתוף הוסר). בחרו מחדש בהגדרות"
+        : held
+          ? `הסנכרון עצר ${held} מחיקות (יותר מ-${MAX_DELETES} בבת אחת). בדקו שזה מכוון ואשרו בהגדרות`
+          : null;
+      await setConfig({ gcal_last_sync: now().toISOString(), gcal_last_result: JSON.stringify({ ...stats, conflicts: stats.conflicts.slice(0, 10), plan: [] }), gcal_error: err, gcal_held: held ? String(held) : null });
       if (localChanged && opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: ["calendar_items"] }).catch(log);
       return { ok: true, ...stats };
     } catch (e) {
@@ -602,7 +687,27 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     } catch {
       /* */
     }
-    return { ok: true, configured: !!(opts.clientId && opts.clientSecret), connected, connected_by: cfg.gcal_connected_by ?? null, connected_at: cfg.gcal_connected_at ?? null, last_sync: cfg.gcal_last_sync ?? null, last_result: last, error: cfg.gcal_error ?? null };
+    let dry: unknown = null;
+    try {
+      dry = cfg.gcal_last_dry ? JSON.parse(cfg.gcal_last_dry) : null;
+    } catch {
+      /* */
+    }
+    return {
+      ok: true,
+      configured: !!(opts.clientId && opts.clientSecret),
+      connected,
+      connected_by: cfg.gcal_connected_by ?? null,
+      connected_at: cfg.gcal_connected_at ?? null,
+      last_sync: cfg.gcal_last_sync ?? null,
+      last_result: last,
+      error: cfg.gcal_error ?? null,
+      dry_run: cfg.gcal_dry_run === "1",
+      test_cal: cfg.gcal_test_cal ?? null,
+      held: Number(cfg.gcal_held) || 0,
+      last_dry: dry,
+      max_deletes: MAX_DELETES,
+    };
   }
 
   /* ───────── HTTP ───────── */
@@ -661,8 +766,16 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           return json({ ok: true, calendar_cats: cals });
         }
         if (action === "gcal_sync") {
-          const r = await sync("manual");
+          // dry: "בדיקה בלי לשנות" (מה היה קורה). allow_deletes: אישור מחיקות שנעצרו
+          const r = await sync("manual", { dry: body.dry === true, allowDeletes: body.allow_deletes === true });
           return json("busy" in r ? { error: "סנכרון כבר רץ. נסו שוב בעוד דקה" } : r);
+        }
+        if (action === "gcal_options_save") {
+          // מצב ניסיון קבוע (גם הסנכרון האוטומטי לא כותב) + יומן ניסיון לסנכרון הראשון
+          const test = typeof body.test_cal === "string" ? body.test_cal.trim().slice(0, 300) : "";
+          if (test && !(await calendarList(a.cfg)).some((c) => c.id === test && (c.access === "owner" || c.access === "writer"))) return json({ error: "יומן הניסיון לא נמצא בחשבון (או שאין הרשאת כתיבה)" });
+          await setConfig({ gcal_dry_run: body.dry_run === true ? "1" : null, gcal_test_cal: test || null });
+          return json({ ok: true });
         }
         if (action === "gcal_disconnect") {
           await disconnect(a.cfg);

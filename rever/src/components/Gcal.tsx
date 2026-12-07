@@ -16,6 +16,12 @@ interface GcalStatus {
   last_sync?: string | null;
   last_result?: { pulled: Record<string, number>; pushed: Record<string, number>; conflicts: string[] } | null;
   error?: string | null;
+  /** בטיחות: מצב ניסיון קבוע, יומן ניסיון, מחיקות שנעצרו, תוצאת הבדיקה האחרונה */
+  dry_run?: boolean;
+  test_cal?: string | null;
+  held?: number;
+  max_deletes?: number;
+  last_dry?: (NonNullable<GcalStatus["last_result"]> & { at: string; plan: string[] }) | null;
 }
 interface GCal { id: string; summary: string; color: string; primary: boolean; writable: boolean; cat: string; suggested: string }
 
@@ -95,6 +101,7 @@ export function GcalSettings() {
           {!st.configured && <div className="banner" style={{ marginTop: 8 }}>חסרים פרטי החיבור של Google בשרת (מדריך: docs/GOOGLE-CALENDAR.md).</div>}
           {err && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
           {st.connected && <GcalCalendars onSaved={load} />}
+          {st.connected && <GcalSafety st={st} busy={busy} run={run} />}
           <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
             {!st.connected ? (
               <button
@@ -255,6 +262,86 @@ function GcalCalendars({ onSaved }: { onSaved(): void }) {
       >
         {busy ? "שומר…" : "שמירת היומנים"}
       </button>
+    </div>
+  );
+}
+
+type Run = (what: string, fn: () => Promise<void>) => Promise<void>;
+/** בטיחות הסנכרון: בדיקה בלי לשנות, אישור מחיקות שנעצרו, מצב ניסיון קבוע ויומן ניסיון לסנכרון הראשון */
+function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run }) {
+  const { toast, refreshAll } = useStore();
+  const [cals, setCals] = useState<GCal[] | null>(null);
+  const [test, setTest] = useState(st.test_cal ?? "");
+  useEffect(() => {
+    gcalCall<{ calendars: GCal[] }>("gcal_calendars").then((r) => setCals(r.calendars), () => setCals([]));
+  }, []);
+  const dry = st.last_dry;
+  return (
+    <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
+      <b>🛡️ בטיחות</b>
+      <p className="muted" style={{ fontSize: 13 }}>
+        יותר מ-{st.max_deletes ?? 25} מחיקות בבת אחת (בגוגל או במערכת) נעצרות עד שמנהל מאשר. מערכת או יומן שחזרו ריקים לא גורמים למחיקה.
+      </p>
+      {!!st.held && (
+        <button
+          className="btn danger sm"
+          disabled={!!busy}
+          onClick={() => {
+            if (!confirm(`לאשר ${st.held} מחיקות שהסנכרון עצר?\n\nכדאי קודם "בדיקה בלי לשנות" ולוודא שזה מכוון.`)) return;
+            run("allow", async () => {
+              await gcalCall("gcal_sync", { allow_deletes: true });
+              await refreshAll();
+              toast("המחיקות בוצעו ✓");
+            });
+          }}
+        >
+          {busy === "allow" ? "מוחק…" : `אישור ${st.held} מחיקות שנעצרו`}
+        </button>
+      )}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <button className="btn sm" disabled={!!busy} onClick={() => run("dry", async () => void (await gcalCall("gcal_sync", { dry: true })))}>
+          {busy === "dry" ? "בודק…" : "🔍 בדיקה בלי לשנות"}
+        </button>
+      </div>
+      {dry && (
+        <details style={{ marginTop: 6 }}>
+          <summary className="muted" style={{ fontSize: 13 }}>
+            בדיקה אחרונה ({relDay(dry.at)}): {summary(dry)}
+          </summary>
+          <ul style={{ fontSize: 12.5, maxHeight: 200, overflow: "auto", margin: "6px 0", overflowWrap: "anywhere" }}>
+            {dry.plan.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+            {!dry.plan.length && <li>אין שינויים</li>}
+          </ul>
+        </details>
+      )}
+      <label className="row" style={{ gap: 6, marginTop: 8, fontSize: 14 }}>
+        <input
+          type="checkbox"
+          checked={!!st.dry_run}
+          disabled={!!busy}
+          onChange={(e) => run("opts", async () => void (await gcalCall("gcal_options_save", { dry_run: e.target.checked, test_cal: st.test_cal ?? "" })))}
+        />
+        מצב ניסיון קבוע (גם הסנכרון האוטומטי רק בודק, לא כותב)
+      </label>
+      <div className="field" style={{ marginTop: 8, flexWrap: "wrap", minWidth: 0 }}>
+        <span>יומן ניסיון לסנכרון הראשון</span>
+        <select value={test} disabled={!!busy || !cals} onChange={(e) => setTest(e.target.value)} style={{ maxWidth: "100%", minWidth: 0 }}>
+          <option value="">— בלי (היומנים האמיתיים) —</option>
+          {(cals ?? []).filter((c) => c.writable).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.summary}
+            </option>
+          ))}
+        </select>
+        {test !== (st.test_cal ?? "") && (
+          <button className="btn sm pri" disabled={!!busy} onClick={() => run("opts", async () => void (await gcalCall("gcal_options_save", { dry_run: !!st.dry_run, test_cal: test })))}>
+            שמירה
+          </button>
+        )}
+      </div>
+      {st.test_cal && <div className="banner" style={{ marginTop: 6 }}>הסנכרון כותב וקורא רק מיומן הניסיון. היומנים האמיתיים לא נגעים עד שמבטלים.</div>}
     </div>
   );
 }
