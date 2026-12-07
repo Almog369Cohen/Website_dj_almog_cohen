@@ -365,8 +365,11 @@ export function MoneyPanel({ l }: { l: Lead }) {
   );
 }
 
+/** היום בשעון ישראל (לא UTC: אחרי חצות בישראל זה כבר מחר) */
+const israelToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+
 function PaidModal({ pay, onClose, onSave }: { pay: MoneyPay; onClose(): void; onSave(paid: MoneyPaid | null): void }) {
-  const [f, setF] = useState<MoneyPaid>(pay.paid ?? { date: new Date().toISOString().slice(0, 10), amount: Number(pay.amount) || 0, method: "transfer" });
+  const [f, setF] = useState<MoneyPaid>(pay.paid ?? { date: israelToday(), amount: Number(pay.amount) || 0, method: "transfer" });
   return (
     <Modal title={`✓ ${pay.paid ? "עריכת תשלום" : "סימון כשולם"}: ${pay.name || "תשלום"}`} onClose={onClose}>
       <form

@@ -214,4 +214,11 @@ ok("קובץ מתוכנה אחרת (openpyxl / Google Sheets): Target לפני I
   assert.equal(readXlsxSheets(zipSync(base))[1].rows[2][0], "דנה");
 });
 
+ok("ייבוא: כמות מעל 30 נשמרת כ-30 אבל מדווחת (לא בשקט)", () => {
+  const r = buildGuests([["שם", "כמות", "ילדים"], ["משפחה גדולה", "45", ""], ["רגיל", "2", "40"], ["קטן", "3", ""]], [], (() => { let i = 0; return () => "g" + i++; })());
+  assert.deepEqual(r.add.map((g) => [g.count, g.kids]), [[30, undefined], [2, 30], [3, undefined]]);
+  assert.equal(r.clamped, 2);
+  assert.match(importMessage(r), /ב-2 שורות כמות \/ ילדים \/ הגיעו מעל 30: נשמר 30/);
+});
+
 console.log(`כל ${n} בדיקות המוזמנים עברו`);

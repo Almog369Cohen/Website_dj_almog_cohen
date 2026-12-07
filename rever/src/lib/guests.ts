@@ -152,7 +152,7 @@ export const dupKey = (g: { name: string; phone?: string }) => (phoneKey(g.phone
 
 /** שורות מקובץ → מוזמנים חדשים. שורה ראשונה = כותרות. בלי ריקות, בלי כפולים (גם מול הקיימים), עד המגבלה */
 export function buildGuests(rows: string[][], existing: Pick<Guest, "name" | "phone">[], newId: () => string) {
-  const res = { add: [] as Omit<Guest, "lead_id" | "added_by" | "created_at">[], empty: 0, dup: 0, over: 0, missingName: false };
+  const res = { add: [] as Omit<Guest, "lead_id" | "added_by" | "created_at">[], empty: 0, dup: 0, over: 0, clamped: 0, missingName: false };
   if (!rows.length) return { ...res, missingName: true };
   // שורת הכותרות: הראשונה עם עמודת שם (בחלק מהקבצים של רבר הכותרת בשורה 2, מתחת לכותרת של הטבלה)
   const headAt = rows.slice(0, 5).findIndex((r) => guessGuestColumns(r).name !== undefined);
@@ -180,16 +180,20 @@ export function buildGuests(rows: string[][], existing: Pick<Guest, "name" | "ph
       continue;
     }
     seen.add(k);
+    // כמות / הגיעו / ילדים מעל 30: נשמר 30, אבל מדווח (לא בשקט)
+    if ([g.count, g.arrived, g.kids].some((v) => Number(v) > 30)) res.clamped++;
     res.add.push(sanitizeGuest(g));
   }
   return res;
 }
-export function importMessage(r: { add: unknown[]; empty: number; dup: number; over: number }) {
+export function importMessage(r: { add: unknown[]; empty: number; dup: number; over: number; clamped?: number }) {
   const parts = [];
   if (r.dup) parts.push(`${r.dup} כפולים (אותו טלפון או שם)`);
   if (r.empty) parts.push(`${r.empty} שורות בלי שם`);
   if (r.over) parts.push(`${r.over} מעבר למגבלה של ${MAX_GUESTS}`);
-  return parts.length ? `דילגנו על ${parts.join(", ")}` : "";
+  const msg = parts.length ? `דילגנו על ${parts.join(", ")}` : "";
+  const clamp = r.clamped ? `ב-${r.clamped} שורות כמות / ילדים / הגיעו מעל 30: נשמר 30 (אפשר לפצל לכמה שורות)` : "";
+  return [msg, clamp].filter(Boolean).join(". ");
 }
 
 /* ───── סיכום וייצוא ───── */
