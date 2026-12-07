@@ -39,7 +39,8 @@ export function fakeSupabase(tables: Record<string, Row[]> = {}, opts0: { unorde
       let op = "select", values: Row | undefined, cols: string[] | null = null, range: [number, number] | null = null, opts: { onConflict?: string; ignoreDuplicates?: boolean } = {};
       let order: string | null = null, gt: [string, string] | null = null, limit: number | null = null;
       const rows = () => (tables[table] ??= []);
-      const hit = () => rows().filter((r) => filters.every(([k, v]) => (v === null ? r[k] == null : r[k] === v)));
+      const preds: ((r: Row) => boolean)[] = [];
+      const hit = () => rows().filter((r) => filters.every(([k, v]) => (v === null ? r[k] == null : r[k] === v)) && preds.every((f) => f(r)));
       const exec = () => {
         if (op !== "select") ops.push({ op, table, values });
         if (op === "select") {
@@ -86,6 +87,9 @@ export function fakeSupabase(tables: Record<string, Row[]> = {}, opts0: { unorde
         delete() { op = "delete"; return b; },
         eq(k: string, v: unknown) { filters.push([k, v]); return b; },
         is(k: string, _v: null) { filters.push([k, null]); return b; },
+        in(k: string, vs: unknown[]) { preds.push((r) => vs.map(String).includes(String(r[k]))); return b; },
+        like(k: string, pat: string) { const re = new RegExp("^" + pat.split("%").map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$"); preds.push((r) => re.test(String(r[k] ?? ""))); return b; },
+        not(k: string, _op: string, _v: null) { preds.push((r) => r[k] !== null && r[k] !== undefined && r[k] !== ""); return b; },
         then(res: (x: unknown) => void, rej: (e: unknown) => void) { try { res(exec()); } catch (e) { rej(e); } },
       };
       return b;

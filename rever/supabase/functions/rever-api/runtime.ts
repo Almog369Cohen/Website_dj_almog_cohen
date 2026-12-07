@@ -94,8 +94,10 @@ export function createRuntime(source: string, deps: Deps) {
 
   // ארבע פונקציות הגיליון, מול הזיכרון. חייבות להתנהג כמו המקור ב-Code.gs (קריאה = עותק חדש, כתיבה = רק המפתחות שנשלחו)
   const shim = `
-;readTable_ = function (t) {
+;var __need = function (t) { if (__store().tables[t] === undefined) { var e = new Error("__need:" + t); e.code = "need"; e.mine = true; throw e; } };
+readTable_ = function (t) {
   if (!TABLES[t]) throw err_("טבלה לא קיימת");
+  __need(t);
   return (__store().tables[t] || []).map(function (r) {
     var o = {};
     TABLES[t][1].forEach(function (c) { var v = fromCell_(c[0], toCell_(c[0], r[c[0]])); if (v !== undefined) o[c[0]] = v; });
@@ -108,14 +110,16 @@ findRow_ = function (t, id) {
   return null;
 };
 writeRow_ = function (t, row) {
-  var list = __store().tables[t] || (__store().tables[t] = []), cur = null;
+  __need(t);
+  var list = __store().tables[t], cur = null;
   for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(row.id)) { cur = list[i]; break; }
   if (!cur) { cur = {}; list.push(cur); }
   TABLES[t][1].forEach(function (c) { var k = c[0]; if (k in row) cur[k] = fromCell_(k, toCell_(k, row[k])); });
 };
 appendRows_ = function (t, rows) { rows.forEach(function (r) { writeRow_(t, r); }); };
 deleteRow_ = function (t, id) {
-  var list = __store().tables[t] || [];
+  __need(t);
+  var list = __store().tables[t];
   for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) { list.splice(i, 1); return; }
 };
 return { doPost: doPost, doGet: doGet, TABLES: TABLES, toCell_: toCell_, fromCell_: fromCell_, __fn: function (n) { return eval(n); } };`;
@@ -130,10 +134,14 @@ return { doPost: doPost, doGet: doGet, TABLES: TABLES, toCell_: toCell_, fromCel
   const same = (a: unknown, b: unknown) => (a === undefined ? null : JSON.stringify(a)) === (b === undefined ? null : JSON.stringify(b));
   const columns = (t: string) => sb.TABLES[t][1].map((c) => c[0]);
 
-  /** שורות מ-Postgres → Store. רק העמודות ש-Code.gs מכיר, באותה המרה כמו בגיליון */
-  function normalize(tables: Record<string, Row[]>): Record<string, Row[]> {
+  /**
+   * שורות מ-Postgres → Store. רק העמודות ש-Code.gs מכיר, באותה המרה כמו בגיליון.
+   * lazy: טבלה שלא נטענה נשארת "לא נטענה" (Code.gs שקורא אותה זורק need, והשרת טוען ומריץ שוב), במקום ריקה
+   */
+  function normalize(tables: Record<string, Row[]>, lazy = false): Record<string, Row[]> {
     const out: Record<string, Row[]> = {};
     for (const t of Object.keys(sb.TABLES)) {
+      if (lazy && tables[t] === undefined) continue;
       out[t] = (tables[t] ?? []).map((r) => {
         const o: Row = {};
         for (const k of columns(t)) {
@@ -184,7 +192,7 @@ return { doPost: doPost, doGet: doGet, TABLES: TABLES, toCell_: toCell_, fromCel
     }
   }
 
-  const clone = (tables: Record<string, Row[]>) => Object.fromEntries(Object.entries(tables).map(([t, rows]) => [t, rows.map((r) => ({ ...r }))]));
+  const clone = (tables: Record<string, Row[]>) => Object.fromEntries(Object.entries(tables).filter(([, rows]) => rows !== undefined).map(([t, rows]) => [t, rows.map((r) => ({ ...r }))]));
 
   return {
     tables: () => Object.keys(sb.TABLES),

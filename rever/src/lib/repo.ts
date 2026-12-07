@@ -10,7 +10,10 @@ export interface Repo {
   mode: "supabase" | "sheets" | "demo";
   /** קביעת קוד לעובד (בשרת) */
   setPin?(staffId: string, pin: string, oldPin?: string): Promise<void>;
-  loadAll(): Promise<DB>;
+  /** delta: רענון ברקע, רק מה שהשתנה מאז הטעינה הקודמת שהוחלה (synced) */
+  loadAll(opts?: { delta?: boolean }): Promise<DB>;
+  /** הטעינה הזו הוחלה על המסך: הרענון הבא ממשיך ממנה */
+  synced?(db: DB): void;
   /** base = השורה כפי שנטענה. השרת כותב רק את השדות שהשתנו מולה (שמירות במקביל לא דורסות) */
   /** notice: שניים שינו את אותו פרט, השינוי שלי נשמר ("גל עדכן את זה עכשיו") */
   upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]): Promise<{ notice?: string } | void>;
@@ -361,9 +364,29 @@ export async function sheetsCall<T = Record<string, unknown>>(action: string, pa
 let officeRt: { url: string; key: string; topic: string } | null = null;
 export const getOfficeRt = () => officeRt;
 
+/**
+ * טבלאות שהטעינה החזירה חלקית: מוזמנים והיסטוריה (באים לכל כרטיס ב-load_card), או הכל ברענון מצטבר.
+ * המסך ממזג במקום להחליף, ומוציא את מה שנמחק
+ */
+interface SyncMeta {
+  partial: string[];
+  deleted: Record<string, string[]>;
+  since?: string;
+  pk?: string;
+  token: string | null;
+}
+const syncMeta = new WeakMap<object, SyncMeta>();
+export const partialOf = (db: object) => syncMeta.get(db)?.partial ?? [];
+export const deletedOf = (db: object) => syncMeta.get(db)?.deleted ?? {};
+/** טעינה מלאה לפחות פעם ב-10 דקות (גם עם רענון מצטבר) */
+const FULL_EVERY_MS = 10 * 60_000;
+
 export interface CardLoad {
   lead: Lead | null;
   plan: EventPlan | null;
+  /** מוזמנים והיסטוריה של הכרטיס (שרת חדש). חסר = שרת ישן, הטעינה הכללית כוללת אותם */
+  guests?: DB["guests"];
+  activities?: DB["activities"];
   me: { id: string; name: string };
   rt: { url: string; key: string; topic: string } | null;
 }
@@ -372,11 +395,26 @@ class SheetsRepo implements Repo {
   mode = "sheets" as const;
   loadCard = onServer() ? (id: string) => sheetsCall<CardLoad>("load_card", { id }) : undefined;
   patch = onServer() ? (table: string, id: string, ops: Op[]) => sheetsCall<{ ok: boolean; row_rev: number | null; results: OpResult[]; by: string }>("patch", { table, id, ops }) : undefined;
-  async loadAll() {
-    const r = await sheetsCall<{ db: DB; renew?: string; rt?: { url: string; key: string; topic: string } }>("load");
+  private sync: { since: string; pk: string; token: string | null; fullAt: number } | null = null;
+  async loadAll(opts: { delta?: boolean } = {}) {
+    const token = sheetsToken.get();
+    const s = this.sync;
+    const delta = !!opts.delta && !!s && s.token === token && Date.now() - s.fullAt < FULL_EVERY_MS;
+    const r = await sheetsCall<{ db: DB; renew?: string; rt?: { url: string; key: string; topic: string }; partial?: string[]; deleted?: Record<string, string[]>; since?: string; pk?: string }>(
+      "load",
+      delta ? { since: s!.since, pk: s!.pk } : {},
+    );
     if (r.renew) sheetsToken.set(r.renew); // הסשן מתארך כל עוד עובדים
     if (r.rt) officeRt = r.rt; // ערוץ המשרד (נקישה כששומרים ברשימות)
+    if (r.db) syncMeta.set(r.db, { partial: Array.isArray(r.partial) ? r.partial : [], deleted: r.deleted ?? {}, since: r.since, pk: r.pk, token: r.renew ?? token });
     return r.db;
+  }
+  synced(db: DB) {
+    const m = syncMeta.get(db);
+    if (!m?.since || m.pk === undefined) return void (this.sync = null); // שרת ישן: בלי רענון מצטבר
+    // מצטבר (כל הטבלאות חלקיות) לא מאפס את שעון הטעינה המלאה
+    const full = !m.partial.includes("leads");
+    this.sync = { since: m.since, pk: m.pk, token: m.token, fullAt: full ? Date.now() : (this.sync?.fullAt ?? 0) };
   }
   async upsert<T extends Table>(table: T, row: DB[T][number], base?: DB[T][number]) {
     return sheetsCall<{ notice?: string }>("upsert", { table, row, base });

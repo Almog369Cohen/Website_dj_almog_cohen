@@ -148,7 +148,7 @@ function handle_(req) {
     // סשן מתארך בזמן שימוש: אחרי חצי מהזמן, הטעינה (כל דקה כשהמסך פתוח) מחזירה אסימון חדש
     // סשן מתארך בזמן שימוש: אחרי חצי מהזמן מקבלים אסימון חדש, באותו אורך (12 שעות, או 30 יום עם "זכור")
     var tk = verifyToken_(req.token), renew = tk && !tk.a && tk.exp - Date.now() < tokenMs_(tk.r) / 2 ? makeToken_(me.id, me.pin_ver, tk.r) : undefined;
-    return { db: loadAll_(me), sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null, renew: renew };
+    return { db: loadAll_(me), sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null, renew: renew, pk: permKey_(me) };
   }
   if (a === "upsert") return withLock_(function () { var r = upsert_(me, req.table, req.row, req.base); return { ok: true, notice: r && r.notice }; });
   if (a === "remove") return withLock_(function () { remove_(me, req.table, req.id); return { ok: true }; });
@@ -382,6 +382,11 @@ function checkPin_(pin, stored) {
 function needsRehash_(stored) { return hasPbkdf2_() && !!stored && String(stored).indexOf("p2$" + PIN_ITER + "$") !== 0; }
 
 /* ───────────── הרשאות ───────────── */
+
+/** "מה העובד רואה": משתנה כשההרשאות משתנות. רענון מצטבר עם מפתח אחר = טעינה מלאה (מה שהוסתר / נחשף נטען מחדש) */
+function permKey_(m) {
+  return [m.id, m.role, can_(m, "prices") ? 1 : 0, can_(m, "vault") ? 1 : 0, can_(m, "portal") ? 1 : 0, m.am ? 1 : 0, m.ai ? 1 : 0].join(":");
+}
 
 function can_(m, perm) {
   if (!m || !m.active) return false;

@@ -83,7 +83,11 @@ export function pgSupabase(pg: PgLike) {
         delete() { op = "delete"; return b; },
         eq(k: string, v: unknown) { where.push(`t.${q(k)}::text = ${p(String(v))}`); return b; },
         is(k: string, _v: null) { where.push(`t.${q(k)} is null`); return b; },
-        gt(k: string, v: unknown) { where.push(`t.${q(k)} collate "C" > ${p(String(v))}`); return b; },
+        in(k: string, vs: unknown[]) { where.push(vs.length ? `t.${q(k)}::text = any(${p(vs.map(String) as never)}::text[])` : "false"); return b; },
+        like(k: string, pat: string) { where.push(`t.${q(k)}::text like ${p(pat)}`); return b; },
+        not(k: string, op: string, _v: null) { if (op !== "is") throw new Error("not: רק is null"); where.push(`t.${q(k)} is not null`); return b; },
+        // זמנים (sync_at / at) כזמן, כל השאר כטקסט בסדר בתים (כמו מזהים ב-PostgREST)
+        gt(k: string, v: unknown) { where.push(/(^|_)at$/.test(k) ? `t.${q(k)} > ${p(String(v))}::timestamptz` : `t.${q(k)} collate "C" > ${p(String(v))}`); return b; },
         order(k: string) { order = k; return b; },
         limit(n: number) { limit = n; return b; },
         maybeSingle() { single = true; return b; },

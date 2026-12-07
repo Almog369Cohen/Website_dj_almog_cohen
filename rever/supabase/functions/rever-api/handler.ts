@@ -44,6 +44,9 @@ export const RATE: Record<string, { ip: number; all?: number }> = {
 export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
 /** טעויות קוד מאותה רשת ב-10 דקות, ואז רק ממכשיר מוכר */
 export const IP_PIN_FAILS = 20;
+/** גודל בקשה מקסימלי (1,500 מוזמנים בבקשה אחת = בערך חצי מזה) */
+export const MAX_BODY = 1_000_000;
+const SYNC_OVERLAP_MS = 60_000;
 /** פעולות בלי הזדהות: מגבלת הקצב שלהן נחסמת כשהמונה לא זמין */
 const UNAUTH_ACTIONS = ["login", "portal_login", "setup_first", "staff"];
 
@@ -74,16 +77,22 @@ export function officeTopicOf(secret: string) {
   return "office:" + deps.hmacSha256("office:" + month, secret).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean; mcpPathKeys?: boolean } = {}) {
+export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean; mcpPathKeys?: boolean; syncOverlapMs?: number } = {}) {
   const rt = createRuntime(source, deps);
   const TABLE_ORDER = rt.tables();
 
   /** כל הטבלאות ש-Code.gs מכיר, רק העמודות שלו, בדפים של 1000 */
   async function loadTables(only?: string[]): Promise<Record<string, Row[]>> {
+    const raw = await loadTablesRaw(only);
+    for (const t of TABLE_ORDER) raw[t] ??= [];
+    return rt.normalize(raw);
+  }
+  /** רק הטבלאות שביקשו (בלי למלא את השאר) */
+  async function loadTablesRaw(only?: string[]): Promise<Record<string, Row[]>> {
     const out: Record<string, Row[]> = {};
     await Promise.all(
       TABLE_ORDER.map(async (t) => {
-        if (only && !only.includes(t)) return void (out[t] = []);
+        if (only && !only.includes(t)) return;
         // דפים לפי מזהה (keyset): סדר יציב, בלי שורה כפולה או חסרה גם כשנוספות שורות באמצע
         const rows: Row[] = [];
         const seen = new Set<string>();
@@ -104,7 +113,165 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         out[t] = rows;
       }),
     );
-    return rt.normalize(out);
+    return out;
+  }
+
+  /** שורות מטבלה לפי מסנן (בדפים לפי מזהה, כמו בטעינה המלאה) */
+  /** שורות לפי רשימת מזהים, במנות (רשימה ארוכה בכתובת אחת נכשלת ב-REST) */
+  async function selectIn(t: string, col: string, ids: string[]): Promise<Row[]> {
+    const parts: string[][] = [];
+    for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100));
+    return (await Promise.all(parts.map((p) => selectWhere(t, (q) => q.in(col, p))))).flat();
+  }
+  async function selectWhere(t: string, filter: (q: Client) => Client): Promise<Row[]> {
+    const rows: Row[] = [];
+    for (let last: string | null = null; ; ) {
+      let q = filter(db.from(t).select(rt.columns(t).join(","))).order("id", { ascending: true }).limit(PAGE);
+      if (last !== null) q = q.gt("id", last);
+      const { data, error } = await q;
+      if (error) throw new Error(`${t}: ${error.message}`);
+      rows.push(...((data ?? []) as Row[]));
+      if (!data || data.length < PAGE) break;
+      last = String((data as Row[])[data.length - 1].id);
+    }
+    return rows;
+  }
+  const uniq = (xs: unknown[]) => [...new Set(xs.filter((x): x is string => typeof x === "string" && !!x && x.length <= 200))];
+  /** מזהה האירוע מתוך אסימון הזוג (לא נבדק כאן; Code.gs בודק את החתימה). רק כדי לדעת אילו שורות לטעון */
+  const pidOf = (session: unknown) => {
+    try {
+      const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(session).split(".")[0].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
+      return typeof o.pid === "string" ? o.pid : "";
+    } catch {
+      return "";
+    }
+  };
+
+  /**
+   * מה לטעון לכל פעולה. שלוש הטבלאות הגדולות (לידים, מוזמנים, היסטוריה) נטענות חלקית: רק השורות שהפעולה נוגעת בהן.
+   * כל שאר הטבלאות: רק כש-Code.gs קורא אותן (need → טוענים את כל הטבלה ומריצים שוב). כך ההזדהות רצה ראשונה, על הצוות בלבד.
+   * preload: טבלאות שברור שנצטרך (חוסך סבבים)
+   */
+  /** נקודת ההתחלה של רענון מצטבר (פחות דקה), או null = טעינה מלאה. ישן מיומיים / עתידי / לא תקין = מלאה */
+  function sinceOf(p: Record<string, unknown> | null): string | null {
+    if (typeof p?.since !== "string") return null;
+    const t = Date.parse(p.since);
+    if (!Number.isFinite(t) || t > Date.now() + 60_000 || Date.now() - t > 2 * 86_400_000) return null;
+    return new Date(t - (opts.syncOverlapMs ?? SYNC_OVERLAP_MS)).toISOString();
+  }
+  async function deletedSince(since: string): Promise<Record<string, string[]>> {
+    const { data, error } = await db.from("row_deletes").select("tbl,row_id").gt("at", since).limit(20_000);
+    if (error) throw new Error(`row_deletes: ${error.message}`);
+    const out: Record<string, string[]> = {};
+    for (const r of (data ?? []) as { tbl: string; row_id: string }[]) if (TABLE_ORDER.includes(r.tbl)) (out[r.tbl] ??= []).push(r.row_id);
+    return out;
+  }
+
+  function loadPlan(action: string, p: Record<string, unknown> | null, plans?: Row[]): { preload: string[]; partial: Record<string, () => Promise<Row[]>> } {
+    const row = (p?.row ?? {}) as Row;
+    const table = String(p?.table ?? "");
+    const none = async () => [] as Row[];
+    const leadsIn = (ids: string[]) => () => (ids.length ? selectIn("leads", "id", ids) : none());
+    const byLead = (t: string, ids: string[], extraIds: string[] = []) => async () => {
+      const a = ids.length ? await selectIn(t, "lead_id", ids) : [];
+      const b = extraIds.length ? await selectIn(t, "id", extraIds) : [];
+      const seen = new Set(a.map((r) => String(r.id)));
+      return [...a, ...b.filter((r) => !seen.has(String(r.id)))];
+    };
+    const scope = (ids: string[], extra: { guests?: string[]; activities?: string[] } = {}) => ({ leads: leadsIn(ids), guests: byLead("guests", ids, extra.guests), activities: byLead("activities", ids, extra.activities) });
+    switch (action) {
+      case "staff":
+      case "login":
+      case "setup_first":
+      case "set_pin":
+      case "logout_all":
+      case "me":
+      case "admin_mode_unlock":
+        return { preload: ["members"], partial: { leads: none, guests: none, activities: none } };
+      case "load": {
+        // רענון מצטבר: רק מה שהשתנה מאז הפעם הקודמת (עם חפיפה של דקה לשעונים / שמירות שהתחילו לפני ונגמרו אחרי)
+        const since = sinceOf(p);
+        if (since) {
+          const changed = (t: string) => () => selectWhere(t, (q) => q.gt("sync_at", since));
+          const tables = TABLE_ORDER.filter((t) => t !== "members" && t !== "tombstones");
+          return { preload: ["members"], partial: Object.fromEntries(tables.map((t) => [t, changed(t)])) };
+        }
+        // הכל חוץ ממוזמנים והיסטוריה (נטענים לכל כרטיס ב-load_card). מהם: רק של לידים בארכיון (למסך הארכיון)
+        let archived: Promise<string[]> | null = null;
+        const ofArchived = (t: string) => async () => {
+          archived ??= selectWhere("leads", (q) => q.not("archived_at", "is", null)).then((rows) => rows.map((r) => String(r.id)));
+          const ids = await archived;
+          return ids.length ? selectIn(t, "lead_id", ids) : [];
+        };
+        return { preload: TABLE_ORDER.filter((t) => !["guests", "activities", "tombstones"].includes(t)), partial: { guests: ofArchived("guests"), activities: ofArchived("activities") } };
+      }
+      case "upsert": {
+        const ids = uniq([table === "leads" || table === "event_plans" ? row.id : null, row.lead_id]);
+        return { preload: ["members", table].filter((t) => t !== "leads" && t !== "guests" && t !== "activities"), partial: scope(ids, { guests: table === "guests" ? uniq([row.id]) : [], activities: table === "activities" ? uniq([row.id]) : [] }) };
+      }
+      case "remove": {
+        const id = typeof p?.id === "string" ? p.id : "";
+        const ids = table === "leads" ? [id] : [];
+        // מחיקה: גם הקבצים (קובץ של אירוע / ספק שנמחק יוצא מ-Storage)
+        return { preload: ["members", "files", table].filter((t) => !["leads", "guests", "activities"].includes(t)), partial: scope(ids, { guests: table === "guests" ? [id] : [], activities: table === "activities" ? [id] : [] }) };
+      }
+      case "guests_save": {
+        const lead = uniq([p?.lead_id]);
+        const upIds = uniq(((p?.upserts ?? []) as Row[]).map((g) => g?.id));
+        return { preload: ["members", "tombstones"], partial: scope(lead, { guests: upIds }) };
+      }
+      case "tasks_save":
+        return { preload: ["members", "event_plans"], partial: scope(uniq([p?.id])) };
+      case "lead_merge":
+      case "lead_dup_dismiss": {
+        const ids = uniq([p?.keep, p?.other, p?.a, p?.b]);
+        const other = typeof p?.other === "string" ? p.other : "";
+        // איחוד: גם לידים אחרים שסימנו את השני כ"אולי כפול"
+        const leads = async () => {
+          const a = await leadsIn(ids)();
+          if (!other) return a;
+          const b = await selectWhere("leads", (q) => q.like("dup_suspect", `%${other.replace(/[%_\\]/g, "")}%`));
+          const seen = new Set(a.map((r) => String(r.id)));
+          return [...a, ...b.filter((r) => !seen.has(String(r.id)))];
+        };
+        // כל מה ששייך לשני הלידים (עובר לזה שנשאר): רק השורות שלהם, לא הטבלאות כולן
+        const kids = Object.fromEntries(["calendar_items", "payments", "expenses", "docs", "files", "tasks"].map((t) => [t, byLead(t, ids)]));
+        const plansOf = () => (ids.length ? selectIn("event_plans", "id", ids) : none());
+        return { preload: ["members"], partial: { ...scope(ids), ...kids, leads, event_plans: plansOf } };
+      }
+      case "file_upload_url":
+      case "file_download_url":
+        return { preload: ["members", "files", "suppliers"], partial: scope(uniq([p?.lead_id])) };
+      case "portal_login":
+      case "portal_view":
+      case "portal_tasks":
+      case "portal_guests":
+      case "portal_guests_save": {
+        const tokenPlan = action === "portal_login" ? plans?.find((x) => x.portal_token === p?.portal_token)?.id : null;
+        const pid = String(tokenPlan ?? pidOf(p?.session) ?? "");
+        return { preload: ["members", "event_plans", "settings"], partial: scope(pid ? [pid] : []) };
+      }
+      default:
+        // פעולה שלא מופיעה כאן: בלי טעינה חלקית בכלל (כל טבלה שנקראת נטענת שלמה). בטוח, רק פחות מהיר
+        return { preload: ["members"], partial: {} };
+    }
+  }
+  /** טעינה לפי התוכנית + טבלאות שלמות שהתבקשו (need) */
+  async function loadPlanned(action: string, p: Record<string, unknown> | null, full: Set<string>): Promise<Record<string, Row[]>> {
+    const out: Record<string, Row[]> = {};
+    // הזוג: צריך את כרטיסי האירוע כדי לדעת איזה ליד לטעון
+    let plans: Row[] | undefined;
+    if (action === "portal_login") plans = (await loadTables(["event_plans"])).event_plans;
+    const plan = loadPlan(action, p, plans);
+    const want = new Set([...plan.preload, ...full]);
+    const partial = Object.entries(plan.partial).filter(([t]) => !full.has(t));
+    const fullList = [...want].filter((t) => !partial.some(([pt]) => pt === t));
+    const [tables] = await Promise.all([
+      fullList.length ? loadTablesRaw(fullList) : Promise.resolve({} as Record<string, Row[]>),
+      ...partial.map(async ([t, f]) => void (out[t] = await f())),
+    ]);
+    Object.assign(out, tables);
+    return rt.normalize(out, true);
   }
 
   /**
@@ -133,8 +300,15 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
   async function loadCardAction(body: Record<string, unknown>): Promise<Record<string, unknown>> {
     const id = typeof body.id === "string" ? body.id : "";
     if (!id) return { error: "בקשה לא תקינה" };
-    const [tables, config, lead, plan] = await Promise.all([loadTables(["members"]), loadConfig(), loadRow("leads", id), loadRow("event_plans", id)]);
-    const store: Store = { tables: rt.normalize({ ...tables, leads: lead ? [lead] : [], event_plans: plan ? [plan] : [] }), config };
+    const [tables, config, lead, plan, guests, activities] = await Promise.all([
+      loadTables(["members"]),
+      loadConfig(),
+      loadRow("leads", id),
+      loadRow("event_plans", id),
+      selectWhere("guests", (q) => q.eq("lead_id", id)),
+      selectWhere("activities", (q) => q.eq("lead_id", id)),
+    ]);
+    const store: Store = { tables: rt.normalize({ ...tables, leads: lead ? [lead] : [], event_plans: plan ? [plan] : [], guests, activities }), config };
     let me: { id: string; name: string };
     try {
       me = rt.invoke(store, "authAm_", [body.token, body.am]).result as { id: string; name: string };
@@ -146,6 +320,9 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     return {
       lead: (out.leads ?? [])[0] ?? null,
       plan: (out.event_plans ?? [])[0] ?? null,
+      // מוזמנים והיסטוריה של הכרטיס: לא באים בטעינה הכללית, רק כאן (אחרי אותו סינון הרשאות של Code.gs)
+      guests: out.guests ?? [],
+      activities: out.activities ?? [],
       me: { id: me.id, name: me.name },
       rt: opts.realtime && config.SECRET ? { url: opts.realtime.url, key: opts.realtime.anonKey, topic: cardTopic(config, id) } : null,
     };
@@ -402,8 +579,11 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method === "GET") return json(rt.get());
     if (req.method !== "POST") return json(JSON.stringify({ error: "בקשה לא תקינה" }), 405);
+    // גוף גדול מדי: נדחה לפני שקוראים אותו (קבצים עולים ישר ל-Storage, לא דרך כאן)
+    if (Number(req.headers.get("content-length") || 0) > MAX_BODY) return json(JSON.stringify({ error: "הבקשה גדולה מדי" }), 413);
     try {
       const body = await req.text();
+      if (body.length > MAX_BODY) return json(JSON.stringify({ error: "הבקשה גדולה מדי" }), 413);
       let parsed: Record<string, unknown> | null = null;
       try {
         parsed = JSON.parse(body);
@@ -427,11 +607,38 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       let r: ReturnType<typeof rt.post> | null = null;
       // שמירה של עובד שהתנגשה (מישהו שמר את אותה שורה בדיוק עכשיו): טוענים שוב ומריצים מול המצב הטרי, עד 5 פעמים.
       // הבסיס מגיע מהבקשה, אז המיזוג מול המצב הטרי נכון. כניסות לא: שם ההתנגשות מכוונת (ניסיון אחד לכל מצב)
+      const full = new Set<string>(); // טבלאות ש-Code.gs ביקש ושלא היו בתוכנית: נטענות שלמות
+      let startedAt = "";
       for (let attempt = 1; ; attempt++) {
-        const [tables, config] = await Promise.all([loadTables(), loadConfig()]);
+        startedAt = new Date().toISOString();
+        const [tables, config] = await Promise.all([loadPlanned(action, parsed, full), loadConfig()]);
         store = { tables, config };
-        if (parsed && FILE_ACTIONS.includes(action)) return json(JSON.stringify(await fileAction(parsed, store)));
+        if (parsed && FILE_ACTIONS.includes(action)) {
+          try {
+            return json(JSON.stringify(await fileAction(parsed, store)));
+          } catch (e) {
+            const need = (e as { code?: string; message?: string }).code === "need" ? String((e as Error).message).slice(7) : "";
+            if (!need || full.has(need) || attempt > 8) throw e;
+            full.add(need);
+            continue;
+          }
+        }
         r = rt.post(store, reqBody);
+        // רענון מצטבר והרשאות העובד השתנו מאז (נחשף / הוסתר משהו): טוענים הכל
+        if (parsed && action === "load" && sinceOf(parsed)) {
+          const pk = /"pk":"([^"]*)"/.exec(r.body)?.[1];
+          if (pk !== undefined && pk !== parsed.pk) {
+            delete parsed.since;
+            reqBody = JSON.stringify(parsed);
+            continue;
+          }
+        }
+        const need = /^\{"error":"__need:([a-z_]+)"/.exec(r.body)?.[1];
+        if (need) {
+          if (full.has(need) || attempt > 8) throw new Error("need loop: " + need);
+          full.add(need);
+          continue;
+        }
         try {
           await persist(db, r.changes, TABLE_ORDER);
           break;
@@ -453,9 +660,18 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       // שמירה של עובד: נקישה לערוץ המשרד (שמות הטבלאות בלבד), כדי שרשימות פתוחות אצל אחרים יתרעננו
       if (okBody && STAFF_WRITES.includes(action)) pingOffice(store.config, r.changes.map((c) => c.table));
       // טעינה של עובד: מוסיפים את פרטי ערוץ המשרד (לעובד מחובר בלבד)
-      if (okBody && action === "load" && opts.realtime && store.config.SECRET) {
+      // ומסמנים שמוזמנים והיסטוריה חלקיים (באים לכל כרטיס ב-load_card), כדי שהמסך לא ימחק את מה שכבר טען
+      if (okBody && action === "load") {
         const body = JSON.parse(r.body);
-        if (body.db) return json(JSON.stringify({ ...body, rt: { url: opts.realtime.url, key: opts.realtime.anonKey, topic: officeTopic(store.config) } }));
+        if (body.db) {
+          const rtInfo = opts.realtime && store.config.SECRET ? { rt: { url: opts.realtime.url, key: opts.realtime.anonKey, topic: officeTopic(store.config) } } : {};
+          const since = sinceOf(parsed);
+          // מצטבר: כל הטבלאות (חוץ מהצוות) ממוזגות, ומה שנמחק יוצא. "since" הבא = תחילת הבקשה הזו
+          const sync = since
+            ? { partial: TABLE_ORDER.filter((t) => t !== "members" && t !== "tombstones"), deleted: await deletedSince(since), delta: true }
+            : { partial: ["guests", "activities"] };
+          return json(JSON.stringify({ ...body, ...sync, since: startedAt, ...rtInfo }));
+        }
       }
       const gone = goneFiles(store, r.changes);
       if (gone.length) {
