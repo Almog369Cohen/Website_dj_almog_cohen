@@ -691,3 +691,4 @@ a.sup-row{text-decoration:none}
 .dup-panel{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.08)}
 .dup-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .dup-who{display:flex;flex-direction:column;min-width:0}
+.money-note{display:block;font-size:12px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

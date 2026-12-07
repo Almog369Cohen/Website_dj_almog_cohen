@@ -95,6 +95,8 @@ export interface MoneyItem {
   /** מצב מנהל בלבד: עלות לרבר ומה שולם לספק */
   cost?: number;
   cost_paid?: MoneyPaid;
+  /** הערה פנימית לשורה (למשל "פרטים" מתיק האירוע). לא נשלחת לזוג */
+  note?: string;
 }
 export type PayMethod = "transfer" | "cash" | "check" | "bit" | "credit" | "other";
 export const PAY_METHODS: Record<PayMethod, string> = { transfer: "העברה", cash: "מזומן", check: "צ׳ק", bit: "ביט", credit: "אשראי", other: "אחר" };
