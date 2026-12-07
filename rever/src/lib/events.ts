@@ -2,6 +2,7 @@ import type { DB, EventPlan, Lead, Supplier, TimelineItem } from "./types";
 import { shortDate, uid } from "./format";
 import { lateTasks, parseTasks } from "./tasks";
 import { duePays } from "./money";
+import { checkKey, parseTaskTemplate } from "./taskTemplate";
 
 /** צ'קליסט הכנה לאירוע (חברת הפקות) */
 export const CHECKS: { id: string; label: string }[] = [
@@ -168,6 +169,7 @@ export function planView(plan: EventPlan): PlanView {
 export function eventTodos(db: DB) {
   const out: { lead: Lead; kind: "not_ready" | "review" | "payment" | "couple_task" | "check_late"; text: string; sub: string }[] = [];
   const today = todayISO();
+  const tplCheck = new Map(parseTaskTemplate(db.settings?.[0]?.task_template).map((t) => [t.id, checkKey(t)] as const));
   for (const l of db.leads) {
     if (l.status !== "won" || !l.event_date) continue;
     const d = daysUntil(l.event_date)!;
@@ -175,8 +177,8 @@ export function eventTodos(db: DB) {
     const r = readiness(v);
     if (d >= 0 && d <= 14 && r.pct < 100) out.push({ lead: l, kind: "not_ready", text: `${l.event_type}: ${l.name}`, sub: `בעוד ${d} ימים · מוכן ${r.done} מתוך ${r.total}` });
     for (const p of duePayments(db, l)) out.push({ lead: l, kind: "payment", text: `תשלום: ${l.name} · ${p.name}`, sub: p.late ? `באיחור של ${-p.days} ימים · ₪${p.amount.toLocaleString("he-IL")}` : `בעוד ${p.days} ימים · ₪${p.amount.toLocaleString("he-IL")}` });
-    // פריט שיש לו משימה מהתבנית (tpl:<ליד>:chk:<id>) מופיע כמשימה באיחור, לא פעמיים
-    const asTask = new Set((db.tasks ?? []).filter((t) => t.lead_id === l.id && t.template_id?.startsWith("chk:")).map((t) => t.template_id!.slice(4)));
+    // פריט צ'קליסט שיש לו משימה מהתבנית (פריט עם check / chk:<id>) מופיע כמשימה באיחור, לא פעמיים
+    const asTask = new Set((db.tasks ?? []).filter((t) => t.lead_id === l.id && t.template_id).map((t) => tplCheck.get(t.template_id!)).filter(Boolean));
     const lateChecks = d >= -21 ? checkItems(v).filter((it) => !asTask.has(it.id) && checkLate(it, today)) : [];
     if (lateChecks.length) out.push({ lead: l, kind: "check_late", text: `הכנה באיחור: ${l.name}`, sub: lateChecks.length === 1 ? `"${lateChecks[0].label}" · היעד היה ${shortDate(lateChecks[0].due)}` : `${lateChecks.length} פריטים בצ'קליסט עברו את תאריך היעד` });
     const late = d >= 0 ? lateTasks(parseTasks(v.plan.client_tasks)) : [];

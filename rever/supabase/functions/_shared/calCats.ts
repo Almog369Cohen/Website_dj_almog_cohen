@@ -128,6 +128,7 @@ export function sameWedding(title: unknown, leadName: unknown): boolean {
  * אותו כלל במסך (src/lib/agenda.ts) ובסנכרון (rever-gcal)
  */
 export const TASKS_CAT = "tasks";
-export const taskOnCalendar = (t: { due?: unknown; status?: unknown; title?: unknown }) =>
-  typeof t.due === "string" && /^\d{4}-\d{2}-\d{2}/.test(t.due) && t.status !== "done" && !!String(t.title ?? "").trim();
+/** משימה פתוחה עם תאריך יעד. משימת זוג (who = couple, מתבנית האירוע) לא ביומן: הזוג עושה, ההפקה עוקבת בכרטיס */
+export const taskOnCalendar = (t: { due?: unknown; status?: unknown; title?: unknown; who?: unknown }) =>
+  typeof t.due === "string" && /^\d{4}-\d{2}-\d{2}/.test(t.due) && t.status !== "done" && t.who !== "couple" && !!String(t.title ?? "").trim();
 export const taskCalTitle = (title: unknown) => "משימה: " + String(title ?? "").trim().slice(0, 200);

@@ -38,6 +38,7 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
           {t.notes && <span className="muted"> 📝</span>}
           {t.template_id && <span className="muted" title="נוצרה אוטומטית מתבנית האירוע"> 🔁</span>}
         </button>
+        {t.who === "couple" && <span className="tag t-gray" title="הזוג עושה, ההפקה עוקבת (לא ביומן)">זוג</span>}
         {l && (
           <Link className="tag t-gray" href={l.status === "won" ? `/events/view?id=${l.id}` : `/leads/view?id=${l.id}`}>
             {l.name}

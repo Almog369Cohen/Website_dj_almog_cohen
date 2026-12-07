@@ -248,7 +248,7 @@ export function planImport(files, existing, opts = {}) {
   // גאנט → משימות (מקור אחד: טבלת tasks). שורה ששמה (מנורמל) תואם פריט בתבנית = משימת התבנית tpl:<ליד>:<פריט>
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const tplByKey = new Map();
-  for (const it of parseTaskTemplate(existing.task_template)) if (norm(it.label) && !tplByKey.has(norm(it.label))) tplByKey.set(norm(it.label), it.id);
+  for (const it of parseTaskTemplate(existing.task_template)) if (norm(it.label) && !tplByKey.has(norm(it.label))) tplByKey.set(norm(it.label), it);
   const memberByName = new Map((existing.members ?? []).map((m) => [norm(m.name), m.id]));
   const flagPairs = new Map();
   for (const { fileId, parsed } of files) {
@@ -325,7 +325,8 @@ export function planImport(files, existing, opts = {}) {
       else {
         const used = new Set();
         for (const t of parsed.gantt.slice(0, 300)) {
-          const tid = tplByKey.get(norm(t.label));
+          const ti = tplByKey.get(norm(t.label));
+          const tid = ti?.id;
           const tpl = tid && !used.has(tid);
           if (tpl) used.add(tid);
           ops.tasks.push({
@@ -337,6 +338,7 @@ export function planImport(files, existing, opts = {}) {
             notes: t.note ?? null,
             assignee: (t.owner && memberByName.get(norm(t.owner))) || null,
             template_id: tpl ? tid : null,
+            who: tpl ? ti.who : null,
           });
           stats.tasks++;
           if (tpl) stats.tasksTpl++;
@@ -401,9 +403,9 @@ export function statementsByLead(ops) {
     push(
       t.lead_id,
       t.template_id
-        ? `insert into tasks (id, title, assignee, due, status, lead_id, notes, created_by, template_id, due_manual, row_rev) select $1, $2, $3, $4::date, $5, $6, $7, $8, $9, $4::date is not null, 1 where not exists (select 1 from tombstones where id = 'tasks:' || $1) on conflict (id) do update set status = excluded.status, due = coalesce(excluded.due, tasks.due), due_manual = tasks.due_manual or excluded.due is not null, notes = coalesce(excluded.notes, case when excluded.due is not null and tasks.notes like 'אין תאריך חתונה%' then null else tasks.notes end), assignee = coalesce(excluded.assignee, tasks.assignee), created_by = excluded.created_by, row_rev = coalesce(tasks.row_rev, 0) + 1 where tasks.created_by is distinct from excluded.created_by`
+        ? `insert into tasks (id, title, assignee, due, status, lead_id, notes, created_by, template_id, due_manual, who, row_rev) select $1, $2, $3, $4::date, $5, $6, $7, $8, $9, $4::date is not null, $10, 1 where not exists (select 1 from tombstones where id = 'tasks:' || $1) on conflict (id) do update set status = excluded.status, due = coalesce(excluded.due, tasks.due), due_manual = tasks.due_manual or excluded.due is not null, notes = coalesce(excluded.notes, case when excluded.due is not null and tasks.notes like 'אין תאריך חתונה%' then null else tasks.notes end), assignee = coalesce(excluded.assignee, tasks.assignee), created_by = excluded.created_by, row_rev = coalesce(tasks.row_rev, 0) + 1 where tasks.created_by is distinct from excluded.created_by`
         : `insert into tasks (id, title, assignee, due, status, lead_id, notes, created_by, row_rev) select $1, $2, $3, $4::date, $5, $6, $7, $8, 1 where not exists (select 1 from tombstones where id = 'tasks:' || $1) on conflict (id) do nothing`,
-      t.template_id ? [t.id, t.title, t.assignee, t.due, t.status, t.lead_id, t.notes, IMPORT_BY, t.template_id] : [t.id, t.title, t.assignee, t.due, t.status, t.lead_id, t.notes, IMPORT_BY],
+      t.template_id ? [t.id, t.title, t.assignee, t.due, t.status, t.lead_id, t.notes, IMPORT_BY, t.template_id, t.who] : [t.id, t.title, t.assignee, t.due, t.status, t.lead_id, t.notes, IMPORT_BY],
     );
   for (const g of ops.guests) {
     const params = [g.id];
@@ -518,7 +520,7 @@ export function deriveTemplate(files, existing = normExisting({}), opts = {}) {
     .map(([key, g]) => ({ key, label: [...g.labels.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0], files: g.days.length, days_before: median(g.days) }))
     .filter((r) => r.files >= minFiles && !personal(r.label))
     .sort((a, b) => b.days_before - a.days_before || b.files - a.files);
-  const template = rows.map((r) => ({ id: "d_" + sha("tpl:" + r.key).slice(0, 8), label: r.label.slice(0, 200), days_before: Math.max(-365, Math.min(730, r.days_before)) }));
+  const template = rows.map((r) => ({ id: "d_" + sha("tpl:" + r.key).slice(0, 8), label: r.label.slice(0, 200), days_before: Math.max(-365, Math.min(730, r.days_before)), who: "production" }));
   const lines = [
     `תבנית משימות מהגאנטים: ${files.length} קבצים, ${withDate} עם תאריך חתונה, ${items} משימות עם תאריך יעד`,
     `${template.length} משימות שמופיעות ב-${minFiles} קבצים ומעלה:`,

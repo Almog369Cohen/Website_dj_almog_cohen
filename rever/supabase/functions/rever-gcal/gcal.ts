@@ -435,7 +435,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       const lockedIn = (cal: unknown, it: Row) => it.source === "google" && cal === wedCal && isEventTitle(it.title);
       const ITEM_COLS = "id,kind,title,start,ends_at,location,lead_id,cat,gcal_id,row_rev,source,all_day,updated_at";
       const LEAD_COLS = "id,name,event_type,status,event_date,venue,archived_at,deleted_at";
-      const TASK_COLS = "id,title,due,status";
+      const TASK_COLS = "id,title,due,status,who";
       const MAP_COLS = "key,cal,gcal_id,etag,local_hash";
       /**
        * ריצה מלאה: הכל (בעמודים). אחרת: רק מה שהשתנה מאז הריצה הקודמת (sync_at, מחיקות מ-row_deletes),

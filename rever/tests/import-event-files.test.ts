@@ -235,7 +235,7 @@ const seed = async (db: R) => {
     // התבנית נגזרת מאותם שמות (קובץ A), ועוד פריט שלא בגאנט לא קיים בה
     const tpl = deriveTemplate([fa], { leads: [{ id: "x", name: "", event_file_url: A, event_date: W }], plans: [], guests: {}, catalog: [] }, { minFiles: 1 }).template;
     assert.equal(tpl.length, 2, "טעימות בלי תאריך יעד לא נכנסת לתבנית");
-    const t3 = [...tpl, { id: "d_tasting", label: "טעימות", days_before: 60 }];
+    const t3 = [...tpl, { id: "d_tasting", label: "טעימות", days_before: 60, who: "couple" }];
     for (const d of [await freshPg(), await freshPg()]) {
       await d.query("update settings set task_template = $1 where id = 'main'", [JSON.stringify(t3)]);
       await d.query("insert into members (id, name, role) values ('m-gal', 'גל', 'admin')");
@@ -258,6 +258,7 @@ const seed = async (db: R) => {
       ["טעימות", "open", day(300 - 60), false, null, null], // בלי תאריך בתיק: נשאר מהתבנית וזז עם החתונה
     ]);
     assert.ok(la.every((t) => t.template_id && t.id === `tpl:LA:${t.template_id}`));
+    assert.equal(((await db3.query("select who from tasks where id = 'tpl:LA:d_tasting'")).rows[0] as R).who, "couple", "who מהתבנית");
     const lb = await rows("LB");
     assert.equal(lb.length, 4, "LB: 4 שורות גאנט = 4 משימות");
     assert.deepEqual(lb.filter((t) => !t.template_id).map((t) => [t.title, t.due]), [["סידורי הושבה", day(280)]]);
