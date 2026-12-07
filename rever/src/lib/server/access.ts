@@ -161,9 +161,33 @@ const GUEST_CONFLICT_MSG = "המוזמן עודכן בינתיים על ידי �
  * כתיבה: בדיקת הרשאה לפי טבלה + סינון עמודות.
  * base = השורה כפי שהמסך טען אותה. כשהוא נשלח, נכתבים רק השדות שהשתנו מולו (שמירות במקביל לא דורסות זו את זו).
  */
+/** היסטוריה: הוספה בלבד; מי ומתי קובע השרת; סוגים מרשימה; עריכה: מנהלים (חייב להתאים ל-addActivity_ ב-Code.gs) */
+export const ACTIVITY_KINDS = ["created", "message", "call", "status", "note", "meeting", "payment"];
+async function addActivity(me: Member, input: Record<string, unknown>): Promise<{ notice?: string }> {
+  const db = adminDb();
+  const kind = String(input.kind ?? ""), text = String(input.text ?? "").trim(), lead = String(input.lead_id ?? "");
+  if (!ACTIVITY_KINDS.includes(kind)) throw new Forbidden("סוג לא מוכר בהיסטוריה");
+  if (!text) throw new Forbidden("חסר תיאור");
+  if (text.length > 2000) throw new Forbidden("טקסט ארוך מדי (עד 2,000 תווים)");
+  const { data: prev } = await db.from("activities").select("*").eq("id", String(input.id)).maybeSingle();
+  if (prev) {
+    if (prev.lead_id === lead && prev.kind === kind && String(prev.text) === text) return {};
+    if (me.role !== "admin") throw new Forbidden("רק מנהלים עורכים את ההיסטוריה");
+    const { error } = await db.from("activities").update({ kind, text }).eq("id", prev.id);
+    if (error) throw new Error(error.message);
+    return {};
+  }
+  const { data: l } = await db.from("leads").select("id").eq("id", lead).maybeSingle();
+  if (!l) throw new Forbidden("הליד לא נמצא");
+  const { error } = await db.from("activities").insert({ id: String(input.id), lead_id: lead, kind, text, at: new Date().toISOString(), by: me.id });
+  if (error) throw new Error(error.message);
+  return {};
+}
+
 export async function writeRow(me: Member, table: Table, input: Record<string, unknown>, base?: Record<string, unknown> | null) {
   const db = adminDb();
   if (typeof input?.id !== "string" || !input.id) throw new Error("חסר id");
+  if (table === "activities") return addActivity(me, input);
   const row: Record<string, unknown> = {};
   for (const c of COLUMNS[table]) if (c in input) row[c] = input[c] === undefined ? null : input[c];
   // שדות שנשלחו כ"לא קיימים" (undefined → נמחקו ב-JSON) צריכים להתאפס
@@ -395,7 +419,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
             : FINANCE.includes(table)
             ? memberCan(me, "admin_mode") && memberCan(me, "delete")
             : table === "activities"
-              ? memberCan(me, "delete")
+              ? me.role === "admin" // היסטוריה: רק מנהלים מוחקים (חייב להתאים ל-Code.gs)
               : memberCan(me, "delete");
   if (!ok) throw new Forbidden("אין הרשאה למחוק");
   if (table === "members") {

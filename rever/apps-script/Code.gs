@@ -457,6 +457,7 @@ function upsert_(me, table, input, base) {
   if (VAULT[table] && !(can_(me, "vault") && me.am)) throw err_("הכספת: צריך מצב מנהל פתוח");
   if (table === "templates" && !can_(me, "templates")) throw err_("אין הרשאה לערוך תבניות");
   if ((table === "settings" || table === "members") && me.role !== "admin") throw err_("רק מנהלים");
+  if (table === "activities") return addActivity_(me, input); // היסטוריה: הוספה בלבד
   var row = {};
   TABLES[table][1].forEach(function (c) { var k = c[0]; if (!PRIVATE_MEMBER[k]) row[k] = input[k] === undefined ? "" : input[k]; });
   var prev = findRow_(table, input.id), clashed = false;
@@ -545,6 +546,7 @@ function upsert_(me, table, input, base) {
 
 function remove_(me, table, id) {
   if (!TABLES[table]) throw err_("טבלה לא קיימת");
+  if (table === "activities" && me.role !== "admin") throw err_("רק מנהלים מוחקים מההיסטוריה");
   if (table === "guests") {
     // מחיקת מוזמן: עם הרשאת מחיקה, או מי שהוסיף אותו (חייב להתאים ל-deleteRow ב-access.ts)
     var g0 = findRow_("guests", id);
@@ -578,6 +580,26 @@ function remove_(me, table, id) {
     if (admins.length <= 1 && admins[0] && admins[0].id === id) throw err_("חייב להישאר מנהל אחד");
   }
   deleteRow_(table, id);
+}
+
+/* ───────────── היסטוריה: הוספה בלבד. מי ומתי קובע השרת; סוגים מרשימה; עריכה ומחיקה: מנהלים בלבד ───────────── */
+var ACTIVITY_KINDS = ["created", "message", "call", "status", "note", "meeting", "payment"];
+function addActivity_(me, input) {
+  var kind = String(input.kind || ""), text = String(input.text || "").trim(), lead = String(input.lead_id || "");
+  if (ACTIVITY_KINDS.indexOf(kind) < 0) throw err_("סוג לא מוכר בהיסטוריה");
+  if (!text) throw err_("חסר תיאור");
+  if (text.length > 2000) throw err_("טקסט ארוך מדי (עד 2,000 תווים)");
+  var prev = findRow_("activities", input.id);
+  if (prev) {
+    // אותה שורה שוב (שליחה חוזרת מהתור): בסדר, בלי שינוי. שינוי אמיתי: רק מנהל
+    if (prev.lead_id === lead && prev.kind === kind && String(prev.text) === text) return {};
+    if (me.role !== "admin") throw err_("רק מנהלים עורכים את ההיסטוריה");
+    writeRow_("activities", { id: prev.id, lead_id: prev.lead_id, kind: kind, text: text, at: prev.at, by: prev.by });
+    return {};
+  }
+  if (!findRow_("leads", lead)) throw err_("הליד לא נמצא");
+  writeRow_("activities", { id: input.id, lead_id: lead, kind: kind, text: text, at: new Date().toISOString(), by: me.id });
+  return {};
 }
 
 /* ───────────── "אולי כפול": חתונות שונות / לאחד (חייב להתאים ל-src/lib/dupes.ts) ───────────── */

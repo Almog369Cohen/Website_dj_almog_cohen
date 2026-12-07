@@ -903,4 +903,23 @@ ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם
   assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D3" }).error, /לשני הלידים/);
   assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D1" }).error, /לא נמצא/);
 });
+ok("היסטוריה: הוספה בלבד; מי ומתי קובע השרת; סוג מרשימה; שליחה חוזרת זהה = בסדר; עריכה ומחיקה רק למנהל", () => {
+  const lead = ctx.readTable_("leads")[0].id;
+  const noa = call({ action: "login", staff_id: "noa", pin: "5151" }).token;
+  const noaId = "noa";
+  const row = { id: "act-h1", lead_id: lead, kind: "call", text: "שיחה", at: "2020-01-01T00:00:00.000Z", by: "someone-else" };
+  assert.ok(call({ action: "upsert", token: noa, table: "activities", row }).ok);
+  const a = ctx.readTable_("activities").find((x) => x.id === "act-h1");
+  assert.equal(a.by, noaId); // לא "someone-else"
+  assert.notEqual(a.at, "2020-01-01T00:00:00.000Z");
+  assert.ok(call({ action: "upsert", token: noa, table: "activities", row }).ok); // אותה שורה שוב (התור): בסדר
+  assert.match(call({ action: "upsert", token: noa, table: "activities", row: { ...row, text: "שיחה ששונתה" } }).error, /רק מנהלים/);
+  assert.match(call({ action: "upsert", token: noa, table: "activities", row: { ...row, id: "act-h2", kind: "hack" } }).error, /סוג לא מוכר/);
+  assert.match(call({ action: "upsert", token: noa, table: "activities", row: { ...row, id: "act-h3", lead_id: "nope" } }).error, /הליד לא נמצא/);
+  assert.match(call({ action: "remove", token: noa, table: "activities", id: "act-h1" }).error, /רק מנהלים/);
+  assert.ok(call({ action: "upsert", token: gal, table: "activities", row: { ...row, text: "תוקן ע״י מנהל" } }).ok);
+  const b = ctx.readTable_("activities").find((x) => x.id === "act-h1");
+  assert.deepEqual([b.text, b.by, b.at], ["תוקן ע״י מנהל", noaId, a.at]); // מי ומתי נשארים
+  assert.ok(call({ action: "remove", token: gal, table: "activities", id: "act-h1" }).ok);
+});
 console.log(`\nכל ${n} בדיקות השרת ${EDGE ? (process.env.REVER_DEPLOY === "1" ? "ב-Supabase Edge (Code.gs כמו שנפרס)" : "ב-Supabase Edge (Code.gs)") : "בגוגל שיטס"} עברו`);
