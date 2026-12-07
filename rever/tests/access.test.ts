@@ -285,7 +285,7 @@ async function main() {
   await ok("קטלוג ספקים: עובד תפעול מוסיף ורואה (כולל טלפון פנימי); מוחק רק עם הרשאת מחיקה; הצעה לזוג נשמרת", async () => {
     tables.suppliers = [];
     await writeRow(pub("sapir"), "suppliers", { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, hack: "x" });
-    assert.deepEqual(tables.suppliers[0], { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, contract_url: null, contract_note: null, contract_until: null, row_rev: 1 });
+    assert.deepEqual(tables.suppliers[0], { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, contract_url: null, contract_note: null, contract_until: null, includes: null, row_rev: 1 });
     assert.equal((await readAll(pub("arad"))).suppliers[0].phone, "050-1");
     await denied(deleteRow(pub("sapir"), "suppliers", "sp1"));
     await writeRow(pub("arad"), "event_plans", { ...tables.event_plans[0], suggested_suppliers: "[\"sp1\"]" });
@@ -379,13 +379,14 @@ async function main() {
     await assert.rejects(portalLogin(TOKA, "482913"), /הדף אינו פעיל כרגע/);
     tables.leads[0].archived_at = null;
   });
-  await ok("צפייה: רק עם אסימון תקף; נרשמת פעם אחת; טלפון המטפל; בלי הערות פנימיות", async () => {
+  await ok("צפייה: רק עם אסימון תקף; נרשמת פעם אחת; טלפון העסק (לא המטפל); בלי הערות פנימיות", async () => {
     const { portalView } = await import("../src/lib/server/access");
     const before = tables.activities.length;
     const v = await portalView(session);
     await portalView(session);
     assert.equal(tables.activities.length, before + 1);
-    assert.equal(v!.contact.phone, "050-1112222");
+    assert.equal(v!.contact.phone, undefined); // אין טלפון עסק בהגדרות, ולא נופלים לטלפון העובד
+    assert.ok(!JSON.stringify(v!.contact).includes("050-1112222"));
     assert.ok(!JSON.stringify(v).includes("סודי") && !JSON.stringify(v).includes("482913"));
     // דליפה: טלפון ועלות ספק, ושדה זר שנשמר במשימה, לא מגיעים ללקוח
     const keep = { suppliers: tables.event_plans[0].suppliers, client_tasks: tables.event_plans[0].client_tasks };

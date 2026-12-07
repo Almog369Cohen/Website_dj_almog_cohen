@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { nextGuestRev, viewGuest, applyGuestBatch, buildGuests, exportName, exportRows, guestSummary, importMessage, MAX_GUESTS, sanitizeGuest, toCsv } from "../src/lib/guests";
-import { readXlsx, safeCell, writeXlsx } from "../src/lib/xlsx";
+import { nextGuestRev, viewGuest, applyGuestBatch, buildGuests, exportName, exportRows, guestSummary, importMessage, MAX_GUESTS, sanitizeGuest, toCsv, EXPORT_HEADER, GUEST_SHEET, SUMMARY_SHEET, summaryRows, pickGuestSheet } from "../src/lib/guests";
+import { readXlsx, readXlsxSheets, safeCell, writeXlsx, writeXlsxBook } from "../src/lib/xlsx";
 import type { Guest } from "../src/lib/types";
 
 let n = 0;
@@ -118,23 +118,51 @@ ok("ייבוא: זיהוי עמודות לפי כותרת, בלי ריקות, ב
   assert.match(importMessage(rb), /מעבר למגבלה של 1500/);
 });
 
-ok("ייצוא: xlsx אמיתי מימין לשמאל, עמודות בעברית, נקרא חזרה, ושם קובץ לפי האירוע", () => {
+ok("ייצוא בפורמט של רבר: אותן עמודות ואותו סדר, xlsx מימין לשמאל, לשונית רשימה + 'טבלת_סיכום', נקרא חזרה", () => {
   const list: Guest[] = [
-    { id: "1", lead_id: "A", name: "רותי", phone: "050-1", side: "bride", count: 2, rsvp: "yes", group_name: "משפחה" },
+    { id: "1", lead_id: "A", name: "רותי", phone: "050-1", side: "bride", count: 2, rsvp: "yes", group_name: "משפחה", arrived: 2, kids: 1 },
     { id: "2", lead_id: "A", name: "אבי <&>", count: 1, rsvp: "pending", notes: 'ציטוט "כפול"' },
   ];
   const rows = exportRows(list);
-  assert.deepEqual(rows[0], ["שם", "טלפון", "צד", "קבוצה", "כמות", "אישור הגעה", "שולחן", "הערות"]);
-  const file = writeXlsx(rows, "מוזמנים");
+  assert.deepEqual(rows[0], ["שם מלא", "צד", "טלפון", "כמות", "סוג קבוצה", "שולחן", "אישורי הגעה", "הגיעו בפועל", "ילדים", "הערות"]);
+  const file = writeXlsxBook([{ name: GUEST_SHEET, rows }, { name: SUMMARY_SHEET, rows: summaryRows(list) }]);
   const z = unzipSync(file);
-  assert.ok(z["[Content_Types].xml"] && z["xl/workbook.xml"]);
   assert.match(strFromU8(z["xl/worksheets/sheet1.xml"]), /rightToLeft="1"/);
-  assert.match(strFromU8(z["xl/workbook.xml"]), /name="מוזמנים"/);
-  const back = readXlsx(file);
+  const sheets = readXlsxSheets(file);
+  assert.deepEqual(sheets.map((x) => x.name), ["Rever_Guest_Listt_Manager", "טבלת_סיכום"]);
+  const back = pickGuestSheet(sheets);
   assert.deepEqual(back[0], rows[0]);
-  assert.deepEqual(back[1], ["אבי <&>", "", "", "", "1", "ממתין", "", 'ציטוט "כפול"']);
-  assert.deepEqual(back[2], ["רותי", "050-1", "כלה", "משפחה", "2", "מגיע", "", ""]);
+  assert.deepEqual(back[1], ["אבי <&>", "", "", "1", "", "", "ממתין", "", "", 'ציטוט "כפול"']);
+  assert.deepEqual(back[2], ["רותי", "כלה", "050-1", "2", "משפחה", "", "מגיע", "2", "1", ""]);
+  const sum = Object.fromEntries(sheets[1].rows.slice(1).map((r) => [r[0], r[1]]));
+  assert.deepEqual([sum["סה״כ מוזמנים (אנשים)"], sum["מגיעים"], sum["הגיעו בפועל"], sum["ילדים"]], ["3", "2", "2", "1"]);
   assert.equal(exportName("חתונה דנה/יובל"), "מוזמנים - חתונה דנהיובל.xlsx");
+});
+
+ok("ייבוא מהפורמט של רבר: כותרת בשורה 2, הלשונית הנכונה (לא הסיכום), אישורי הגעה / הגיעו / ילדים / שולחן / הערות", () => {
+  const file = writeXlsxBook([
+    { name: SUMMARY_SHEET, rows: [["סיכום", "כמות"], ["מגיעים", 99]] },
+    { name: GUEST_SHEET, rows: [["רשימת מוזמנים - רבר הפקות"], EXPORT_HEADER, ["דנה לוי", "כלה", "052-7654321", 3, "חברים", "12", "מגיע", 2, 1, "צמחונית"], ["יוסי", "חתן", "", 1, "", "", "לא מגיע", "", "", ""], ["רון", "", "", 2, "", "", "אולי", "", "", ""]] },
+  ]);
+  const rows = pickGuestSheet(readXlsxSheets(file));
+  let i = 0;
+  const r = buildGuests(rows, [], () => "g" + i++);
+  assert.equal(r.missingName, false);
+  assert.deepEqual(r.add.map((g) => [g.name, g.side, g.phone, g.count, g.group_name, g.table_no, g.rsvp, g.arrived, g.kids, g.notes]), [
+    ["דנה לוי", "bride", "052-7654321", 3, "חברים", "12", "yes", 2, 1, "צמחונית"],
+    ["יוסי", "groom", undefined, 1, undefined, undefined, "no", undefined, undefined, undefined],
+    ["רון", undefined, undefined, 2, undefined, undefined, "maybe", undefined, undefined, undefined],
+  ]);
+  assert.equal(guestSummary(r.add as Guest[]).arrived, 2);
+  // שם עמודה "קבוצה" לבד עדיין עובד, וגם כותרת בשורה הראשונה
+  assert.equal(buildGuests([["שם", "קבוצה"], ["א", "עבודה"]], [], () => "x").add[0].group_name, "עבודה");
+});
+
+ok("מוזמן: הגיעו בפועל / ילדים = מספר 0-30, טקסט זבל נזרק", () => {
+  const g = sanitizeGuest({ id: "a1", name: "x", arrived: "4", kids: 99 });
+  assert.deepEqual([g.arrived, g.kids], [4, 30]);
+  const h = sanitizeGuest({ id: "a2", name: "y", arrived: "abc", kids: -2 });
+  assert.deepEqual([h.arrived, h.kids], [undefined, undefined]);
 });
 
 ok("ייצוא: הגנה מנוסחאות (= + - @) גם ב-xlsx וגם ב-CSV; אין תא מסוג נוסחה", () => {
@@ -145,7 +173,7 @@ ok("ייצוא: הגנה מנוסחאות (= + - @) גם ב-xlsx וגם ב-CSV; 
   const sheet = strFromU8(unzipSync(writeXlsx(rows))["xl/worksheets/sheet1.xml"]);
   assert.ok(!/<f>/.test(sheet), "אין נוסחאות בקובץ");
   const back = readXlsx(writeXlsx(rows))[1];
-  assert.equal(back[0], `'=HYPERLINK("http://evil","x")`); assert.equal(back[1], "'+972501234567"); assert.equal(back[7], "'@cmd");
+  assert.equal(back[0], `'=HYPERLINK("http://evil","x")`); assert.equal(back[2], "'+972501234567"); assert.equal(back[9], "'@cmd");
   const csv = toCsv(rows);
   assert.ok(csv.startsWith("﻿"));
   assert.ok(csv.includes(`"'=HYPERLINK(""http://evil"",""x"")"`) && csv.includes("'+972501234567") && csv.includes("'@cmd"));
@@ -172,7 +200,18 @@ ok("סיכום: שורות, אנשים, מגיעים/לא/ממתינים, לפי
     { id: "3", lead_id: "A", name: "c", count: 1, rsvp: "pending" },
     { id: "4", lead_id: "A", name: "d", count: 4, rsvp: "maybe", side: "both" },
   ]);
-  assert.deepEqual(s, { rows: 4, people: 10, yes: 3, no: 2, pending: 1, maybe: 4, bySide: { groom: 3, bride: 2, both: 4, none: 1 } });
+  assert.deepEqual(s, { arrived: 0, kids: 0, rows: 4, people: 10, yes: 3, no: 2, pending: 1, maybe: 4, bySide: { groom: 3, bride: 2, both: 4, none: 1 } });
+});
+
+ok("קובץ מתוכנה אחרת (openpyxl / Google Sheets): Target לפני Id ונתיב מוחלט /xl/... = נקרא", () => {
+  const base = unzipSync(writeXlsxBook([{ name: SUMMARY_SHEET, rows: [["x"]] }, { name: GUEST_SHEET, rows: [["כותרת"], ["שם מלא", "צד"], ["דנה", "כלה"]] }]));
+  base["xl/_rels/workbook.xml.rels"] = strToU8(`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet1.xml" Id="rId1"/><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet2.xml" Id="rId2"/></Relationships>`);
+  const sh = readXlsxSheets(zipSync(base));
+  assert.deepEqual(sh.map((x) => x.name), [SUMMARY_SHEET, GUEST_SHEET]);
+  assert.equal(buildGuests(pickGuestSheet(sh), [], () => "g1").add[0].side, "bride");
+  // בלי קובץ קשרים בכלל: לפי הסדר
+  delete base["xl/_rels/workbook.xml.rels"];
+  assert.equal(readXlsxSheets(zipSync(base))[1].rows[2][0], "דנה");
 });
 
 console.log(`כל ${n} בדיקות המוזמנים עברו`);

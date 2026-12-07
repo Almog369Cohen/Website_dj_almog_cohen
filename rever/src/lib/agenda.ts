@@ -1,5 +1,5 @@
 import type { CalendarKind, DB, Settings } from "./types";
-import { DEFAULT_EXTRA_CATS } from "../../supabase/functions/_shared/calCats";
+import { DEFAULT_EXTRA_CATS, isEventTitle, sameWedding, titleStatus } from "../../supabase/functions/_shared/calCats";
 
 export interface AgendaItem {
   key: string;
@@ -13,7 +13,14 @@ export interface AgendaItem {
   lead_id?: string;
   item_id?: string; // אם הגיע מטבלת calendar_items (ניתן לעריכה)
   src?: "google" | "system"; // תווית: "מגוגל" / "מהמערכת"
+  /** ✅ / ❌ בסוף הכותרת בגוגל: בוצע / בוטל (תצוגה בלבד; הכותרת נשמרת כמו שהיא) */
+  status?: "done" | "cancelled";
+  /** יום חתונה שנרשם ידנית ביומן Google ("אירוע …"): לא נערך במערכת */
+  locked?: boolean;
 }
+
+/** פריט מגוגל שהוא יום חתונה ידני ב"רבר הפקה" */
+export const isManualWedding = (c: { source?: string; kind?: string; title?: string }) => c.source === "google" && c.kind === "event" && isEventTitle(c.title);
 
 /* ───────── קטגוריות צבע ─────────
  * נשמרות בהגדרות העסק (רק מאסטר משנה). שלוש הראשונות קבועות: אירועים של לקוחות, פגישות ופולואפים.
@@ -133,24 +140,39 @@ export function layoutDay<T extends Pick<AgendaItem, "key" | "start" | "end">>(i
 /** כל מה שמופיע ביומן: פריטים ידניים + אירועים של לקוחות סגורים + פולואפים של לידים פתוחים */
 export function agendaItems(db: DB): AgendaItem[] {
   const out: AgendaItem[] = [];
+  // יום שלם מגוגל נשמר כחצות בשעון ישראל: משווים לפי היום בישראל (לא לפי אזור הזמן של הדפדפן)
+  const localDay = (v: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(v));
+  // יום חתונה ידני מגוגל ("אירוע שירה ו-עידו") של ליד סגור באותו יום: מוצג פעם אחת ונפתח בכרטיס האירוע
+  const manual = new Map<string, string>(); // ליד → פריט
   for (const c of db.calendar_items) {
-    const l = db.leads.find((x) => x.id === c.lead_id);
+    if (!isManualWedding(c)) continue;
+    const l = db.leads.find((x) => x.status === "won" && x.event_date && x.event_date.slice(0, 10) === localDay(c.start) && sameWedding(c.title, x.name));
+    if (l && !manual.has(l.id)) manual.set(l.id, c.id);
+  }
+  const leadOfManual = new Map([...manual].map(([l, c]) => [c, l]));
+  for (const c of db.calendar_items) {
+    const linked = leadOfManual.get(c.id);
+    const l = db.leads.find((x) => x.id === (c.lead_id || linked));
+    const ts = titleStatus(c.title);
+    const locked = isManualWedding(c);
     out.push({
       key: "c" + c.id,
       kind: c.kind,
-      title: c.title,
+      title: ts.title,
+      ...(ts.status ? { status: ts.status } : {}),
+      ...(locked ? { locked: true } : {}),
       sub: [c.kind === "meeting" ? "פגישה" : c.kind === "event" ? "אירוע" : "תזכורת", c.location, l?.event_type].filter(Boolean).join(" · "),
       start: c.start,
       end: c.ends_at,
       allDay: !!c.all_day,
       cat: c.cat || c.kind,
-      lead_id: c.lead_id,
-      item_id: c.id,
+      lead_id: c.lead_id || linked,
+      ...(linked ? {} : { item_id: c.id }), // מקושר לליד: לחיצה פותחת את כרטיס האירוע
       src: c.source === "google" ? "google" : "system",
     });
   }
   for (const l of db.leads) {
-    if (l.status === "won" && l.event_date) {
+    if (l.status === "won" && l.event_date && !manual.has(l.id)) {
       out.push({
         key: "e" + l.id,
         kind: "event",

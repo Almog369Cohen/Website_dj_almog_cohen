@@ -1,4 +1,5 @@
 "use client";
+import { useAdminMode } from "./AdminMode";
 import { CommitInput } from "./ui";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
@@ -67,7 +68,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
                 </span>
                 אישר
               </label>
-              <label className="evs-l" title="שם הספק מוצג בדף הזוג (בלי טלפון ובלי מחיר)">
+              <label className="evs-l" title="הספק מוצג בדף הזוג: שם, עמוד לרשתות, מה כולל ותג מחיר (אם הוזן). בלי טלפון">
                 <span className="switch">
                   <input type="checkbox" checked={!!s.show_client} onChange={(e) => set(s.id, { show_client: e.target.checked })} />
                   <span />
@@ -99,6 +100,12 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
                   </button>
                 ))}
             </div>
+            {s.show_client && (
+              <div className="evs-two" title="מה שהזוג רואה על הספק הזה">
+                <CommitInput live={`suppliers:${s.id}:client_price`} className="cell" aria-label={`מחיר ללקוח (תג): ${s.name}`} maxLength={40} placeholder="🏷️ מחיר ללקוח (תג, למשל ₪8,000)" value={s.client_price ?? ""} onCommit={(val) => val.trim() !== (s.client_price ?? "") && set(s.id, { client_price: val.trim() || undefined })} />
+                <CommitInput live={`suppliers:${s.id}:includes`} className="cell" aria-label={`מה השירות כולל: ${s.name}`} maxLength={300} placeholder={c?.includes ? `כולל (מהקטלוג): ${c.includes}` : "מה השירות כולל"} value={s.includes ?? ""} onCommit={(val) => val.trim() !== (s.includes ?? "") && set(s.id, { includes: val.trim() || undefined })} />
+              </div>
+            )}
             <div className="evs-two">
               <CommitInput
                 live={`suppliers:${s.id}:contract_url`}
@@ -136,8 +143,8 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
  * מחירים: מי שרואה מחירים. עלות ומה שולם לספק: רק כספים. סימון תשלום לספק: בלשונית "כספים".
  */
 export function SupplierCosts({ l, v, fresh, savePlan, onOpenMoney }: { l: Lead; v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void>; onOpenMoney(): void }) {
-  const { can, updateLead, toast } = useStore();
-  const finance = can("finance");
+  const { updateLead, toast } = useStore();
+  const finance = useAdminMode().on; // עלות ושולם לספק: רק במצב מנהל
   const items = moneyItems(l);
   const setItem = (id: string, patch: Partial<MoneyItem>) => updateLead(l, { money_items: JSON.stringify(items.map((i) => (i.id === id ? { ...i, ...patch } : i))) });
   const pending = finance ? migrateSupplierCosts(l, v.plan.suppliers, catLabel) : null;

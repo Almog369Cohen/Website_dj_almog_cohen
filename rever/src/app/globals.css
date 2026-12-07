@@ -647,3 +647,42 @@ a.sup-row{text-decoration:none}
 .chip.on{background:var(--text);color:#fff;border-color:var(--text)}
 @media (max-width:600px){.sheetfields .sf{grid-template-columns:1fr;gap:4px}}
 .gcal-dot{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}.gcal-cal select{max-width:220px}
+
+/* מצב מנהל: מסגרת כתומה + כפתור פתוח */
+.am-frame{outline:3px solid var(--orange);outline-offset:6px;border-radius:14px}
+.btn.am-on{background:#fff4e6;border-color:var(--orange);color:#9a3412;font-weight:700}
+.am-col{background:#fff8ef}
+.am-badge{display:inline-block;font-size:11.5px;color:#9a3412;background:#fff4e6;border:1px solid #fdba74;border-radius:10px;padding:1px 7px;margin-inline-start:6px}
+
+/* כרטיס הלקוח להדפסה / PDF (/events/print) */
+.client-print{width:100%;box-sizing:border-box;max-width:820px;margin:0 auto;background:#fff;padding:24px;border-radius:14px}
+.cp-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.cp-head{border-bottom:2px solid var(--text);padding-bottom:12px;margin-bottom:16px}
+.cp-biz{font-size:13px;color:var(--muted);letter-spacing:.5px}
+.cp-head h1{font-size:26px;margin:4px 0}
+.cp-sub{color:#3b414d}
+.cp-sec{break-inside:avoid;margin:0 0 18px}
+.cp-sec h2{font-size:17px;border-bottom:1px solid var(--line);padding-bottom:4px;margin:0 0 8px}
+.cp-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.cp-tbl th,.cp-tbl td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line2);vertical-align:top}
+.cp-time{width:70px;font-weight:700;font-variant-numeric:tabular-nums}
+.cp-pay{font-size:12.5px;color:#3b414d}
+.cp-steps,.cp-plan{list-style:none;padding:0;margin:0;columns:2;font-size:14px}
+.cp-steps li.done{color:var(--green)}
+.cp-supgroup{margin-bottom:8px}
+.cp-sup{display:grid;padding:3px 0 3px 0;margin-inline-start:18px;font-size:14px}
+.cp-sup small{color:var(--muted)}
+.cp-tag{display:inline-block;margin-inline-start:6px;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px}
+.cp-dl{display:grid;grid-template-columns:150px 1fr;gap:4px 10px;font-size:14px;margin:0}
+.cp-dl dt{color:var(--muted)}
+.cp-req{white-space:pre-wrap;font-size:14px;background:#fafbfc;border-radius:8px;padding:8px 10px}
+.cp-foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:20px;border-top:1px solid var(--line);padding-top:8px;font-size:13px;color:var(--muted)}
+@media print{
+  .no-print{display:none!important}
+  .client-print{max-width:none;padding:0;border-radius:0}
+  body:has(.client-print) .side,body:has(.client-print) .mobilebar,body:has(.client-print) .savestatus{display:none!important}
+}
+
+/* יומן: ✅ / ❌ בסוף הכותרת בגוגל */
+.ev.st-done,.tg-ev.st-done{opacity:.72}
+.ev.st-cancelled,.tg-ev.st-cancelled{opacity:.55;text-decoration:line-through}

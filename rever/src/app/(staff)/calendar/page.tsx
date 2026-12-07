@@ -44,7 +44,8 @@ export default function CalendarPage() {
   const items = agendaItems(db);
   const days = viewDays(view, cursor);
   const byDay = (d: Date) => items.filter((a) => sameDay(new Date(a.start), d));
-  const color = (a: AgendaItem) => "c-" + catOf(cats, a.cat, a.kind).color;
+  // ✅ / ❌ בסוף הכותרת בגוגל = בוצע / בוטל (תצוגה בלבד)
+  const color = (a: AgendaItem) => "c-" + catOf(cats, a.cat, a.kind).color + (a.status ? " st-" + a.status : "");
   const onItem = (e: React.MouseEvent, a: AgendaItem) => {
     e.stopPropagation();
     if (a.item_id) setModal({ itemId: a.item_id });
@@ -52,7 +53,7 @@ export default function CalendarPage() {
   };
   const editing = modal?.itemId ? db.calendar_items.find((c) => c.id === modal.itemId) : undefined;
   // ⓖ = הגיע מיומן Google
-  const label = (a: AgendaItem) => (a.src === "google" ? "ⓖ " : "") + a.title.replace(/^(פגישה|פולואפ): /, "");
+  const label = (a: AgendaItem) => (a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : "") + (a.src === "google" ? "ⓖ " : "") + a.title.replace(/^(פגישה|פולואפ): /, "");
 
   const title =
     view === "month"
@@ -127,7 +128,7 @@ export default function CalendarPage() {
                   {d.getDate()}
                 </button>
                 {list.slice(0, 4).map((a) => (
-                  <button key={a.key} className={"ev " + color(a)} onClick={(e) => onItem(e, a)} title={`${a.title} · ${srcLabel(a)}`}>
+                  <button key={a.key} className={"ev " + color(a)} onClick={(e) => onItem(e, a)} title={`${a.title}${a.status ? (a.status === "done" ? " · בוצע" : " · בוטל") : ""} · ${srcLabel(a)}`}>
                     {a.allDay ? "" : time(a.start) + " "}
                     {label(a)}
                   </button>
@@ -220,7 +221,7 @@ function TimeGrid(p: {
             {inDays
               .filter((a) => a.allDay && sameDay(new Date(a.start), d))
               .map((a) => (
-                <button key={a.key} className={"ev " + p.color(a)} onClick={(e) => p.onItem(e, a)} title={`${a.title} · ${srcLabel(a)}`}>
+                <button key={a.key} className={"ev " + p.color(a)} onClick={(e) => p.onItem(e, a)} title={`${a.title}${a.status ? (a.status === "done" ? " · בוצע" : " · בוטל") : ""} · ${srcLabel(a)}`}>
                   {p.label(a)}
                 </button>
               ))}
@@ -250,7 +251,7 @@ function TimeGrid(p: {
                   className={"tg-ev " + p.color(it)}
                   style={{ top: ((top - from * 60) / 60) * HOUR_PX, height: Math.max(22, ((bottom - top) / 60) * HOUR_PX - 2), insetInlineStart: `calc(${(col / n) * 100}% + 2px)`, width: `calc(${100 / n}% - 4px)` }}
                   onClick={(e) => p.onItem(e, it)}
-                  title={`${it.title} · ${srcLabel(it)}`}
+                  title={`${it.title}${it.status ? (it.status === "done" ? " · בוצע" : " · בוטל") : ""} · ${srcLabel(it)}`}
                 >
                   <b>{time(it.start)}</b> {p.label(it)}
                   {single && it.sub && <small>{it.sub}</small>}

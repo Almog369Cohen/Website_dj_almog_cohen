@@ -160,10 +160,31 @@ ok("דליפה: סה\"כ ונותר מחושבים רק מהשורות הגלו�
     assert.deepEqual(gs(l).payments, J(clientView({ lead: l, plan, db }).payments));
   }
 });
-ok("סטטוס: רק השלבים שנבחרו ללקוח, ואיש הקשר בשם פרטי", () => {
+ok("סטטוס: רק השלבים שנבחרו ללקוח; איש הקשר = העסק (לא העובד המטפל)", () => {
   assert.deepEqual(view.steps!.map((s) => s.done), [true, true, true, false, false]);
-  assert.equal(view.contact.name, "גל");
+  assert.deepEqual(view.contact, { name: "רבר הפקות", phone: "050-0000000" });
   assert.equal(view.details!.arrival, "19:30");
+});
+ok("ספק בדף הזוג: תג מחיר רק אם הוזן לאירוע, 'מה כולל' מהקטלוג או דריסה לאירוע, ועמוד לרשתות", () => {
+  const sp = JSON.stringify([
+    { id: "a", role: "צלם", name: "סטודיו אור", category: "photo", show_client: true, client_price: " ₪8,000 ", supplier_id: "c1" },
+    { id: "b", role: "די ג'יי", name: "די ג'יי רון", category: "dj", show_client: true, includes: "5 שעות + תאורה" },
+    { id: "c", role: "אולם", name: "גן", category: "venue", show_client: false, client_price: "₪99" },
+  ]);
+  const catalog = [{ id: "c1", category: "photo", name: "סטודיו אור", instagram: "studio.or", includes: "6 שעות צילום, אלבום" }, { id: "c2", category: "dj", name: "די ג'יי רון", includes: "ישן" }];
+  const v = clientView({ lead, plan: { ...plan, suppliers: sp, portal_sections: JSON.stringify({ suppliers: true }) }, db: { ...db, suppliers: catalog as never } });
+  const items = v.suppliers!.flatMap((g) => g.items);
+  assert.deepEqual(items.find((i) => i.name === "סטודיו אור"), { name: "סטודיו אור", closed: false, instagram: "studio.or", price: "₪8,000", includes: "6 שעות צילום, אלבום" });
+  assert.deepEqual(items.find((i) => i.name === "די ג'יי רון"), { name: "די ג'יי רון", closed: false, includes: "5 שעות + תאורה" }); // דריסה לאירוע, בלי תג = בלי מחיר
+  assert.ok(!items.some((i) => i.name === "גן") && !JSON.stringify(v).includes("₪99"));
+  // Code.gs (Supabase / Apps Script) מחזיר בדיוק אותו דבר
+  const ctx: Record<string, unknown> = {};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx);
+  const J2 = (x: unknown) => JSON.parse(JSON.stringify(x));
+  const gsv = J2((ctx.clientView_ as (...a: unknown[]) => unknown)(lead, { ...plan, suppliers: sp, portal_sections: JSON.stringify({ suppliers: true }) }, db.payments, db.docs, db.settings, db.members, catalog)) as ReturnType<typeof clientView>;
+  assert.deepEqual(gsv.suppliers, J2(v.suppliers));
+  assert.deepEqual(gsv.contact, v.contact);
 });
 ok("חלק שכובה לא נשלח בכלל", () => {
   const v = clientView({ lead, plan: { ...plan, portal_sections: JSON.stringify({ payments: false, suppliers: false }) }, db });

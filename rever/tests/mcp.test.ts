@@ -38,11 +38,12 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
   const arad = (await post({ action: "login", staff_id: "arad", pin: "3333" })).token;
   const now = new Date();
   const day = (d: number) => new Date(now.getTime() + d * 86400000).toISOString().slice(0, 10);
-  const lead = (row: R) => post({ action: "upsert", token: gal, table: "leads", row: { event_type: "חתונה", source: "שאלון", created_at: now.toISOString(), ...row } });
+  const gam = (await post({ action: "admin_mode_unlock", token: gal, pin: "1111" })).am; // מצב מנהל: כדי לשמור עלויות לבדיקה
+  const lead = (row: R) => post({ action: "upsert", token: gal, am: gam, table: "leads", row: { event_type: "חתונה", source: "שאלון", created_at: now.toISOString(), ...row } });
   assert.ok((await lead({ id: "L1", name: "דנה ויוסי", phone: "050-1111111", status: "won", handling_status: "אירוע נסגר", event_date: day(10), price: 45000, money_items: JSON.stringify([{ id: "m1", service: "הפקה", price: 45000, cost: 30000 }]), assigned_to: "liel" })).ok);
   assert.ok((await lead({ id: "L2", name: "מאיה ורון", phone: "050-2222222", status: "talk", handling_status: "פולו אפ", inquiry_at: "2026-11-01 10:00", next_followup: new Date(now.getTime() - 3600000).toISOString(), call_notes: "לחזור אחרי החגים" })).ok);
   assert.ok((await lead({ id: "L3", name: "לא רלוונטי בדיקה", phone: "050-3333333", status: "lost", handling_status: "לא רלוונטי" })).ok);
-  assert.ok((await post({ action: "patch", token: gal, table: "event_plans", id: "L1", ops: [{ op: "add", col: "suppliers", item: { id: "s1", role: "צלם", name: "סטודיו", cost: 9000, contract_url: "https://x/c.pdf" } }] })).ok);
+  assert.ok((await post({ action: "patch", token: gal, am: gam, table: "event_plans", id: "L1", ops: [{ op: "add", col: "suppliers", item: { id: "s1", role: "צלם", name: "סטודיו", cost: 9000, contract_url: "https://x/c.pdf" } }] })).ok);
 
   // ---- מפתחות ----
   let KEY = "";
@@ -148,6 +149,8 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
     assert.deepEqual(p.results.map((x: R) => x.status), ["denied", "denied"]);
     const pp = await post({ action: "patch", token: ai, table: "event_plans", id: "L1", ops: [{ op: "field", col: "requests", value: "x" }, { op: "set", col: "suppliers", id: "s1", fields: { cost: 1 } }, { op: "field", col: "portal_code", value: "123456" }] });
     assert.deepEqual(pp.results.map((x: R) => x.status), ["denied", "denied", "denied"]);
+    assert.match((await post({ action: "admin_mode_unlock", token: ai, pin: "2222" })).error, /לא זמין|אין הרשאה/); // AI: אף פעם מצב מנהל
+    assert.doesNotMatch(JSON.stringify((await post({ action: "load", token: ai, am: gam })).db.leads), /30000|fee_/); // גם עם אסימון של מישהו אחר
     for (const b of [{ action: "remove", table: "tasks", id: "x" }, { action: "set_pin", staff_id: "liel", pin: "9999" }, { action: "upsert", table: "members", row: { id: "liel", name: "x", role: "admin", active: true } }, { action: "upsert", table: "settings", row: { id: "main" } }, { action: "upsert", table: "payments", row: { id: "p1", lead_id: "L1", amount: 1 } }, { action: "portal_preview", portal_token: "x" }, { action: "ai_key_create" }]) {
       const r = await post({ ...b, token: ai });
       assert.ok(r.error, JSON.stringify(b));

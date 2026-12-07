@@ -1,5 +1,7 @@
 "use client";
 import { H_LOST, H_WON } from "@/lib/leadSheet";
+import { UnlockModal, useAdminMode } from "./AdminMode";
+import { FeeFields } from "./ProductionFee";
 import { LiveText } from "./ui";
 import Link from "next/link";
 import { useState } from "react";
@@ -7,7 +9,7 @@ import { useStore } from "@/lib/store";
 import { Field, Modal } from "./ui";
 import type { CalendarItem, CalendarKind, Lead } from "@/lib/types";
 import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES } from "@/lib/types";
-import { calendarCats } from "@/lib/agenda";
+import { calendarCats, isManualWedding } from "@/lib/agenda";
 import { fromLocalInput, nis, toLocalInput, todayYmd, uid } from "@/lib/format";
 
 const num = (v: string) => (v === "" ? undefined : Number(v));
@@ -110,7 +112,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
           </select>
         </Field>
         {can("prices") && (
-          <Field label="מחיר (₪)">
+          <Field label="סכום מוערך לאירוע (₪)">
             <LiveText {...lt("price")} type="number" min={0} value={f.price === undefined || f.price === null ? "" : String(f.price)} onChange={(v) => set({ price: num(v) })} />
           </Field>
         )}
@@ -219,18 +221,20 @@ export function CalendarModal({
   const set = (p: Partial<CalendarItem>) => setF((x) => ({ ...x, ...p }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // יום חתונה שנרשם ידנית ב"רבר הפקה" ("אירוע …"): עורכים בגוגל, המערכת לא דורסת
+  const locked = !!item && isManualWedding(item);
   return (
-    <Modal title={item ? "עריכת פריט ביומן" : "הוספה ליומן"} onClose={onClose}>
+    <Modal title={item ? (locked ? "יום חתונה מיומן Google" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
       {item && (
         <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-          {item.source === "google" ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google" : "מהמערכת"}
+          {locked ? "ⓖ נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו ב-Google; המערכת לא משנה אותו" : item.source === "google" ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google" : "מהמערכת"}
         </div>
       )}
       <form
         className="form"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || locked) return;
           setBusy(true);
           setErr("");
           const ok = await save("calendar_items", { ...f, ends_at: f.ends_at && +new Date(f.ends_at) > +new Date(f.start) ? f.ends_at : undefined }, item);
@@ -244,6 +248,7 @@ export function CalendarModal({
           onClose();
         }}
       >
+        <fieldset disabled={locked} style={{ display: "contents" }}>
         <Field label="סוג">
           <select value={f.kind} onChange={(e) => set({ kind: e.target.value as CalendarKind })}>
             <option value="meeting">פגישה</option>
@@ -287,10 +292,17 @@ export function CalendarModal({
             ))}
           </select>
         </Field>
+        </fieldset>
         {err && <div className="banner err full" role="alert">{err}</div>}
         <div className="mfoot full">
-          <button className="btn pri" disabled={busy}>{busy ? "שומר…" : "שמירה"}</button>
-          {item && can("delete") && (
+          {locked ? (
+            <button type="button" className="btn" onClick={onClose}>
+              סגירה
+            </button>
+          ) : (
+            <button className="btn pri" disabled={busy}>{busy ? "שומר…" : "שמירה"}</button>
+          )}
+          {item && !locked && can("delete") && (
             <button
               type="button"
               className="btn danger"
@@ -310,10 +322,12 @@ export function CalendarModal({
 
 /* ---------------- "לקוח סגור": תאריך (אפשר לדלג), מי מטפל, מחיר ---------------- */
 export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { db, updateLead, log, can, me } = useStore();
+  const { db, updateLead, log, me, settings } = useStore();
   const [date, setDate] = useState(lead.event_date ?? "");
   const [owner, setOwner] = useState(lead.assigned_to || me?.id || "");
-  const [price, setPrice] = useState(lead.price ? String(lead.price) : "");
+  const am = useAdminMode();
+  const [askPin, setAskPin] = useState(false);
+  const [fee, setFee] = useState<Pick<Lead, "fee_type" | "fee_value" | "fee_vat">>({ fee_type: lead.fee_type ?? "fixed", fee_value: lead.fee_value, fee_vat: lead.fee_vat ?? "incl" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(false);
@@ -344,7 +358,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           setBusy(true);
           setErr("");
           const patch: Partial<Lead> = { status: "won", handling_status: H_WON, event_date: date || undefined, assigned_to: owner || undefined };
-          if (can("prices") && price !== "") patch.price = Number(price) || 0;
+          if (am.on && fee.fee_value) Object.assign(patch, fee); // שכר הפקה: רק במצב מנהל (השרת מתעלם בלעדיו)
           const ok = await updateLead(lead, patch);
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
@@ -367,9 +381,15 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
               ))}
           </select>
         </Field>
-        {can("prices") && (
-          <Field label="מחיר (אם כבר ידוע)">
-            <input type="number" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
+        {am.allowed && (
+          <Field label="כמה נסגר שכר ההפקה?" full>
+            {am.on ? (
+              <FeeFields value={fee} price={lead.price} vat={Number(settings.vat_rate) || 18} onChange={setFee} />
+            ) : (
+              <button type="button" className="btn" onClick={() => setAskPin(true)}>
+                🔒 מצב מנהל להזנת שכר ההפקה
+              </button>
+            )}
           </Field>
         )}
         {err && <div className="banner err full" role="alert">{err}</div>}
@@ -377,6 +397,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           <button className="btn pri" disabled={busy}>{busy ? "שומר…" : "פתיחת כרטיס אירוע"}</button>
         </div>
       </form>
+      {askPin && <UnlockModal onClose={() => setAskPin(false)} />}
     </Modal>
   );
 }

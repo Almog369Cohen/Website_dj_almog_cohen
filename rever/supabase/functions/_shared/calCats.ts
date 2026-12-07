@@ -76,3 +76,48 @@ export function gcalCalMap(calendarCatsJson?: string) {
     calOfCat: (cat: string) => catToCal.get(cat) ?? (def ? catToCal.get(def.id) : undefined),
   };
 }
+
+/**
+ * ברירת המחדל אחרי החיבור: יומן ← קטגוריה.
+ * "רבר הפקה" = היומן הראשי של החשבון (שם רשומים משימות, שיחות וימי החתונות "אירוע X ו-Y"). בגוגל השם שלו הוא בדרך כלל כתובת המייל,
+ * לכן: יומן בשם "רבר הפקה" אם יש (עדיפות לראשי), ואחרת היומן הראשי. שלושת יומני הפגישות לפי השם. כל השאר (אישי, ימי הולדת, חגים): לא נוגעים.
+ */
+export function defaultCalMapping(cals: { id: string; summary: string; access: string; primary?: boolean }[]): Record<string, string> {
+  const writable = cals.filter((c) => c.access === "owner" || c.access === "writer");
+  const mapping: Record<string, string> = {};
+  const byName = writable.filter((c) => suggestCat(c.summary) === "event").sort((a, b) => Number(!!b.primary) - Number(!!a.primary))[0];
+  const eventCal = byName ?? writable.find((c) => c.primary);
+  if (eventCal) mapping[eventCal.id] = "event";
+  const taken = new Set(["event"]);
+  for (const c of writable) {
+    if (mapping[c.id]) continue;
+    const cat = suggestCat(c.summary);
+    if (cat && !taken.has(cat)) (mapping[c.id] = cat), taken.add(cat);
+  }
+  return mapping;
+}
+
+/** ביומן "רבר הפקה": כותרת שמתחילה ב"אירוע " = יום חתונה שנרשם ידנית (המערכת לא דורסת אותו) */
+export const isEventTitle = (t: unknown) => /^\s*אירוע\s/.test(String(t ?? ""));
+
+/** ✅ / ❌ בסוף הכותרת = בוצע / בוטל. לתצוגה בלבד: הכותרת עצמה נשמרת כמו שהיא */
+export function titleStatus(t: unknown): { title: string; status?: "done" | "cancelled" } {
+  const s = String(t ?? "");
+  const m = s.match(/^([\s\S]*?)\s*(✅|✔️|✔|❌|✖️)\s*$/u);
+  if (!m) return { title: s };
+  return { title: m[1] || s, status: m[2] === "❌" || m[2] === "✖️" ? "cancelled" : "done" };
+}
+
+/** "אירוע שירה ו-עידו" ↔ ליד "שירה ועידו": אותו יום + שם משותף (בלי ו' החיבור, מקפים ותווים) */
+const nameTokens = (s: string) =>
+  String(s ?? "")
+    .replace(/^\s*אירוע\s+/, "")
+    .replace(/[^\p{L}\s]/gu, " ")
+    .split(/\s+/)
+    .map((w) => w.replace(/^ו(?=\p{L}{2,})/u, ""))
+    .filter((w) => w.length >= 2 && !["חתונה", "אירוע", "בר", "בת", "מצווה"].includes(w));
+export function sameWedding(title: unknown, leadName: unknown): boolean {
+  if (!isEventTitle(title)) return false;
+  const a = new Set(nameTokens(String(title)));
+  return nameTokens(String(leadName ?? "")).some((w) => a.has(w));
+}

@@ -26,7 +26,7 @@ export interface OpResult {
 /** עמודות שנשמרות בפעולות. השאר (קוד הזוג, משימות הזוג, גרסאות) ממשיכות בשמירה הרגילה */
 export const PATCH_COLS: Record<string, string[]> = {
   event_plans: ["timeline", "suppliers", "checklist", "extra_checks", "check_meta", "client_steps", "payment_plan", "after", "contact_name", "contact_phone", "requests", "notes", "internal_notes", "contract_status", "partner_a", "partner_b", "suggested_suppliers", "portal_sections"],
-  leads: ["name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes"],
+  leads: ["name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes", "rever_pct", "fee_type", "fee_value", "fee_vat"],
 };
 
 const isObj = (x: unknown): x is Row => !!x && typeof x === "object" && !Array.isArray(x);

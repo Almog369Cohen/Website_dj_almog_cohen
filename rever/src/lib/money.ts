@@ -222,3 +222,17 @@ export function migrateSupplierCosts(lead: Pick<Lead, "money_items">, suppliersJ
   const suppliers = list.map(({ cost: _c, ...s }) => s);
   return { money_items: JSON.stringify(items), suppliers: JSON.stringify(suppliers), moved, kept };
 }
+
+/* ───────── שכר הפקה (מצב מנהל בלבד) ───────── */
+export const DEFAULT_REVER_PCT = 10;
+export const FEE_TYPES: Record<NonNullable<Lead["fee_type"]>, string> = { fixed: "סכום קבוע", pct: "% מהעסקה", pct_plus: "% בנוסף לעסקה" };
+/** שכר הפקה צפוי: הסכום המוערך לאירוע × אחוז רבר */
+export const expectedFee = (l: Pick<Lead, "price" | "rever_pct">) => Math.round(((Number(l.price) || 0) * (l.rever_pct ?? DEFAULT_REVER_PCT)) / 100);
+/** שכר ההפקה שנסגר: סכום (כמו שהוזן: כולל / לפני מע"מ) ולפני מע"מ. null = עוד לא נסגר */
+export function closedFee(l: Pick<Lead, "price" | "fee_type" | "fee_value" | "fee_vat">, vatRate = 18) {
+  if (!l.fee_type || !Number(l.fee_value)) return null;
+  const v = Number(l.fee_value) || 0;
+  const amount = l.fee_type === "fixed" ? v : Math.round(((Number(l.price) || 0) * v) / 100);
+  const beforeVat = l.fee_vat === "incl" ? Math.round(amount / (1 + vatRate / 100)) : amount;
+  return { amount, beforeVat, onTop: l.fee_type === "pct_plus" };
+}

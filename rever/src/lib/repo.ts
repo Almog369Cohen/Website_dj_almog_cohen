@@ -309,6 +309,20 @@ export function writeLocalDB(db: DB) {
   } catch {}
 }
 
+/**
+ * מצב מנהל: אסימון קצר (15 דקות) מהשרת אחרי הקלדת הקוד שוב. כל עוד הוא בתוקף, כל בקשה שולחת אותו (am),
+ * והשרת מחזיר / שומר גם עלויות, שולם לספק, רווח ושכר הפקה. נשמר בזיכרון בלבד (רענון = נעול)
+ */
+export interface AdminModeState { token: string; exp: number; adminMode: boolean; vault: boolean }
+let am: AdminModeState | null = null;
+export const adminModeToken = {
+  get: () => (am && am.exp > Date.now() ? am : null),
+  set(v: AdminModeState | null) {
+    am = v;
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("rever:admin-mode"));
+  },
+};
+
 /** קריאה לשרת שבגיליון. text/plain כדי שהדפדפן לא ישלח בקשת preflight. */
 export async function sheetsCall<T = Record<string, unknown>>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const url = sheetsUrl();
@@ -318,7 +332,7 @@ export async function sheetsCall<T = Record<string, unknown>>(action: string, pa
     res = await fetchWithTimeout(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action, token: sheetsToken.get(), ...payload }),
+      body: JSON.stringify({ action, token: sheetsToken.get(), ...(adminModeToken.get() ? { am: adminModeToken.get()!.token } : {}), ...payload }),
       redirect: "follow",
     });
   } catch {

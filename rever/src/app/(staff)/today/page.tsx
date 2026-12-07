@@ -19,7 +19,7 @@ import { TeamTasks } from "@/components/TeamTasks";
 export default function TodayPage() {
   const { db, settings, me, can } = useStore();
   // תזכורת תשלום כוללת סכום ונשענת על התשלומים: רק למי שרואה מחירים וגם כספים
-  const todos = eventTodos(db).filter((t) => t.kind !== "payment" || (can("prices") && can("finance")));
+  const todos = eventTodos(db).filter((t) => t.kind !== "payment" || can("prices"));
   const [scope, setScope] = useState<"mine" | "all">(me?.role === "team" ? "mine" : "all");
   const nameOf = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const router = useRouter();
@@ -172,8 +172,14 @@ export default function TodayPage() {
               </div>
               <div className="bar" style={{ background: a.kind === "event" ? "var(--green)" : a.kind === "meeting" ? "var(--violet)" : "var(--orange)" }} />
               <div>
-                <b>{a.title}</b>
-                <span>{a.sub}</span>
+                <b style={a.status === "cancelled" ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+                  {a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : ""}
+                  {a.title}
+                </b>
+                <span>
+                  {a.status ? (a.status === "done" ? "בוצע · " : "בוטל · ") : ""}
+                  {a.sub}
+                </span>
               </div>
             </div>
           ))}

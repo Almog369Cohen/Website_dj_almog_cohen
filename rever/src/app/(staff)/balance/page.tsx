@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { VaultTabs } from "@/components/VaultTabs";
+import { VaultGate } from "@/components/AdminMode";
 import { Modal } from "@/components/ui";
 import { MONTHS, nis, shortDate, todayYmd, uid } from "@/lib/format";
 import { balanceOf, migrateSupplierCosts, monthlyBalance, openBalances } from "@/lib/money";
@@ -17,6 +18,14 @@ const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.s
  * הכנסות ועלויות ספקים מכרטיסי הלקוחות (מחיר ועלות בכל שורה). הוצאות העסק מהטבלה שכאן.
  */
 export default function BalancePage() {
+  return (
+    <VaultGate>
+      <BalancePageInner />
+    </VaultGate>
+  );
+}
+
+function BalancePageInner() {
   const { db, updateLead, save, toast } = useStore();
   // עלויות שעוד נמצאות בטבלת הספקים הישנה של אירועים: מעבירים לשורות הכסף (מקור עלות אחד)
   const toMigrate = db.event_plans.map((p) => ({ p, l: db.leads.find((x) => x.id === p.id) })).filter((x) => x.l && migrateSupplierCosts(x.l, x.p.suppliers, catLabel));

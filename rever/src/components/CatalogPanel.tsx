@@ -1,4 +1,5 @@
 "use client";
+import { useAdminMode } from "./AdminMode";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -15,7 +16,8 @@ import { SUPPLIER_CATEGORIES, type CatalogSupplier, type EventPlan, type Lead } 
  * "נסגר" מוסיף את הספק לרשימת הספקים של האירוע; אצל מנהל גם שורה בכסף של הלקוח (מחיר ועלות).
  */
 export function CatalogPanel({ l, v, fresh, savePlan }: { l: Lead; v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
-  const { db, can } = useStore();
+  const { db } = useStore();
+  const amOn = useAdminMode().on; // עלות בסגירת ספק: רק במצב מנהל
   const suggested = suggestedIds(v.plan);
   const groups = byCategory(db.suppliers, suggested);
   const [closing, setClosing] = useState<CatalogSupplier | null>(null);
@@ -74,7 +76,7 @@ export function CatalogPanel({ l, v, fresh, savePlan }: { l: Lead; v: PlanView; 
           })}
         </details>
       ))}
-      {closing && <CloseModal s={closing} l={l} admin={can("finance")} fresh={fresh} savePlan={savePlan} onClose={() => setClosing(null)} />}
+      {closing && <CloseModal s={closing} l={l} admin={amOn} fresh={fresh} savePlan={savePlan} onClose={() => setClosing(null)} />}
     </div>
   );
 }

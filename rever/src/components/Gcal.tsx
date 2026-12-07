@@ -177,7 +177,7 @@ export function GcalSyncButton() {
   );
 }
 
-/** אחרי החיבור: היומנים בחשבון, ולכל אחד קטגוריה או "לא לסנכרן". ברירת מחדל: ארבעת היומנים של רבר */
+/** אחרי החיבור: היומנים בחשבון, ולכל אחד קטגוריה או "לא לסנכרן". ברירת מחדל: "רבר הפקה" (היומן הראשי) + שלושת יומני הפגישות */
 function GcalCalendars({ onSaved }: { onSaved(): void }) {
   const { settings, toast, refreshAll } = useStore();
   const cats = calendarCats(settings);

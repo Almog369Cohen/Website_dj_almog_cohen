@@ -34,6 +34,7 @@ export const RATE: Record<string, { ip: number; all: number }> = {
   portal_login: { ip: 30, all: 1000 },
   setup_first: { ip: 10, all: 100 },
   set_pin: { ip: 30, all: 300 },
+  admin_mode_unlock: { ip: 30, all: 300 },
   /** כל בקשה (כולל בלי טוקן תקין): מעל שימוש רגיל של משרד שלם מאותה כתובת */
   any: { ip: 600, all: 20000 },
 };
@@ -129,7 +130,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const store: Store = { tables: rt.normalize({ ...tables, leads: lead ? [lead] : [], event_plans: plan ? [plan] : [] }), config };
     let me: { id: string; name: string };
     try {
-      me = rt.invoke(store, "auth_", [body.token]).result as { id: string; name: string };
+      me = rt.invoke(store, "authAm_", [body.token, body.am]).result as { id: string; name: string };
     } catch (e) {
       const x = e as { message: string; code?: string };
       return { error: x.message, code: x.code ?? "auth" };
@@ -163,7 +164,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const store: Store = { tables: rt.normalize(raw), config };
     let me: { id: string; name: string };
     try {
-      me = rt.invoke(store, "auth_", [body.token]).result as { id: string; name: string };
+      me = rt.invoke(store, "authAm_", [body.token, body.am]).result as { id: string; name: string };
     } catch (e) {
       const x = e as { message: string; code?: string };
       return { error: x.message, code: x.code ?? "auth" };
@@ -220,8 +221,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       pingOffice(config, [table]);
     }
     // מה שחוזר (ערך קודם / פריט שנמחק) בלי עלויות למי שאין לו כספים
-    const finance = !!rt.invoke(store, "can_", [me, "finance"]).result;
-    const clean = (o?: PRow) => o && Object.fromEntries(Object.entries(o).filter(([k]) => finance || !["cost", "cost_paid"].includes(k)));
+    const costs = !!(me as { am?: boolean }).am; // עלויות: רק במצב מנהל
+    const clean = (o?: PRow) => o && Object.fromEntries(Object.entries(o).filter(([k]) => costs || !["cost", "cost_paid", "rever_pct", "fee_type", "fee_value", "fee_vat"].includes(k)));
     const out = [...(applied.results ?? [])];
     const merged = results.map((r) => r ?? (out.shift() as OpResult)).map((r) => ({ ...r, prev: clean(r.prev), item: clean(r.item) as OpResult["item"] }));
     return { ok: true, row_rev: applied.row_rev ?? null, results: merged, by: me.name };

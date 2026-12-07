@@ -1,3 +1,4 @@
+import type { MoneyItem } from "./types";
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { CHECKS, byTime } from "./events";
@@ -27,7 +28,8 @@ export const DEFAULT_CLIENT_STEPS = ["contract", "deposit", "meeting", "supplier
 // תשלומים: כבוי עד שהצוות מדליק (חייב להתאים ל-clientView_ ב-Code.gs)
 export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, guests: true, timeline: true, payments: false, suppliers: true, details: true };
 
-export interface ClientSupplier { name: string; instagram?: string; closed: boolean }
+/** ספק בדף הזוג: שם, עמוד לרשתות, תג מחיר ללקוח (רק אם הוזן לאירוע) ו"מה השירות כולל" */
+export interface ClientSupplier { name: string; instagram?: string; closed: boolean; price?: string; includes?: string }
 
 export interface ClientView {
   business: string;
@@ -41,7 +43,8 @@ export interface ClientView {
     /** בלי paid / balance / סכומי תוכנית כש-pending: התוכנית חושפת שורה מוסתרת */
     paid?: number;
     balance?: number;
-    items: { service: string; supplier?: string; price: number }[];
+    /** deposit / remaining / due / method: רק כשבשורה מסומן "ללקוח: פרטי התשלום" (show_pay) */
+    items: { service: string; supplier?: string; price: number; deposit?: number; remaining?: number; due?: string; method?: string }[];
     plan: { name: string; amount?: number; due?: string; paid?: boolean }[];
     /** "פרטי התשלום יעודכנו": הצוות עוד לא התאים את התוכנית לסכומים הגלויים */
     pending?: true;
@@ -74,7 +77,14 @@ export function allocatePlan(plan: PlanPayment[], paid: number) {
   });
 }
 
-export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram">[] } }): ClientView {
+/** פרטי התשלום של שורה (מקדמה, נותר, מועד, שיטה): רק כשמסומן show_pay. חייב להתאים ל-payOf_ ב-Code.gs */
+function payOf(i: MoneyItem) {
+  if (!i.show_pay) return {};
+  const deposit = Number(i.deposit) || 0;
+  return { deposit, remaining: Math.max(0, (Number(i.price) || 0) - deposit), ...(i.due ? { due: i.due } : {}), ...(i.method ? { method: i.method } : {}) };
+}
+
+export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram" | "includes">[] } }): ClientView {
   const { lead, plan, db } = input;
   const sections = { ...DEFAULT_SECTIONS, ...(parse<Partial<Record<PortalSection, boolean>> | null>(plan.portal_sections, {}) ?? {}) };
   const checklist = parse<Record<string, boolean>>(plan.checklist, {});
@@ -88,7 +98,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
     sections,
     // מי מלווה: המטפל בליד. אין מטפל = שם העסק (לא שם של עובד אחר)
-    contact: { name: owner?.name ? owner.name.split(" ")[0] : settings?.business_name || "", phone: owner?.phone || settings?.contact_phone || undefined },
+    contact: { name: settings?.business_name || "", phone: settings?.contact_phone || undefined }, // העסק, לא העובד המטפל
     labels: clientLabels(settings?.labels),
   };
 
@@ -116,7 +126,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     // מכרטיס הלקוח: הסכומים שרבר מציגים + תוכנית התשלומים. בלי "איך שולם" ובלי הערות.
     // הסה"כ והיתרה רק מהשורות הגלויות: אחרת ההפרש חושף את הסכום של שורה מוסתרת
     const m = moneyOf(lead);
-    const items = m.items.filter(isVisibleItem).map((i) => ({ service: String(i.service ?? "").trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0 }));
+    const items = m.items.filter(isVisibleItem).map((i) => ({ service: String(i.service ?? "").trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0, ...payOf(i) }));
     const total = m.items.length ? items.reduce((s, i) => s + i.price, 0) : Number(lead.price) || 0; // בלי שורות בכלל: מחיר הליד
     // תוכנית שלא תואמת לסכום הגלוי כשיש שורה מוסתרת: ההפרש (או מה ששולם) חושף אותה. שולחים רק שמות ותאריכים
     view.payments = planRevealsHidden(lead)
@@ -150,29 +160,36 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
  * "סגור" = ספק האירוע באותו שם וקטגוריה סומן מאושר (כך "נסגר" בכרטיס האירוע שומר אותו).
  * רשימה סגורה של שדות: שם, אינסטגרם (רק handle תקין), סגור. חייב להתאים ל-clientSuppliers_ ב-apps-script/Code.gs.
  */
-export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_suppliers">, catalog: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram">[]) {
+export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_suppliers">, catalog: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram" | "includes">[]) {
   const key = (name: unknown, cat: unknown) => String(name ?? "").trim().toLowerCase() + "|" + (typeof cat === "string" && cat ? cat : "other");
   const known = (cat: unknown) => (SUPPLIER_CATEGORIES.some((c) => c.id === cat) ? (cat as string) : "other");
   const raw = parse<unknown>(plan.suppliers, []);
   const own = (Array.isArray(raw) ? raw : []).filter((x): x is Supplier => !!x && typeof x === "object");
   const closedKeys = new Set(own.filter((x) => x.confirmed && x.name).map((x) => key(x.name, x.category)));
-  const igOf = (name: string, cat: string) => catalog.find((c) => key(c.name, c.category) === key(name, cat))?.instagram;
+  const catOf = (x: Supplier) => catalog.find((c) => (x.supplier_id && c.id === x.supplier_id) || key(c.name, c.category) === key(x.name, known(x.category)));
+  const txt = (v: unknown, n: number) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
   const rows: { cat: string; k: string; item: ClientSupplier }[] = [];
-  const push = (name: unknown, cat: unknown, ig: unknown) => {
+  const push = (name: unknown, cat: unknown, ig: unknown, price?: unknown, includes?: unknown) => {
     const n = String(name ?? "").trim().slice(0, 80);
     if (!n) return;
     const c = known(cat), k = key(n, c);
-    if (rows.some((r) => r.k === k)) return;
-    const item: ClientSupplier = { name: n, closed: closedKeys.has(k) };
+    const have = rows.find((r) => r.k === k);
+    const item: ClientSupplier = have ? have.item : { name: n, closed: closedKeys.has(k) };
     const h = instagramHandle(ig);
-    if (h) item.instagram = h;
-    rows.push({ cat: c, k, item });
+    if (h && !item.instagram) item.instagram = h;
+    const p = txt(price, 40), inc = txt(includes, 300);
+    if (p) item.price = p;
+    if (inc) item.includes = inc;
+    if (!have) rows.push({ cat: c, k, item });
   };
   for (const id of suggestedIds(plan)) {
     const s = catalog.find((c) => c.id === id);
-    if (s) push(s.name, s.category, s.instagram);
+    if (s) push(s.name, s.category, s.instagram, "", s.includes);
   }
-  for (const x of own) if (x.show_client && x.name) push(x.name, x.category, igOf(String(x.name), known(x.category)));
+  for (const x of own) if (x.show_client && x.name) {
+    const m = catOf(x);
+    push(x.name, x.category, m?.instagram, x.client_price, x.includes || m?.includes);
+  }
   return SUPPLIER_CATEGORIES.map((c) => {
     const items = rows.filter((r) => r.cat === c.id).map((r) => r.item);
     items.sort((a, b) => Number(b.closed) - Number(a.closed)); // יציב: סגורים קודם, אחר כך לפי הסדר

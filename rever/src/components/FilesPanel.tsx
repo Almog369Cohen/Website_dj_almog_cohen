@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
+import { downloadAll, downloadFile, fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
 import { shortDate, uid } from "@/lib/format";
 import { FILE_KINDS, type FileDoc, type FileKind } from "@/lib/types";
 
@@ -11,10 +11,11 @@ const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", other:
  * מסמכים של אירוע או של ספק: קבצים שהועלו (Supabase Storage) או קישורים (Drive/PDF).
  * כל הצוות רואה ומוסיף; מחיקה: מי שהעלה, או מי שיש לו הרשאת מחיקה. הזוג לא מקבל קבצים.
  */
-export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים" }: { leadId?: string; supplierId?: string; title?: React.ReactNode }) {
+export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zipName = "מסמכים" }: { leadId?: string; supplierId?: string; title?: React.ReactNode; zipName?: string }) {
   const { db, me, save, remove, can, toast } = useStore();
   const [kind, setKind] = useState<FileKind>("contract");
   const [busy, setBusy] = useState(false);
+  const [zipping, setZipping] = useState(false);
   const [link, setLink] = useState({ name: "", url: "" });
   const input = useRef<HTMLInputElement>(null);
   const owner = leadId ? { lead_id: leadId } : { supplier_id: supplierId };
@@ -27,6 +28,24 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים" }: 
     <div className="card files">
       <h2>
         {title} <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>{list.length ? list.length : ""}</span>
+        {list.length > 0 && (
+          <button
+            className="btn sm"
+            style={{ marginInlineStart: 8 }}
+            disabled={zipping}
+            onClick={async () => {
+              setZipping(true);
+              try {
+                await downloadAll(list, zipName);
+              } catch (x) {
+                toast(x instanceof Error ? x.message : "ההורדה נכשלה");
+              }
+              setZipping(false);
+            }}
+          >
+            {zipping ? "מכין…" : "⬇ הורדת כל המסמכים (zip)"}
+          </button>
+        )}
       </h2>
       {!list.length && <div className="muted" style={{ fontSize: 14, marginBottom: 8 }}>עוד אין מסמכים.</div>}
       {list.map((f) => (
@@ -37,6 +56,11 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים" }: 
             {f.url && !f.path && <small className="muted"> · קישור</small>}
           </button>
           <span className="tag t-gray">{FILE_KINDS[f.kind] ?? "אחר"}</span>
+          {f.path && (
+            <button className="btn sm" aria-label={`הורדה: ${f.name}`} title="הורדה" onClick={() => downloadFile(f).catch((e) => toast(e.message))}>
+              ⬇ הורדה
+            </button>
+          )}
           <small className="muted file-meta">
             {[who(f.uploaded_by), f.created_at ? shortDate(f.created_at) : "", fileSize(f.size)].filter(Boolean).join(" · ")}
           </small>
