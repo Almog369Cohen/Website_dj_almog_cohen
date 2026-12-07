@@ -1,5 +1,6 @@
 import type { CalendarKind, DB, Settings } from "./types";
-import { DEFAULT_EXTRA_CATS, isEventTitle, sameWedding, titleStatus } from "../../supabase/functions/_shared/calCats";
+import { DEFAULT_EXTRA_CATS, isEventTitle, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT, titleStatus } from "../../supabase/functions/_shared/calCats";
+export { TASKS_CAT, taskCalTitle, taskOnCalendar };
 
 export interface AgendaItem {
   key: string;
@@ -17,7 +18,10 @@ export interface AgendaItem {
   status?: "done" | "cancelled";
   /** יום חתונה שנרשם ידנית ביומן Google ("אירוע …"): לא נערך במערכת */
   locked?: boolean;
+  /** משימת צוות עם תאריך יעד (לחיצה: לרשימת המשימות) */
+  task_id?: string;
 }
+
 
 /** פריט מגוגל שהוא יום חתונה ידני ב"רבר הפקה" */
 export const isManualWedding = (c: { source?: string; kind?: string; title?: string }) => c.source === "google" && c.kind === "event" && isEventTitle(c.title);
@@ -202,6 +206,22 @@ export function agendaItems(db: DB): AgendaItem[] {
           lead_id: l.id,
         });
     }
+  }
+  for (const t of db.tasks ?? []) {
+    if (!taskOnCalendar(t)) continue;
+    const who = db.members.find((m) => m.id === t.assignee)?.name;
+    out.push({
+      key: "t" + t.id,
+      kind: "followup",
+      title: taskCalTitle(t.title),
+      sub: ["משימה", who].filter(Boolean).join(" · "),
+      start: new Date(t.due!.slice(0, 10) + "T09:00:00").toISOString(),
+      allDay: true,
+      cat: TASKS_CAT,
+      lead_id: t.lead_id || undefined,
+      task_id: t.id,
+      src: "system",
+    });
   }
   return out.sort((a, b) => +new Date(a.start) - +new Date(b.start));
 }

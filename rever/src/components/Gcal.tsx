@@ -58,10 +58,10 @@ export function GcalSettings() {
     load();
     const back = new URLSearchParams(window.location.search).get("gcal");
     if (back) {
-      const msg: Record<string, string> = { connected: "יומן Google חובר ✓ הסנכרון הראשון רץ עכשיו", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב" };
+      const msg: Record<string, string> = { connected: "יומן Google חובר ✓ מצב ניסיון דלוק: לחצו \"בדיקה בלי לשנות\", ואז כבו אותו כדי לסנכרן באמת", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב" };
       toast(msg[back] ?? back);
       window.history.replaceState(null, "", window.location.pathname);
-      if (back === "connected") setTimeout(load, 4000);
+      if (back === "connected") setTimeout(load, 1500);
     }
   }, [me?.role, load, toast]);
   if (!onServer() || me?.role !== "admin") return null;

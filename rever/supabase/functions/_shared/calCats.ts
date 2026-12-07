@@ -83,7 +83,7 @@ export function gcalCalMap(calendarCatsJson?: string) {
  * לכן: יומן בשם "רבר הפקה" אם יש (עדיפות לראשי), ואחרת היומן הראשי. שלושת יומני הפגישות לפי השם. כל השאר (אישי, ימי הולדת, חגים): לא נוגעים.
  */
 export function defaultCalMapping(cals: { id: string; summary: string; access: string; primary?: boolean }[]): Record<string, string> {
-  const writable = cals.filter((c) => c.access === "owner" || c.access === "writer");
+  const writable = cals.filter((c) => c.access === "owner"); // ההרשאה events.owned: רק יומנים בבעלות החשבון
   const mapping: Record<string, string> = {};
   const byName = writable.filter((c) => suggestCat(c.summary) === "event").sort((a, b) => Number(!!b.primary) - Number(!!a.primary))[0];
   const eventCal = byName ?? writable.find((c) => c.primary);
@@ -121,3 +121,13 @@ export function sameWedding(title: unknown, leadName: unknown): boolean {
   const a = new Set(nameTokens(String(title)));
   return nameTokens(String(leadName ?? "")).some((w) => a.has(w));
 }
+
+/**
+ * משימת צוות עם תאריך יעד ביומן (החלטת אלמוג): קטגוריה "משימות", יום שלם בתאריך היעד.
+ * משימה שבוצעה לא מוצגת ביומן, ובגוגל נמחקת: היומן מראה רק מה שעוד צריך לעשות.
+ * אותו כלל במסך (src/lib/agenda.ts) ובסנכרון (rever-gcal)
+ */
+export const TASKS_CAT = "tasks";
+export const taskOnCalendar = (t: { due?: unknown; status?: unknown; title?: unknown }) =>
+  typeof t.due === "string" && /^\d{4}-\d{2}-\d{2}/.test(t.due) && t.status !== "done" && !!String(t.title ?? "").trim();
+export const taskCalTitle = (title: unknown) => "משימה: " + String(title ?? "").trim().slice(0, 200);

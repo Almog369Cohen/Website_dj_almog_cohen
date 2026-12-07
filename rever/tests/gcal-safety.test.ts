@@ -33,6 +33,7 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
   const state = new URL((await gpost({ action: "gcal_connect", token: gal })).url).searchParams.get("state")!;
   const cb = await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/auth/callback?" + new URLSearchParams({ code: "good-code", state }), { method: "GET" }));
   assert.match(cb.headers.get("location") ?? "", /gcal=connected/);
+  assert.ok((await gpost({ action: "gcal_options_save", token: gal, dry_run: false })).ok);
 
   await ok("יומן ניסיון לסנכרון הראשון: הכל נכתב ונקרא רק ממנו; יומני העסק לא נגעים בכלל. ביטול = עובר ליומנים האמיתיים", async () => {
     assert.match((await gpost({ action: "gcal_options_save", token: gal, test_cal: "nope@x" })).error, /לא נמצא/);

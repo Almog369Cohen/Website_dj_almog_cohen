@@ -76,6 +76,7 @@ const FAMILY = "family@group.calendar.google.com", HOLI = "holidays@group.v.cale
     const state = new URL((await gpost({ action: "gcal_connect", token: gal })).url).searchParams.get("state")!;
     const res = await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/auth/callback?" + new URLSearchParams({ code: "good-code", state }), { method: "GET" }));
     assert.match(res.headers.get("location") ?? "", /gcal=connected/);
+    assert.ok((await gpost({ action: "gcal_options_save", token: gal, dry_run: false })).ok); // אחרי חיבור: מצב ניסיון דלוק עד שמכבים
     await syncNow();
     const cats = JSON.parse((await q("select calendar_cats from settings"))[0].calendar_cats) as R[];
     const calOf = (id: string) => cats.find((x) => x.id === id)?.gcal_calendar_id;

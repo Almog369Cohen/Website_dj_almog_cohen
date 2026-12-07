@@ -64,7 +64,7 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
     for (const action of ["gcal_sync", "gcal_calendars", "gcal_map_save", "gcal_disconnect"]) assert.match((await gpost({ action, token: arad })).error, /רק מנהלים/, action);
     const u = new URL((await gpost({ action: "gcal_connect", token: gal })).url);
     assert.equal(u.origin + u.pathname, G.U.auth);
-    assert.deepEqual(["client_id", "scope", "access_type", "prompt", "redirect_uri"].map((k) => u.searchParams.get(k)), ["cid", "https://www.googleapis.com/auth/calendar", "offline", "consent", "https://p.test/functions/v1/rever-gcal/auth/callback"]);
+    assert.deepEqual(["client_id", "scope", "access_type", "prompt", "redirect_uri"].map((k) => u.searchParams.get(k)), ["cid", "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly", "offline", "consent", "https://p.test/functions/v1/rever-gcal/auth/callback"]);
     assert.match(String(u.searchParams.get("state")), /^[\w-]+\.[0-9a-f]{64}$/);
     assert.deepEqual(((s) => [s.connected, s.configured])(await gpost({ action: "gcal_status", token: gal })), [false, true]);
   });
@@ -81,6 +81,9 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
     assert.match(await callback({ error: "access_denied", state }), /gcal=cancelled/);
     assert.equal((await q("select count(*)::int c from app_secrets"))[0].c, 0);
     assert.equal(await callback({ code: "good-code", state }), "https://site.test/settings?gcal=connected");
+    // אחרי חיבור: מצב ניסיון דלוק ואין סנכרון ברקע. מכבים במפורש (כמו מנהל אחרי הבדיקה)
+    assert.equal((await gpost({ action: "gcal_status", token: gal })).dry_run, true);
+    assert.ok((await gpost({ action: "gcal_options_save", token: gal, dry_run: false })).ok);
     const box = (await q("select value from app_secrets where key = 'gcal_refresh'"))[0].value as string;
     assert.match(box, /^v1\.[\w-]+\.[\w-]+$/);
     assert.ok(!box.includes("R-secret"));

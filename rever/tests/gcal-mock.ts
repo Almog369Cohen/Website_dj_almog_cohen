@@ -4,7 +4,7 @@
  * גם שרת HTTP אמיתי (serve) ל-E2E, כולל מסך "הסכמה" שמחזיר מיד ל-redirect_uri.
  */
 type Row = Record<string, unknown>;
-export interface MockEvent { id: string; etag: string; updated: string; status: string; summary?: string; location?: string; colorId?: string; description?: string; start: Row; end: Row; extendedProperties?: Row; seq: number }
+export interface MockEvent { id: string; etag: string; updated: string; status: string; summary?: string; location?: string; colorId?: string; description?: string; start: Row; end: Row; extendedProperties?: Row; recurringEventId?: string; seq: number }
 
 /**
  * layout "generic": יומן אישי ראשי + יומן נפרד בשם "רבר הפקה".
@@ -90,7 +90,7 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
         from = Number(s);
       }
       let list = [...c.events.values()].filter((e) => e.seq > from);
-      if (!st) list = list.filter((e) => e.status !== "cancelled" && (!q.get("timeMin") || String(e.end.dateTime ?? e.end.date) >= String(q.get("timeMin")).slice(0, 10)));
+      if (!st) list = list.filter((e) => e.status !== "cancelled" && (!q.get("timeMin") || String(e.end.dateTime ?? e.end.date) >= String(q.get("timeMin")).slice(0, 10)) && (!q.get("timeMax") || String(e.start.dateTime ?? e.start.date) < String(q.get("timeMax"))));
       list.sort((a, b) => a.seq - b.seq);
       const size = Math.min(Number(q.get("maxResults") ?? 250), pageSize);
       const offset = Number(q.get("pageToken") ?? 0);

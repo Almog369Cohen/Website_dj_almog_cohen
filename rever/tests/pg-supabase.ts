@@ -8,7 +8,8 @@ export interface PgLike {
 type Row = Record<string, unknown>;
 const q = (s: string) => '"' + s.replace(/"/g, '""') + '"';
 
-export function pgSupabase(pg: PgLike) {
+/** maxRows: כמו PostgREST בייצור (max-rows = 1000): כל select מחזיר לכל היותר כך, גם בלי limit */
+export function pgSupabase(pg: PgLike, o: { maxRows?: number } = {}) {
   // pglite מריץ שאילתה אחת בכל רגע; בקשות במקביל משתלבות ביניהן ברמת השאילתה, כמו חיבורים שונים
   const objects = new Set<string>();
   const storage = {
@@ -53,7 +54,7 @@ export function pgSupabase(pg: PgLike) {
           const parts: string[] = [];
           for (let i = 0; list && i < list.length; i += 40) parts.push(`jsonb_build_object(${list.slice(i, i + 40).map((c) => `'${c}', t.${q(c)}`).join(", ")})`);
           const proj = list ? parts.join(" || ") : "to_jsonb(t)";
-          const r = await run(`select ${proj} as r from ${T} t${filt()}${order ? ` order by t.${q(order)} collate "C"` : ""}${limit !== null ? ` limit ${limit}` : ""}`, params);
+          const r = await run(`select ${proj} as r from ${T} t${filt()}${order ? ` order by t.${q(order)} collate "C"` : ""}${limit !== null || o.maxRows ? ` limit ${Math.min(limit ?? Infinity, o.maxRows ?? Infinity)}` : ""}`, params);
           return { data: single ? (r.rows[0] ?? null) : r.rows, error: r.error };
         }
         if (op === "insert" || op === "upsert") {

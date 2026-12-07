@@ -17,5 +17,7 @@ const gcal = makeGcal(db, source, {
   selfUrl: url + "/functions/v1/rever-gcal",
   realtime: anon ? makeRealtime(url, service, anon) : undefined,
   devOrigins: Deno.env.get("REVER_DEV_ORIGINS") === "1",
+  tokenKey: Deno.env.get("GCAL_TOKEN_KEY") || undefined,
+  tokenKeyOld: Deno.env.get("GCAL_TOKEN_KEY_OLD") || undefined,
 });
 Deno.serve(gcal.handle);

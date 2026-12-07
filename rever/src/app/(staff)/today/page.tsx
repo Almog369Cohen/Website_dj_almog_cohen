@@ -50,7 +50,8 @@ export default function TodayPage() {
   }, [db.leads, monthStart]);
 
   const tomorrowEnd = endOfDay(new Date(now.getTime() + 86400000));
-  const agenda = agendaItems(db).filter((a) => new Date(a.start) >= startOfDay() && new Date(a.start) <= tomorrowEnd);
+  // משימות הצוות מופיעות למטה ברשימה משלהן: לא פעמיים
+  const agenda = agendaItems(db).filter((a) => !a.task_id && new Date(a.start) >= startOfDay() && new Date(a.start) <= tomorrowEnd);
   const meetingsToday = agenda.filter((a) => a.kind === "meeting" && new Date(a.start) <= endOfDay()).length;
   const upcoming = db.leads.filter((l) => {
     const d = l.status === "won" ? daysUntil(l.event_date) : null;
