@@ -188,3 +188,67 @@ export function parseDay(v: string): string | null {
   const d = new Date(day + "T12:00:00Z");
   return isNaN(+d) || d.toISOString().slice(0, 10) !== day ? null : day;
 }
+
+/* ───────── כפילויות: אותה חתונה, כמה אנשי קשר ─────────
+ * חתונה יכולה להגיע מכמה אנשים (כלה, חתן, הורים, חבר/ה): אותו טלפון הוא לא תמיד אותה חתונה (הורה של שני אחים),
+ * וטלפונים שונים יכולים להיות אותה חתונה (הכלה מפייסבוק, החתן מהשאלון).
+ */
+const STOP = new Set(["משפחת", "משפחה", "חתונה", "אירוע", "זוג", "של", "את", "עם"]);
+/** מילים בשם: בלי פיסוק, בלי ו' החיבור ("ועידו" = "עידו"), בלי מילים כלליות */
+export function nameTokens(name?: string): string[] {
+  return [
+    ...new Set(
+      String(name ?? "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .split(/\s+/)
+        .map((w) => (/^ו\p{L}{2,}$/u.test(w) ? w.slice(1) : w))
+        .filter((w) => w.length >= 2 && !STOP.has(w) && !/^\d+$/.test(w)), // מספר לבד הוא לא שם
+    ),
+  ];
+}
+const flat = (s?: string) => nameTokens(s).join(" ");
+/** כמה מילים משותפות בשני שמות */
+export const sharedTokens = (a?: string, b?: string) => {
+  const B = new Set(nameTokens(b));
+  return nameTokens(a).filter((w) => B.has(w)).length;
+};
+/** אותו טלפון → אפשר לאחד רק אם השמות מתאימים: אחד ריק, אחד בתוך השני, או מילה משותפת (שם פרטי) */
+export function namesCompatible(a?: string, b?: string): boolean {
+  const x = flat(a), y = flat(b);
+  if (!x || !y) return true;
+  if (x.includes(y) || y.includes(x)) return true;
+  return sharedTokens(a, b) >= 1;
+}
+/** טלפונים שונים, אולי אותה חתונה (כלה / חתן): שתי מילים משותפות, או מילה אחת + אותו תאריך / מייל / פנייה בהפרש של עד 14 יום */
+export function maybeSameWedding(a: { name?: string; event_date?: string; email?: string; inquiry_at?: string }, b: typeof a): boolean {
+  const s = sharedTokens(a.name, b.name);
+  if (s >= 2) return true;
+  if (s < 1) return false;
+  if (a.event_date && b.event_date) return a.event_date === b.event_date;
+  if (a.email && b.email && a.email.trim().toLowerCase() === b.email.trim().toLowerCase()) return true;
+  const ta = Date.parse(String(a.inquiry_at ?? "").replace(" ", "T")), tb = Date.parse(String(b.inquiry_at ?? "").replace(" ", "T"));
+  return !isNaN(ta) && !isNaN(tb) && Math.abs(ta - tb) <= 14 * 86400000;
+}
+/** תאריכי חתונה סותרים (שניהם קיימים ושונים) = לא אותה חתונה */
+export const datesConflict = (a?: string, b?: string) => !!a && !!b && String(a).slice(0, 10) !== String(b).slice(0, 10);
+
+export interface DupSuspect { id: string; reason: string }
+/** dup_suspect (JSON) → רשימה */
+export function dupList(v?: string): DupSuspect[] {
+  try {
+    const x = JSON.parse(v || "[]");
+    return Array.isArray(x) ? x.filter((d) => d && typeof d.id === "string").map((d) => ({ id: d.id, reason: String(d.reason ?? "") })) : [];
+  } catch {
+    return [];
+  }
+}
+/** dup_ok (JSON): לידים שסומנו "חתונות שונות" (לא לסמן שוב) */
+export function okList(v?: string): string[] {
+  try {
+    const x = JSON.parse(v || "[]");
+    return Array.isArray(x) ? x.filter((d) => typeof d === "string") : [];
+  } catch {
+    return [];
+  }
+}

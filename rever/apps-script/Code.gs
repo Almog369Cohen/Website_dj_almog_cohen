@@ -23,7 +23,7 @@ var LOCK_MIN = 10;
 
 /** טבלה → [שם הלשונית, [[מפתח, כותרת בעברית], ...]] */
 var TABLES = {
-  leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["archived_at", "בארכיון"], ["inquiry_at", "תאריך פניה"], ["handling_status", "סטאטוס טיפול"], ["call_notes", "הערות שיחה"], ["event_file_url", "לינק לתיק אירוע"], ["preferred_date", "תאריך מועדף"], ["guests_text", "כמות מוזמנים"], ["regions", "איזורים מועדפים לאולם"], ["location_types", "סוג לוקיישן מועדף"], ["guest_list_status", "עשו רשימת מוזמנים?"], ["liked_locations", "לוקיישנים ספציפיים שראיתי ואהבתי"], ["attractions", "אטרקציות שאני רוצה"], ["venue_closed", "סגרתם אולם"], ["venue_min", "מינימום אולם"], ["fb_status", "סטאטוס פייסבוק"], ["questionnaire_status", "שאלון"], ["khalif_notes", "הערות כליף"], ["rever_pct", "אחוז רבר"], ["fee_type", "שכר הפקה: סוג"], ["fee_value", "שכר הפקה: ערך"], ["fee_vat", "שכר הפקה: מעמ"]]],
+  leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["archived_at", "בארכיון"], ["inquiry_at", "תאריך פניה"], ["handling_status", "סטאטוס טיפול"], ["call_notes", "הערות שיחה"], ["event_file_url", "לינק לתיק אירוע"], ["preferred_date", "תאריך מועדף"], ["guests_text", "כמות מוזמנים"], ["regions", "איזורים מועדפים לאולם"], ["location_types", "סוג לוקיישן מועדף"], ["guest_list_status", "עשו רשימת מוזמנים?"], ["liked_locations", "לוקיישנים ספציפיים שראיתי ואהבתי"], ["attractions", "אטרקציות שאני רוצה"], ["venue_closed", "סגרתם אולם"], ["venue_min", "מינימום אולם"], ["fb_status", "סטאטוס פייסבוק"], ["questionnaire_status", "שאלון"], ["khalif_notes", "הערות כליף"], ["rever_pct", "אחוז רבר"], ["fee_type", "שכר הפקה: סוג"], ["fee_value", "שכר הפקה: ערך"], ["fee_vat", "שכר הפקה: מעמ"], ["dup_suspect", "אולי כפול"], ["dup_ok", "סומנו כחתונות שונות"]]],
   activities: ["היסטוריה", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["text", "תיאור"], ["at", "מתי"], ["by", "מי"]]],
   calendar_items: ["יומן", [["id", "מזהה"], ["kind", "סוג"], ["title", "כותרת"], ["start", "מתי"], ["location", "מקום"], ["lead_id", "ליד"], ["ends_at", "עד"], ["cat", "קטגוריה"], ["gcal_id", "מזהה ביומן גוגל"], ["row_rev", "גרסת שורה"], ["source", "מקור"], ["all_day", "כל היום"], ["updated_at", "עודכן"]]],
   templates: ["תבניות", [["id", "מזהה"], ["name", "שם"], ["description", "מתי משתמשים"], ["body", "הודעה"], ["sort", "סדר"]]],
@@ -152,6 +152,8 @@ function handle_(req) {
   if (a === "portal_preview") { var pv = portalPreview_(req.portal_token); if (!can_(me, "prices")) { delete pv.view.payments; pv.view.sections.payments = false; } return pv; } // תצוגה מקדימה: רק עובד מחובר
   if (a === "guests_save") return staffGuestsSave_(me, req);
   if (a === "tasks_save") return withLock_(function () { return saveTasks_(findRow_("event_plans", req.id) || { id: req.id }, req, false); });
+  if (a === "lead_dup_dismiss") return withLock_(function () { return dupDismiss_(me, String(req.a || ""), String(req.b || "")); });
+  if (a === "lead_merge") return withLock_(function () { return mergeLeads_(me, String(req.keep || ""), String(req.other || ""), req.role); });
   throw err_("פעולה לא מוכרת");
 }
 
@@ -474,6 +476,7 @@ function upsert_(me, table, input, base) {
   var notice = clashed ? (prev.updated_by && prev.updated_by !== me.name ? prev.updated_by + " עדכן את זה עכשיו. השינוי שלך נשמר" : "עודכן גם בחלון אחר. השינוי שלך נשמר") : undefined;
   // ארכיון: להעביר לארכיון / לשחזר = רק מי שיש לו הרשאת מחיקה (חייב להתאים ל-access.ts)
   if (table === "leads" && normVal_(row.archived_at) !== normVal_(prev ? prev.archived_at : "") && !can_(me, "delete")) throw err_("אין הרשאה להעביר לארכיון");
+  if (table === "leads") { row.dup_suspect = prev ? prev.dup_suspect || "" : ""; row.dup_ok = prev ? prev.dup_ok || "" : ""; } // "אולי כפול": רק בייבוא ובפעולות שלו
   if (table === "leads" || table === "event_plans") row.updated_by = me.name; // מי עדכן אחרון (להודעה "X עדכן את זה עכשיו")
   // טקסט חופשי: עד 5,000 תווים (חייב להתאים ל-TEXT_LIMITS ב-access.ts); שדות JSON ארוכים: עד 200,000
   Object.keys(row).forEach(function (k) {
@@ -575,6 +578,93 @@ function remove_(me, table, id) {
     if (admins.length <= 1 && admins[0] && admins[0].id === id) throw err_("חייב להישאר מנהל אחד");
   }
   deleteRow_(table, id);
+}
+
+/* ───────────── "אולי כפול": חתונות שונות / לאחד (חייב להתאים ל-src/lib/dupes.ts) ───────────── */
+
+function jsonList_(v) { try { var x = JSON.parse(v || "[]"); return Array.isArray(x) ? x : []; } catch (e) { return []; } }
+var DUP_LONG = { notes: 1, call_notes: 1, liked_locations: 1, attractions: 1, khalif_notes: 1, followup_note: 1 };
+var DUP_LISTS = { regions: 1, location_types: 1 };
+var DUP_SKIP = { id: 1, name: 1, phone: 1, contacts: 1, dup_suspect: 1, dup_ok: 1, row_rev: 1, updated_by: 1, created_at: 1, inquiry_at: 1, archived_at: 1, status: 1, handling_status: 1 };
+var ROLE_MAX = 40;
+/** איחוד שני לידים של אותה חתונה: הכרטיס שנשאר + פרטי השני (שם וטלפון לאנשי הקשר, הערות של שניהם, שדות ריקים מתמלאים) */
+function mergeLeadRows_(keep, other, role, newId) {
+  var out = {}, k;
+  Object.keys(keep).forEach(function (x) { out[x] = keep[x]; });
+  TABLES.leads[1].forEach(function (c) {
+    k = c[0];
+    if (DUP_SKIP[k]) return;
+    var a = keep[k], b = other[k], ea = a === undefined || a === null || a === "", eb = b === undefined || b === null || b === "";
+    if (eb) return;
+    if (ea) { out[k] = b; return; }
+    if (String(a) === String(b)) return;
+    if (DUP_LONG[k]) { out[k] = String(a) + "\n---\n" + String(b); return; }
+    if (DUP_LISTS[k]) {
+      var u = jsonList_(a); jsonList_(b).forEach(function (v) { if (u.indexOf(v) < 0) u.push(v); });
+      out[k] = JSON.stringify(u);
+    }
+  });
+  // סטטוס: אם השני כבר נסגר, הוא קובע
+  if (other.status === "won" && keep.status !== "won") { out.status = other.status; out.handling_status = other.handling_status || keep.handling_status || ""; }
+  else if (!keep.handling_status && other.handling_status) out.handling_status = other.handling_status;
+  ["created_at", "inquiry_at"].forEach(function (x) { if (other[x] && (!keep[x] || String(other[x]) < String(keep[x]))) out[x] = other[x]; });
+  // אנשי קשר: השם והטלפון של השני (עם התפקיד), ואנשי הקשר של שניהם. בלי כפילויות לפי טלפון
+  var seen = {}, list = [], key = function (c) { var d = String(c.phone || "").replace(/\D/g, "").slice(-9); return d.length >= 9 ? "p" + d : "n" + String(c.name || "").trim(); };
+  seen[key({ phone: keep.phone, name: keep.name })] = 1;
+  var add = function (c) { if (!c || (!c.name && !c.phone)) return; var kk = key(c); if (seen[kk]) return; seen[kk] = 1; list.push({ id: String(c.id || newId()), name: String(c.name || "").slice(0, 80), role: c.role ? String(c.role).slice(0, ROLE_MAX) : undefined, phone: c.phone ? String(c.phone).slice(0, 30) : undefined }); };
+  jsonList_(keep.contacts).forEach(add);
+  add({ name: other.name, phone: other.phone, role: role ? String(role).trim() : "" });
+  jsonList_(other.contacts).forEach(add);
+  out.contacts = list.length ? JSON.stringify(list.map(function (c) { var o = { id: c.id, name: c.name }; if (c.role) o.role = c.role; if (c.phone) o.phone = c.phone; return o; })) : "";
+  // "אולי כפול": מה שנשאר פתוח אצל שניהם, בלי הזוג עצמו
+  var sus = [], ids = {};
+  jsonList_(keep.dup_suspect).concat(jsonList_(other.dup_suspect)).forEach(function (d) { if (d && d.id && d.id !== keep.id && d.id !== other.id && !ids[d.id]) { ids[d.id] = 1; sus.push({ id: d.id, reason: String(d.reason || "") }); } });
+  out.dup_suspect = sus.length ? JSON.stringify(sus) : "";
+  var ok = jsonList_(keep.dup_ok);
+  jsonList_(other.dup_ok).forEach(function (x) { if (x !== keep.id && ok.indexOf(x) < 0) ok.push(x); });
+  if (ok.indexOf("=" + other.id) < 0) ok.push("=" + other.id); // "=" = אוחד לכאן (ייבוא חוזר ממלא את הכרטיס הזה, לא יוצר את השני מחדש)
+  out.dup_ok = ok.length ? JSON.stringify(ok) : "";
+  return out;
+}
+function dupDismiss_(me, aId, bId) {
+  var a = findRow_("leads", aId), b = findRow_("leads", bId);
+  if (!a || !b || aId === bId) throw err_("הליד לא נמצא");
+  var now = new Date().toISOString();
+  [[a, b], [b, a]].forEach(function (p) {
+    var x = p[0], y = p[1];
+    var sus = jsonList_(x.dup_suspect).filter(function (d) { return d && d.id !== y.id; });
+    var ok = jsonList_(x.dup_ok); if (ok.indexOf(y.id) < 0) ok.push(y.id);
+    writeRow_("leads", { id: x.id, dup_suspect: sus.length ? JSON.stringify(sus) : "", dup_ok: JSON.stringify(ok), row_rev: (Number(x.row_rev) || 0) + 1, updated_by: me.name });
+    writeRow_("activities", { id: Utilities.getUuid(), lead_id: x.id, kind: "note", text: "✓ לא כפול: חתונה אחרת מ\"" + String(y.name || "").slice(0, 80) + "\"", at: now, by: me.id });
+  });
+  return { ok: true };
+}
+var MERGE_CHILDREN = ["activities", "calendar_items", "payments", "expenses", "docs", "guests", "files", "tasks"];
+function mergeLeads_(me, keepId, otherId, role) {
+  if (!can_(me, "delete")) throw err_("איחוד לידים: צריך הרשאת מחיקה");
+  var keep = findRow_("leads", keepId), other = findRow_("leads", otherId);
+  if (!keep || !other || keepId === otherId) throw err_("הליד לא נמצא");
+  var pk = findRow_("event_plans", keepId), po = findRow_("event_plans", otherId);
+  if (pk && po) throw err_("לשני הלידים יש כרטיס אירוע. אי אפשר לאחד אוטומטית");
+  if (po) throw err_("מאחדים לתוך הליד שיש לו כרטיס אירוע");
+  var row = mergeLeadRows_(keep, other, role, function () { return Utilities.getUuid(); });
+  row.row_rev = (Number(keep.row_rev) || 0) + 1;
+  row.updated_by = me.name;
+  writeRow_("leads", row);
+  MERGE_CHILDREN.forEach(function (t) {
+    readTable_(t).forEach(function (r) { if (r.lead_id === otherId) { var u = { id: r.id, lead_id: keepId }; if (VERSIONED[t]) u.row_rev = (Number(r.row_rev) || 0) + 1; writeRow_(t, u); } });
+  });
+  // לידים אחרים שסימנו את השני כ"אולי כפול": עכשיו זה הכרטיס שנשאר
+  readTable_("leads").forEach(function (l) {
+    if (l.id === keepId || l.id === otherId) return;
+    var sus = jsonList_(l.dup_suspect), hit = false, out = [], seen = {};
+    sus.forEach(function (d) { var id = d && d.id === otherId ? (hit = true, keepId) : d && d.id; if (id && !seen[id]) { seen[id] = 1; out.push({ id: id, reason: String(d.reason || "") }); } });
+    if (hit) writeRow_("leads", { id: l.id, dup_suspect: out.length ? JSON.stringify(out) : "", row_rev: (Number(l.row_rev) || 0) + 1 });
+  });
+  deleteRow_("leads", otherId);
+  var who = [String(other.name || "").slice(0, 80), other.phone, role ? "(" + String(role).trim().slice(0, ROLE_MAX) + ")" : ""].filter(Boolean).join(" ");
+  writeRow_("activities", { id: Utilities.getUuid(), lead_id: keepId, kind: "note", text: "🔗 אוחד עם ליד כפול (אותה חתונה): " + who, at: new Date().toISOString(), by: me.id });
+  return { ok: true, id: keepId };
 }
 
 function setPin_(me, staffId, pin, oldPin, remember) {

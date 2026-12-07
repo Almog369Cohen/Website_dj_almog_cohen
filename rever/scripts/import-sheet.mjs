@@ -7,25 +7,32 @@
  *   כתיבה:
  *     REVER_DB_URL=postgres://... node --import tsx scripts/import-sheet.mjs leads.xlsx --apply
  *
+ *   SQL להרצה ב-Supabase (execute_sql, בחלקים של 200), בלי חיבור ישיר:
+ *     1. node --import tsx scripts/import-sheet.mjs --export-sql            → שאילתה שמוציאה את הלידים הקיימים כ-JSON
+ *     2. שומרים את התוצאה לקובץ existing.json
+ *     3. node --import tsx scripts/import-sheet.mjs leads.xlsx --sql --existing existing.json [--out dir]
+ *
  * - מזהה יציב: sheet:<hash של 9 ספרות הטלפון + תאריך הפניה הראשון>. הרצה שנייה לא יוצרת כפילויות.
- * - ליד שכבר קיים (לפי המזהה או לפי 9 הספרות האחרונות של הטלפון): רק שדות ריקים מתמלאים.
- *   שדה שנערך במערכת לא נדרס אף פעם.
- * - אותו טלפון בכמה שורות / בשתי הלשוניות = ליד אחד.
+ * - ליד שכבר קיים (לפי המזהה, או אותו טלפון + שם מתאים): רק שדות ריקים מתמלאים. שדה שנערך במערכת לא נדרס אף פעם.
+ * - חתונה = כמה אנשי קשר (כלה, חתן, הורים). אותו טלפון מאוחד רק אם השמות מתאימים ואין תאריך חתונה סותר;
+ *   אחרת: שני לידים שמסומנים "⚠️ אולי כפול". טלפונים שונים עם שם דומה: מסומנים, לא מאוחדים.
+ *   מה שסומן "חתונות שונות" במערכת לא מסומן שוב; ליד שאוחד במערכת לא נוצר מחדש.
  * - איזורים / סוג לוקיישן: פיצול לפי הרשימה הידועה (יש פסיקים בתוך הערכים), לא לפי פסיק.
  * - בלי כסף. בלי שליחת הודעות.
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { readXlsxSheets } from "../src/lib/xlsx.ts";
 import {
-  FB_FIELDS, LOCATION_TYPES, REGIONS, SHEET_FIELDS, DEFAULT_LEAD_STATUSES,
+  FB_FIELDS, LOCATION_TYPES, REGIONS, SHEET_FIELDS, DEFAULT_LEAD_STATUSES, QUESTIONNAIRE,
   normHeader, parseDay, parseInquiry, phoneKey, splitKnown, statusFromHandling,
-} from "../src/lib/leadSheet.ts";
+  dupList, okList, namesCompatible, maybeSameWedding, datesConflict, nameTokens,
+} from "../supabase/functions/_shared/leadSheet.ts"; // ישירות מהקוד המשותף (export * ב-src/lib לא עובד ב-ESM של node)
 
 export const IMPORT_BY = "ייבוא מהגיליון";
 /** עמודות שהסקריפט כותב (רשימה סגורה: שם עמודה לא מגיע מהקובץ) */
-export const COLS = [...new Set([...SHEET_FIELDS.map((f) => f.key), ...FB_FIELDS.map((f) => f.key), "status", "event_type"])];
+export const COLS = [...new Set([...SHEET_FIELDS.map((f) => f.key), ...FB_FIELDS.map((f) => f.key), "status", "event_type", "contacts"])];
 const LONG = new Set(["call_notes", "notes", "liked_locations", "attractions", "khalif_notes"]);
 const MULTI = { regions: REGIONS, location_types: LOCATION_TYPES };
 
@@ -75,9 +82,16 @@ export function parseBook(buf) {
 const empty = (v) => v === undefined || v === null || String(v).trim() === "";
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
+const isUrl = (v) => /^https?:\/\/\S+$/i.test(String(v ?? "").trim());
+const FILE_LABEL = "לינק לתיק אירוע";
+
 /**
- * מהשורות ללידים: איחוד לפי טלפון, ניקוי ערכים, חריגים.
+ * מהשורות ללידים.
  * members: [{id, name}] (בטיפול של = שם → מזהה עובד)
+ *
+ * איחוד: אותו טלפון + שמות מתאימים (אחד ריק / אחד בתוך השני / שם פרטי משותף) + בלי תאריך חתונה סותר = ליד אחד.
+ *   השורה המאוחרת קובעת בכל שדה; הערך הקודם נשמר בהיסטוריה של הליד. שם נוסף → אנשי קשר. הערות: כולן נשמרות.
+ * אחרת: לידים נפרדים שמסומנים "אולי כפול" (dup_suspect). טלפונים שונים עם שם דומה: מסומנים, לא מאוחדים.
  */
 export function planLeads(parsed, members = []) {
   const exceptions = [...parsed.exceptions];
@@ -97,6 +111,21 @@ export function planLeads(parsed, members = []) {
     x.phone = d.phone ?? "";
     if (!x.name) ex(r, "בלי שם");
     if (phoneKey(x.phone).length < 9) ex(r, x.phone ? `טלפון קצר: "${x.phone}"` : "בלי טלפון");
+    // עמודה F לפי סוג הערך בפועל: בשאלון "לינק לתיק אירוע", בפייסבוק "שאלון"
+    if (r.tab === "q" && !empty(d.event_file_url) && !isUrl(d.event_file_url)) {
+      const t = String(d.event_file_url).trim();
+      delete d.event_file_url;
+      let where = "בהערות";
+      if (DEFAULT_LEAD_STATUSES.includes(t) && empty(d.handling_status)) (d.handling_status = t), (where = "בסטאטוס טיפול");
+      else if (QUESTIONNAIRE.includes(t) && empty(d.questionnaire_status)) (d.questionnaire_status = t), (where = "בשאלון");
+      else d.notes = empty(d.notes) ? `${FILE_LABEL}: ${t}` : `${d.notes}\n${FILE_LABEL}: ${t}`;
+      ex(r, `"${FILE_LABEL}" עם טקסט ולא קישור (נשמר ${where})`);
+    }
+    if (r.tab === "fb" && isUrl(d.questionnaire_status)) {
+      if (empty(d.event_file_url)) d.event_file_url = String(d.questionnaire_status).trim();
+      ex(r, `"שאלון" עם קישור: נשמר ב"${FILE_LABEL}"`);
+      delete d.questionnaire_status;
+    }
     for (const k of ["email", "call_notes", "event_file_url", "preferred_date", "guests_text", "guest_list_status", "liked_locations", "attractions", "notes", "venue_closed", "venue", "venue_min", "fb_status", "questionnaire_status", "khalif_notes"]) {
       if (!empty(d[k])) x[k] = d[k];
     }
@@ -126,21 +155,38 @@ export function planLeads(parsed, members = []) {
     clean.push({ r, x });
   }
 
-  // איחוד: אותם 9 ספרות טלפון = ליד אחד. קודם "טופס שאלון", לפי תאריך הפניה
-  const groups = new Map();
-  const order = (a, b) => (a.r.tab === b.r.tab ? 0 : a.r.tab === "q" ? -1 : 1) || String(a.x.inquiry_at).localeCompare(String(b.x.inquiry_at)) || a.r.row - b.r.row;
+  // לפי הזמן: תאריך הפניה, ואז "טופס שאלון" לפני פייסבוק, ואז מספר השורה
+  const order = (a, b) => String(a.x.inquiry_at).localeCompare(String(b.x.inquiry_at)) || (a.r.tab === b.r.tab ? 0 : a.r.tab === "q" ? -1 : 1) || a.r.row - b.r.row;
+  /** אשכולות: לכל טלפון, שורות עם שם מתאים ובלי תאריך סותר */
+  const clusters = [];
+  const byPhone = new Map();
   for (const c of [...clean].sort(order)) {
     const pk = phoneKey(c.x.phone);
-    const key = pk.length >= 9 ? "p:" + pk : "n:" + c.x.name + "|" + c.x.inquiry_at + "|" + c.r.tab + c.r.row;
-    (groups.get(key) ?? groups.set(key, []).get(key)).push(c);
+    if (pk.length < 9) {
+      clusters.push({ pk: "", list: [c] });
+      continue;
+    }
+    const mine = byPhone.get(pk) ?? byPhone.set(pk, []).get(pk);
+    const hit = mine.find((cl) => cl.list.some((o) => namesCompatible(o.x.name, c.x.name)) && !cl.list.some((o) => datesConflict(o.x.event_date, c.x.event_date)));
+    if (hit) hit.list.push(c);
+    else {
+      const cl = { pk, list: [c] };
+      mine.push(cl);
+      clusters.push(cl);
+    }
   }
+
   const leads = [];
   let merged = 0;
-  for (const [key, list] of groups) {
-    const lead = { phone_key: key.startsWith("p:") ? key.slice(2) : "" };
-    const tabs = new Set(list.map((c) => c.r.tab));
+  for (const cl of clusters) {
+    const { list, pk } = cl;
+    const lead = { phone_key: pk };
+    const history = [];
+    const names = [];
     for (const { r, x } of list) {
+      if (x.name && !names.includes(x.name)) names.push(x.name);
       for (const [k, v] of Object.entries(x)) {
+        if (k === "name") continue;
         if (empty(v) || (Array.isArray(v) && !v.length)) continue;
         const cur = lead[k];
         if (empty(cur) || (Array.isArray(cur) && !cur.length)) lead[k] = v;
@@ -148,23 +194,76 @@ export function planLeads(parsed, members = []) {
         else if (String(cur) === String(v)) continue;
         else if (LONG.has(k)) lead[k] = `${cur}\n---\n${v}`; // שתי שורות עם הערות: שתיהן נשמרות
         else if (k === "inquiry_at") continue; // הראשון קובע
-        else ex(r, `טלפון כפול עם ערך אחר ב"${labelOf(k)}": "${v}" (נשאר "${cur}")`);
+        else {
+          history.push(`${labelOf(k)}: "${cur}" → "${v}" (${r.tabName} שורה ${r.row})`); // המאוחר קובע, הקודם נשמר בהיסטוריה
+          lead[k] = v;
+        }
       }
     }
     if (list.length > 1) merged += list.length - 1;
+    // השם הראשי: המלא ביותר (הכי הרבה מילים; בתיקו הראשון); שאר השמות → אנשי קשר (עם הטלפון)
+    const main = [...names].sort((a, b) => nameTokens(b).length - nameTokens(a).length || names.indexOf(a) - names.indexOf(b))[0] ?? "";
+    lead.name = main || "ללא שם";
+    lead.phone = list.map((c) => c.x.phone).filter(Boolean).at(-1) ?? "";
+    const others = names.filter((n) => n !== main);
+    if (others.length) lead.contacts = JSON.stringify(others.map((n, i) => ({ id: "imp" + sha(n + "|" + i).slice(0, 8), name: n.slice(0, 80), ...(lead.phone ? { phone: lead.phone } : {}) })));
+    const tabs = new Set(list.map((c) => c.r.tab));
     lead.source = tabs.has("q") ? "שאלון" : "פייסבוק";
     lead.event_type = "חתונה";
     lead.status = statusFromHandling(lead.handling_status);
-    lead.name = lead.name || "ללא שם";
-    lead.phone = lead.phone || "";
     const firstInq = list.map((c) => c.x.inquiry_at).filter(Boolean).sort()[0] ?? "";
     lead.inquiry_at = firstInq || lead.inquiry_at || "";
-    lead.id = "sheet:" + sha((lead.phone_key || "noph:" + lead.name) + "|" + firstInq);
     lead.rows = list.map((c) => `${c.r.tabName}:${c.r.row}`);
+    lead.history = history;
+    cl.firstInq = firstInq;
+    cl.lead = lead;
     leads.push(lead);
   }
-  const dupPhones = [...groups.values()].filter((l) => l.length > 1).length;
-  return { leads, exceptions, stats: { rows: parsed.rows.length, leads: leads.length, merged, dupPhones, tabs: parsed.tabs } };
+  // מזהים: האשכול הראשון של כל טלפון = המזהה הקודם (הרצות קודמות), השאר עם השם
+  for (const cl of clusters) {
+    const l = cl.lead;
+    const first = !cl.pk || byPhone.get(cl.pk)[0] === cl;
+    l.id = "sheet:" + sha((cl.pk || "noph:" + l.name) + "|" + cl.firstInq + (first ? "" : "|" + l.name));
+  }
+  // "אולי כפול": אותו טלפון בשני אשכולות; טלפונים שונים עם שם דומה
+  const pairs = [];
+  const pair = (a, b, reason) => pairs.push({ a: a.id, b: b.id, reason });
+  for (const list of byPhone.values()) {
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const A = list[i].lead, B = list[j].lead;
+        pair(A, B, datesConflict(A.event_date, B.event_date) && namesCompatible(A.name, B.name) ? "אותו טלפון, תאריך חתונה אחר" : "אותו טלפון, שם אחר");
+      }
+  }
+  for (const [a, b] of similarPairs(leads)) pair(a, b, "שם דומה, טלפון אחר");
+  for (const l of leads) {
+    const sus = pairs.filter((p) => p.a === l.id || p.b === l.id).map((p) => ({ id: p.a === l.id ? p.b : p.a, reason: p.reason }));
+    if (sus.length) l.dup_suspect = sus;
+  }
+  const dupPhones = [...byPhone.values()].filter((l) => l.length > 1 || l[0].list.length > 1).length;
+  return { leads, exceptions, pairs, stats: { rows: parsed.rows.length, leads: leads.length, merged, dupPhones, suspects: pairs.length, tabs: parsed.tabs } };
+}
+
+/** זוגות לידים עם טלפונים שונים ושם דומה (אינדקס לפי מילה, לא כל זוג מול כל זוג) */
+function similarPairs(leads, against = null) {
+  const idx = new Map();
+  const pool = against ?? leads;
+  for (const l of pool) for (const w of nameTokens(l.name)) (idx.get(w) ?? idx.set(w, []).get(w)).push(l);
+  const out = [], seen = new Set();
+  for (const a of leads) {
+    const cands = new Set(nameTokens(a.name).flatMap((w) => idx.get(w) ?? []));
+    for (const b of cands) {
+      if (a === b || a.id === b.id) continue;
+      const pa = a.phone_key ?? phoneKey(a.phone), pb = b.phone_key ?? phoneKey(b.phone);
+      if (pa && pb && pa === pb) continue;
+      const key = [a.id, b.id].sort().join("|");
+      if (seen.has(key)) continue;
+      if (!maybeSameWedding(a, b)) continue;
+      seen.add(key);
+      out.push([a, b]);
+    }
+  }
+  return out;
 }
 
 const labelOf = (k) => [...SHEET_FIELDS, ...FB_FIELDS].find((f) => f.key === k)?.label ?? k;
@@ -178,26 +277,44 @@ function createdAt(inq) {
   return new Date(+asUtc - h * 3600000).toISOString();
 }
 
+/** השאילתה שמוציאה את הלידים הקיימים (למצב --sql, דרך execute_sql) */
+export const EXPORT_SQL = `select coalesce(json_agg(t), '[]'::json) as leads from (select id, phone, name, dup_suspect, dup_ok, ${COLS.filter((c) => !["phone", "name"].includes(c)).map((c) => `"${c}"`).join(", ")} from leads) t;`;
+
 /**
- * השוואה מול מה שכבר במערכת. db.query(sql, params) → {rows} (pg Pool או pglite).
- * מחזיר מה ייכתב: חדשים, ושדות ריקים שיתמלאו בקיימים.
+ * השוואה מול מה שכבר במערכת. db.query(sql, params) → {rows} (pg Pool או pglite), או existing = מערך לידים (מצב --sql).
+ * מחזיר: חדשים, שדות ריקים שיתמלאו בקיימים, וסימוני "אולי כפול" לקיימים.
  */
-export async function diffWithDb(db, plan) {
-  const { rows: existing } = await db.query(`select id, phone, ${COLS.filter((c) => c !== "phone").map((c) => `"${c}"`).join(", ")} from leads`);
+export async function diffWithDb(db, plan, existingRows) {
+  const existing = existingRows ?? (await db.query(`select id, phone, name, dup_suspect, dup_ok, ${COLS.filter((c) => !["phone", "name"].includes(c)).map((c) => `"${c}"`).join(", ")} from leads`)).rows;
   const byId = new Map(existing.map((e) => [e.id, e]));
   const byPhone = new Map();
   for (const e of existing) {
     const pk = phoneKey(e.phone);
-    if (pk.length >= 9 && !byPhone.has(pk)) byPhone.set(pk, e);
+    if (pk.length >= 9) (byPhone.get(pk) ?? byPhone.set(pk, []).get(pk)).push(e);
   }
+  // אוחד במערכת: "=<מזהה>" ב-dup_ok של הכרטיס שנשאר
+  const mergedInto = new Map();
+  for (const e of existing) for (const x of okList(e.dup_ok)) if (x.startsWith("=")) mergedInto.set(x.slice(1), e);
+  // "חתונות שונות" שסומן במערכת (שני הכיוונים)
+  const resolved = new Set();
+  for (const e of existing) for (const x of okList(e.dup_ok)) if (!x.startsWith("=")) resolved.add([e.id, x].sort().join("|"));
+  const target = new Map(); // מזהה בתוכנית → מזהה במערכת
   const inserts = [], fills = [];
+  const newPairs = [];
   let same = 0;
   for (const l of plan.leads) {
-    const e = byId.get(l.id) ?? (l.phone_key ? byPhone.get(l.phone_key) : undefined);
+    let e = byId.get(l.id) ?? mergedInto.get(l.id);
+    if (!e && l.phone_key) {
+      const cands = byPhone.get(l.phone_key) ?? [];
+      e = cands.find((c) => namesCompatible(c.name, l.name) && !datesConflict(c.event_date, l.event_date));
+      if (!e) for (const c of cands) newPairs.push({ a: l.id, b: c.id, reason: "אותו טלפון, שם אחר" });
+    }
     if (!e) {
       inserts.push(l);
+      target.set(l.id, l.id);
       continue;
     }
+    target.set(l.id, e.id);
     const set = {};
     for (const c of COLS) {
       if (c === "status" || c === "event_type" || c === "source") continue; // לא משנים לוגיקה של ליד קיים
@@ -208,44 +325,103 @@ export async function diffWithDb(db, plan) {
     if (Object.keys(set).length) fills.push({ id: e.id, name: e.name ?? l.name, set });
     else same++;
   }
-  return { inserts, fills, same };
+  // חדשים מול קיימים: טלפון אחר, שם דומה
+  const exLeads = existing.map((e) => ({ ...e, phone_key: phoneKey(e.phone) }));
+  for (const [a, b] of similarPairs(inserts, exLeads)) newPairs.push({ a: a.id, b: b.id, reason: "שם דומה, טלפון אחר" });
+  // כל הזוגות, במזהים של המערכת, בלי מה שכבר סומן / נפתר
+  const all = new Map();
+  for (const p of [...plan.pairs, ...newPairs]) {
+    const a = target.get(p.a) ?? p.a, b = target.get(p.b) ?? p.b;
+    if (a === b) continue;
+    const key = [a, b].sort().join("|");
+    if (resolved.has(key) || all.has(key)) continue;
+    all.set(key, { a, b, reason: p.reason });
+  }
+  const sus = new Map(); // מזהה → [{id, reason}] חדשים
+  const known = (id) => new Set(dupList(byId.get(id)?.dup_suspect).map((d) => d.id));
+  for (const { a, b, reason } of all.values()) {
+    for (const [x, y] of [[a, b], [b, a]]) {
+      if (known(x).has(y)) continue;
+      (sus.get(x) ?? sus.set(x, []).get(x)).push({ id: y, reason });
+    }
+  }
+  for (const l of inserts) l.dup_suspect = sus.get(l.id) ?? [];
+  const flags = [...sus].filter(([id]) => byId.has(id)).map(([id, add]) => ({ id, add }));
+  return { inserts, fills, same, flags, suspects: all.size };
 }
 
-/** כתיבה: טרנזקציה אחת. חדשים = insert (+ "נקלט מהגיליון" בהיסטוריה); קיימים = רק שדות ריקים */
+const insertCols = ["id", ...COLS, "dup_suspect", "row_rev", "updated_by", "created_at"];
+const insertVals = (l) => [l.id, ...COLS.map((c) => toDb(c, l[c]) ?? (c === "phone" ? "" : null)), l.dup_suspect?.length ? JSON.stringify(l.dup_suspect) : null, 1, IMPORT_BY, createdAt(l.inquiry_at) ?? new Date().toISOString()];
+const histText = (l) => ("שינויים בגיליון (הערך הקודם):\n" + l.history.join("\n")).slice(0, 4000);
+
+/**
+ * כל הכתיבות כשאילתות עם פרמטרים: חדשים = insert (+ "נקלט מהגיליון" והיסטוריית השינויים); קיימים = רק שדות ריקים;
+ * "אולי כפול" לקיימים = הוספה לרשימה (בלי כפילויות). idempotent: אפשר להריץ שוב
+ */
+export function importStatements(diff) {
+  const out = [];
+  for (const l of diff.inserts) {
+    out.push([`insert into leads (${insertCols.map((c) => `"${c}"`).join(", ")}) values (${insertCols.map((_, i) => `$${i + 1}`).join(", ")}) on conflict (id) do nothing`, insertVals(l)]);
+    out.push([`insert into activities (id, lead_id, kind, text, at, by) values ($1, $2, 'created', $3, now(), $4) on conflict (id) do nothing`, ["imp-" + l.id.slice(6), l.id, "נקלט מהגיליון של רבר", IMPORT_BY]]);
+    if (l.history?.length) out.push([`insert into activities (id, lead_id, kind, text, at, by) values ($1, $2, 'note', $3, now(), $4) on conflict (id) do nothing`, ["imph-" + l.id.slice(6), l.id, histText(l), IMPORT_BY]]);
+  }
+  for (const f of diff.fills) {
+    const cols = Object.keys(f.set).filter((c) => COLS.includes(c));
+    if (!cols.length) continue;
+    // רק אם עדיין ריק (מישהו אולי מילא בינתיים)
+    const sets = cols.map((c, i) => `"${c}" = case when coalesce("${c}"::text, '') = '' then $${i + 2} else "${c}" end`).join(", ");
+    out.push([`update leads set ${sets}, row_rev = coalesce(row_rev, 0) + 1, updated_by = $${cols.length + 2} where id = $1`, [f.id, ...cols.map((c) => f.set[c]), IMPORT_BY]]);
+  }
+  for (const g of diff.flags) {
+    // הוספה לרשימה הקיימת, רק מזהים שעוד לא בה
+    out.push([
+      `update leads set dup_suspect = (select coalesce(jsonb_agg(x), '[]'::jsonb)::text from (select x from jsonb_array_elements(case when coalesce(dup_suspect, '') ~ '^\\s*\\[' then dup_suspect::jsonb else '[]'::jsonb end) x union all select y from jsonb_array_elements($2::jsonb) y where not exists (select 1 from jsonb_array_elements(case when coalesce(dup_suspect, '') ~ '^\\s*\\[' then dup_suspect::jsonb else '[]'::jsonb end) z where z->>'id' = y->>'id')) q), row_rev = coalesce(row_rev, 0) + 1 where id = $1`,
+      [g.id, JSON.stringify(g.add)],
+    ]);
+  }
+  return out;
+}
+
+/** כתיבה: טרנזקציה אחת */
 export async function applyImport(db, diff) {
   await db.query("begin");
   try {
-    for (const l of diff.inserts) {
-      const cols = ["id", ...COLS, "row_rev", "updated_by", "created_at"];
-      const vals = [l.id, ...COLS.map((c) => toDb(c, l[c]) ?? (c === "phone" ? "" : null)), 1, IMPORT_BY, createdAt(l.inquiry_at) ?? new Date().toISOString()];
-      await db.query(`insert into leads (${cols.map((c) => `"${c}"`).join(", ")}) values (${cols.map((_, i) => `$${i + 1}`).join(", ")}) on conflict (id) do nothing`, vals);
-      await db.query(`insert into activities (id, lead_id, kind, text, at, by) values ($1, $2, 'created', $3, now(), $4) on conflict (id) do nothing`, ["imp-" + l.id.slice(6), l.id, "נקלט מהגיליון של רבר", IMPORT_BY]);
-    }
-    for (const f of diff.fills) {
-      const cols = Object.keys(f.set).filter((c) => COLS.includes(c));
-      if (!cols.length) continue;
-      // רק אם עדיין ריק (מישהו אולי מילא בינתיים)
-      const sets = cols.map((c, i) => `"${c}" = case when coalesce("${c}"::text, '') = '' then $${i + 2} else "${c}" end`).join(", ");
-      await db.query(`update leads set ${sets}, row_rev = coalesce(row_rev, 0) + 1, updated_by = $${cols.length + 2} where id = $1`, [f.id, ...cols.map((c) => f.set[c]), IMPORT_BY]);
-    }
+    for (const [sql, params] of importStatements(diff)) await db.query(sql, params);
     await db.query("commit");
   } catch (e) {
     await db.query("rollback");
     throw e;
   }
-  return { inserted: diff.inserts.length, filled: diff.fills.length };
+  return { inserted: diff.inserts.length, filled: diff.fills.length, flagged: diff.flags.length };
 }
 
-/** דוח קצר בעברית */
+/** ערך כ-SQL literal (בלי פרמטרים, להרצה ב-execute_sql) */
+const lit = (v) => (v === null || v === undefined ? "null" : typeof v === "number" ? String(v) : "'" + String(v).replace(/'/g, "''") + "'");
+export function inlineSql(sql, params) {
+  return sql.replace(/\$(\d+)(?!\d)/g, (_, i) => lit(params[Number(i) - 1]));
+}
+/** --sql: אותן כתיבות כמו applyImport, בחלקים של 200 לידים (כל חלק בטרנזקציה) */
+export function sqlBatches(diff, size = 200) {
+  const groups = [];
+  const take = (part) => importStatements(part).map(([q, p]) => inlineSql(q, p) + ";");
+  for (let i = 0; i < diff.inserts.length; i += size) groups.push(take({ inserts: diff.inserts.slice(i, i + size), fills: [], flags: [] }));
+  for (let i = 0; i < diff.fills.length; i += size) groups.push(take({ inserts: [], fills: diff.fills.slice(i, i + size), flags: [] }));
+  for (let i = 0; i < diff.flags.length; i += size) groups.push(take({ inserts: [], fills: [], flags: diff.flags.slice(i, i + size) }));
+  return groups.map((g, i) => `-- חלק ${i + 1}/${groups.length}\nbegin;\n${g.join("\n")}\ncommit;\n`);
+}
+
+/** דוח קצר בעברית (בלי שמות) */
 export function report(plan, diff, applied) {
   const s = plan.stats;
   const lines = [
     `לשוניות: ${s.tabs.map((t) => `${t.name} (${t.rows} שורות)`).join(", ")}`,
-    `שורות: ${s.rows} → לידים: ${s.leads} (אוחדו ${s.merged} שורות של ${s.dupPhones} טלפונים כפולים)`,
+    `שורות: ${s.rows} → לידים: ${s.leads}`,
+    `איחוד בטוח (אותו טלפון + שם מתאים): ${s.merged} שורות`,
+    `"אולי כפול" בקובץ (לא אוחדו, לבדיקה במערכת): ${s.suspects} זוגות`,
   ];
-  if (diff) lines.push(`במערכת: ${diff.inserts.length} חדשים, ${diff.fills.length} קיימים שיקבלו שדות ריקים, ${diff.same} בלי שינוי`);
-  if (applied) lines.push(`נכתב: ${applied.inserted} חדשים, ${applied.filled} עודכנו (רק שדות ריקים)`);
-  else lines.push("בדיקה בלבד: שום דבר לא נכתב. להרצה אמיתית: --apply");
+  if (diff) lines.push(`במערכת: ${diff.inserts.length} חדשים, ${diff.fills.length} קיימים שיקבלו שדות ריקים, ${diff.same} בלי שינוי, ${diff.suspects} זוגות "אולי כפול" חדשים`);
+  if (applied) lines.push(`נכתב: ${applied.inserted} חדשים, ${applied.filled} עודכנו (רק שדות ריקים), ${applied.flagged} קיימים סומנו "אולי כפול"`);
+  else if (!diff?.sql) lines.push("בדיקה בלבד: שום דבר לא נכתב. להרצה אמיתית: --apply");
   lines.push(`חריגים: ${plan.exceptions.length}`);
   for (const e of plan.exceptions.slice(0, 200)) lines.push(`  · ${e.tab} שורה ${e.row}: ${e.what}`);
   if (plan.exceptions.length > 200) lines.push(`  … ועוד ${plan.exceptions.length - 200}`);
@@ -254,13 +430,41 @@ export function report(plan, diff, applied) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const file = args.find((a) => !a.startsWith("--"));
+  const opt = (k) => {
+    const i = args.indexOf(k);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  if (args.includes("--export-sql")) return console.log(EXPORT_SQL);
+  const valued = new Set([opt("--existing"), opt("--out")].filter(Boolean));
+  const file = args.find((a) => !a.startsWith("--") && !valued.has(a));
   const apply = args.includes("--apply");
   if (!file) {
-    console.error("שימוש: node --import tsx scripts/import-sheet.mjs <file.xlsx> [--apply]   (REVER_DB_URL לבדיקה מול המערכת)");
+    console.error("שימוש: node --import tsx scripts/import-sheet.mjs <file.xlsx> [--apply]   (REVER_DB_URL לבדיקה מול המערכת)\n       ... <file.xlsx> --sql --existing existing.json [--out dir]   (SQL להרצה ב-Supabase)\n       ... --export-sql   (השאילתה שמוציאה את הלידים הקיימים)");
     process.exit(2);
   }
   const parsed = parseBook(readFileSync(file));
+  if (args.includes("--sql")) {
+    const exFile = opt("--existing");
+    let existing = [];
+    if (exFile) {
+      const j = JSON.parse(readFileSync(exFile, "utf8"));
+      existing = Array.isArray(j) ? (j[0]?.leads ?? j) : (j.leads ?? []);
+      if (!Array.isArray(existing)) throw new Error("existing.json: מצפה למערך לידים (התוצאה של --export-sql)");
+    } else console.error("⚠ בלי --existing: ההשוואה היא מול מערכת ריקה. כדאי להריץ קודם --export-sql");
+    const plan = planLeads(parsed, []);
+    const diff = await diffWithDb(null, plan, existing);
+    const batches = sqlBatches(diff);
+    const out = opt("--out");
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      batches.forEach((b, i) => writeFileSync(`${out}/import-${String(i + 1).padStart(3, "0")}.sql`, b));
+      console.error(report(plan, { ...diff, sql: true }) + `\nSQL: ${batches.length} קבצים ב-${out}`);
+    } else {
+      console.log(batches.join("\n"));
+      console.error(report(plan, { ...diff, sql: true }));
+    }
+    return;
+  }
   const url = process.env.REVER_DB_URL;
   if (!url) {
     const plan = planLeads(parsed, []);

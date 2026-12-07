@@ -39,6 +39,8 @@ interface Store {
   saveTasks(planId: string, tasks: ClientTask[], dismissed: string[]): Promise<void>;
   /** מוזמנים באצווה אחת. שגיאה עוברת למסך (לא נבלעת), והנתונים נטענים מחדש בכל מקרה */
   saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }): Promise<void>;
+  /** "אולי כפול" (undefined = לא זמין בשרת הזה). שגיאה עוברת למסך */
+  leadDup?: (op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) => Promise<void>;
   log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
   setStatus(lead: Lead, status: LeadStatus): Promise<void>;
   updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
@@ -488,6 +490,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [load, me?.name],
   );
+  const leadDupFn = useCallback(
+    async (op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) => {
+      pending.current++;
+      writeSeq.current++;
+      try {
+        await repoRef.current!.leadDup!(op, input, { id: me?.id ?? "", name: me?.name ?? "" });
+      } finally {
+        pending.current--;
+        await load();
+      }
+    },
+    [load, me?.id, me?.name],
+  );
   const can = useCallback((perm: Perm) => memberCan(me, perm), [me]);
 
   const log = useCallback(
@@ -530,6 +545,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       remove,
       saveTasks,
       saveGuests,
+      leadDup: repoRef.current?.leadDup ? leadDupFn : undefined,
       log,
       setStatus,
       updateLead,
@@ -577,7 +593,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, log, setStatus, updateLead, toast, toastMsg, me, can, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, log, setStatus, updateLead, toast, toastMsg, me, can, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

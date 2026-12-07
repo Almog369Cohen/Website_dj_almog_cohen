@@ -20,12 +20,17 @@ const phone = (i: number) => `050-${String(1000000 + i).slice(-7)}`;
 const STAT = ["פולו אפ", "נקבעה פגישה", "אירוע נסגר", "לא רלוונטי", "נשלח תיק אירוע ללקוח", ""];
 const day = (i: number) => String((i % 27) + 1).padStart(2, "0");
 // שני פורמטים: "YYYY-MM-DD HH:MM" ו-ISO עם Z (12:30Z בחורף = 14:30 בישראל)
+// שמות סינתטיים שונים לכל i (אותיות בלבד, כמו שמות אמיתיים): "גאית וגאון"
+const L = "אבגדהזחטיכלמנסעפצקרשת";
+const nm = (i: number) => L[i % 21] + L[Math.floor(i / 21) % 21];
+const bride = (i: number) => `${nm(i)}ית`;
+const couple = (i: number) => `${bride(i)} ו${nm(i)}ון`;
 const inq = (i: number) => (i % 2 ? `2025-01-${day(i)}T12:30:00.000Z` : `2025-01-${day(i)} 14:30`);
 
 function qRow(i: number, dup = false) {
   return [
     dup ? `2025-02-${day(i)} 10:00` : inq(i),
-    `זוג בדיקה ${i}`,
+    couple(i),
     STAT[i % STAT.length],
     i % 3 === 0 ? "ליאל" : i % 3 === 1 ? "גל" : "",
     dup ? `שיחה שנייה ${i}` : `שיחה ראשונה ${i}`,
@@ -53,7 +58,7 @@ const fbRows = [
   FB_HEAD,
   ...Array.from({ length: 20 }, (_, k) => {
     const i = k < 6 ? 10 + k : 100 + k; // 6 טלפונים שכבר בשאלון + 14 חדשים
-    return [`פייסבוק ${i}`, phone(i), "", `2025-03-0${(k % 9) + 1} 09:00`, k % 2 ? "בוצעה שיחה" : "אין מענה", "נשלח טופס שאלון", k === 0 ? "הערה של כליף" : ""];
+    return [k < 6 ? bride(i) : couple(i), phone(i), "", `2025-03-0${(k % 9) + 1} 09:00`, k % 2 ? "בוצעה שיחה" : "אין מענה", "נשלח טופס שאלון", k === 0 ? "הערה של כליף" : ""];
   }),
 ];
 const xlsx = writeXlsxBook([
@@ -91,7 +96,8 @@ const members = [
     assert.equal(l12.source, "שאלון");
     assert.equal(l12.fb_status, "אין מענה");
     assert.equal(l12.questionnaire_status, "נשלח טופס שאלון");
-    assert.equal(l12.name, "זוג בדיקה 12"); // השם מהשאלון לא נדרס
+    assert.equal(l12.name, couple(12)); // השם המלא נשאר הראשי
+    assert.deepEqual(JSON.parse(String(l12.contacts)).map((c: { name: string; phone: string }) => [c.name, c.phone]), [[bride(12), phone(12)]]); // השם החלקי → איש קשר
     assert.equal(byPhone(110)!.source, "פייסבוק");
     assert.equal(byPhone(10)!.khalif_notes, "הערה של כליף");
   });
@@ -121,7 +127,7 @@ const members = [
   const db = await freshPg();
   await db.query("insert into members (id, name) values ('m-liel', 'ליאל'), ('m-gal', 'גל כהן')");
   // ליד שנוצר ידנית במערכת עם טלפון שמופיע בגיליון: לא נוצר כפול, רק שדות ריקים מתמלאים
-  await db.query("insert into leads (id, name, phone, status, call_notes) values ('manual-1', 'ידני', '0501000020', 'talk', 'כתבו במערכת')");
+  await db.query("insert into leads (id, name, phone, status, call_notes) values ('manual-1', $1, '0501000020', 'talk', 'כתבו במערכת')", [bride(20)]);
 
   await ok("הרצה ראשונה: dry-run לא כותב, --apply כותב 63 חדשים + ממלא את הידני", async () => {
     const d1 = await diffWithDb(db, plan);
@@ -129,10 +135,10 @@ const members = [
     assert.equal(d1.fills.length, 1);
     assert.equal(((await db.query("select count(*)::int c from leads")).rows[0] as { c: number }).c, 1); // dry-run: כלום
     const r = await applyImport(db, d1);
-    assert.deepEqual(r, { inserted: 63, filled: 1 });
+    assert.deepEqual(r, { inserted: 63, filled: 1, flagged: 0 });
     assert.equal(((await db.query("select count(*)::int c from leads")).rows[0] as { c: number }).c, 64);
     const m = (await db.query("select * from leads where id = 'manual-1'")).rows[0] as Record<string, unknown>;
-    assert.equal(m.name, "ידני"); // לא נדרס
+    assert.equal(m.name, bride(20)); // לא נדרס
     assert.equal(m.call_notes, "כתבו במערכת");
     assert.equal(m.guests_text, "מעל 600"); // היה ריק: התמלא
     const l1 = (await db.query("select * from leads where id = $1", [byPhone(1)!.id])).rows[0] as Record<string, unknown>;
@@ -164,7 +170,10 @@ const members = [
 
   await ok("דוח בעברית: ספירות + חריגים, ובלי --apply כתוב שלא נכתב כלום", async () => {
     const txt = report(plan, await diffWithDb(db, plan));
-    assert.match(txt, /שורות: 80 → לידים: 64 \(אוחדו 16 שורות של 16 טלפונים כפולים\)/);
+    assert.match(txt, /שורות: 80 → לידים: 64/);
+    assert.match(txt, /איחוד בטוח \(אותו טלפון \+ שם מתאים\): 16 שורות/);
+    assert.match(txt, /"אולי כפול" בקובץ \(לא אוחדו, לבדיקה במערכת\): 0 זוגות/);
+    assert.ok(!txt.includes(couple(3)) && !txt.includes(bride(12))); // בלי שמות
     assert.match(txt, /בדיקה בלבד/);
     assert.match(txt, /חריגים: \d+/);
   });

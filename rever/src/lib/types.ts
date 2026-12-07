@@ -42,6 +42,8 @@ export interface Lead {
   assigned_to?: string; // העובד שמטפל בליד
   lost_reason?: string; // למה לא סגרנו
   contacts?: string; // JSON: Contact[] (חתן, כלה, הורים…). הטלפון הראשי נשאר ב-phone
+  dup_suspect?: string; // JSON: [{id, reason}] לידים שאולי אותה חתונה (מהייבוא). נקבע בשרת בלבד
+  dup_ok?: string; // JSON: [id] שסומנו "חתונות שונות" (לא מסמנים שוב)
   money_items?: string; // JSON: MoneyItem[] — הסכומים שרבר מציגים ללקוח (שירות, ספק, מחיר)
   money_plan?: string; // JSON: MoneyPay[] — תוכנית תשלומים + רישום מה שולם (לא סליקה)
   created_at: string;

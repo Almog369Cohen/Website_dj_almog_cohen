@@ -835,4 +835,52 @@ if (!EDGE) ok("מסלול הזוג: קישור לא קיים לא תופס את 
   assert.ok(call({ action: "portal_view", session: s }).view); // צפייה נספרת בנפרד
   delete ctx.CacheService;
 });
+ok("אולי כפול: רק השרת קובע את הסימון; 'לאחד' עם הרשאת מחיקה (אנשי קשר, הערות, היסטוריה עוברים); 'חתונות שונות' נשמר לתמיד", () => {
+  const L = (id, x) => ({ id, phone: "", event_type: "חתונה", source: "שאלון", status: "new", created_at: "2026-01-0" + id.slice(-1) + "T10:00:00.000Z", row_rev: 1, ...x });
+  ctx.writeRow_("leads", L("D1", { name: "שירה ועידו", phone: "050-1111111", notes: "מהשאלון", regions: JSON.stringify(["צפון"]), dup_suspect: JSON.stringify([{ id: "D2", reason: "שם דומה" }]) }));
+  ctx.writeRow_("leads", L("D2", { name: "שירה כהן", phone: "050-2222222", notes: "מפייסבוק", regions: JSON.stringify(["ירושלים"]), event_date: "2027-06-01", dup_suspect: JSON.stringify([{ id: "D1", reason: "שם דומה" }, { id: "D3", reason: "x" }]) }));
+  ctx.writeRow_("leads", L("D3", { name: "שירה ונדב", dup_suspect: JSON.stringify([{ id: "D2", reason: "x" }]) }));
+  ctx.writeRow_("leads", L("D4", { name: "דנה", phone: "050-4444444", dup_suspect: JSON.stringify([{ id: "D5", reason: "אותו טלפון, שם אחר" }]) }));
+  ctx.writeRow_("leads", L("D5", { name: "משפחה אחרת", phone: "050-4444444", dup_suspect: JSON.stringify([{ id: "D4", reason: "אותו טלפון, שם אחר" }]) }));
+  ctx.writeRow_("activities", { id: "act-d2", lead_id: "D2", kind: "note", text: "שיחה ראשונה", at: "2026-01-02T10:00:00.000Z" });
+  call({ action: "upsert", token: gal, table: "members", row: { id: "noa", name: "נועה", role: "team", active: true } });
+  call({ action: "set_pin", token: gal, staff_id: "noa", pin: "5151" });
+  const sapirT = call({ action: "login", staff_id: "noa", pin: "5151" }).token; // עובדת בלי הרשאת מחיקה
+  // שמירה רגילה לא מוחקת / מוסיפה סימון
+  const d1 = call({ action: "load", token: gal }).db.leads.find((l) => l.id === "D1");
+  const up = call({ action: "upsert", token: sapirT, table: "leads", row: { ...d1, dup_suspect: "", dup_ok: JSON.stringify(["D9"]), notes: "מהשאלון!" }, base: d1 });
+  assert.ok(up.ok, JSON.stringify(up));
+  let r1 = ctx.readTable_("leads").find((l) => l.id === "D1");
+  assert.deepEqual([JSON.parse(r1.dup_suspect).map((d) => d.id), r1.dup_ok ?? "", r1.notes], [["D2"], "", "מהשאלון!"]);
+  // לאחד: בלי הרשאת מחיקה = לא
+  assert.match(call({ action: "lead_merge", token: sapirT, keep: "D1", other: "D2", role: "הכלה" }).error, /הרשאת מחיקה/);
+  assert.ok(call({ action: "lead_merge", token: gal, keep: "D1", other: "D2", role: "הכלה" }).ok);
+  const leads = ctx.readTable_("leads");
+  assert.ok(!leads.some((l) => l.id === "D2"));
+  r1 = leads.find((l) => l.id === "D1");
+  const contacts = JSON.parse(r1.contacts);
+  assert.deepEqual(contacts.map((c) => [c.name, c.phone, c.role]), [["שירה כהן", "050-2222222", "הכלה"]]);
+  assert.equal(r1.notes, "מהשאלון!\n---\nמפייסבוק");
+  assert.deepEqual(JSON.parse(r1.regions), ["צפון", "ירושלים"]);
+  assert.equal(r1.event_date, "2027-06-01");
+  assert.equal(r1.created_at, "2026-01-01T10:00:00.000Z");
+  assert.deepEqual(JSON.parse(r1.dup_suspect).map((d) => d.id), ["D3"]);
+  assert.deepEqual(JSON.parse(r1.dup_ok), ["=D2"]); // ייבוא חוזר: D2 = הכרטיס הזה
+  assert.deepEqual(JSON.parse(leads.find((l) => l.id === "D3").dup_suspect).map((d) => d.id), ["D1"]); // מצביע לכרטיס שנשאר
+  const acts = ctx.readTable_("activities");
+  assert.equal(acts.find((a) => a.id === "act-d2").lead_id, "D1");
+  assert.ok(acts.some((a) => a.lead_id === "D1" && /אוחד עם ליד כפול.*שירה כהן 050-2222222 \(הכלה\)/.test(a.text)));
+  // חתונות שונות: כל עובד; שני הצדדים; נשמר ב-dup_ok
+  assert.ok(call({ action: "lead_dup_dismiss", token: sapirT, a: "D4", b: "D5" }).ok);
+  for (const [x, y] of [["D4", "D5"], ["D5", "D4"]]) {
+    const l = ctx.readTable_("leads").find((q) => q.id === x);
+    assert.deepEqual([l.dup_suspect ?? "", JSON.parse(l.dup_ok)], ["", [y]]);
+  }
+  // שני לידים עם כרטיס אירוע: לא מאחדים; כרטיס אירוע רק לשני: מאחדים לתוכו
+  ctx.writeRow_("event_plans", { id: "D3" });
+  assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D3" }).error, /מאחדים לתוך/);
+  ctx.writeRow_("event_plans", { id: "D1" });
+  assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D3" }).error, /לשני הלידים/);
+  assert.match(call({ action: "lead_merge", token: gal, keep: "D1", other: "D1" }).error, /לא נמצא/);
+});
 console.log(`\nכל ${n} בדיקות השרת ${EDGE ? "ב-Supabase Edge (Code.gs)" : "בגוגל שיטס"} עברו`);
