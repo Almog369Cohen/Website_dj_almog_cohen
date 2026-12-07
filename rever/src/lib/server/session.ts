@@ -90,3 +90,5 @@ export function checkPin(pin: string, stored?: string | null) {
 }
 
 export const validPin = (pin: unknown): pin is string => typeof pin === "string" && /^\d{4,8}$/.test(pin);
+/** קוד חדש: 6-8 ספרות (קוד ישן בן 4 ממשיך לעבוד בכניסה). חייב להתאים ל-validNewPin_ ב-Code.gs */
+export const validNewPin = (pin: unknown): pin is string => typeof pin === "string" && /^\d{6,8}$/.test(pin);

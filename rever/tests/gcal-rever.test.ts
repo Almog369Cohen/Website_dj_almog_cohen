@@ -60,7 +60,7 @@ const FAMILY = "family@group.calendar.google.com", HOLI = "holidays@group.v.cale
   const untouched = () => {
     for (const c of [FAMILY, HOLI, BDAY]) assert.deepEqual(G.touched(c), [], "נגעו ביומן " + c);
   };
-  const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+  const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
 
   // מה שכבר רשום בגוגל לפני החיבור
   const P = "primary";

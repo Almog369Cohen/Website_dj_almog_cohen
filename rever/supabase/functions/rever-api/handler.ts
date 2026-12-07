@@ -31,9 +31,10 @@ export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/, /^https
 export const DEV_ORIGINS = [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
 /** מגבלת קצב לכניסות (ב-Apps Script זה CacheService; כאן מונה ב-Postgres, rever_hit). לכל IP ובסך הכל, לדקה */
-export const RATE: Record<string, { ip: number; all: number }> = {
-  login: { ip: 30, all: 1000 },
-  portal_login: { ip: 30, all: 1000 },
+export const RATE: Record<string, { ip: number; all?: number }> = {
+  // כניסות: רק לפי IP. מונה כללי לכל הכתובות היה מאפשר לתוקף אחד לחסום את כל המשרד
+  login: { ip: 30 },
+  portal_login: { ip: 30 },
   setup_first: { ip: 10, all: 100 },
   set_pin: { ip: 30, all: 300 },
   admin_mode_unlock: { ip: 30, all: 300 },
@@ -41,6 +42,10 @@ export const RATE: Record<string, { ip: number; all: number }> = {
   any: { ip: 600, all: 20000 },
 };
 export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
+/** טעויות קוד מאותה רשת ב-10 דקות, ואז רק ממכשיר מוכר */
+export const IP_PIN_FAILS = 20;
+/** פעולות בלי הזדהות: מגבלת הקצב שלהן נחסמת כשהמונה לא זמין */
+const UNAUTH_ACTIONS = ["login", "portal_login", "setup_first", "staff"];
 
 export function corsHeaders(origin: string | null, dev = false): Record<string, string> {
   const h: Record<string, string> = { Vary: "Origin" };
@@ -359,19 +364,35 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const xff = (h("x-forwarded-for") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     return (h("cf-connecting-ip") || h("x-real-ip") || xff[xff.length - 1] || "?").slice(0, 64);
   };
-  /** false = חרגו מהמגבלה. תקלה במונה = מאפשרים (ונרשם ביומן), כדי שהמערכת לא תיחסם בגלל המונה */
-  async function allowed(action: string, ip: string, limit: { ip: number; all: number }) {
+  /**
+   * false = חרגו מהמגבלה. תקלה במונה: בפעולות בלי הזדהות (כניסה / הגדרה ראשונה / רשימת הצוות) = נחסם (fail-closed);
+   * בשאר = מאפשרים (ונרשם ביומן), כדי שהעבודה לא תיעצר בגלל המונה
+   */
+  async function allowed(action: string, ip: string, limit: { ip: number; all?: number }, failClosed = false) {
     const minute = Math.floor(Date.now() / 60000);
     try {
       const [a, b] = await Promise.all([
         db.rpc("rever_hit", { p_key: `${action}:ip:${ip}:${minute}`, p_limit: limit.ip }),
-        db.rpc("rever_hit", { p_key: `${action}:all:${minute}`, p_limit: limit.all }),
+        limit.all ? db.rpc("rever_hit", { p_key: `${action}:all:${minute}`, p_limit: limit.all }) : Promise.resolve({ data: true, error: null }),
       ]);
       if (a.error || b.error) throw a.error ?? b.error;
       return a.data !== false && b.data !== false;
     } catch (e) {
+      if (failClosed) throw e; // בלי מונה: "תקלה זמנית" (לא ממשיכים בלי מגבלה)
       log(e);
       return true;
+    }
+  }
+  /** טעויות קוד מאותה רשת (10 דקות): מעל IP_PIN_FAILS הכניסה מותרת רק ממכשיר מוכר (Code.gs, ip_blocked) */
+  const pinFailKey = (ip: string) => `pinfail:${ip}:${Math.floor(Date.now() / 600000)}`;
+  async function ipBlocked(ip: string) {
+    try {
+      const { data, error } = await db.rpc("rever_peek", { p_key: pinFailKey(ip) });
+      if (error) throw error;
+      return Number(data) >= IP_PIN_FAILS;
+    } catch (e) {
+      log(e);
+      return true; // fail-closed: בלי מונה, רק מכשיר מוכר
     }
   }
 
@@ -390,8 +411,15 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       // מגבלת קצב לפני טעינת הנתונים: לכל IP על כל בקשה, ומגבלה צמודה יותר לכניסות ולהחלפת קוד
       const ip = clientIp(req), action = String(parsed?.action ?? "");
       // קריאה פנימית מ-rever-mcp (באותו תהליך, עם מגבלת קצב משלו לכל מפתח): בלי המונה לפי IP
-      if (!opts.internal && !(await allowed("any", ip, RATE.any))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
-      if (!opts.internal && RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action]))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      const unauth = UNAUTH_ACTIONS.includes(action) || !parsed?.token;
+      if (!opts.internal && !(await allowed("any", ip, RATE.any, unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      if (!opts.internal && RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action], unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      // כניסת עובד: האם מהרשת הזו היו יותר מדי טעויות (הדפדפן לא קובע את זה)
+      let reqBody = body;
+      if (parsed && action === "login") {
+        parsed.ip_blocked = opts.internal ? false : await ipBlocked(ip);
+        reqBody = JSON.stringify(parsed);
+      }
       if (parsed && /^ai_key/.test(action)) return json(JSON.stringify(await aiKeyAction(parsed, action)));
       if (parsed && action === "patch") return json(JSON.stringify(await patchAction(parsed)));
       if (parsed && action === "load_card") return json(JSON.stringify(await loadCardAction(parsed)));
@@ -403,7 +431,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         const [tables, config] = await Promise.all([loadTables(), loadConfig()]);
         store = { tables, config };
         if (parsed && FILE_ACTIONS.includes(action)) return json(JSON.stringify(await fileAction(parsed, store)));
-        r = rt.post(store, body);
+        r = rt.post(store, reqBody);
         try {
           await persist(db, r.changes, TABLE_ORDER);
           break;
@@ -419,6 +447,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       for (const c of r.changes) if (c.table === "guests" && c.values?.lead_id) touched.push(String(c.values.lead_id));
       if (parsed && action === "guests_save") touched.push(String(parsed.lead_id ?? ""));
       const okBody = !/"error"/.test(r.body.slice(0, 20));
+      // כניסה שנכשלה (קוד שגוי / עובד לא קיים / בהשהיה): נספרת לרשת
+      if (action === "login" && !okBody && /קוד שגוי|לא נמצא|יותר מדי ניסיונות/.test(r.body) && !opts.internal) await db.rpc("rever_hit", { p_key: pinFailKey(ip), p_limit: 1e9 }).then((x: { error: unknown }) => x.error && log(x.error), log);
       if (touched.length && okBody) ping(store.config, touched.filter(Boolean), { by: null });
       // שמירה של עובד: נקישה לערוץ המשרד (שמות הטבלאות בלבד), כדי שרשימות פתוחות אצל אחרים יתרעננו
       if (okBody && STAFF_WRITES.includes(action)) pingOffice(store.config, r.changes.map((c) => c.table));

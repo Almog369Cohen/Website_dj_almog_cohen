@@ -22,6 +22,8 @@ export interface Deps {
   b64(bytes: number[] | string, urlSafe: boolean): string;
   unb64(s: string, urlSafe: boolean): number[];
   utf8(bytes: number[]): string;
+  /** PBKDF2-SHA256 (סינכרוני) → base64. בלי = Code.gs נשאר עם הגיבוב הישן (גוגל שיטס) */
+  pbkdf2?(password: string, salt: string, iterations: number): string;
 }
 
 /** עמודות שנכתבות ב"השווה והחלף": אם מישהו אחר שינה אותן בינתיים, השמירה נכשלת ולא דורסת */
@@ -86,6 +88,7 @@ export function createRuntime(source: string, deps: Deps) {
       computeDigest: (_alg: unknown, s: string) => deps.sha256(s),
       DigestAlgorithm: { SHA_256: "SHA_256" },
       formatDate: (d: Date) => d.toISOString().slice(0, 10),
+      ...(deps.pbkdf2 ? { pbkdf2Sha256: (pw: string, salt: string, n: number) => deps.pbkdf2!(pw, salt, n) } : {}),
     },
   };
 

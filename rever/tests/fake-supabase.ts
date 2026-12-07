@@ -28,6 +28,7 @@ export function fakeSupabase(tables: Record<string, Row[]> = {}, opts0: { unorde
     hits,
     /** rever_hit: מונה לכל מפתח, כמו הפונקציה במיגרציה */
     rpc: async (fn: string, args: { p_key: string; p_limit: number }) => {
+      if (fn === "rever_peek") return { data: hits.get(args.p_key) ?? 0, error: null };
       if (fn !== "rever_hit") return { data: null, error: { message: "unknown rpc" } };
       const n = (hits.get(args.p_key) ?? 0) + 1;
       hits.set(args.p_key, n);

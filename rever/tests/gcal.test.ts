@@ -50,10 +50,10 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
     assert.deepEqual(G.touched(BDAY), [], "נגעו בימי ההולדת");
   };
 
-  const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+  const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
   assert.ok((await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } })).ok);
-  assert.ok((await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" })).ok);
-  const arad = (await post({ action: "login", staff_id: "arad", pin: "3333" })).token;
+  assert.ok((await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" })).ok);
+  const arad = (await post({ action: "login", staff_id: "arad", pin: "333333" })).token;
   // ביומנים בגוגל לפני החיבור: גם באישי ובימי ההולדת (שלא יסונכרנו)
   G.human.create("primary", { summary: "רופא שיניים (אישי)", start: { dateTime: "2026-12-09T10:00:00Z" }, end: { dateTime: "2026-12-09T11:00:00Z" } });
   G.human.create(BDAY, { summary: "יום הולדת לדנה", start: { date: "2026-12-14" }, end: { date: "2026-12-15" } });

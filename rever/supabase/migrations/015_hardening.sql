@@ -15,3 +15,8 @@ revoke all on tombstones from anon, authenticated;
 
 -- "התנתקות מכל המכשירים": גרסת התחברות לכל עובד (כל אסימון נושא אותה; העלאה = כולם מנותקים)
 alter table members add column if not exists tok_ver integer not null default 0;
+
+-- מונה בלי להעלות (טעויות קוד מאותה רשת)
+create or replace function rever_peek(p_key text) returns integer
+language sql security invoker set search_path = public as $$ select coalesce((select n from rate_hits where key = p_key), 0) $$;
+revoke all on function rever_peek(text) from public, anon, authenticated;

@@ -223,6 +223,7 @@ export interface Member {
   can_vault?: boolean; // כספת
   active: boolean;
   has_pin?: boolean; // מגיע מהשרת: האם הוגדר קוד
+  handle?: string; // מגיע מהשרת: הידית ללינק האישי (?u=), במקום המזהה
   pin?: string; // מצב דמו בלבד
   created_at?: string;
 }

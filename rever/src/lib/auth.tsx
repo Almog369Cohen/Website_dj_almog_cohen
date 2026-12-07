@@ -188,6 +188,22 @@ type Staff = Pick<Member, "id" | "name" | "has_pin">;
 
 /** העובד שהמכשיר זוכר ("זכור את המכשיר הזה"): נפתח ישר מסך הקוד שלו. "זה לא אני" / "התנתקות" מוחקים */
 const DEVICE_KEY = "rever-device-staff";
+/** מכשיר מוכר: אסימון מהשרת אחרי "זכור", לכל עובד. עוקף את ההשהיה אחרי טעויות של אחרים (עדיין צריך את הקוד) */
+const DEVICE_TOKEN_KEY = "rever-device-token:";
+export const deviceToken = {
+  get: (handle: string): string | null => {
+    try {
+      return localStorage.getItem(DEVICE_TOKEN_KEY + handle);
+    } catch {
+      return null;
+    }
+  },
+  set: (handle: string, t: string | null | undefined) => {
+    try {
+      if (t) localStorage.setItem(DEVICE_TOKEN_KEY + handle, t);
+    } catch {}
+  },
+};
 export const deviceStaff = {
   get: (): string | null => {
     try {
@@ -278,10 +294,12 @@ function StaffPicker({
         throw new Error("קוד שגוי");
       }
       if (sheets) {
-        const r = await sheetsCall<{ token: string }>("login", { staff_id: sel.id, pin: code, remember });
+        // sel.id = הידית מהשרת (לא המזהה); המזהה האמיתי חוזר אחרי כניסה
+        const r = await sheetsCall<{ token: string; id?: string; device?: string }>("login", { staff_id: sel.id, pin: code, remember, device: deviceToken.get(sel.id) ?? undefined });
         sheetsToken.set(r.token);
         deviceStaff.set(remember ? sel.id : null);
-        return onDone(sel.id);
+        deviceToken.set(sel.id, r.device);
+        return onDone(r.id ?? sel.id);
       }
       const r = await fetch("/api/session", {
         method: "POST",
@@ -341,7 +359,7 @@ function StaffPicker({
           <h3>הגדרה ראשונה</h3>
           <p className="muted">יוצרים את המנהל הראשון עם קוד מאסטר. אחר כך מוסיפים את שאר הצוות בהגדרות.</p>
           <input className="search" style={{ width: "100%" }} placeholder="שם (למשל: גל)" value={name} onChange={(e) => setName(e.target.value)} required />
-          <input className="search" style={{ width: "100%" }} placeholder="קוד מאסטר (4-8 ספרות)" inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} required minLength={4} maxLength={8} />
+          <input className="search" style={{ width: "100%" }} placeholder="קוד מאסטר (6-8 ספרות)" inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} required minLength={demo ? 4 : 6} maxLength={8} />
           {err && <div className="banner err">{err}</div>}
           <button className="btn pri" style={{ width: "100%" }}>יצירה וכניסה</button>
         </form>

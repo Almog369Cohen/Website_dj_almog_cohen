@@ -68,17 +68,17 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
   const { db, log } = fakeDb(pg);
 
   await ok("התקנה ראשונה: מאסטר נוצר דרך ה-Edge, הקוד נשמר מוצפן, ונכנסים איתו", async () => {
-    const r = await request(pg, config, { action: "setup_first", name: "גל", pin: "1111" }, db);
+    const r = await request(pg, config, { action: "setup_first", name: "גל", pin: "111111" }, db);
     assert.ok(r.res.token, JSON.stringify(r.res));
     assert.equal(pg.members.length, 1);
     assert.ok(pg.members[0].pin_hash && !String(pg.members[0].pin_hash).includes("1111"));
-    const again = await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "1111" }, db);
+    const again = await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "111111" }, db);
     assert.ok(again.res.token);
   });
 
   let token = "";
   await ok("שמירה: רק העמודות שהשתנו נכתבות (שאר הכרטיס לא נוגע)", async () => {
-    token = (await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "1111" }, db)).res.token;
+    token = (await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "111111" }, db)).res.token;
     await request(pg, config, { action: "upsert", token, table: "leads", row: { id: "L1", name: "דנה ויובל", phone: "050", status: "won", event_type: "חתונה", source: "אתר", created_at: "2026-01-01" } }, db);
     await request(pg, config, { action: "upsert", token, table: "event_plans", row: { id: "L1", requests: "ישן", notes: "ישן", internal_notes: "סודי" } }, db);
     log.length = 0;
@@ -102,7 +102,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.deepEqual(JSON.parse(String(pg.event_plans[0].timeline)).map((x: { id: string }) => x.id).sort(), ["a", "b"]);
     // כניסה (last_login) = עדכון של עמודה אחת בעובד, לא של כל השורה
     log.length = 0;
-    await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "1111" }, db);
+    await request(pg, config, { action: "login", staff_id: pg.members[0].id, pin: "111111" }, db);
     const m = log.filter((x) => x.table === "members");
     assert.ok(m.length === 1 && !("pin_hash" in m[0].values!) && !("name" in m[0].values!), JSON.stringify(m));
   });
@@ -173,7 +173,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     });
     const handle = makeHandler(db2, CODE, () => {});
     const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
-    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
     await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
     await post({ action: "upsert", token: gal, table: "event_plans", row: { id: "L1", timeline: JSON.stringify([{ id: "a", time: "", title: "א" }]) }, base: { id: "L1" } });
     const seen = { ...fake.tables.event_plans[0] };
@@ -212,8 +212,8 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
   await ok("כניסת עובד: ניסיונות שגויים במקביל לא נבלעים (השווה-והחלף על המונה)", async () => {
     const id = pg.members[0].id as string;
     const store: Store = { tables: rt.normalize(pg), config };
-    const a = rt.post(store, JSON.stringify({ action: "login", staff_id: id, pin: "0000" }));
-    const b = rt.post(store, JSON.stringify({ action: "login", staff_id: id, pin: "0000" }));
+    const a = rt.post(store, JSON.stringify({ action: "login", staff_id: id, pin: "000000" }));
+    const b = rt.post(store, JSON.stringify({ action: "login", staff_id: id, pin: "000000" }));
     await persist(db, a.changes, rt.tables());
     await assert.rejects(persist(db, b.changes, rt.tables()), CasConflict);
     assert.equal(pg.members[0].failed_attempts, 1);
@@ -239,7 +239,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
     const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
-    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
     await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
     const many = (n: number, p = "g") => Array.from({ length: n }, (_, i) => ({ id: p + i, name: "אורח " + i }));
     fake.ops.length = 0;
@@ -288,7 +288,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.equal(r.headers.get("access-control-allow-origin"), "https://almog369cohen.github.io");
     assert.deepEqual([j.setup, j.staff.length], [true, 0]);
     assert.equal(fake.tables.app_config.length, 1);
-    const setup = (await post({ action: "setup_first", name: "גל", pin: "1111" })).j;
+    const setup = (await post({ action: "setup_first", name: "גל", pin: "111111" })).j;
     assert.ok(setup.token);
     const load = (await post({ action: "load", token: setup.token })).j;
     assert.equal(load.db.members[0].name, "גל");
@@ -322,7 +322,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const fake = fakeSupabase({}, { unordered: true });
     const handle = makeHandler(fake, CODE, () => {});
     const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
-    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
     // 2500 לידים: 3 דפים. בלי ORDER BY דף שני יכול לחזור על שורות מהראשון ולדלג על אחרות
     fake.tables.leads = Array.from({ length: 2500 }, (_, i) => ({ id: "L" + String(i).padStart(5, "0"), name: "ליד " + i, phone: "050", status: "new", event_type: "חתונה", source: "x", created_at: "2026-01-01" }));
     const target = fake.tables.leads[1700];
@@ -348,17 +348,17 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
     const post = async (body: object, ip = "1.1.1.1") => (await handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": ip }, body: JSON.stringify(body) }))).json();
-    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
     await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
-    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" });
+    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" });
     // סבב אחד: 200 שגויים + הנכון בסוף, במקביל. בלי הגנה: הנכון עובר (המונה 0 → אין כתיבה → אין השווה-והחלף)
     const batch = (good: string, i: number) => Promise.all([...Array.from({ length: 200 }, (_, k) => post({ action: "login", staff_id: "arad", pin: String(4000 + k) }, "10.0." + i + "." + (k % 250))), post({ action: "login", staff_id: "arad", pin: good }, "10.9.9." + i)]);
-    const r1 = await batch("3333", 1);
+    const r1 = await batch("333333", 1);
     assert.equal(r1.filter((x) => x.token).length, 0, "הקוד הנכון עבר בסבב מקבילי");
     assert.ok(r1.filter((x) => x.code !== "conflict").length <= 2, "יותר מניסיון אחד נבדק מאותו מצב");
     // 5 סבבים של ניחושים = ננעל; אחרי זה גם הקוד הנכון במקביל לא עובר
-    for (let i = 2; i < 12; i++) await batch("0000", i);
-    const after = await batch("3333", 20);
+    for (let i = 2; i < 12; i++) await batch("000000", i);
+    const after = await batch("333333", 20);
     assert.equal(after.filter((x) => x.token).length, 0, "עקיפת נעילה");
     assert.ok(after.some((x) => /ננעל|יותר מדי/.test(String(x.error))), JSON.stringify(after.slice(-1)));
     // הזוג: אותו דבר על portal_fails
@@ -370,15 +370,16 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     for (let i = 2; i < 8; i++) await cb("000000", i);
     assert.equal((await cb("482913", 30)).filter((x) => x.session).length, 0, "הזוג: עקיפת נעילה");
     // שימוש רגיל: כניסה אחת (אחרי שהנעילה פגה) עובדת
-    // מגבלת קצב: אחרי אלפי ניסיונות בדקה, גם הכניסה הבאה נחסמת עד הדקה הבאה
-    assert.match((await post({ action: "login", staff_id: "arad", pin: "3333" }, "3.3.3.3")).error, /יותר מדי בקשות/);
+    // אחרי אלפי ניסיונות: החשבון בהשהיה (לא מונה כללי שחוסם את כל המשרד; רשת אחרת / עובד אחר ממשיכים)
+    assert.match((await post({ action: "login", staff_id: "arad", pin: "333333" }, "3.3.3.3")).error, /יותר מדי ניסיונות/);
+    assert.ok((await post({ action: "login", staff_id: Object.values(fake.tables.members).find((m) => m.name === "גל")!.id as string, pin: "111111" }, "3.3.3.4")).token);
     fake.hits.clear(); // דקה חדשה
     // לכל IP: 30 בדקה
     const sameIp = await Promise.all(Array.from({ length: 31 }, () => post({ action: "portal_login", portal_token: "tok_nonexistentnonexistent123", code: "111111" }, "4.4.4.4")));
     assert.equal(sameIp.filter((x) => /יותר מדי בקשות/.test(String(x.error))).length, 1);
     fake.hits.clear();
     fake.tables.members.find((m) => m.id === "arad")!.locked_until = null;
-    const last = await post({ action: "login", staff_id: "arad", pin: "3333" }, "2.2.2.2");
+    const last = await post({ action: "login", staff_id: "arad", pin: "333333" }, "2.2.2.2");
     assert.ok(last.token, JSON.stringify(last));
   });
 
@@ -386,24 +387,24 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
     const post = async (body: object, ip = "5.5.5.5") => (await handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": ip }, body: JSON.stringify(body) }))).json();
-    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
     await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
-    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" });
-    const stolen = (await post({ action: "login", staff_id: "arad", pin: "3333" })).token;
+    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" });
+    const stolen = (await post({ action: "login", staff_id: "arad", pin: "333333" })).token;
     const arad = () => fake.tables.members.find((m) => m.id === "arad")!;
     // בטור: 4 ניחושים שגויים נספרים
-    for (let i = 0; i < 4; i++) assert.match((await post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "9999", old_pin: String(1000 + i) }, "6.6.6." + i)).error, /הנוכחי שגוי|ננעל/);
+    for (let i = 0; i < 4; i++) assert.match((await post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "999999", old_pin: String(1000 + i) }, "6.6.6." + i)).error, /הנוכחי שגוי|ננעל/);
     assert.equal(arad().failed_attempts, 4, "ניחושים שגויים לא נספרו");
     // במקביל: 200 ניחושים + הנכון. אף אחד לא מחליף, והחשבון ננעל
-    const r = await Promise.all([...Array.from({ length: 200 }, (_, k) => post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "9999", old_pin: String(2000 + k) }, "7.7." + Math.floor(k / 20) + "." + k)), post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "9999", old_pin: "3333" }, "7.9.9.9")]);
+    const r = await Promise.all([...Array.from({ length: 200 }, (_, k) => post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "999999", old_pin: String(2000 + k) }, "7.7." + Math.floor(k / 20) + "." + k)), post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "999999", old_pin: "333333" }, "7.9.9.9")]);
     assert.equal(r.filter((x) => x.ok).length, 0, "הקוד הוחלף בסבב מקבילי");
     assert.ok(arad().locked_until && new Date(String(arad().locked_until)) > new Date(), "לא ננעל");
-    assert.match((await post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "9999", old_pin: "3333" }, "8.8.8.8")).error, /יותר מדי ניסיונות/);
-    assert.ok((await post({ action: "login", staff_id: "arad", pin: "3333" }, "8.8.8.9")).error, "הכניסה לא ננעלה גם היא");
+    assert.match((await post({ action: "set_pin", token: stolen, staff_id: "arad", pin: "999999", old_pin: "333333" }, "8.8.8.8")).error, /יותר מדי ניסיונות/);
+    assert.ok((await post({ action: "login", staff_id: "arad", pin: "333333" }, "8.8.8.9")).error, "הכניסה לא ננעלה גם היא");
     // מגבלת קצב גם על set_pin
     fake.hits.clear();
     arad().locked_until = null; arad().failed_attempts = 0;
-    const burst = await Promise.all(Array.from({ length: 31 }, () => post({ action: "set_pin", token: "x", staff_id: "arad", pin: "9999", old_pin: "1" }, "9.9.9.9")));
+    const burst = await Promise.all(Array.from({ length: 31 }, () => post({ action: "set_pin", token: "x", staff_id: "arad", pin: "999999", old_pin: "1" }, "9.9.9.9")));
     assert.ok(burst.some((x) => /יותר מדי בקשות/.test(String(x.error))), "אין מגבלת קצב על set_pin");
   });
 
@@ -412,7 +413,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     let loads = 0;
     const db = { from: () => { loads++; throw new Error("db"); }, rpc: async () => ({ data: false, error: null }) };
     const h = makeHandler(db, CODE, () => {});
-    const r = await (await h(new Request("https://x/f", { method: "POST", body: JSON.stringify({ action: "login", staff_id: "a", pin: "1111" }) }))).json();
+    const r = await (await h(new Request("https://x/f", { method: "POST", body: JSON.stringify({ action: "login", staff_id: "a", pin: "111111" }) }))).json();
     assert.match(r.error, /יותר מדי בקשות/);
     assert.equal(loads, 0, "הנתונים נטענו לפני מגבלת הקצב");
     const any = await (await h(new Request("https://x/f", { method: "POST", body: JSON.stringify({ action: "load", token: "x" }) }))).json();
@@ -428,14 +429,38 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.equal(res2.filter((x) => /יותר מדי בקשות/.test(String(x.error))).length, 1);
   });
 
+  await ok("טעויות קוד מאותה רשת: אחרי 20 ב-10 דקות, מהרשת הזו רק ממכשיר מוכר; רשת אחרת לא נפגעת; הדפדפן לא יכול לסמן את עצמו כ'לא חסום'", async () => {
+    const fake = fakeSupabase();
+    const handle = makeHandler(fake, CODE, () => {});
+    const from = (ip: string) => async (body: object) => (await handle(new Request("https://x/f", { method: "POST", headers: { "cf-connecting-ip": ip }, body: JSON.stringify(body) }))).json();
+    const a = from("7.7.7.7"), b = from("8.8.8.8");
+    const gal = (await a({ action: "setup_first", name: "גל", pin: "111111" })).token;
+    await a({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
+    await a({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" });
+    const dev = (await b({ action: "login", staff_id: "arad", pin: "333333", remember: true })).device;
+    assert.ok(dev);
+    // 20 טעויות מאותה רשת, על שני עובדים (לא נועל אף חשבון בעצמו מעבר להשהיה)
+    for (let i = 0; i < 20; i++) await a({ action: "login", staff_id: i % 2 ? "arad" : "nobody", pin: "000000" });
+    fake.tables.members.forEach((m) => ((m.locked_until = ""), (m.failed_attempts = 0))); // רק החסימה לפי רשת נשארת
+    assert.match((await a({ action: "login", staff_id: "arad", pin: "333333", ip_blocked: false })).error, /מהרשת הזו/);
+    assert.ok((await a({ action: "login", staff_id: "arad", pin: "333333", device: dev })).token); // מכשיר מוכר
+    assert.ok((await b({ action: "login", staff_id: "arad", pin: "333333" })).token); // רשת אחרת
+    // הגדרה ראשונה / רשימה: המונה לא זמין = נחסם (fail-closed); פעולה של עובד מחובר: ממשיכה
+    const broken = fakeSupabase();
+    broken.rpc = async () => ({ data: null, error: { message: "down" } });
+    const h2 = makeHandler(broken, CODE, () => {});
+    const down = await h2(new Request("https://x/f", { method: "POST", body: JSON.stringify({ action: "staff" }) }));
+    assert.deepEqual([down.status, (await down.json()).code], [500, "net"]);
+  });
+
   await ok("קבצים: עובד תפעול מעלה ומוריד; בלי אסימון / אסימון של זוג = נדחה; נתיב מזויף נדחה; מחיקה מוחקת גם מ-Storage", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
     const post = async (body: object) => (await handle(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
-    const gal = (await post({ action: "setup_first", name: "גל", pin: "1111" })).token;
+    const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
     await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true, can_prices: true } });
-    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "3333" });
-    const arad = (await post({ action: "login", staff_id: "arad", pin: "3333" })).token;
+    await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" });
+    const arad = (await post({ action: "login", staff_id: "arad", pin: "333333" })).token;
     await post({ action: "upsert", token: gal, table: "leads", row: { id: "L1", name: "דנה ויובל", phone: "050", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
     await post({ action: "upsert", token: gal, table: "event_plans", row: { id: "L1", portal_token: "tok_fffffffffffffffffffffffffffffff", portal_enabled: true, portal_code: "482913", portal_code_ver: 1 } });
     // העלאה: ה-bucket נוצר בפעם הראשונה; הנתיב תחת האירוע, בלי השם העברי
@@ -466,8 +491,8 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok((await post({ action: "upsert", token: arad, table: "files", row: { id: "F4", lead_id: "L1", kind: "quote", name: "הצעה", url: "https://drive.google.com/x" } })).ok);
     // חוזה / הצעה / קבלה: רק עם הרשאת מחירים (העלאה, שמירה, הורדה, רשימה, מחיקה); "אחר": כל עובד
     await post({ action: "upsert", token: gal, table: "members", row: { id: "noa", name: "נועה", role: "team", active: true } });
-    await post({ action: "set_pin", token: gal, staff_id: "noa", pin: "5151" });
-    const noa = (await post({ action: "login", staff_id: "noa", pin: "5151" })).token;
+    await post({ action: "set_pin", token: gal, staff_id: "noa", pin: "515151" });
+    const noa = (await post({ action: "login", staff_id: "noa", pin: "515151" })).token;
     assert.match((await post({ action: "file_upload_url", token: noa, lead_id: "L1", name: "c.pdf", size: 10, kind: "contract" })).error, /הרשאת מחירים/);
     assert.match((await post({ action: "file_upload_url", token: noa, lead_id: "L1", name: "r.pdf", size: 10, kind: "receipt" })).error, /הרשאת מחירים/);
     const upN = await post({ action: "file_upload_url", token: noa, lead_id: "L1", name: "pic.jpg", size: 10, kind: "other" });

@@ -43,7 +43,7 @@ const db = {
     { id: "d2", lead_id: "L3", type: "invoice", number: "INV-SECRET", amount: 1, date: "2026-10-03", status: "draft" },
   ],
   settings: [{ id: "main", business_name: "רבר הפקות", owner_name: "גל", whatsapp_mode: "link", vat_rate: 18, make_webhook_url: "https://hook.secret", contact_phone: "050-0000000" }],
-  members: [{ id: "m-gal", name: "גל כהן", role: "admin", can_prices: true, can_finance: true, can_delete: true, can_templates: true, active: true, pin: "1111" }],
+  members: [{ id: "m-gal", name: "גל כהן", role: "admin", can_prices: true, can_finance: true, can_delete: true, can_templates: true, active: true, pin: "111111" }],
 } as unknown as Pick<DB, "payments" | "docs" | "settings" | "members">;
 
 let n = 0;
