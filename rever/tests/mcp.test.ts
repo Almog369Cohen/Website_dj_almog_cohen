@@ -165,14 +165,15 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
     pings.length = 0;
     const r = (await tool("add_task", { title: "לשלוח לו\"ז לזוג", lead_id: "L1", assignee: "גל", due: day(1) })).structuredContent;
     assert.ok(r.ok);
-    const t = (await q("select * from tasks"))[0];
+    // L1 הוא אירוע נסגר עם תאריך עתידי: יש לו גם משימות מהתבנית (מיגרציה 023), בלי אחראי
+    const t = (await q("select * from tasks where template_id is null"))[0];
     assert.deepEqual([t.title, t.lead_id, t.assignee, t.status, t.created_by], ['לשלוח לו"ז לזוג', "L1", (await q("select id from members where name = 'גל'"))[0].id, "open", "liel"]);
     assert.ok(pings.some((p) => p.topic.startsWith("office:") && p.payload.tables?.includes("tasks")));
-    const list = (await tool("list_tasks", { lead_id: "L1" })).structuredContent;
+    const list = (await tool("list_tasks", { lead_id: "L1", assignee: "גל" })).structuredContent;
     assert.deepEqual([list.count, list.tasks[0].assignee, list.tasks[0].lead_name], [1, "גל", "דנה ויוסי"]);
     assert.ok((await tool("complete_task", { id: t.id })).structuredContent.ok);
-    assert.equal((await q("select status from tasks"))[0].status, "done");
-    assert.equal((await tool("list_tasks")).structuredContent.count, 0);
+    assert.equal((await q("select status from tasks where id = $1", [t.id]))[0].status, "done");
+    assert.equal((await tool("list_tasks", { assignee: "גל" })).structuredContent.count, 0);
   });
 
   await ok("add_timeline_row + add_note + create_lead: נשמר, מסומן (AI), ונקישה לכרטיס", async () => {

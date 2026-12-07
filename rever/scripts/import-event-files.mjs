@@ -434,20 +434,81 @@ export function readDir(dir) {
     });
 }
 
+/* ───────── --derive-template: תבנית משימות מהגאנטים של כל הקבצים ───────── */
+/**
+ * לכל שם משימה (מנורמל): בכמה קבצים הופיעה, וחציון (תאריך החתונה − תאריך היעד) בימים.
+ * תאריך החתונה: מהליד המקושר (existing), אחרת מהתאריך בשם הקובץ (--names). קובץ בלי תאריך לא נספר.
+ * בפלט רק שמות משימות ומספרים: משימה שמופיעה בפחות מ-minFiles קבצים (ברירת מחדל 2) לא נכנסת,
+ * וגם לא משימה שיש בה מילה משם של זוג / קובץ, טלפון או מייל (פרטי לקוח).
+ */
+export function deriveTemplate(files, existing = normExisting({}), opts = {}) {
+  const names = opts.names ?? {}, minFiles = opts.minFiles ?? 2;
+  const dateByFile = new Map();
+  for (const l of existing.leads) {
+    const id = driveId(l.event_file_url);
+    if (id && l.event_date && !dateByFile.has(id)) dateByFile.set(id, String(l.event_date).slice(0, 10));
+  }
+  const private_ = new Set();
+  for (const t of [...Object.values(names), ...existing.leads.map((l) => l.name)]) for (const w of nameTokens(nameFromTitle(t))) if (w.length >= 2) private_.add(w);
+  const day = (d) => Date.parse(String(d).slice(0, 10) + "T00:00:00Z") / 864e5;
+  const groups = new Map();
+  let withDate = 0, items = 0;
+  for (const { fileId, parsed } of files) {
+    const wd = dateByFile.get(fileId) ?? dateFromTitle(names[fileId]);
+    if (!wd) continue;
+    withDate++;
+    const seenHere = new Set();
+    for (const t of parsed.gantt ?? []) {
+      if (!t.due || !t.label) continue;
+      const key = norm(t.label);
+      if (!key || seenHere.has(key)) continue;
+      seenHere.add(key);
+      items++;
+      const g = groups.get(key) ?? { labels: new Map(), days: [] };
+      g.labels.set(t.label, (g.labels.get(t.label) ?? 0) + 1);
+      g.days.push(Math.round(day(wd) - day(t.due)));
+      groups.set(key, g);
+    }
+  }
+  const median = (a) => {
+    const s = [...a].sort((x, y) => x - y), m = s.length >> 1;
+    return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2);
+  };
+  const personal = (label) => /\d{6,}|@|https?:/.test(label) || nameTokens(label).some((w) => private_.has(w));
+  const rows = [...groups.entries()]
+    .map(([key, g]) => ({ key, label: [...g.labels.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0], files: g.days.length, days_before: median(g.days) }))
+    .filter((r) => r.files >= minFiles && !personal(r.label))
+    .sort((a, b) => b.days_before - a.days_before || b.files - a.files);
+  const template = rows.map((r) => ({ id: "d_" + sha("tpl:" + r.key).slice(0, 8), label: r.label.slice(0, 200), days_before: Math.max(-365, Math.min(730, r.days_before)) }));
+  const lines = [
+    `תבנית משימות מהגאנטים: ${files.length} קבצים, ${withDate} עם תאריך חתונה, ${items} משימות עם תאריך יעד`,
+    `${template.length} משימות שמופיעות ב-${minFiles} קבצים ומעלה:`,
+    ...rows.map((r) => `  ${String(r.files).padStart(3)} קבצים · ${String(r.days_before).padStart(4)} ימים לפני · ${r.label}`),
+  ];
+  return { template, counts: rows.map((r) => ({ label: r.label, files: r.files, days_before: r.days_before })), report: lines.join("\n") };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
   if (args.includes("--export-sql")) return console.log(EXPORT_SQL);
-  const valued = new Set(["--existing", "--names", "--past", "--out", "--batch"].map(opt).filter(Boolean));
+  const valued = new Set(["--existing", "--names", "--past", "--out", "--batch", "--min-files"].map(opt).filter(Boolean));
   const dir = args.find((a) => !a.startsWith("--") && !valued.has(a));
   if (!dir) {
-    console.error("שימוש: node --import tsx scripts/import-event-files.mjs <dir> [--existing existing.json] [--names names.json] [--past past.txt] [--catalog] [--sql [--out dir] [--batch 20] | --apply]\n       ... --export-sql");
+    console.error("שימוש: node --import tsx scripts/import-event-files.mjs <dir> [--existing existing.json] [--names names.json] [--past past.txt] [--catalog] [--sql [--out dir] [--batch 20] | --apply]\n       ... --export-sql\n       ... <dir> --derive-template [--names names.json] [--existing existing.json] [--min-files 2] > template.json");
     process.exit(2);
   }
   const files = readDir(dir);
   const names = opt("--names") ? JSON.parse(readFileSync(opt("--names"), "utf8")) : {};
   const past = new Set(opt("--past") ? readFileSync(opt("--past"), "utf8").split(/[\s,]+/).filter(Boolean) : []);
   const o = { names, past, catalog: args.includes("--catalog") };
+  if (args.includes("--derive-template")) {
+    const existing = opt("--existing") ? normExisting(JSON.parse(readFileSync(opt("--existing"), "utf8"))) : normExisting({});
+    const d = deriveTemplate(files, existing, { names, minFiles: Number(opt("--min-files")) || 2 });
+    console.error(d.report);
+    console.log(JSON.stringify(d.template, null, 2)); // מדביקים בהגדרות → תבנית משימות (או שומרים לקובץ עם >)
+    return;
+  }
   const url = process.env.REVER_DB_URL;
   if (url && !args.includes("--sql")) {
     const { default: pg } = await import("pg");

@@ -7,6 +7,7 @@ import { onServer, sheetsUrl, supabase } from "@/lib/repo";
 import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
 import { LeadStatusesSettings } from "@/components/LeadSheet";
+import { TaskTemplateSettings } from "@/components/TaskTemplate";
 import { AiKeysSettings } from "@/components/AiKeys";
 import { LogoutAll } from "@/components/LogoutAll";
 import { GcalSettings } from "@/components/Gcal";
@@ -36,6 +37,7 @@ export default function SettingsPage() {
       <Team />
       {me?.role === "admin" && <LabelsSettings />}
       {me?.role === "admin" && <LeadStatusesSettings />}
+      {me?.role === "admin" && <TaskTemplateSettings />}
       <AiKeysSettings />
       <GcalSettings />
       <LogoutAll />

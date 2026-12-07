@@ -20,6 +20,7 @@ const NEWC = "newc@group.calendar.google.com", PROD = "prod@group.calendar.googl
 
 (async () => {
   const pg = await freshPg();
+  await pg.exec("update settings set task_template = '[]'"); // בלי משימות אוטומטיות לאירועים (023): הבדיקות כאן סופרות אירועים ביומן
   const q = async (sql: string, p: unknown[] = []) => (await pg.query<R>(sql, p)).rows;
   const count = async (sql: string) => Number((await q(sql))[0].c);
 

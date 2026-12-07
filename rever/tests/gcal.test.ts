@@ -20,6 +20,7 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
 
 (async () => {
   const pg = await freshPg();
+  await pg.exec("update settings set task_template = '[]'"); // בלי משימות אוטומטיות לאירועים (023): הבדיקות כאן סופרות אירועים ביומן
   const G = makeGoogleMock();
   const pings: { topic: string; payload: R }[] = [];
   const realtime = { url: "https://rt.test", anonKey: "anon", broadcast: async (topic: string, _e: string, payload: R) => void pings.push({ topic, payload }) };

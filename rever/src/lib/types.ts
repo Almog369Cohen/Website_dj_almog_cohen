@@ -195,6 +195,7 @@ export interface Settings {
   contact_phone?: string; // טלפון לפניות לקוחות (בקישור ללקוח)
   calendar_cats?: string; // JSON: CalendarCat[] (src/lib/agenda.ts). קטגוריות צבע ביומן
   labels?: string; // JSON: טקסטים ערוכים (src/lib/labels.ts). רק מנהל עורך
+  task_template?: string; // JSON: TaskTemplateItem[] (ריק = ברירת המחדל ב-src/lib/taskTemplate.ts)
   lead_statuses?: string; // JSON: string[] "סטאטוס טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
 }
 
@@ -333,7 +334,8 @@ export interface CatalogSupplier {
 
 /** משימת צוות (לא המשימות של הזוג). כולם רואים ויוצרים. created_by נקבע בשרת */
 export type TeamTaskStatus = "open" | "done";
-export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string }
+/** template_id / due_manual: משימה שנוצרה מתבנית האירוע (src/lib/taskTemplate.ts). נקבעים רק בשרת */
+export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string; template_id?: string; due_manual?: boolean }
 
 /**
  * מסמך של אירוע (lead_id) או של ספק (supplier_id): קובץ שהועלה (path ב-Storage, דרך rever-api) או קישור (url).

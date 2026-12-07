@@ -36,6 +36,7 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
         <button className="tt-title" onClick={() => setEditing(t)}>
           {t.title}
           {t.notes && <span className="muted"> 📝</span>}
+          {t.template_id && <span className="muted" title="נוצרה אוטומטית מתבנית האירוע"> 🔁</span>}
         </button>
         {l && (
           <Link className="tag t-gray" href={l.status === "won" ? `/events/view?id=${l.id}` : `/leads/view?id=${l.id}`}>
@@ -156,6 +157,11 @@ function TaskModal({ t, withLead, onClose }: { t: TeamTask; withLead: boolean; o
           </label>
         </div>
         {creator && <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>נוצרה על ידי {creator}</p>}
+        {t.template_id && (
+          <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>
+            🔁 נוצרה מתבנית האירוע. {t.due_manual ? "תאריך היעד שונה ביד, ולכן לא יזוז עם תאריך האירוע." : "תאריך היעד זז עם תאריך האירוע, עד שמשנים אותו ביד."}
+          </p>
+        )}
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn pri">שמירה</button>
           <button type="button" className="btn" onClick={onClose}>

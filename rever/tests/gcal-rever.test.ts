@@ -42,6 +42,7 @@ const FAMILY = "family@group.calendar.google.com", HOLI = "holidays@group.v.cale
   });
 
   const pg = await freshPg();
+  await pg.exec("update settings set task_template = '[]'"); // בלי משימות אוטומטיות לאירועים (023): הבדיקות כאן סופרות אירועים ביומן
   const G = makeGoogleMock("https://google.test", "rever");
   const errors: unknown[] = [];
   const api = makeHandler(pgSupabase(pg), CODE, (e) => errors.push(e), {});

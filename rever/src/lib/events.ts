@@ -175,7 +175,9 @@ export function eventTodos(db: DB) {
     const r = readiness(v);
     if (d >= 0 && d <= 14 && r.pct < 100) out.push({ lead: l, kind: "not_ready", text: `${l.event_type}: ${l.name}`, sub: `בעוד ${d} ימים · מוכן ${r.done} מתוך ${r.total}` });
     for (const p of duePayments(db, l)) out.push({ lead: l, kind: "payment", text: `תשלום: ${l.name} · ${p.name}`, sub: p.late ? `באיחור של ${-p.days} ימים · ₪${p.amount.toLocaleString("he-IL")}` : `בעוד ${p.days} ימים · ₪${p.amount.toLocaleString("he-IL")}` });
-    const lateChecks = d >= -21 ? checkItems(v).filter((it) => checkLate(it, today)) : [];
+    // פריט שיש לו משימה מהתבנית (tpl:<ליד>:chk:<id>) מופיע כמשימה באיחור, לא פעמיים
+    const asTask = new Set((db.tasks ?? []).filter((t) => t.lead_id === l.id && t.template_id?.startsWith("chk:")).map((t) => t.template_id!.slice(4)));
+    const lateChecks = d >= -21 ? checkItems(v).filter((it) => !asTask.has(it.id) && checkLate(it, today)) : [];
     if (lateChecks.length) out.push({ lead: l, kind: "check_late", text: `הכנה באיחור: ${l.name}`, sub: lateChecks.length === 1 ? `"${lateChecks[0].label}" · היעד היה ${shortDate(lateChecks[0].due)}` : `${lateChecks.length} פריטים בצ'קליסט עברו את תאריך היעד` });
     const late = d >= 0 ? lateTasks(parseTasks(v.plan.client_tasks)) : [];
     if (late.length) out.push({ lead: l, kind: "couple_task", text: `הזוג תקוע: ${l.name}`, sub: `${late.length === 1 ? `"${late[0].title}"` : `${late.length} משימות`} באיחור של יותר משבוע · להציע עזרה` });

@@ -14,7 +14,7 @@ const COLUMNS: Record<Table, string[]> = {
   payments: ["id", "lead_id", "kind", "amount", "date", "method", "note", "row_rev"],
   expenses: ["id", "date", "amount", "category", "supplier", "note", "lead_id"],
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
-  settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses"],
+  settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses", "task_template"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "can_admin_mode", "can_vault", "active", "created_at"],
   guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
@@ -278,6 +278,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   }
   if (table === "settings" && !("make_webhook_url" in input)) delete row.make_webhook_url;
   if (table === "settings" && "labels" in row) row.labels = (await import("../labels")).sanitizeLabels(row.labels); // טקסטים ערוכים: טקסט רגיל בלבד
+  if (table === "settings" && "task_template" in row) row.task_template = (await import("../taskTemplate")).sanitizeTaskTemplate(row.task_template) || null;
   if (table === "guests") {
     const { sanitizeGuest, MAX_GUESTS, nextGuestRev, GuestConflict } = await import("../guests");
     let g;
