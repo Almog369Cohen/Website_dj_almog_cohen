@@ -65,7 +65,11 @@ const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sli
     await pg.query(`insert into calendar_items (id, kind, title, start, cat, source, row_rev)
       select 'bulk' || lpad(g::text, 5, '0'), 'meeting', 'פגישה ' || g, now() + (g || ' hours')::interval, 'new_client', 'system', 1 from generate_series(1, 2500) g`);
     assert.equal((await (sb.from("calendar_items").select("id") as unknown as Promise<{ data: unknown[] }>)).data.length, 1000, "המגבלה של המדמה לא פעילה");
-    const r1 = await sync();
+    // רשת ביטחון: יותר מ-50 יצירות בבת אחת = נעצר ("חשד לכפילות") עד אישור
+    const r0 = await sync();
+    assert.deepEqual([r0.held.creates, r0.pushed.created, G.events(NEWC).length], [2501, 0, 0]);
+    assert.match((await gpost({ action: "gcal_status", token: gal })).error, /חשד לכפילות/);
+    const r1 = await sync({ allowDeletes: true });
     assert.equal(r1.pushed.created, 2501, JSON.stringify({ ...r1, plan: undefined }));
     assert.equal(await count(`select count(*) c from gcal_map where key like 'item:bulk%'`), 2500);
     const w = G.writes();

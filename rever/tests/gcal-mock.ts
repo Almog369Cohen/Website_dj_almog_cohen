@@ -91,6 +91,11 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
       }
       let list = [...c.events.values()].filter((e) => e.seq > from);
       if (!st) list = list.filter((e) => e.status !== "cancelled" && (!q.get("timeMin") || String(e.end.dateTime ?? e.end.date) >= String(q.get("timeMin")).slice(0, 10)) && (!q.get("timeMax") || String(e.start.dateTime ?? e.start.date) < String(q.get("timeMax"))));
+      const pep = q.get("privateExtendedProperty"); // "k=v", כמו ב-API של גוגל
+      if (pep) {
+        const [k, ...rest] = pep.split("=");
+        list = list.filter((e) => ((e.extendedProperties as Row | undefined)?.private as Row | undefined)?.[k] === rest.join("="));
+      }
       list.sort((a, b) => a.seq - b.seq);
       const size = Math.min(Number(q.get("maxResults") ?? 250), pageSize);
       const offset = Number(q.get("pageToken") ?? 0);

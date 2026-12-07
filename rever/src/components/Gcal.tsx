@@ -280,22 +280,22 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
     <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
       <b>🛡️ בטיחות</b>
       <p className="muted" style={{ fontSize: 13 }}>
-        יותר מ-{st.max_deletes ?? 25} מחיקות בבת אחת (בגוגל או במערכת) נעצרות עד שמנהל מאשר. מערכת או יומן שחזרו ריקים לא גורמים למחיקה.
+        יותר מ-{st.max_deletes ?? 25} מחיקות, או יותר מ-50 אירועים חדשים בגוגל, בבת אחת, נעצרים עד שמנהל מאשר (בסנכרון האמיתי הראשון זה צפוי). מערכת או יומן שחזרו ריקים לא גורמים למחיקה.
       </p>
       {!!st.held && (
         <button
           className="btn danger sm"
           disabled={!!busy}
           onClick={() => {
-            if (!confirm(`לאשר ${st.held} מחיקות שהסנכרון עצר?\n\nכדאי קודם "בדיקה בלי לשנות" ולוודא שזה מכוון.`)) return;
+            if (!confirm(`לאשר ${st.held} פעולות שהסנכרון עצר (מחיקות / אירועים חדשים)?\n\nכדאי קודם "בדיקה בלי לשנות" ולוודא שזה מכוון.`)) return;
             run("allow", async () => {
               await gcalCall("gcal_sync", { allow_deletes: true });
               await refreshAll();
-              toast("המחיקות בוצעו ✓");
+              toast("בוצע ✓");
             });
           }}
         >
-          {busy === "allow" ? "מוחק…" : `אישור ${st.held} מחיקות שנעצרו`}
+          {busy === "allow" ? "מבצע…" : `אישור ${st.held} פעולות שנעצרו`}
         </button>
       )}
       <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
