@@ -121,6 +121,7 @@ h1{font-size:28px;font-weight:800}
 
 /* lead page */
 .leadgrid{display:grid;grid-template-columns:minmax(0,1fr) 360px 300px;gap:20px;align-items:start}
+@media (min-width:1201px) and (max-width:1700px){.leadgrid{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto 1fr}.leadgrid>.card:first-child{grid-row:span 2}}
 .field{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2);font-size:15px}
 .field>span{color:var(--muted);flex:none}
 .field b{text-align:left}
@@ -636,7 +637,7 @@ a.sup-row{text-decoration:none}
 .sheetfields .sf-l{color:var(--muted);font-size:14px}
 .sheetfields .sf.wide{align-items:start}
 .sheetfields .sf>*{min-width:0}
-@media (max-width:1400px){.sheetfields .sf{grid-template-columns:120px minmax(0,1fr)}}
+@media (max-width:700px){.sheetfields .sf{grid-template-columns:120px minmax(0,1fr)}}
 .sheetfields .sf input,.sheetfields .sf textarea{width:100%;border:1px solid transparent;border-radius:8px;padding:6px 8px;background:transparent;font:inherit}
 .sheetfields .sf input:hover,.sheetfields .sf textarea:hover{border-color:var(--line)}
 .sheetfields .sf input:focus,.sheetfields .sf textarea:focus{border-color:var(--text);background:#fff;outline:none}
