@@ -15,6 +15,7 @@ import { agendaItems } from "@/lib/agenda";
 import { daysUntil, eventTodos } from "@/lib/events";
 import { DemoGuide } from "@/components/DemoGuide";
 import { TeamTasks } from "@/components/TeamTasks";
+import { INTAKE_BY } from "@/lib/leadSheet";
 
 export default function TodayPage() {
   const { db, settings, me, can } = useStore();
@@ -34,6 +35,8 @@ export default function TodayPage() {
     .filter((l) => isDueToday(l.next_followup))
     .sort((a, b) => +new Date(a.next_followup!) - +new Date(b.next_followup!));
 
+  // נקלטו אוטומטית מהגיליון ועוד אף אחד לא נגע בהם: "חדש"
+  const fromSheet = db.leads.filter((l) => l.updated_by === INTAKE_BY && !["won", "lost"].includes(l.status)).sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
   const stuck = stuckLeads(db).filter((s) => scope === "all" || s.lead.assigned_to === me?.id);
   const [scheduling, setScheduling] = useState<Lead | null>(null);
 
@@ -131,6 +134,22 @@ export default function TodayPage() {
         ))}
       </div>
 
+      {fromSheet.length > 0 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h2>
+            📥 חדשים מהגיליון <span className="tag s-new">{fromSheet.length}</span>
+          </h2>
+          {fromSheet.slice(0, 8).map((l) => (
+            <div key={l.id} className="row click" style={{ justifyContent: "space-between", padding: "6px 0", borderTop: "1px solid var(--line2)", gap: 8 }} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+              <span>
+                <span className="tag s-new" style={{ marginInlineEnd: 6 }}>חדש</span>
+                <b>{l.name}</b> <small className="muted">· {l.source} · {relDay(l.created_at)}</small>
+              </span>
+            </div>
+          ))}
+          {fromSheet.length > 8 && <small className="muted">ועוד {fromSheet.length - 8} ברשימת הלידים</small>}
+        </div>
+      )}
       <div className="grid2">
         <div className="card">
           <h2>

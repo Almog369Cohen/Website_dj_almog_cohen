@@ -22,6 +22,17 @@ interface GcalStatus {
   held?: number;
   max_deletes?: number;
   last_dry?: (NonNullable<GcalStatus["last_result"]> & { at: string; plan: string[] }) | null;
+  intake?: IntakeStatus;
+}
+interface IntakeStatus {
+  sheet_id: string | null;
+  tabs: string[];
+  dry_run: boolean;
+  last_run: string | null;
+  last: { dry: boolean; rows: number; new: number; created: number; merged: number; flagged: number; held: number; exceptions: string[] } | null;
+  error: string | null;
+  held: number;
+  max: number;
 }
 interface GCal { id: string; summary: string; color: string; primary: boolean; writable: boolean; cat: string; suggested: string }
 
@@ -102,6 +113,7 @@ export function GcalSettings() {
           {err && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
           {st.connected && <GcalCalendars onSaved={load} />}
           {st.connected && <GcalSafety st={st} busy={busy} run={run} />}
+          {st.connected && st.intake && <SheetIntake s={st.intake} busy={busy} run={run} />}
           <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
             {!st.connected ? (
               <button
@@ -342,6 +354,85 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
         )}
       </div>
       {st.test_cal && <div className="banner" style={{ marginTop: 6 }}>הסנכרון כותב וקורא רק מיומן הניסיון. היומנים האמיתיים לא נגעים עד שמבטלים.</div>}
+    </div>
+  );
+}
+
+/** לידים חדשים מהגיליון של רבר (קריאה בלבד), כל 5 דקות עם הסנכרון */
+function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run }) {
+  const { toast, refreshAll } = useStore();
+  const [sheet, setSheet] = useState(s.sheet_id ?? "");
+  const [tabs, setTabs] = useState(s.tabs.join(", "));
+  const save = (dry: boolean) =>
+    run("intake-save", async () => void (await gcalCall("gcal_intake_save", { sheet_id: sheet, tabs: tabs.split(",").map((t) => t.trim()).filter(Boolean), dry_run: dry })));
+  const last = s.last;
+  return (
+    <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
+      <b>📥 לידים חדשים מהגיליון</b>
+      <p className="muted" style={{ fontSize: 13 }}>
+        כל 5 דקות המערכת קוראת את הגיליון (בלי לשנות בו כלום) ומכניסה לידים חדשים. אותו טלפון עם שם מתאים מתאחד לליד הקיים; שם אחר מסומן &quot;⚠️ אולי כפול&quot;. יותר מ-{s.max} חדשים בבת אחת נעצרים.
+      </p>
+      <div className="field" style={{ flexWrap: "wrap", minWidth: 0 }}>
+        <span>הגיליון (כתובת או מזהה)</span>
+        <input dir="ltr" style={{ maxWidth: "100%", minWidth: 0, flex: 1 }} value={sheet} onChange={(e) => setSheet(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" />
+      </div>
+      <div className="field" style={{ flexWrap: "wrap", minWidth: 0 }}>
+        <span>לשוניות (מופרדות בפסיק)</span>
+        <input style={{ maxWidth: "100%", minWidth: 0, flex: 1 }} value={tabs} onChange={(e) => setTabs(e.target.value)} />
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <button className="btn sm pri" disabled={!!busy} onClick={() => save(s.dry_run)}>
+          שמירה
+        </button>
+        {s.sheet_id && (
+          <>
+            <button className="btn sm" disabled={!!busy} onClick={() => run("intake-dry", async () => void (await gcalCall("gcal_intake_run", { dry: true })))}>
+              🔍 בדיקה בלי לשנות
+            </button>
+            <button
+              className="btn sm"
+              disabled={!!busy}
+              onClick={() => {
+                if (!confirm("לסמן את כל השורות שבגיליון עכשיו כ'נקראו'? מעכשיו ייכנסו רק שורות חדשות. לידים לא נוצרים.")) return;
+                run("intake-mark", async () => {
+                  const r = await gcalCall<{ marked: number }>("gcal_intake_mark_all");
+                  toast(`${r.marked} שורות סומנו כנקראו ✓`);
+                });
+              }}
+            >
+              סמן הכל כנקרא
+            </button>
+            {!!s.held && (
+              <button
+                className="btn sm danger"
+                disabled={!!busy}
+                onClick={() => {
+                  if (!confirm(`להכניס ${s.held} לידים חדשים בבת אחת?`)) return;
+                  run("intake-allow", async () => {
+                    await gcalCall("gcal_intake_run", { allow: true });
+                    await refreshAll();
+                  });
+                }}
+              >
+                אישור {s.held} לידים שנעצרו
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {s.sheet_id && (
+        <label className="row" style={{ gap: 6, marginTop: 8, fontSize: 14 }}>
+          <input type="checkbox" checked={s.dry_run} disabled={!!busy} onChange={(e) => save(e.target.checked)} />
+          מצב ניסיון (רק סופר, לא מכניס לידים)
+        </label>
+      )}
+      {s.last_run && (
+        <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>
+          ריצה אחרונה {relDay(s.last_run)}
+          {last ? ` · ${last.dry ? "בדיקה: " : ""}${last.new} שורות חדשות · ${last.created} לידים חדשים · ${last.merged} אוחדו · ${last.flagged} "אולי כפול"` : ""}
+        </div>
+      )}
+      {s.error && <div className="banner err" role="alert" style={{ marginTop: 6 }}>{s.error}</div>}
     </div>
   );
 }

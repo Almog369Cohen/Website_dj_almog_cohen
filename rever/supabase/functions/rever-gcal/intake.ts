@@ -1,0 +1,212 @@
+/**
+ * קליטת לידים חדשים מהגיליון של רבר (קריאה בלבד: לא נוגעים בגיליון, בסקריפטים שלו או ב-Make).
+ * אותו חיבור Google של היומן (spreadsheets.readonly), אותו מנעול, רץ מה-cron כל 5 דקות.
+ *
+ * שורה חדשה = טביעת אצבע (לשונית + זמן פניה + טלפון + שם) שלא ב-intake_seen (מיגרציה 022). לא לפי מספר שורה.
+ * הכללים (מיפוי עמודות, איחוד לפי טלפון + שם, "אולי כפול"): אותו מודול כמו scripts/import-sheet.mjs (_shared/leadIntake.ts).
+ * כתיבה: rever_apply (טרנזקציה אחת): הלידים, "📥 נכנס מהגיליון", והשורות ב-intake_seen יחד. או הכל או כלום.
+ * הגנות: מצב ניסיון כברירת מחדל (רק ספירות), תקרה של 30 לידים לריצה, "סמן הכל כנקרא".
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { COLS, createdAt, diffLeads, parseTabs, planLeads, rowFingerprint, toDb, type ParsedRow } from "../_shared/leadIntake.ts";
+import { dupList, INTAKE_BY } from "../_shared/leadSheet.ts";
+export { INTAKE_BY };
+
+type Row = Record<string, unknown>;
+export const MAX_INTAKE = 30;
+export const DEFAULT_INTAKE_TABS = ["טופס שאלון", "טופס מיידי פייסבוק"];
+export const INTAKE_ORDER = ["leads", "activities", "intake_seen"];
+
+export interface IntakeDeps {
+  db: any;
+  config(): Promise<Record<string, string>>;
+  setConfig(v: Record<string, string | null>): Promise<void>;
+  all(table: string, cols: string, key?: string, filter?: (q: any) => any): Promise<Row[]>;
+  /** GET ל-Sheets API (עם אותו טוקן של היומן) */
+  sheetsGet(cfg: Record<string, string>, path: string): Promise<{ status: number; json: Row }>;
+  sha(s: string): string;
+  now(): Date;
+  log(e: unknown): void;
+  /** נקישה לערוץ המשרד (הרשימות מתעדכנות מיד) */
+  ping(cfg: Record<string, string>, tables: string[]): void;
+}
+
+export function makeIntake(d: IntakeDeps) {
+  const tabsOf = (cfg: Record<string, string>) => {
+    try {
+      const t = JSON.parse(cfg.intake_tabs || "null");
+      if (Array.isArray(t) && t.length) return t.map((x) => String(x)).filter(Boolean).slice(0, 10);
+    } catch {
+      /* ברירת מחדל */
+    }
+    return DEFAULT_INTAKE_TABS;
+  };
+  const range = (tab: string) => `'${tab.replace(/'/g, "''")}'`;
+
+  /** הלשוניות מהגיליון → שורות עם טביעת אצבע */
+  async function read(cfg: Record<string, string>) {
+    const id = cfg.intake_sheet_id;
+    const tabs = tabsOf(cfg);
+    const q = new URLSearchParams({ valueRenderOption: "FORMATTED_VALUE", dateTimeRenderOption: "FORMATTED_STRING" });
+    for (const t of tabs) q.append("ranges", range(t));
+    const r = await d.sheetsGet(cfg, `/spreadsheets/${encodeURIComponent(id)}/values:batchGet?${q}`);
+    if (r.status === 403) throw new IntakeError("אין הרשאה לקרוא את הגיליון. צריך לחבר מחדש את Google בהגדרות (כדי לאשר קריאת גיליונות), ולוודא שהגיליון שייך לחשבון או משותף איתו");
+    if (r.status === 404) throw new IntakeError("הגיליון לא נמצא. בדקו את מזהה הגיליון בהגדרות");
+    if (r.status === 400) throw new IntakeError(`לשונית לא נמצאה בגיליון. בדקו את שמות הלשוניות (${tabs.join(", ")})`);
+    if (r.status >= 300) throw new Error(`sheets: ${r.status}`);
+    const ranges = (r.json.valueRanges as Row[]) ?? [];
+    const sheets = tabs.map((name, i) => ({ name, rows: ((ranges[i]?.values as unknown[][]) ?? []).map((row) => row.map((c) => String(c ?? ""))) }));
+    const parsed = parseTabs(sheets);
+    const rows = new Map<string, ParsedRow>(); // טביעה → שורה (אותה שורה פעמיים בגיליון = פעם אחת)
+    for (const row of parsed.rows) {
+      const fp = rowFingerprint(row);
+      if (!rows.has(fp)) rows.set(fp, row);
+    }
+    return { parsed, rows };
+  }
+  async function seenOf(fps: string[]) {
+    const seen = new Set<string>();
+    for (let i = 0; i < fps.length; i += 100) {
+      const { data, error } = await d.db.from("intake_seen").select("fp").in("fp", fps.slice(i, i + 100));
+      if (error) throw new Error(`intake_seen: ${error.message}`);
+      for (const x of (data ?? []) as Row[]) seen.add(String(x.fp));
+    }
+    return seen;
+  }
+
+  /**
+   * ריצה. dry: מצב ניסיון (ברירת מחדל עד שמנהל מכבה): רק ספירות. allow: אישור מנהל למעבר מהתקרה
+   */
+  async function run(trigger: string, o: { dry?: boolean; allow?: boolean } = {}) {
+    if (!(await d.db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: 120 })).data) return { busy: true };
+    const stats = { trigger, dry: false, rows: 0, new: 0, created: 0, merged: 0, flagged: 0, held: 0, exceptions: [] as string[], at: d.now().toISOString() };
+    let cfg: Record<string, string> = {};
+    try {
+      cfg = await d.config();
+      if (!cfg.intake_sheet_id) return { skipped: "not configured" };
+      const dry = !!o.dry || cfg.intake_dry_run !== "0";
+      stats.dry = dry;
+      const { parsed, rows } = await read(cfg);
+      stats.rows = rows.size;
+      const seen = await seenOf([...rows.keys()]);
+      const fresh = [...rows].filter(([fp]) => !seen.has(fp));
+      stats.new = fresh.length;
+      if (fresh.length > MAX_INTAKE && !o.allow) {
+        // כנראה ייבוא היסטורי / גיליון אחר / טעות: לא כותבים כלום
+        stats.held = fresh.length;
+        return await finish(cfg, stats, `נעצר: ${fresh.length} שורות חדשות בבת אחת (יותר מ-${MAX_INTAKE}). אם זה הייבוא הראשון: "סמן הכל כנקרא", או אשרו בהגדרות`);
+      }
+      if (!fresh.length) return await finish(cfg, stats, null);
+      const members = await d.all("members", "id,name");
+      const plan = planLeads({ rows: fresh.map(([, r]) => r), tabs: parsed.tabs, exceptions: [] }, members);
+      stats.exceptions = plan.exceptions.slice(0, 20).map((x: Row) => `${x.tab} ${x.row}: ${x.what}`);
+      const existing = (await d.all("leads", ["id", "phone", "name", "dup_suspect", "dup_ok", "row_rev", "deleted_at", ...COLS.filter((c: string) => !["phone", "name"].includes(c))].join(","))).filter((l) => !l.deleted_at);
+      const diff = diffLeads(plan, existing);
+      stats.created = diff.inserts.length;
+      stats.merged = plan.leads.length - diff.inserts.length;
+      stats.flagged = diff.flags.length;
+      if (dry) return await finish(cfg, stats, null);
+
+      const at = d.now().toISOString();
+      const byId = new Map(existing.map((e) => [String(e.id), e]));
+      const changes: Row[] = [];
+      for (const l of diff.inserts) {
+        const values: Row = { id: l.id };
+        for (const c of COLS) values[c] = toDb(c, l[c]) ?? (c === "phone" ? "" : null);
+        values.dup_suspect = l.dup_suspect?.length ? JSON.stringify(l.dup_suspect) : null;
+        values.row_rev = 1;
+        values.updated_by = INTAKE_BY; // "חדש" במסך היום, עד שמישהו נוגע בליד
+        values.created_at = createdAt(l.inquiry_at) ?? at;
+        changes.push({ table: "leads", op: "insert", id: l.id, values });
+      }
+      for (const f of diff.fills) {
+        const e = byId.get(f.id);
+        changes.push({ table: "leads", op: "update", id: f.id, values: { ...f.set, row_rev: (Number(e?.row_rev) || 0) + 1, updated_by: INTAKE_BY } });
+      }
+      for (const g of diff.flags) {
+        const e = byId.get(g.id);
+        const cur = dupList(e?.dup_suspect as string);
+        const add = (g.add as Row[]).filter((x) => !cur.some((c) => c.id === x.id));
+        if (!add.length) continue;
+        const prev = changes.find((c) => c.table === "leads" && c.id === g.id && c.op === "update");
+        const v = { dup_suspect: JSON.stringify([...cur, ...add]) };
+        if (prev) Object.assign(prev.values as Row, v);
+        else changes.push({ table: "leads", op: "update", id: g.id, values: { ...v, row_rev: (Number(e?.row_rev) || 0) + 1 } });
+      }
+      // היסטוריה + טביעות: כל ליד בתוכנית → הליד במערכת
+      const fpOf = new Map(fresh.map(([fp, r]) => [`${r.tabName}:${r.row}`, fp]));
+      const seenRows: Row[] = [];
+      for (const l of plan.leads) {
+        const target = diff.target[l.id] ?? l.id;
+        const isNew = diff.inserts.some((x: Row) => x.id === l.id);
+        const tabs = [...new Set((l.rows as string[]).map((x) => x.split(":")[0]))].join(", ");
+        const fps = (l.rows as string[]).map((x) => fpOf.get(x)).filter(Boolean) as string[];
+        changes.push({
+          table: "activities",
+          op: "insert",
+          id: "intk-" + d.sha(fps.join("|")),
+          values: { id: "intk-" + d.sha(fps.join("|")), lead_id: target, kind: isNew ? "created" : "note", text: `📥 נכנס מהגיליון (לשונית ${tabs})${isNew ? "" : ": פנייה חוזרת, אוחד עם ליד קיים"}`, at, by: INTAKE_BY },
+        });
+        for (const fp of fps) seenRows.push({ table: "intake_seen", op: "insert", id: fp, values: { fp, tab: fresh.find(([x]) => x === fp)![1].tabName, lead_id: target, at } });
+      }
+      changes.push(...seenRows);
+      const { error } = await d.db.rpc("rever_apply", { p_changes: changes, p_order: INTAKE_ORDER });
+      if (error) {
+        // RV409 = ריצה אחרת סימנה את אותן שורות בדיוק עכשיו: לא נכתב כלום, הריצה הבאה תדלג עליהן
+        if (error.code === "RV409") return await finish(cfg, { ...stats, created: 0, merged: 0, flagged: 0 }, null);
+        throw new Error(`rever_apply: ${error.message}`);
+      }
+      d.ping(cfg, ["leads", "activities"]);
+      return await finish(cfg, stats, null);
+    } catch (e) {
+      const msg = e instanceof IntakeError ? e.message : "קליטת הלידים מהגיליון נכשלה. ננסה שוב בעוד כמה דקות";
+      if (!(e instanceof IntakeError)) d.log(e);
+      await d.setConfig({ intake_error: msg, intake_last_run: d.now().toISOString() }).catch(d.log);
+      return { error: msg };
+    } finally {
+      await d.db.rpc("rever_unlock", { p_key: "gcal-sync" });
+    }
+  }
+  async function finish(cfg: Record<string, string>, stats: Row, err: string | null) {
+    void cfg;
+    await d.setConfig({ intake_last_run: String(stats.at), intake_last_result: JSON.stringify(stats), intake_error: err, intake_held: stats.held ? String(stats.held) : null });
+    return { ok: true, ...stats };
+  }
+
+  /** "סמן הכל כנקרא": כל השורות שבגיליון עכשיו נחשבות כנקראו (אחרי הייבוא הגדול). ממשיכים רק משורות חדשות */
+  async function markAllRead() {
+    if (!(await d.db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: 120 })).data) return { busy: true };
+    try {
+      const cfg = await d.config();
+      if (!cfg.intake_sheet_id) return { error: "עוד לא הוגדר גיליון" };
+      const { rows } = await read(cfg);
+      const seen = await seenOf([...rows.keys()]);
+      const add = [...rows].filter(([fp]) => !seen.has(fp)).map(([fp, r]) => ({ fp, tab: r.tabName, lead_id: null, at: d.now().toISOString() }));
+      for (let i = 0; i < add.length; i += 500) {
+        const { error } = await d.db.from("intake_seen").upsert(add.slice(i, i + 500), { onConflict: "fp", ignoreDuplicates: true });
+        if (error) throw new Error(`intake_seen: ${error.message}`);
+      }
+      await d.setConfig({ intake_held: null, intake_error: null, intake_marked_at: d.now().toISOString() });
+      return { ok: true, marked: add.length, total: rows.size };
+    } catch (e) {
+      if (e instanceof IntakeError) return { error: e.message };
+      throw e;
+    } finally {
+      await d.db.rpc("rever_unlock", { p_key: "gcal-sync" });
+    }
+  }
+
+  function status(cfg: Record<string, string>) {
+    let last: unknown = null;
+    try {
+      last = cfg.intake_last_result ? JSON.parse(cfg.intake_last_result) : null;
+    } catch {
+      /* */
+    }
+    return { sheet_id: cfg.intake_sheet_id ?? null, tabs: tabsOf(cfg), dry_run: cfg.intake_dry_run !== "0", last_run: cfg.intake_last_run ?? null, last, error: cfg.intake_error ?? null, held: Number(cfg.intake_held) || 0, max: MAX_INTAKE };
+  }
+
+  return { run, markAllRead, status, tabsOf };
+}
+
+export class IntakeError extends Error {}

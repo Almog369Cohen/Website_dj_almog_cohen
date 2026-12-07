@@ -70,8 +70,10 @@ begin
   end loop;
 
   -- 4. מחיקות: בסדר הפוך (היסטוריה לפני הליד)
+  -- רק טבלאות שיש בהן מחיקות (טבלה בלי עמודת id, למשל intake_seen, לא נגעת)
   for i in reverse coalesce(array_length(p_order, 1), 0) .. 1 loop
     t := p_order[i];
+    if not exists (select 1 from jsonb_array_elements(p_changes) e where e->>'op' = 'delete' and e->>'table' = t) then continue; end if;
     execute format('delete from %I where id::text = any($1)', t)
       using array(select e->>'id' from jsonb_array_elements(p_changes) e where e->>'op' = 'delete' and e->>'table' = t);
     get diagnostics n = row_count;

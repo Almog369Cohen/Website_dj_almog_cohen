@@ -19,6 +19,7 @@
 import { createRuntime, type Store } from "../rever-api/runtime.ts";
 import { deps } from "../rever-api/deps.ts";
 import { corsHeaders, officeTopicOf, type RealtimeOpts } from "../rever-api/handler.ts";
+import { makeIntake } from "./intake.ts";
 import { DEFAULT_EXTRA_CATS, defaultCalMapping, gcalCalMap, isEventTitle, nearestCalColor, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT } from "../_shared/calCats.ts";
 
 type Row = Record<string, unknown>;
@@ -27,9 +28,10 @@ type Client = any; // supabase-js (Deno) / מתאם pglite (בדיקות)
 
 /**
  * הרשאות מצומצמות: אירועים רק ביומנים שבבעלות החשבון, ורשימת היומנים לקריאה בלבד.
- * מספיק ל-events list/insert/patch/delete (ביומן בבעלות) ול-calendarList.list. בלי גישה ליומנים של אחרים / להגדרות
+ * מספיק ל-events list/insert/patch/delete (ביומן בבעלות) ול-calendarList.list. בלי גישה ליומנים של אחרים / להגדרות.
+ * spreadsheets.readonly: קליטת לידים מהגיליון של רבר (intake.ts), קריאה בלבד. חיבור אחד והסכמה אחת
  */
-export const SCOPE = "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly";
+export const SCOPE = "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly";
 const TZ = "Asia/Jerusalem";
 const FULL_DAYS_BACK = 90; // סנכרון מלא: מ-90 יום אחורה
 /** ...ועד 12 חודשים קדימה. אירוע חוזר בלי סוף: רק המופעים בטווח */
@@ -52,7 +54,7 @@ export interface GcalOpts {
   siteUrl: string;
   /** הכתובת של הפונקציה עצמה (ל-redirect_uri): https://<ref>.supabase.co/functions/v1/rever-gcal */
   selfUrl: string;
-  google?: { auth: string; token: string; api: string; revoke: string };
+  google?: { auth: string; token: string; api: string; revoke: string; sheets?: string };
   fetch?: typeof fetch;
   realtime?: RealtimeOpts;
   log?: (e: unknown) => void;
@@ -63,7 +65,7 @@ export interface GcalOpts {
   /** המפתח הקודם, בזמן החלפה (GCAL_TOKEN_KEY_OLD): פותחים איתו ומצפינים מחדש במפתח החדש */
   tokenKeyOld?: string;
 }
-export const GOOGLE = { auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", api: "https://www.googleapis.com/calendar/v3", revoke: "https://oauth2.googleapis.com/revoke" };
+export const GOOGLE = { auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", api: "https://www.googleapis.com/calendar/v3", revoke: "https://oauth2.googleapis.com/revoke", sheets: "https://sheets.googleapis.com/v4" };
 
 class GcalAuthError extends Error {}
 class GoogleError extends Error {
@@ -231,10 +233,11 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     }
     access = { token: String(j.access_token), exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 - 60000 };
   }
-  async function g(cfg: Record<string, string>, method: string, path: string, body?: unknown): Promise<{ status: number; json: Row }> {
+  const g = (cfg: Record<string, string>, method: string, path: string, body?: unknown) => gcall(cfg, G.api, method, path, body);
+  async function gcall(cfg: Record<string, string>, base: string, method: string, path: string, body?: unknown): Promise<{ status: number; json: Row }> {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!access || access.exp < Date.now()) await refreshAccess(cfg);
-      const r = await f(G.api + path, { method, headers: { Authorization: `Bearer ${access!.token}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+      const r = await f(base + path, { method, headers: { Authorization: `Bearer ${access!.token}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
       if (r.status === 401 && attempt === 0) {
         access = null; // פג: מרעננים ומנסים שוב פעם אחת
         continue;
@@ -249,6 +252,20 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     return r.json;
   };
   const enc = encodeURIComponent;
+  /** קליטת לידים מהגיליון (intake.ts): אותו טוקן, אותו מנעול */
+  const intake = makeIntake({
+    db,
+    config: () => config(),
+    setConfig: (v) => setConfig(v),
+    all: (t, c, k, fl) => all(t, c, k, fl),
+    sheetsGet: (cfg, path) => gcall(cfg, G.sheets ?? GOOGLE.sheets, "GET", path),
+    sha: (x) => sha(x).slice(0, 24),
+    now,
+    log,
+    ping: (cfg, tables) => {
+      if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
+    },
+  });
 
   /* ───────── המרות ───────── */
   type Item = Row & { id: string };
@@ -914,12 +931,14 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       held: Number(cfg.gcal_held) || 0,
       last_dry: dry,
       max_deletes: MAX_DELETES,
+      intake: intake.status(cfg),
     };
   }
 
   /* ───────── HTTP ───────── */
   return {
     sync,
+    intake,
     async handle(req: Request): Promise<Response> {
       const cors = corsHeaders(req.headers.get("origin"), !!opts.devOrigins);
       const json = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -933,7 +952,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           if (!opts.cronSecret || !safeEq(got, opts.cronSecret)) return json({ error: "unauthorized" }, 401);
           if (!(await secretGet("gcal_refresh"))) return json({ ok: true, skipped: "not connected" });
           const r = await sync("cron");
-          return json({ ok: !("error" in r), busy: "busy" in r });
+          const ir = await intake.run("cron"); // אחרי היומן, באותו מנעול
+          return json({ ok: !("error" in r) && !("error" in ir), busy: "busy" in r, intake: "busy" in ir ? "busy" : "error" in ir ? "error" : "ok" });
         }
         const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "?").slice(0, 64);
         const hit = await db.rpc("rever_hit", { p_key: `gcal:${ip}:${Math.floor(Date.now() / 60000)}`, p_limit: 60 });
@@ -983,6 +1003,23 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           if (test && !(await calendarList(a.cfg)).some((c) => c.id === test && c.access === "owner")) return json({ error: "יומן הניסיון לא נמצא בחשבון (או שהוא לא בבעלות החשבון)" });
           await setConfig({ gcal_dry_run: body.dry_run === true ? "1" : null, gcal_test_cal: test || null });
           return json({ ok: true });
+        }
+        if (action === "gcal_intake_save") {
+          // מזהה הגיליון (או הכתובת שלו) ושמות הלשוניות. מצב ניסיון דלוק עד שמכבים במפורש
+          const raw = typeof body.sheet_id === "string" ? body.sheet_id.trim() : "";
+          const id = (/\/spreadsheets\/d\/([\w-]+)/.exec(raw)?.[1] ?? raw).slice(0, 200);
+          if (id && !/^[\w-]{20,}$/.test(id)) return json({ error: "מזהה גיליון לא תקין. מדביקים את כתובת הגיליון או את המזהה שבה" });
+          const tabs = Array.isArray(body.tabs) ? (body.tabs as unknown[]).map((t) => String(t).trim().slice(0, 100)).filter(Boolean).slice(0, 10) : [];
+          await setConfig({ intake_sheet_id: id || null, intake_tabs: tabs.length ? JSON.stringify(tabs) : null, intake_dry_run: body.dry_run === false ? "0" : "1" });
+          return json({ ok: true });
+        }
+        if (action === "gcal_intake_run") {
+          const r = await intake.run("manual", { dry: body.dry === true, allow: body.allow === true });
+          return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);
+        }
+        if (action === "gcal_intake_mark_all") {
+          const r = await intake.markAllRead();
+          return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);
         }
         if (action === "gcal_disconnect") {
           await disconnect(a.cfg);

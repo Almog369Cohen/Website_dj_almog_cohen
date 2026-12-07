@@ -252,3 +252,6 @@ export function okList(v?: string): string[] {
     return [];
   }
 }
+
+/** ליד שנקלט אוטומטית מהגיליון (rever-gcal/intake.ts): updated_by. "חדש" במסך היום עד שמישהו נוגע בליד */
+export const INTAKE_BY = "📥 גיליון";

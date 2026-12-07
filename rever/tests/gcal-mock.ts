@@ -11,7 +11,11 @@ export interface MockEvent { id: string; etag: string; updated: string; status: 
  * layout "rever": כמו בחשבון האמיתי של רבר: היומן הראשי הוא "רבר הפקה" (שמו בגוגל = כתובת המייל), ועוד יומן משפחה, חגים וימי הולדת שלא מסונכרנים
  */
 export function makeGoogleMock(base = "https://google.test", layout: "generic" | "rever" = "generic") {
-  const U = { auth: base + "/o/oauth2/v2/auth", token: base + "/token", api: base + "/calendar/v3", revoke: base + "/revoke" };
+  const U = { auth: base + "/o/oauth2/v2/auth", token: base + "/token", api: base + "/calendar/v3", revoke: base + "/revoke", sheets: base + "/sheets/v4" };
+  /** גיליונות (קריאה בלבד): מזהה → לשונית → שורות (הראשונה = כותרות) */
+  const sheets = new Map<string, Map<string, string[][]>>();
+  const sheetLog: { method: string; path: string }[] = [];
+  let sheetsDenied = false;
   let clock = Date.parse("2026-12-01T08:00:00Z");
   let seq = 0, ver = 0, accessN = 0;
   type Cal = { id: string; summary: string; color: string; access: string; events: Map<string, MockEvent> };
@@ -66,6 +70,20 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
     if (url.href.startsWith(U.revoke)) {
       if (url.searchParams.get("token") === refresh) refreshRevoked = true;
       return json({});
+    }
+    if (url.href.startsWith(U.sheets)) {
+      const path = url.pathname.replace(new URL(U.sheets).pathname, "");
+      sheetLog.push({ method, path: decodeURIComponent(path) });
+      const auth = new Headers(init.headers).get("authorization");
+      if (!accessValid || auth !== `Bearer ${access}`) return json({ error: { code: 401, message: "Invalid Credentials" } }, 401);
+      if (sheetsDenied) return json({ error: { code: 403, message: "Request had insufficient authentication scopes." } }, 403);
+      if (method !== "GET") return json({ error: { code: 403, message: "read only in test" } }, 403);
+      const m = /^\/spreadsheets\/([^/]+)\/values:batchGet$/.exec(path);
+      const book = m ? sheets.get(decodeURIComponent(m[1])) : undefined;
+      if (!book) return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
+      const ranges = url.searchParams.getAll("ranges");
+      for (const r of ranges) if (!book.has(r.replace(/^'|'$/g, "").replace(/''/g, "'"))) return json({ error: { code: 400, message: "Unable to parse range: " + r } }, 400);
+      return json({ spreadsheetId: m![1], valueRanges: ranges.map((r) => ({ range: r, values: book.get(r.replace(/^'|'$/g, "").replace(/''/g, "'")) })) });
     }
     if (!url.href.startsWith(U.api)) return json({ error: "not found" }, 404);
     const path = url.pathname.replace(new URL(U.api).pathname, "");
@@ -180,6 +198,14 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
     },
     expireAccess() {
       accessValid = false;
+    },
+    /** גיליון: מזהה → לשוניות (השורה הראשונה = כותרות). setSheet מחליף לגמרי (למשל: מיון מחדש) */
+    setSheet(id: string, tabs: Record<string, string[][]>) {
+      sheets.set(id, new Map(Object.entries(tabs).map(([k, v]) => [k, v.map((r) => [...r])])));
+    },
+    sheetLog,
+    denySheets(v: boolean) {
+      sheetsDenied = v;
     },
     revokeRefresh() {
       refreshRevoked = true;

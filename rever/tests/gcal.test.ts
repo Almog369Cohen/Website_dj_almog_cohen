@@ -64,7 +64,7 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
     for (const action of ["gcal_sync", "gcal_calendars", "gcal_map_save", "gcal_disconnect"]) assert.match((await gpost({ action, token: arad })).error, /רק מנהלים/, action);
     const u = new URL((await gpost({ action: "gcal_connect", token: gal })).url);
     assert.equal(u.origin + u.pathname, G.U.auth);
-    assert.deepEqual(["client_id", "scope", "access_type", "prompt", "redirect_uri"].map((k) => u.searchParams.get(k)), ["cid", "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly", "offline", "consent", "https://p.test/functions/v1/rever-gcal/auth/callback"]);
+    assert.deepEqual(["client_id", "scope", "access_type", "prompt", "redirect_uri"].map((k) => u.searchParams.get(k)), ["cid", "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly", "offline", "consent", "https://p.test/functions/v1/rever-gcal/auth/callback"]);
     assert.match(String(u.searchParams.get("state")), /^[\w-]+\.[0-9a-f]{64}$/);
     assert.deepEqual(((s) => [s.connected, s.configured])(await gpost({ action: "gcal_status", token: gal })), [false, true]);
   });

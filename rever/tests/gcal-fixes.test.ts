@@ -43,7 +43,7 @@ const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sli
 
   await ok("ג. חיבור: אין סנכרון ברקע (אפס קריאות לאירועים), מצב ניסיון דלוק; אפשר לבחור יומן ניסיון לפני הסנכרון הראשון. ההרשאות מצומצמות", async () => {
     const url = new URL((await gpost({ action: "gcal_connect", token: gal })).url);
-    assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly");
+    assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly");
     assert.equal(SCOPE, url.searchParams.get("scope"));
     const mark = G.log.length;
     const res = await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/auth/callback?" + new URLSearchParams({ code: "good-code", state: url.searchParams.get("state")! }), { method: "GET" }));
