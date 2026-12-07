@@ -27,6 +27,8 @@ export interface Repo {
   saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }): Promise<{ rev: number }>;
   /** מוזמנים של אירוע: באצווה אחת (ייבוא / עריכה / מחיקה), עם בדיקת גרסה בשרת */
   saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }, by: string): Promise<unknown>;
+  /** "אולי כפול": לאחד (אותה חתונה) / חתונות שונות. בשרת (Code.gs) ובמצב מקומי; לא בשרת Next */
+  leadDup?(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }): Promise<void>;
 }
 
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -141,6 +143,14 @@ class LocalRepo implements Repo {
     db.guests = all.filter((g) => !r.deletes.includes(g.id));
     this.write(db);
     return { ok: true };
+  }
+  async leadDup(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }) {
+    const db = this.read();
+    const { applyDismissLocal, applyMergeLocal } = await import("./dupes");
+    const id = () => Math.random().toString(36).slice(2, 12);
+    if (op === "merge") applyMergeLocal(db, input.keep, input.other, input.role, me, id);
+    else applyDismissLocal(db, input.keep, input.other, me, id);
+    this.write(db);
   }
   async saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }) {
     const db = this.read();
@@ -376,6 +386,10 @@ class SheetsRepo implements Repo {
   }
   async saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }) {
     return sheetsCall("guests_save", { lead_id: leadId, ...input });
+  }
+  async leadDup(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) {
+    if (op === "merge") await sheetsCall("lead_merge", { keep: input.keep, other: input.other, role: input.role });
+    else await sheetsCall("lead_dup_dismiss", { a: input.keep, b: input.other });
   }
   async remove(table: Table, id: string) {
     await sheetsCall("remove", { table, id });

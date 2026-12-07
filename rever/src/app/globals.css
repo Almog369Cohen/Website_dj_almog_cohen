@@ -686,3 +686,8 @@ a.sup-row{text-decoration:none}
 /* יומן: ✅ / ❌ בסוף הכותרת בגוגל */
 .ev.st-done,.tg-ev.st-done{opacity:.72}
 .ev.st-cancelled,.tg-ev.st-cancelled{opacity:.55;text-decoration:line-through}
+/* "⚠️ אולי כפול" */
+.dup-tag{background:rgba(245,158,11,.16);color:#b45309;font-size:12px;font-weight:600;vertical-align:middle}
+.dup-panel{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.08)}
+.dup-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.dup-who{display:flex;flex-direction:column;min-width:0}

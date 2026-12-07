@@ -1,4 +1,5 @@
 "use client";
+import { DupPanel } from "@/components/Dupes";
 import { LiveCard, LivePeers } from "@/components/LiveCard";
 import { HandlingSelect, LeadSheetFields } from "@/components/LeadSheet";
 import { ProductionFee } from "@/components/ProductionFee";
@@ -150,6 +151,7 @@ function LeadView({ l }: { l: Lead }) {
           <ArchiveActions l={l} />
         </div>
       )}
+      <DupPanel l={l} />
       <div className="top">
         <div>
           <div className="crumb">

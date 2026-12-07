@@ -11,6 +11,8 @@ import { isOverdue, nis, relDay, shortDate } from "@/lib/format";
 import { pipeline } from "@/lib/leads";
 import { LeadModal, LostModal, WonModal } from "@/components/forms";
 import ImportSheet, { usePullSheet } from "@/components/ImportSheet";
+import { DupBadge } from "@/components/Dupes";
+import { dupList } from "@/lib/dupes";
 
 export default function LeadsPage() {
   return (
@@ -41,8 +43,10 @@ function Leads() {
 
   const active = db.leads.filter((l) => !["won", "lost"].includes(l.status)).length;
   const byOwner = db.leads.filter((l) => (!mine || l.assigned_to === me?.id) && (!owner || (owner === "-" ? !l.assigned_to : l.assigned_to === owner)));
+  const isDup = (l: Lead) => dupList(l.dup_suspect).some((d) => db.leads.some((x) => x.id === d.id));
+  const dupCount = byOwner.filter(isDup).length;
   const rows = byOwner
-    .filter((l) => (status === "all" ? handlingOf(l) !== H_LOST : handlingOf(l) === (status === "-" ? "" : status)))
+    .filter((l) => (status === "dup" ? isDup(l) : status === "all" ? handlingOf(l) !== H_LOST : handlingOf(l) === (status === "-" ? "" : status)))
     .filter((l) => !q || [l.name, l.phone, l.event_type, l.venue, l.email, l.call_notes, l.notes, l.preferred_date].join(" ").includes(q.trim()))
     .sort((a, b) => {
       // קודם מי שצריך לחזור אליו, לפי זמן פולואפ
@@ -122,6 +126,11 @@ function Leads() {
             <i>{count(h)}</i>
           </button>
         ))}
+        {dupCount > 0 && (
+          <button className={"fl" + (!inArchive && status === "dup" ? " on" : "")} onClick={() => setStatus("dup")} title="ייתכן שאותה חתונה הגיעה מכמה אנשי קשר. פותחים כל אחד ומחליטים">
+            ⚠️ אולי כפול<i>{dupCount}</i>
+          </button>
+        )}
         {(archived.length > 0 || can("delete")) && (
           <button className={"fl" + (inArchive ? " on" : "")} onClick={() => router.replace(inArchive ? "/leads" : "/leads?view=archive")}>
             🗄️ ארכיון<i>{archived.length}</i>
@@ -181,7 +190,7 @@ function SheetTable({ rows, onWon, onLost }: { rows: Lead[]; onWon(l: Lead): voi
                 if (f.key === "name")
                   return (
                     <td key={f.key} className="pin">
-                      <b>{l.name}</b>
+                      <b>{l.name}</b> <DupBadge l={l} />
                       {openFollowup(l)}
                     </td>
                   );
@@ -226,7 +235,9 @@ function LeadCard({ l, onWon, onLost }: { l: Lead; onWon(): void; onLost(): void
   return (
     <div className="lead-card click" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <b>{l.name}</b>
+        <b>
+          {l.name} <DupBadge l={l} />
+        </b>
         <a className="ib" href={`tel:${l.phone}`} onClick={(e) => e.stopPropagation()} title="שיחה">
           📞
         </a>
