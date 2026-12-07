@@ -6,7 +6,11 @@
 type Row = Record<string, unknown>;
 export interface MockEvent { id: string; etag: string; updated: string; status: string; summary?: string; location?: string; colorId?: string; description?: string; start: Row; end: Row; extendedProperties?: Row; seq: number }
 
-export function makeGoogleMock(base = "https://google.test") {
+/**
+ * layout "generic": יומן אישי ראשי + יומן נפרד בשם "רבר הפקה".
+ * layout "rever": כמו בחשבון האמיתי של רבר: היומן הראשי הוא "רבר הפקה" (שמו בגוגל = כתובת המייל), ועוד יומן משפחה, חגים וימי הולדת שלא מסונכרנים
+ */
+export function makeGoogleMock(base = "https://google.test", layout: "generic" | "rever" = "generic") {
   const U = { auth: base + "/o/oauth2/v2/auth", token: base + "/token", api: base + "/calendar/v3", revoke: base + "/revoke" };
   let clock = Date.parse("2026-12-01T08:00:00Z");
   let seq = 0, ver = 0, accessN = 0;
@@ -14,8 +18,14 @@ export function makeGoogleMock(base = "https://google.test") {
   const cals = new Map<string, Cal>();
   // החשבון של רבר: יומן אישי (ראשי), ארבעת היומנים של העסק, ימי הולדת (קריאה בלבד)
   const seedCal = (id: string, summary: string, color: string, access = "owner") => cals.set(id, { id, summary, color, access, events: new Map() });
-  seedCal("primary", "אלמוג (אישי)", "#9fe1e7");
-  seedCal("prod@group.calendar.google.com", "רבר הפקה", "#16a765");
+  if (layout === "rever") {
+    seedCal("primary", "owner@example.com", "#16a765");
+    seedCal("family@group.calendar.google.com", "למשפחה", "#f691b2");
+    seedCal("holidays@group.v.calendar.google.com", "חגים בישראל", "#16a765", "reader");
+  } else {
+    seedCal("primary", "אלמוג (אישי)", "#9fe1e7");
+    seedCal("prod@group.calendar.google.com", "רבר הפקה", "#16a765");
+  }
   seedCal("newc@group.calendar.google.com", "פגישה עם לקוח חדש", "#a47ae2");
   seedCal("supp@group.calendar.google.com", "פגישת לקוח & ספק", "#4986e7");
   seedCal("tour@group.calendar.google.com", "סבב אולמות\\פגישת לקוח", "#fad165");

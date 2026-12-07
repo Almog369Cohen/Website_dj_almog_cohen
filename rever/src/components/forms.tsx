@@ -9,7 +9,7 @@ import { useStore } from "@/lib/store";
 import { Field, Modal } from "./ui";
 import type { CalendarItem, CalendarKind, Lead } from "@/lib/types";
 import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES } from "@/lib/types";
-import { calendarCats } from "@/lib/agenda";
+import { calendarCats, isManualWedding } from "@/lib/agenda";
 import { fromLocalInput, nis, toLocalInput, todayYmd, uid } from "@/lib/format";
 
 const num = (v: string) => (v === "" ? undefined : Number(v));
@@ -221,18 +221,20 @@ export function CalendarModal({
   const set = (p: Partial<CalendarItem>) => setF((x) => ({ ...x, ...p }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // יום חתונה שנרשם ידנית ב"רבר הפקה" ("אירוע …"): עורכים בגוגל, המערכת לא דורסת
+  const locked = !!item && isManualWedding(item);
   return (
-    <Modal title={item ? "עריכת פריט ביומן" : "הוספה ליומן"} onClose={onClose}>
+    <Modal title={item ? (locked ? "יום חתונה מיומן Google" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
       {item && (
         <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-          {item.source === "google" ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google" : "מהמערכת"}
+          {locked ? "ⓖ נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו ב-Google; המערכת לא משנה אותו" : item.source === "google" ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google" : "מהמערכת"}
         </div>
       )}
       <form
         className="form"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || locked) return;
           setBusy(true);
           setErr("");
           const ok = await save("calendar_items", { ...f, ends_at: f.ends_at && +new Date(f.ends_at) > +new Date(f.start) ? f.ends_at : undefined }, item);
@@ -246,6 +248,7 @@ export function CalendarModal({
           onClose();
         }}
       >
+        <fieldset disabled={locked} style={{ display: "contents" }}>
         <Field label="סוג">
           <select value={f.kind} onChange={(e) => set({ kind: e.target.value as CalendarKind })}>
             <option value="meeting">פגישה</option>
@@ -289,10 +292,17 @@ export function CalendarModal({
             ))}
           </select>
         </Field>
+        </fieldset>
         {err && <div className="banner err full" role="alert">{err}</div>}
         <div className="mfoot full">
-          <button className="btn pri" disabled={busy}>{busy ? "שומר…" : "שמירה"}</button>
-          {item && can("delete") && (
+          {locked ? (
+            <button type="button" className="btn" onClick={onClose}>
+              סגירה
+            </button>
+          ) : (
+            <button className="btn pri" disabled={busy}>{busy ? "שומר…" : "שמירה"}</button>
+          )}
+          {item && !locked && can("delete") && (
             <button
               type="button"
               className="btn danger"

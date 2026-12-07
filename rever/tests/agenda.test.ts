@@ -1,6 +1,6 @@
 // יומן: קטגוריות צבע, תצוגות יום/שבוע/חודש, ופריסת פריטים חופפים
 import assert from "node:assert/strict";
-import { BUILTIN_CATS, MAX_CATS, agendaItems, calendarCats, catOf, endOf, layoutDay, sanitizeCats, stepCursor, viewDays, weekStart } from "../src/lib/agenda";
+import { BUILTIN_CATS, MAX_CATS, agendaItems, isManualWedding, calendarCats, catOf, endOf, layoutDay, sanitizeCats, stepCursor, viewDays, weekStart } from "../src/lib/agenda";
 import type { DB } from "../src/lib/types";
 
 let n = 0;
@@ -89,6 +89,31 @@ ok("פריסה בתצוגת שעות: חופפים זה לצד זה, לא חופ
   // פריט שעובר את חצות נחתך בסוף היום
   const late = layoutDay([{ key: "x", start: at("2026-12-01T23:30"), end: at("2026-12-02T01:00") }], day)[0];
   assert.equal(late.bottom, 24 * 60);
+});
+
+ok("גוגל: ✅/❌ = סטטוס לתצוגה (הכותרת בלי הסימן); 'אירוע X ו-Y' ידני של ליד סגור מוצג פעם אחת ונפתח בכרטיס; ידני = נעול", () => {
+  const db = {
+    leads: [
+      { id: "L1", name: "שירה ועידו", status: "won", event_type: "חתונה", event_date: "2027-05-20" },
+      { id: "L2", name: "מאיה ורון", status: "won", event_type: "חתונה", event_date: "2027-07-01" },
+    ],
+    calendar_items: [
+      { id: "g1", kind: "event", title: "אירוע שירה ו-עידו ✅", start: at("2027-05-20T10:00"), all_day: true, source: "google", cat: "event" },
+      { id: "g2", kind: "meeting", title: "שיחה עם הצלם ❌", start: at("2026-12-08T10:00"), source: "google", cat: "tasks" },
+      { id: "g3", kind: "event", title: "אירוע של מישהו אחר", start: at("2027-07-01T10:00"), all_day: true, source: "google", cat: "event" },
+      { id: "c1", kind: "meeting", title: "פגישה ✅ באמצע", start: at("2026-12-09T10:00"), source: "system" },
+    ],
+  } as unknown as DB;
+  const a = agendaItems(db);
+  const g1 = a.find((x) => x.key === "cg1")!;
+  assert.deepEqual([g1.title, g1.status, g1.locked, g1.lead_id, g1.item_id], ["אירוע שירה ו-עידו", "done", true, "L1", undefined]);
+  assert.ok(!a.some((x) => x.key === "eL1")); // בלי כפילות עם תאריך החתונה מהמערכת
+  assert.ok(a.some((x) => x.key === "eL2")); // "אירוע של מישהו אחר" לא תואם למאיה ורון
+  assert.deepEqual([a.find((x) => x.key === "cg3")!.locked, a.find((x) => x.key === "cg3")!.item_id], [true, "g3"]);
+  const g2 = a.find((x) => x.key === "cg2")!;
+  assert.deepEqual([g2.title, g2.status, g2.locked], ["שיחה עם הצלם", "cancelled", undefined]);
+  assert.deepEqual([a.find((x) => x.key === "cc1")!.title, a.find((x) => x.key === "cc1")!.status], ["פגישה ✅ באמצע", undefined]);
+  assert.ok(isManualWedding({ source: "google", kind: "event", title: "אירוע א" }) && !isManualWedding({ source: "system", kind: "event", title: "אירוע א" }));
 });
 
 console.log(`כל ${n} בדיקות היומן עברו`);

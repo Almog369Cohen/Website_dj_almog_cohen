@@ -172,8 +172,14 @@ export default function TodayPage() {
               </div>
               <div className="bar" style={{ background: a.kind === "event" ? "var(--green)" : a.kind === "meeting" ? "var(--violet)" : "var(--orange)" }} />
               <div>
-                <b>{a.title}</b>
-                <span>{a.sub}</span>
+                <b style={a.status === "cancelled" ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+                  {a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : ""}
+                  {a.title}
+                </b>
+                <span>
+                  {a.status ? (a.status === "done" ? "בוצע · " : "בוטל · ") : ""}
+                  {a.sub}
+                </span>
               </div>
             </div>
           ))}
