@@ -58,8 +58,30 @@
   .main .ev-tabs::-webkit-scrollbar{display:none}
   .main .ev-tabs .tab{flex:none}
 
-  /* קישור ללקוח: בטלפון התצוגה המקדימה נפתחת במסך מלא מכפתור דביק */
-  .portalgrid>.phone-wrap{display:none}
-  .pv-open{display:inline-flex;position:fixed;left:16px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:35;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.25);min-height:48px;padding:0 20px}
+  /* קישור ללקוח: בטלפון טלפון מוקטן דביק למעלה (כ-40% מהגובה), מתעדכן אחרי כל מתג; ההגדרות גוללות מתחתיו */
+  .portalgrid>.phone-wrap{order:-1;position:sticky;top:0;z-index:6;flex-direction:row;align-items:center;justify-content:center;gap:14px;margin:0 -16px;padding:8px 16px;background:var(--bg,#f4f5f7);border-bottom:1px solid var(--line);box-shadow:0 6px 14px -10px rgba(0,0,0,.25)}
+  .portalgrid>.phone-wrap .phone{width:168px;height:min(330px,40vh);border-width:6px;border-radius:24px;flex:none}
+  .portalgrid>.phone-wrap .phone iframe{transform:scale(.402)}
+  .pv-side{display:flex;flex-direction:column;gap:10px;max-width:150px}
+  .pv-open{display:inline-flex}
   .pv-bar{padding-top:calc(10px + env(safe-area-inset-top))}
 }
+
+/* אקורדיון (Fold.tsx): כותרת + שורת סיכום, נפתח בלחיצה. בכל הרוחבים */
+.fold>.fold-h{list-style:none;display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;user-select:none}
+.fold>.fold-h::-webkit-details-marker{display:none}
+.fold-t{font-size:18px;font-weight:800;white-space:nowrap}
+.fold-sum{flex:1;min-width:0;color:var(--muted);font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fold-chev{margin-inline-start:auto;color:var(--muted);font-size:18px;transition:transform .2s}
+.fold[open]>.fold-h .fold-chev{transform:rotate(180deg)}
+.fold[open]>.fold-h{margin-bottom:8px}
+.fold>.fold-h:focus-visible{outline:2px solid #8a6420;outline-offset:2px;border-radius:10px}
+.fold-body>.card{border:0;box-shadow:none;padding:0;background:none;margin:0}
+/* הכותרת של הכרטיס העטוף עוברת לראש האקורדיון: הטקסט שלה מוסתר, אבל כפתורים / קישורים שבה נשארים */
+.fold-body>.card>h2:first-child,.fold-body>h2:first-child{font-size:0;margin:0 0 8px;justify-content:flex-start;gap:8px}
+.fold-body>.card>h2:first-child>*,.fold-body>h2:first-child>*{font-size:14px;margin:0}
+.fold-body>.card>h2:first-child:not(:has(button,a,select,input)),.fold-body>h2:first-child:not(:has(button,a,select,input)){display:none}
+.fold-sub{border-top:1px solid var(--line);margin-top:14px;padding-top:2px}
+.fold-sub>.fold-h .fold-t{font-size:16px}
+@media (prefers-reduced-motion:reduce){.fold-chev{transition:none}}
+.fold[data-fold=templates] .fold-body{display:flex;flex-direction:column;gap:10px}

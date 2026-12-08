@@ -1,4 +1,6 @@
 "use client";
+import { Fold } from "@/components/Fold";
+import { suggestedIds } from "@/lib/catalog";
 import { CardLive, typingText, useCardLive, useLive } from "@/lib/live";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -198,9 +200,18 @@ function EventCard({ l }: { l: Lead }) {
       {tab === "timeline" && <TimelineTab l={l} v={v} fresh={fresh} onChange={(t) => savePlan({ timeline: JSON.stringify(t) })} />}
       {tab === "suppliers" && (
         <>
-          <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
-          <EventSuppliers v={v} fresh={fresh} savePlan={savePlan} />
-          {can("prices") && <SupplierCosts l={l} v={v} fresh={fresh} savePlan={savePlan} onOpenMoney={() => (setTab("payments"), history.replaceState(null, "", "#payments"))} />}
+          {/* אקורדיון: ספקי האירוע פתוחים, הקטלוג והעלויות סגורים (נזכר לכל דפדפן) */}
+          <Fold id="ev-catalog" title="📚 קטלוג ספקים" summary={`${suggestedIds(v.plan).length} הוצעו לזוג`}>
+            <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
+          </Fold>
+          <Fold id="ev-suppliers" title="🤝 ספקי האירוע" summary={`${v.suppliers.length} · ${v.suppliers.filter((x) => x.confirmed).length} סגורים`} defaultOpen>
+            <EventSuppliers v={v} fresh={fresh} savePlan={savePlan} />
+          </Fold>
+          {can("prices") && (
+            <Fold id="ev-costs" title="💸 עלויות ספקים" summary="מתוך טבלת הכספים">
+              <SupplierCosts l={l} v={v} fresh={fresh} savePlan={savePlan} onOpenMoney={() => (setTab("payments"), history.replaceState(null, "", "#payments"))} />
+            </Fold>
+          )}
         </>
       )}
       {tab === "docs" && <FilesPanel leadId={l.id} title={<T k="section.docs" />} zipName={`מסמכים - ${l.name}`} />}
@@ -300,8 +311,12 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
   return (
     <div className="eventgrid">
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        <Checklist v={v} fresh={fresh} savePlan={savePlan} />
-        <TeamTasks leadId={l.id} />
+        <Fold id="ev-checklist" title="✅ צ׳קליסט הכנה" summary={`${CHECKS.filter((c) => v.checklist[c.id]).length} מתוך ${CHECKS.length} בוצעו`} defaultOpen>
+          <Checklist v={v} fresh={fresh} savePlan={savePlan} />
+        </Fold>
+        <Fold id="ev-team-tasks" title="📋 משימות צוות לאירוע" summary={`${db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done").length} פתוחות`}>
+          <TeamTasks leadId={l.id} />
+        </Fold>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -626,11 +641,6 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
         </div>
       </div>
 
-      {enabled && base && (
-        <button type="button" className="btn pri pv-open" onClick={() => (setFrame((x) => x + 1), setPv(true))}>
-          👁 תצוגה מקדימה
-        </button>
-      )}
       {pv && (
         <div className="pv-sheet" role="dialog" aria-modal="true" aria-label="תצוגה מקדימה: כך הלקוח רואה את הדף">
           <div className="pv-bar">
@@ -645,8 +655,16 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
           <iframe key={frame} src={url} title="תצוגה מקדימה" />
         </div>
       )}
+      {/* במחשב: דביק ליד ההגדרות. בטלפון: טלפון מוקטן דביק למעלה (תמיד על המסך בזמן העריכה) + מסך מלא */}
       <div className="phone-wrap">
-        <div className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>תצוגה מקדימה · כך זה נראה אצל הלקוח</div>
+        <div className="pv-side">
+          <div className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>תצוגה מקדימה · כך זה נראה אצל הלקוח</div>
+          {enabled && base && (
+            <button type="button" className="btn pri pv-open" onClick={() => (setFrame((x) => x + 1), setPv(true))}>
+              ⤢ מסך מלא
+            </button>
+          )}
+        </div>
         {enabled ? (
           <div className="phone">
             {/* רק אחרי שידוע הנתיב של האתר: בלי זה הרינדור הראשון טוען /e משורש הדומיין (404) */}

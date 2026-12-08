@@ -1,5 +1,7 @@
 "use client";
 import { SupplierLayoutDefault } from "@/components/SupplierLayoutPicker";
+import { Fold } from "@/components/Fold";
+import { SUPPLIER_LAYOUTS, resolveLayout } from "@/lib/supplierView";
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Settings } from "@/lib/types";
@@ -36,11 +38,30 @@ export default function SettingsPage() {
           <div className="sub">צוות והרשאות, פרטי העסק וחיבורים</div>
         </div>
       </div>
-      <Team />
-      {me?.role === "admin" && <LabelsSettings />}
-      {me?.role === "admin" && <LeadStatusesSettings />}
-      {me?.role === "admin" && <TaskTemplateSettings />}
-      {me?.role === "admin" && <SupplierLayoutDefault />}
+      {/* אקורדיון: הצוות פתוח, השאר סגורים (נזכר לכל דפדפן) */}
+      <Fold id="team" title="👥 צוות והרשאות" summary={`${db.members.filter((m) => m.active).length} פעילים`} defaultOpen>
+        <Team />
+      </Fold>
+      {me?.role === "admin" && (
+        <Fold id="labels" title="✏️ טקסטים במערכת" summary="שמות בתפריט, בלשוניות ובדף הזוג">
+          <LabelsSettings />
+        </Fold>
+      )}
+      {me?.role === "admin" && (
+        <Fold id="lead-statuses" title="סטאטוס טיפול (לידים)" summary="הרשימה בעמודת הסטאטוס">
+          <LeadStatusesSettings />
+        </Fold>
+      )}
+      {me?.role === "admin" && (
+        <Fold id="task-template" title="🔁 משימות לכל אירוע" summary="נוצרות לבד כשאירוע נסגר">
+          <TaskTemplateSettings />
+        </Fold>
+      )}
+      {me?.role === "admin" && (
+        <Fold id="supplier-layout" title="🤝 תצוגת ספקים לזוג" summary={SUPPLIER_LAYOUTS.find((x) => x.id === resolveLayout(undefined, sheet?.supplier_layout))?.label}>
+          <SupplierLayoutDefault />
+        </Fold>
+      )}
       {me?.role === "admin" && <TaskViewSettings />}
       {/* חיבור ChatGPT מוסתר עד שאלמוג יחבר את רבר (הקוד נשאר: AiKeys.tsx). להחזרה: NEXT_PUBLIC_REVER_AI=1 */}
       {process.env.NEXT_PUBLIC_REVER_AI === "1" && <AiKeysSettings />}

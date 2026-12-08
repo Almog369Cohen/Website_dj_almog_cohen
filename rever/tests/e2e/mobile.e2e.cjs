@@ -28,15 +28,24 @@ const login = async (p) => {
   await p.waitForURL(/settings/);
   check(await p.locator('.more-sheet').count() === 0 && (await p.locator('.nav-more').getAttribute('class')).includes('on'), 'מעבר להגדרות: החלונית נסגרת, "עוד" מסומן');
 
-  // קישור ללקוח: כפתור "תצוגה מקדימה" בהישג האגודל, ונפתח במסך מלא
+  // קישור ללקוח: טלפון מוקטן דביק למעלה (תמיד על המסך בזמן העריכה) + "מסך מלא"
   await p.goto(B + '/events/view?id=l3#portal');
   const pv = p.locator('.pv-open');
   await pv.waitFor();
-  const r = await pv.boundingBox();
-  check(r && r.y > 844 * 0.66 && r.y + r.height < 844 && r.height >= 44, `"תצוגה מקדימה" בשליש התחתון (y=${Math.round(r?.y)})`);
-  check(!(await p.locator('.phone-wrap').isVisible()), 'הטלפון המוקטן לא מופיע בסוף הדף בטלפון');
   const tab = await p.locator('.ev-tabs .tab.on').boundingBox();
   check(tab && tab.x >= 0 && tab.x + tab.width <= 390, 'הלשונית הפעילה ("קישור ללקוח") נראית בסרגל הלשוניות');
+  await p.mouse.wheel(0, 1600); await p.waitForTimeout(400);
+  const mini = await p.locator('.phone-wrap .phone').boundingBox();
+  check(mini && mini.y >= 0 && mini.y < 60 && mini.height <= 844 * 0.42 && mini.height > 200, `תצוגה מקדימה מוקטנת דביקה למעלה גם אחרי גלילה (y=${Math.round(mini?.y)}, גובה ${Math.round(mini?.height)})`);
+  // מתג → התצוגה מתרעננת (ה-iframe נטען מחדש)
+  const before = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
+  const sw = p.locator('.trow', { hasText: 'ספקים' }).first().locator('label.switch');
+  await sw.scrollIntoViewIfNeeded(); await sw.click(); await p.waitForTimeout(1500);
+  const after = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
+  check(after !== before, 'שינוי מתג מרענן את התצוגה המקדימה');
+  if (OUT) await p.screenshot({ path: `${OUT}/portal-sticky-390.png` });
+  const pb = await pv.boundingBox();
+  check(pb && pb.height >= 44 && pb.y >= 0, '"מסך מלא" זמין ליד התצוגה');
   await pv.click();
   const frame = p.locator('.pv-sheet iframe');
   await frame.waitFor();
@@ -47,6 +56,18 @@ const login = async (p) => {
   if (OUT) await p.screenshot({ path: `${OUT}/preview-sheet-390.png` });
   await p.locator('.pv-bar button', { hasText: 'סגירה' }).click();
   check(await p.locator('.pv-sheet').count() === 0, 'סגירת התצוגה המקדימה');
+
+  // אקורדיון: נסגר / נפתח ונזכר אחרי רענון
+  await p.goto(B + '/events/view?id=l3#suppliers');
+  const fold = p.locator('details[data-fold=ev-suppliers]');
+  await fold.waitFor();
+  check(await fold.evaluate((d) => d.open) && !(await p.locator('details[data-fold=ev-catalog]').evaluate((d) => d.open)), 'ספקים: ספקי האירוע פתוחים, הקטלוג סגור (ברירת מחדל)');
+  check(/\d+ · \d+ סגורים/.test(await fold.locator('.fold-sum').innerText()), 'שורת סיכום: "N · M סגורים"');
+  await fold.locator('summary').click(); await p.waitForTimeout(200);
+  await p.reload(); await fold.waitFor(); await p.waitForTimeout(500);
+  check(!(await fold.evaluate((d) => d.open)), 'מצב האקורדיון נזכר אחרי רענון');
+  await fold.locator('summary').click();
+  await p.goto(B + '/events/view?id=l3#portal'); await p.locator('.pv-open').waitFor();
 
   // הודעה קופצת לא מסתירה את הסרגל התחתון
   await p.evaluate(() => { try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } }); } catch {} });
