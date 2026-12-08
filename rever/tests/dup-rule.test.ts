@@ -22,10 +22,22 @@ const D = "2027-06-10";
     assert.equal(maybeSameWedding({ name: "נועה", inquiry_at: "2026-11-01 10:00" }, { name: "נועה", inquiry_at: "2026-11-08 10:00" }), false);
     assert.equal(maybeSameWedding({ name: "נועה כהן" }, { name: "נועה לוי" }), false, "מילה אחת משותפת");
   });
+  await ok("הכלל: רק שם פרטי של הכלה / החתן משותף = שני אירועים שונים (גם שני שמות פרטיים), אלא אם אותו תאריך / מייל", () => {
+    // אותו מבנה כמו הדוגמה של אלמוג: "X Y ו-Z W" מול "X Q ו-R S", טלפונים שונים, פניות קרובות
+    const a = { name: "שחר ברקאי ועומר דגן", inquiry_at: "2026-11-01 10:00" };
+    const b = { name: "שחר טל ואלון פרץ", inquiry_at: "2026-11-02 10:00" };
+    assert.equal(sameWeddingReason(a, b), null);
+    assert.equal(sameWeddingReason({ name: "שחר ברקאי ויובל דגן" }, { name: "שחר טל ויובל פרץ" }), null, "שני שמות פרטיים משותפים");
+    assert.equal(sameWeddingReason({ name: "שחר וי-יובל" }, { name: "שחר & יובל" }), null, "לא ברור מי שם משפחה = לא סיבה");
+    assert.equal(sameWeddingReason({ ...a, event_date: D }, { ...b, event_date: D }), "אותו תאריך חתונה, טלפון אחר");
+    assert.equal(sameWeddingReason({ ...a, email: "x@example.com" }, { ...b, email: "x@example.com" }), "אותו מייל, טלפון אחר");
+  });
   await ok("הכלל: כלה בפייסבוק + חתן בשאלון באותו תאריך (מילה משותפת) = חשד; אותו מייל = חשד; שתי מילים משותפות = חשד", () => {
     assert.equal(sameWeddingReason({ name: "נועה ועידו", event_date: D }, { name: "עידו לוי", event_date: D }), "אותו תאריך חתונה, טלפון אחר");
     assert.equal(sameWeddingReason({ name: "מאיה", email: "Couple@Example.com " }, { name: "רון", email: "couple@example.com" }), "אותו מייל, טלפון אחר");
     assert.equal(sameWeddingReason({ name: "נועה כהן" }, { name: "כהן נועה" }), "שם דומה, טלפון אחר");
+    assert.equal(sameWeddingReason({ name: "נועה לוי ועידו כהן" }, { name: "עידו כהן" }), "שם דומה, טלפון אחר", "שם משפחה משותף");
+    assert.equal(sameWeddingReason({ name: "משפחת ברקאי" }, { name: "שחר ברקאי ועומר דגן" }), "שם דומה, טלפון אחר");
     // תאריכים סותרים = לא, גם עם אותו שם
     assert.equal(maybeSameWedding({ name: "נועה כהן", event_date: D }, { name: "נועה כהן", event_date: "2027-07-01" }), false);
     // אותו תאריך בלי שום מילה משותפת: רק עם dateAlone (לספירה)
