@@ -17,7 +17,7 @@ const SCREENS = [
 ];
 // מטרות מגע: מה שנלחץ. מתג (switch) נמדד לפי ה-label שעוטף אותו
 const MEASURE = () => {
-  const W = innerWidth, H = innerHeight;
+  const W = document.documentElement.clientWidth, H = innerHeight;
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !el.closest('[aria-hidden=true]'); };
   const name = (el) => (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || el.title || el.className || el.tagName).toString().trim().replace(/\s+/g, ' ').slice(0, 40);
   const targets = [...document.querySelectorAll('a[href],button,select,input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,summary,[role=tab],label.switch,label:has(>input[type=checkbox]),label:has(>input[type=radio])')]
@@ -39,7 +39,7 @@ const MEASURE = () => {
   }).map((i) => `"${(i.getAttribute('aria-label') || i.placeholder || '').slice(0, 30)}" type=${i.type}`);
   const pri = [...document.querySelectorAll('.btn.pri')].filter(vis).map((el) => el.getBoundingClientRect());
   return {
-    hscroll: document.documentElement.scrollWidth - W,
+    hscroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     pageScreens: +(document.documentElement.scrollHeight / H).toFixed(1),
     targets: targets.length, small: small.length, smallEx: [...new Set(small)].slice(0, 12),
     nav,

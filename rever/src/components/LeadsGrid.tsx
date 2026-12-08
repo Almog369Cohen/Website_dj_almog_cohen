@@ -7,25 +7,59 @@ import { SHEET_FIELDS, listOf, type SheetField } from "@/lib/leadSheet";
 import { HandlingSelect, OwnerSelect } from "./LeadSheet";
 import { DupBadge } from "./Dupes";
 import { isOverdue, relDay, shortDate } from "@/lib/format";
-import { NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, inDateRange, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
+import { NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
 import "./leadsGrid.css";
 
 /**
  * טבלת הלידים: רק השורות שעל המסך מצוירות (1,100+ לידים), כותרת דביקה, עמודת השם קבועה בגלילה לרוחב.
- * עמודות: גרירת הקצה = רוחב, גרירת הכותרת = סדר, "⚙️ עמודות" = הצגה / הסתרה. לחיצה על כותרת = מיון.
- * סינון: סטאטוס ומטפל (אותו סינון כמו בשורת הסינון, בכתובת), ותאריך מ-עד בעמודות תאריך.
- * הכל נשמר לכל עובד במכשיר (localStorage). בטלפון: כרטיסים, עם אותו מיון וסינון.
+ * עמודות: גרירת הקצה = רוחב, גרירת הכותרת = סדר (לחיצה = מיון), "⚙️ עמודות" = הצגה / הסתרה.
+ * עריכה בתוך הטבלה: סטאטוס, מטפל ופולואפ. ⏷ בכותרת פותח את הסינון של העמודה (FilterBar).
+ * ההעדפות (useGridPrefs) נשמרות לכל עובד במכשיר; תצוגה שמורה מחליפה מיון + עמודות. בטלפון: כרטיסים.
  */
+type Col = Omit<SheetField, "key" | "kind"> & { key: string; kind: SheetField["kind"] | "followup" };
+/** עמודות הטבלה: עמודות הגיליון + פולואפ + מקור */
+export const GRID_FIELDS: Col[] = [...SHEET_FIELDS, { key: "next_followup", label: "פולואפ", kind: "followup" }, { key: "source", label: "מקור", kind: "choice" }];
+/** ברירת המחדל (האפיון): תאריך פניה, שם הזוג, סטאטוס, מטפל, פולואפ, תאריך מועדף, מקור. השאר מ"⚙️ עמודות" */
+export const DEFAULT_COLUMNS = ["inquiry_at", "name", "handling_status", "assigned_to", "next_followup", "preferred_date", "source"];
+/** עמודה → שדה בסינון (src/lib/leadFilters.ts) */
+export const COLUMN_FILTER: Record<string, string> = { handling_status: "status", assigned_to: "owner", source: "source", inquiry_at: "inquiry", preferred_date: "preferred", regions: "region", guests_text: "guests", next_followup: "followup", event_file_url: "file" };
+
 const PREFS_KEY = (id: string) => `rever-leads-grid:${id}`;
 const loadPrefs = (id: string): GridPrefs => {
   try {
-    return sanitizePrefs(JSON.parse(localStorage.getItem(PREFS_KEY(id)) || "null"), SHEET_FIELDS);
+    return sanitizePrefs(JSON.parse(localStorage.getItem(PREFS_KEY(id)) || "null"), GRID_FIELDS, DEFAULT_COLUMNS);
   } catch {
-    return defaultPrefs(SHEET_FIELDS);
+    return defaultPrefs(GRID_FIELDS, DEFAULT_COLUMNS);
   }
 };
 
-function useWide() {
+/** העדפות הטבלה של העובד (נשמרות במכשיר). נטען מיד: הטבלה מצוירת רק בדפדפן, אחרי שהנתונים נטענו */
+export function useGridPrefs() {
+  const { me } = useStore();
+  const uid = me?.id ?? "anon";
+  const [prefs, setState] = useState<GridPrefs>(() => (typeof window === "undefined" ? defaultPrefs(GRID_FIELDS, DEFAULT_COLUMNS) : loadPrefs(uid)));
+  const loaded = useRef(uid);
+  useEffect(() => {
+    if (loaded.current !== uid) (loaded.current = uid), setState(loadPrefs(uid));
+  }, [uid]);
+  const setPrefs = useCallback(
+    (fn: (p: GridPrefs) => GridPrefs) =>
+      setState((p) => {
+        const n = sanitizePrefs(fn(p), GRID_FIELDS, DEFAULT_COLUMNS);
+        try {
+          localStorage.setItem(PREFS_KEY(uid), JSON.stringify(n));
+        } catch {
+          /* חסום: נשאר רק לחלון הזה */
+        }
+        return n;
+      }),
+    [uid],
+  );
+  return [prefs, setPrefs] as const;
+}
+export type SetPrefs = (fn: (p: GridPrefs) => GridPrefs) => void;
+
+export function useWide() {
   const [wide, setWide] = useState(true);
   useEffect(() => {
     const m = matchMedia("(min-width: 901px)");
@@ -39,7 +73,7 @@ function useWide() {
 
 /** ערך תא (תצוגה): רשימה = מופרד בנקודה, תאריך = קצר */
 export function cellText(l: Lead, key: string): string {
-  const f = SHEET_FIELDS.find((x) => x.key === key);
+  const f = GRID_FIELDS.find((x) => x.key === key);
   const v = (l as unknown as Record<string, unknown>)[key];
   if (v === undefined || v === null || v === "") return "";
   if (f?.kind === "multi") return listOf(String(v)).join(" · ");
@@ -55,103 +89,97 @@ export function openFollowup(l: Lead) {
   return <small className={late ? "late" : "muted"}>⏰ {relDay(l.next_followup, false)}</small>;
 }
 
-export interface GridFilters {
-  status: string;
-  owner: string;
-  statuses: string[];
-  onStatus(st: string): void;
-  onOwner(ow: string): void;
+/** התאריך המקומי (YYYY-MM-DD) של פולואפ */
+const localDay = (iso?: string) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(+d) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** פולואפ בתוך הטבלה / הכרטיס: בוחרים יום (השעה נשמרת, ובלי שעה = 10:00) */
+function FollowupInput({ l }: { l: Lead }) {
+  const { updateLead, toast } = useStore();
+  const closed = l.status === "won" || l.status === "lost";
+  const late = !closed && isOverdue(l.next_followup);
+  return (
+    <input
+      type="date"
+      className={"inline-date" + (late ? " late" : "")}
+      aria-label={`פולואפ: ${l.name}`}
+      title={l.next_followup ? relDay(l.next_followup) : "בלי פולואפ"}
+      value={localDay(l.next_followup)}
+      disabled={closed}
+      onClick={(e) => e.stopPropagation()}
+      onChange={async (e) => {
+        const v = e.target.value;
+        const prev = l.next_followup ? new Date(l.next_followup) : null;
+        const ok0 = prev && !Number.isNaN(+prev);
+        const hh = ok0 ? prev!.getHours() : 10, mm = ok0 ? prev!.getMinutes() : 0;
+        const next = v ? new Date(`${v}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00`).toISOString() : undefined;
+        const ok = await updateLead(l, { next_followup: next });
+        if (ok !== false) toast("✓ נשמר");
+      }}
+    />
+  );
 }
 
-export function LeadsGrid({ rows, onWon, onLost, filters }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void; filters: GridFilters }) {
-  const { me, db } = useStore();
-  const wide = useWide();
-  const uid = me?.id ?? "anon";
-  // נטען מיד (הטבלה מצוירת רק בדפדפן, אחרי שהנתונים נטענו): בלי הבהוב של עמודות ברירת המחדל
-  const [prefs, setPrefsState] = useState<GridPrefs>(() => (typeof window === "undefined" ? defaultPrefs(SHEET_FIELDS) : loadPrefs(uid)));
-  const loaded = useRef(uid);
-  useEffect(() => {
-    if (loaded.current !== uid) (loaded.current = uid), setPrefsState(loadPrefs(uid));
-  }, [uid]);
-  const setPrefs = useCallback(
-    (fn: (p: GridPrefs) => GridPrefs) =>
-      setPrefsState((p) => {
-        const n = fn(p);
-        try {
-          localStorage.setItem(PREFS_KEY(uid), JSON.stringify(n));
-        } catch {
-          /* חסום: נשאר רק לחלון הזה */
-        }
-        return n;
-      }),
-    [uid],
-  );
-  const nameOf = useCallback((id?: string) => db.members.find((m) => m.id === id)?.name, [db.members]);
-  const sorted = useMemo(() => sortRows(rows.filter((l) => inDateRange(l, prefs.date)), prefs.sort, SHEET_FIELDS, nameOf), [rows, prefs.date, prefs.sort, nameOf]);
-  const cols = visibleColumns(prefs, SHEET_FIELDS);
-  const [menu, setMenu] = useState<null | "cols" | { filter: string }>(null);
+export interface GridFilterHooks {
+  /** ⏷ בכותרת: פתיחת הסינון של השדה */
+  onFilter(filterKey: string): void;
+  /** שדות סינון פעילים (לסימון בכותרת) */
+  active: string[];
+}
 
-  const toolbar = (
-    <div className="lg-bar">
-      <span className="muted lg-count" aria-live="polite">
-        {sorted.length.toLocaleString("he-IL")} לידים
-      </span>
-      {prefs.date && (
-        <button className="fl on" onClick={() => setPrefs((p) => ({ ...p, date: null }))} title="ניקוי סינון התאריך">
-          📅 {SHEET_FIELDS.find((f) => f.key === prefs.date!.key)?.label}: {prefs.date.from ? shortDate(prefs.date.from) : "…"}–{prefs.date.to ? shortDate(prefs.date.to) : "…"} ✕
-        </button>
-      )}
-      {!wide && (
-        <select className="fl" aria-label="מיון" value={prefs.sort ? `${prefs.sort.key}:${prefs.sort.dir}` : ""} onChange={(e) => setPrefs((p) => ({ ...p, sort: e.target.value ? { key: e.target.value.split(":")[0], dir: Number(e.target.value.split(":")[1]) as 1 | -1 } : null }))}>
-          <option value="">מיון: פולואפ קרוב</option>
-          {SHEET_FIELDS.filter((f) => !["url", "long"].includes(f.kind)).flatMap((f) => [
-            <option key={f.key + "1"} value={`${f.key}:1`}>
-              {f.label} {isDateColumn(f) ? "(ישן ← חדש)" : "(א ← ת)"}
-            </option>,
-            <option key={f.key + "-1"} value={`${f.key}:-1`}>
-              {f.label} {isDateColumn(f) ? "(חדש ← ישן)" : "(ת ← א)"}
-            </option>,
-          ])}
-        </select>
-      )}
-      {!wide && (
-        <button className="fl" onClick={() => setMenu({ filter: "event_date" })}>
-          📅 תאריך
-        </button>
-      )}
-      {wide && (
-        <>
-          <span className="seg lg-density" role="group" aria-label="צפיפות">
-            <button className={prefs.density === "comfortable" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, density: "comfortable" }))}>
-              מרווח
-            </button>
-            <button className={prefs.density === "compact" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, density: "compact" }))}>
-              צפוף
-            </button>
-          </span>
-          <button className="btn sm" aria-expanded={menu === "cols"} onClick={() => setMenu(menu === "cols" ? null : "cols")}>
-            ⚙️ עמודות
-          </button>
-        </>
-      )}
-      {menu === "cols" && <ColumnsMenu prefs={prefs} setPrefs={setPrefs} onClose={() => setMenu(null)} />}
-      {menu && typeof menu === "object" && <FilterMenu field={SHEET_FIELDS.find((f) => f.key === menu.filter)!} prefs={prefs} setPrefs={setPrefs} filters={filters} onClose={() => setMenu(null)} />}
-    </div>
-  );
+export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void; prefs: GridPrefs; setPrefs: SetPrefs; filter: GridFilterHooks; empty: React.ReactNode }) {
+  const { db } = useStore();
+  const wide = useWide();
+  const nameOf = useCallback((id?: string) => db.members.find((m) => m.id === id)?.name, [db.members]);
+  const sorted = useMemo(() => sortRows(rows, prefs.sort, GRID_FIELDS, nameOf), [rows, prefs.sort, nameOf]);
+  const cols = visibleColumns(prefs, GRID_FIELDS);
+  const [menu, setMenu] = useState(false);
 
   return (
     <>
-      {toolbar}
-      {wide ? (
-        <Table rows={sorted} cols={cols} prefs={prefs} setPrefs={setPrefs} onWon={onWon} onLost={onLost} filters={filters} openFilter={(k) => setMenu({ filter: k })} />
-      ) : (
-        <Cards rows={sorted} onWon={onWon} onLost={onLost} />
-      )}
+      <div className="lg-bar">
+        <span className="muted lg-count" aria-live="polite">
+          {sorted.length.toLocaleString("he-IL")} לידים
+        </span>
+        {!wide && (
+          <select className="fl" aria-label="מיון" value={prefs.sort ? `${prefs.sort.key}:${prefs.sort.dir}` : ""} onChange={(e) => setPrefs((p) => ({ ...p, sort: e.target.value ? { key: e.target.value.split(":")[0], dir: Number(e.target.value.split(":")[1]) as 1 | -1 } : null }))}>
+            <option value="">מיון: פולואפ קרוב</option>
+            {GRID_FIELDS.filter((f) => !["url", "long"].includes(f.kind)).flatMap((f) => [
+              <option key={f.key + "1"} value={`${f.key}:1`}>
+                {f.label} {isDateColumn(f) ? "(ישן ← חדש)" : "(א ← ת)"}
+              </option>,
+              <option key={f.key + "-1"} value={`${f.key}:-1`}>
+                {f.label} {isDateColumn(f) ? "(חדש ← ישן)" : "(ת ← א)"}
+              </option>,
+            ])}
+          </select>
+        )}
+        {wide && (
+          <>
+            <span className="seg lg-density" role="group" aria-label="צפיפות">
+              <button className={prefs.density === "comfortable" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, density: "comfortable" }))}>
+                מרווח
+              </button>
+              <button className={prefs.density === "compact" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, density: "compact" }))}>
+                צפוף
+              </button>
+            </span>
+            <button className="btn sm" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+              ⚙️ עמודות
+            </button>
+          </>
+        )}
+        {menu && <ColumnsMenu prefs={prefs} setPrefs={setPrefs} onClose={() => setMenu(false)} />}
+      </div>
+      {wide ? <Table rows={sorted} cols={cols} prefs={prefs} setPrefs={setPrefs} onWon={onWon} onLost={onLost} filter={filter} empty={empty} /> : <Cards rows={sorted} onWon={onWon} onLost={onLost} empty={empty} />}
     </>
   );
 }
 
-function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filters, openFilter }: { rows: Lead[]; cols: SheetField[]; prefs: GridPrefs; setPrefs: (fn: (p: GridPrefs) => GridPrefs) => void; onWon(l: Lead): void; onLost(l: Lead): void; filters: GridFilters; openFilter(k: string): void }) {
+function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty }: { rows: Lead[]; cols: Col[]; prefs: GridPrefs; setPrefs: SetPrefs; onWon(l: Lead): void; onLost(l: Lead): void; filter: GridFilterHooks; empty: React.ReactNode }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, h: 800 });
@@ -173,12 +201,12 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filters, openFilter
     ro.observe(el);
     return () => (el.removeEventListener("scroll", on), ro.disconnect(), cancelAnimationFrame(raf));
   }, []);
-  const w = (f: SheetField) => live[f.key] ?? prefs.widths[f.key] ?? defaultWidth(f);
+  const w = (f: Col) => live[f.key] ?? prefs.widths[f.key] ?? defaultWidth(f);
   const template = cols.map((f) => w(f) + "px").join(" ");
   const total = cols.reduce((s, f) => s + w(f), 0);
   const { start, end, top, bottom } = windowRange(view.top, view.h, rowH, rows.length);
 
-  const startResize = (f: SheetField, e: React.PointerEvent) => {
+  const startResize = (f: Col, e: React.PointerEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const x0 = e.clientX, w0 = w(f);
@@ -198,7 +226,7 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filters, openFilter
   };
   // שינוי סדר: גוררים כותרת (אחרי 8px תזוזה) ומשחררים על כותרת אחרת. לחיצה בלי תזוזה = מיון
   const moved = useRef(false);
-  const startMove = (f: SheetField, e: React.PointerEvent) => {
+  const startMove = (f: Col, e: React.PointerEvent) => {
     if (f.key === NAME_KEY || e.button !== 0) return;
     const x0 = e.clientX, el = e.currentTarget as HTMLElement;
     moved.current = false;
@@ -220,34 +248,35 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filters, openFilter
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
-  const sortBy = (f: SheetField) =>
-    setPrefs((p) => ({ ...p, sort: p.sort?.key !== f.key ? { key: f.key, dir: 1 } : p.sort.dir === 1 ? { key: f.key, dir: -1 } : null }));
-  const filtered = (f: SheetField) => (f.kind === "status" && filters.status !== "all") || (f.kind === "member" && !!filters.owner) || prefs.date?.key === f.key;
+  const sortBy = (f: Col) => setPrefs((p) => ({ ...p, sort: p.sort?.key !== f.key ? { key: f.key, dir: 1 } : p.sort.dir === 1 ? { key: f.key, dir: -1 } : null }));
 
   return (
     <div className={"card lg-wrap lg-" + prefs.density} ref={box} role="grid" aria-rowcount={rows.length + 1} aria-colcount={cols.length} style={{ ["--lg-cols" as string]: template, ["--lg-w" as string]: total + "px", ["--lg-h" as string]: rowH + "px" }}>
       <div className="lg-row lg-head" role="row" aria-rowindex={1}>
-        {cols.map((f) => (
-          <div
-            key={f.key}
-            role="columnheader"
-            aria-sort={prefs.sort?.key === f.key ? (prefs.sort.dir === 1 ? "ascending" : "descending") : "none"}
-            className={"lg-th" + (f.key === NAME_KEY ? " pin" : "") + (drag === f.key ? " dragging" : "") + (drag && over === f.key && f.key !== drag && f.key !== NAME_KEY ? " droppable" : "")}
-            data-key={f.key}
-            data-movable={f.key !== NAME_KEY || undefined}
-          >
-            <button className="lg-sort" onPointerDown={(e) => startMove(f, e)} onClick={() => (moved.current ? (moved.current = false) : sortBy(f))} title="לחיצה: מיון · גרירה: שינוי סדר">
-              <span className="lg-label">{f.label}</span>
-              {prefs.sort?.key === f.key && <span aria-hidden="true">{prefs.sort.dir === 1 ? " ▲" : " ▼"}</span>}
-            </button>
-            {(f.kind === "status" || f.kind === "member" || isDateColumn(f)) && (
-              <button className={"lg-filter" + (filtered(f) ? " on" : "")} onClick={() => openFilter(f.key)} aria-label={`סינון: ${f.label}`}>
-                ⏷
+        {cols.map((f) => {
+          const fk = COLUMN_FILTER[f.key];
+          return (
+            <div
+              key={f.key}
+              role="columnheader"
+              aria-sort={prefs.sort?.key === f.key ? (prefs.sort.dir === 1 ? "ascending" : "descending") : "none"}
+              className={"lg-th" + (f.key === NAME_KEY ? " pin" : "") + (drag === f.key ? " dragging" : "") + (drag && over === f.key && f.key !== drag && f.key !== NAME_KEY ? " droppable" : "")}
+              data-key={f.key}
+              data-movable={f.key !== NAME_KEY || undefined}
+            >
+              <button className="lg-sort" onPointerDown={(e) => startMove(f, e)} onClick={() => (moved.current ? (moved.current = false) : sortBy(f))} title="לחיצה: מיון · גרירה: שינוי סדר">
+                <span className="lg-label">{f.label}</span>
+                {prefs.sort?.key === f.key && <span aria-hidden="true">{prefs.sort.dir === 1 ? " ▲" : " ▼"}</span>}
               </button>
-            )}
-            <span className="lg-resize" role="separator" aria-label={`שינוי רוחב: ${f.label}`} onPointerDown={(e) => startResize(f, e)} onClick={(e) => e.stopPropagation()} />
-          </div>
-        ))}
+              {fk && (
+                <button className={"lg-filter" + (filter.active.includes(fk) ? " on" : "")} onClick={() => filter.onFilter(fk)} aria-label={`סינון: ${f.label}`}>
+                  ⏷
+                </button>
+              )}
+              <span className="lg-resize" role="separator" aria-label={`שינוי רוחב: ${f.label}`} onPointerDown={(e) => startResize(f, e)} onClick={(e) => e.stopPropagation()} />
+            </div>
+          );
+        })}
       </div>
       <div style={{ height: top }} aria-hidden="true" />
       {rows.slice(start, end).map((l, i) => (
@@ -258,12 +287,12 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filters, openFilter
         </div>
       ))}
       <div style={{ height: bottom }} aria-hidden="true" />
-      {rows.length === 0 && <div className="empty">אין לידים להצגה. אפשר לנקות את הסינון או את החיפוש.</div>}
+      {rows.length === 0 && <div className="empty">{empty}</div>}
     </div>
   );
 }
 
-function Cell({ l, f, onWon, onLost }: { l: Lead; f: SheetField; onWon(): void; onLost(): void }) {
+function Cell({ l, f, onWon, onLost }: { l: Lead; f: Col; onWon(): void; onLost(): void }) {
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   if (f.key === NAME_KEY)
     return (
@@ -281,6 +310,12 @@ function Cell({ l, f, onWon, onLost }: { l: Lead; f: SheetField; onWon(): void; 
     return (
       <div className="lg-td" role="gridcell" onClick={stop}>
         <OwnerSelect l={l} className="inline-select" />
+      </div>
+    );
+  if (f.kind === "followup")
+    return (
+      <div className="lg-td" role="gridcell" onClick={stop}>
+        <FollowupInput l={l} />
       </div>
     );
   if (f.kind === "phone")
@@ -310,7 +345,7 @@ function Cell({ l, f, onWon, onLost }: { l: Lead; f: SheetField; onWon(): void; 
 }
 
 /** טלפון: כרטיס לכל ליד (שם, סטאטוס, תאריך, הפעולה הבאה). 60 בכל פעם, עוד נטענים בגלילה */
-function Cards({ rows, onWon, onLost }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void }) {
+function Cards({ rows, onWon, onLost, empty }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void; empty: React.ReactNode }) {
   const router = useRouter();
   const [n, setN] = useState(60);
   const more = useRef<HTMLDivElement>(null);
@@ -326,7 +361,7 @@ function Cards({ rows, onWon, onLost }: { rows: Lead[]; onWon(l: Lead): void; on
     <div className="lg-cards">
       {rows.slice(0, n).map((l) => {
         const date = cellText(l, "preferred_date") || cellText(l, "event_date");
-        const sub = [date && "📅 " + date, cellText(l, "guests_text"), cellText(l, "regions")].filter(Boolean).join(" · ");
+        const sub = [date && "📅 " + date, cellText(l, "guests_text"), l.source].filter(Boolean).join(" · ");
         return (
           <div key={l.id} className="lead-card click" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
             <div className="row" style={{ justifyContent: "space-between" }}>
@@ -337,18 +372,22 @@ function Cards({ rows, onWon, onLost }: { rows: Lead[]; onWon(l: Lead): void; on
                 📞
               </a>
             </div>
-            {sub && <div className="muted" style={{ fontSize: 13.5 }}>{sub}</div>}
-            {openFollowup(l) ?? (l.next_followup && !["won", "lost"].includes(l.status) ? <small className="muted">הפעולה הבאה: {relDay(l.next_followup, false)}</small> : null)}
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }} onClick={(e) => e.stopPropagation()}>
+            {sub && <div className="muted" style={{ fontSize: 14 }}>{sub}</div>}
+            {openFollowup(l)}
+            <div className="row lc-edit" onClick={(e) => e.stopPropagation()}>
               <HandlingSelect l={l} onWon={() => onWon(l)} onLost={() => onLost(l)} className="inline-select" />
               <OwnerSelect l={l} className="inline-select" />
+              <label className="lc-fu">
+                <span>פולואפ</span>
+                <FollowupInput l={l} />
+              </label>
             </div>
             {l.call_notes && <div className="clip2">{l.call_notes}</div>}
           </div>
         );
       })}
       {n < rows.length && <div ref={more} className="muted lg-more">טוען עוד…</div>}
-      {rows.length === 0 && <div className="empty">אין לידים להצגה. אפשר לנקות את הסינון או את החיפוש.</div>}
+      {rows.length === 0 && <div className="empty">{empty}</div>}
     </div>
   );
 }
@@ -374,106 +413,25 @@ function Pop({ title, onClose, children }: { title: string; onClose(): void; chi
   );
 }
 
-function ColumnsMenu({ prefs, setPrefs, onClose }: { prefs: GridPrefs; setPrefs: (fn: (p: GridPrefs) => GridPrefs) => void; onClose(): void }) {
+function ColumnsMenu({ prefs, setPrefs, onClose }: { prefs: GridPrefs; setPrefs: SetPrefs; onClose(): void }) {
   return (
     <Pop title="⚙️ עמודות" onClose={onClose}>
       <p className="muted" style={{ fontSize: 13, marginBottom: 8 }}>גוררים כותרת כדי לשנות סדר, ואת הקצה שלה כדי לשנות רוחב. נשמר לך במכשיר הזה.</p>
       <div className="lg-cols">
         {prefs.order.map((k) => {
-          const f = SHEET_FIELDS.find((x) => x.key === k)!;
+          const f = GRID_FIELDS.find((x) => x.key === k);
+          if (!f) return null;
           return (
             <label key={k} className="row lg-col">
-              <input
-                type="checkbox"
-                disabled={k === NAME_KEY}
-                checked={!prefs.hidden.includes(k)}
-                onChange={(e) => setPrefs((p) => ({ ...p, hidden: e.target.checked ? p.hidden.filter((x) => x !== k) : [...p.hidden, k] }))}
-              />
+              <input type="checkbox" disabled={k === NAME_KEY} checked={!prefs.hidden.includes(k)} onChange={(e) => setPrefs((p) => ({ ...p, hidden: e.target.checked ? p.hidden.filter((x) => x !== k) : [...p.hidden, k] }))} />
               {f.label} {k === NAME_KEY && <small className="muted">(קבועה)</small>}
             </label>
           );
         })}
       </div>
-      <button className="link" style={{ marginTop: 8 }} onClick={() => setPrefs((p) => ({ ...defaultPrefs(SHEET_FIELDS), density: p.density }))}>
-        איפוס: כל העמודות, בסדר של הגיליון
+      <button className="link" style={{ marginTop: 8 }} onClick={() => setPrefs((p) => ({ ...defaultPrefs(GRID_FIELDS, DEFAULT_COLUMNS), density: p.density, sort: p.sort }))}>
+        איפוס: עמודות ברירת המחדל
       </button>
-    </Pop>
-  );
-}
-
-function FilterMenu({ field, prefs, setPrefs, filters, onClose }: { field: SheetField; prefs: GridPrefs; setPrefs: (fn: (p: GridPrefs) => GridPrefs) => void; filters: GridFilters; onClose(): void }) {
-  const { db } = useStore();
-  if (field.kind === "status")
-    return (
-      <Pop title={`סינון: ${field.label}`} onClose={onClose}>
-        <select className="lg-input" value={filters.status} onChange={(e) => (filters.onStatus(e.target.value), onClose())} autoFocus>
-          <option value="all">הכל (חוץ מלא רלוונטי)</option>
-          <option value="-">חדש (בלי סטאטוס)</option>
-          {filters.statuses.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </Pop>
-    );
-  if (field.kind === "member")
-    return (
-      <Pop title={`סינון: ${field.label}`} onClose={onClose}>
-        <select className="lg-input" value={filters.owner} onChange={(e) => (filters.onOwner(e.target.value), onClose())} autoFocus>
-          <option value="">כולם</option>
-          <option value="-">בלי מטפל</option>
-          {db.members
-            .filter((m) => m.active)
-            .map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-        </select>
-      </Pop>
-    );
-  const cur = prefs.date?.key === field.key ? prefs.date : null;
-  return <DateMenu field={field} cur={cur} onApply={(d) => (setPrefs((p) => ({ ...p, date: d })), onClose())} onClose={onClose} />;
-}
-
-function DateMenu({ field, cur, onApply, onClose }: { field: SheetField; cur: GridPrefs["date"]; onApply(d: GridPrefs["date"]): void; onClose(): void }) {
-  const dateCols = SHEET_FIELDS.filter(isDateColumn);
-  const [key, setKey] = useState<string>(field.key);
-  const [from, setFrom] = useState(cur?.from ?? "");
-  const [to, setTo] = useState(cur?.to ?? "");
-  return (
-    <Pop title="סינון לפי תאריך" onClose={onClose}>
-      <div className="lg-date">
-        <label>
-          עמודה
-          <select className="lg-input" value={key} onChange={(e) => setKey(e.target.value)}>
-            {dateCols.map((f) => (
-              <option key={f.key} value={f.key}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          מ-
-          <input className="lg-input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label>
-          עד
-          <input className="lg-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        </label>
-      </div>
-      <div className="row" style={{ gap: 8, marginTop: 10 }}>
-        <button className="btn pri" disabled={!from && !to} onClick={() => onApply({ key, from: from || undefined, to: to || undefined })}>
-          סינון
-        </button>
-        {cur && (
-          <button className="btn" onClick={() => onApply(null)}>
-            ניקוי
-          </button>
-        )}
-      </div>
     </Pop>
   );
 }

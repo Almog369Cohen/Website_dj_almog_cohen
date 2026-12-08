@@ -12,6 +12,15 @@ import { handlingOf } from "@/lib/leadSheet";
 import type { Lead } from "@/lib/types";
 import { Modal } from "./ui";
 
+const regionsText = (v?: string) => {
+  try {
+    const j = JSON.parse(v ?? "");
+    return Array.isArray(j) ? j.join(", ") : "";
+  } catch {
+    return v ?? "";
+  }
+};
+
 /** תג קטן ליד השם (ברשימות) */
 export function DupBadge({ l }: { l: Lead }) {
   const { db } = useStore();
@@ -53,7 +62,7 @@ export function DupPanel({ l }: { l: Lead }) {
               {o.name}
             </Link>
             <small className="muted">
-              {[o.phone && <bdi key="p" dir="ltr">{o.phone}</bdi>, handlingOf(o), o.event_date ? shortDate(o.event_date) : "", reason].filter(Boolean).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, " · ", x] : [x]), [])}
+              {[o.phone && <bdi key="p" dir="ltr">{o.phone}</bdi>, handlingOf(o), o.event_date ? shortDate(o.event_date) : o.preferred_date || "", o.venue || "", o.guests_text || (o.guests ? `${o.guests} מוזמנים` : ""), regionsText(o.regions), reason].filter(Boolean).reduce<React.ReactNode[]>((a, x, i) => (i ? [...a, " · ", x] : [x]), [])}
             </small>
           </div>
           {leadDup ? (

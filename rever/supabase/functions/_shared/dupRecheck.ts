@@ -7,7 +7,7 @@
 import { dupList, okList, phoneKey, sameWeddingReason } from "./leadSheet.ts";
 import { similarPairs } from "./leadIntake.ts";
 
-export interface DupLead { id: string; name?: string; phone?: string; email?: string; event_date?: string; dup_suspect?: string | null; dup_ok?: string | null }
+export interface DupLead { id: string; name?: string; phone?: string; email?: string; event_date?: string; venue?: string; guests_text?: string; regions?: string; dup_suspect?: string | null; dup_ok?: string | null }
 export interface DupChange { id: string; before: string | null; after: string | null; removed: number }
 
 const pk = (p?: string) => {

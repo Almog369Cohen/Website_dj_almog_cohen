@@ -32,6 +32,8 @@ export interface Repo {
   saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }, by: string): Promise<unknown>;
   /** "אולי כפול": לאחד (אותה חתונה) / חתונות שונות. בשרת (Code.gs) ובמצב מקומי; לא בשרת Next */
   leadDup?(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }): Promise<void>;
+  /** "איחוד ספקים" (מנהלים): other נבלע ב-keep, כל ההפניות עוברות. "unmerge" = ביטול (id = הספק שאוחד). בשרת (Code.gs) ובמצב מקומי */
+  supplierMerge?(op: "merge" | "unmerge", input: { keep?: string; other: string }): Promise<void>;
   /** כל פריטי היומן בקטגוריה from עוברים ל-to (מחיקת קטגוריה). בשרת: מנהל בלבד, גם פריטים מגוגל */
   recatCal?(from: string, to: string): Promise<{ moved: number }>;
   /** העדפות של העובד המחובר (התצוגה ב"משימות שוטפות"). נשמר אצלו, עובר בין מכשירים */
@@ -134,6 +136,14 @@ class LocalRepo implements Repo {
       for (const k of changedKeys(row as unknown as Record<string, unknown>, base as unknown as Record<string, unknown>)) next[k] = (row as unknown as Record<string, unknown>)[k];
       row = next as unknown as DB[T][number];
     }
+    if (table === "suppliers") {
+      // כמו בשרת: מתי נוסף ופרטי איחוד נקבעים רק בשרת
+      const prev = i >= 0 ? (list[i] as Record<string, unknown>) : {};
+      const r = { ...(row as unknown as Record<string, unknown>) };
+      for (const k of ["created_at", "merged_into", "merge_moved"]) if (prev[k] === undefined) delete r[k]; else r[k] = prev[k];
+      if (i < 0) r.created_at = new Date().toISOString();
+      row = r as unknown as DB[T][number];
+    }
     if (i >= 0 && table === "event_plans") {
       // כמו בשרת: המשימות של הזוג נשמרות רק במסלול שלהן, שמירה רגילה לא דורסת אותן
       const prev = list[i] as Record<string, unknown>;
@@ -186,6 +196,14 @@ class LocalRepo implements Repo {
     const id = () => Math.random().toString(36).slice(2, 12);
     if (op === "merge") applyMergeLocal(db, input.keep, input.other, input.role, me, id);
     else applyDismissLocal(db, input.keep, input.other, me, id);
+    this.write(db);
+  }
+  async supplierMerge(op: "merge" | "unmerge", input: { keep?: string; other: string }) {
+    const db = this.read();
+    const { applyMergeChanges, mergeSuppliers, unmergeSuppliers } = await import("./suppliersCatalog");
+    const r = op === "merge" ? mergeSuppliers(db, input.keep ?? "", input.other) : unmergeSuppliers(db, input.other);
+    if ("error" in r) throw new Error(r.error);
+    applyMergeChanges(db, r.changes);
     this.write(db);
   }
   async saveTasks(id: string, input: { tasks: unknown; dismissed?: unknown; rev: number }) {
@@ -482,6 +500,10 @@ class SheetsRepo implements Repo {
   }
   async setPrefs(_staffId: string, p: { task_view: string }) {
     return sheetsCall<{ task_view: string }>("my_prefs", { task_view: p.task_view });
+  }
+  async supplierMerge(op: "merge" | "unmerge", input: { keep?: string; other: string }) {
+    if (op === "merge") await sheetsCall("supplier_merge", { keep: input.keep, other: input.other });
+    else await sheetsCall("supplier_unmerge", { id: input.other });
   }
   async leadDup(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) {
     if (op === "merge") await sheetsCall("lead_merge", { keep: input.keep, other: input.other, role: input.role });

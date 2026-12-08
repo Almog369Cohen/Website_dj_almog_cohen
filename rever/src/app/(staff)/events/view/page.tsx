@@ -1,4 +1,5 @@
 "use client";
+import { MoreActions } from "@/components/MoreActions";
 import { CardLive, typingText, useCardLive, useLive } from "@/lib/live";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -210,18 +211,21 @@ function EventCard({ l }: { l: Lead }) {
             <span style={{ width: `${r.pct}%`, background: r.pct === 100 ? "var(--green)" : r.pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
           </div>
         </div>
-        <AdminModeButton />
-        <Link className="btn" href={`/leads/view?id=${l.id}`}>
-          <T k="btn.client_card" />
-        </Link>
         {can("portal") && (
           <button className="btn pri" onClick={() => openSection("portal")}>
             <T k="btn.client_link" />
           </button>
         )}
-        <Link className="btn" href={`/events/print?id=${encodeURIComponent(l.id)}&auto=1`} title="מה שהזוג רואה, להדפסה / שמירה כ-PDF">
-          📄 PDF ללקוח
-        </Link>
+        {/* בטלפון: הכפתור הראשי בחוץ, השאר ב-"⋯" */}
+        <MoreActions>
+          <AdminModeButton />
+          <Link className="btn" href={`/leads/view?id=${l.id}`}>
+            <T k="btn.client_card" />
+          </Link>
+          <Link className="btn" href={`/events/print?id=${encodeURIComponent(l.id)}&auto=1`} title="מה שהזוג רואה, להדפסה / שמירה כ-PDF">
+            📄 PDF ללקוח
+          </Link>
+        </MoreActions>
       </div>
 
       {!l.event_date && (
@@ -477,7 +481,19 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
             </div>
             <div className="f">
               <FieldLabel>טלפון</FieldLabel>
-              <CommitInput live="plan:contact_phone" dir="ltr" value={v.plan.contact_phone ?? ""} onCommit={(val) => savePlan({ contact_phone: val || undefined })} />
+              <div className="row" style={{ gap: 8 }}>
+                <CommitInput live="plan:contact_phone" dir="ltr" type="tel" inputMode="tel" style={{ flex: 1, minWidth: 0 }} value={v.plan.contact_phone ?? ""} onCommit={(val) => savePlan({ contact_phone: val || undefined })} />
+                {v.plan.contact_phone && (
+                  <>
+                    <a className="ib" href={`tel:${v.plan.contact_phone}`} aria-label={`שיחה: ${v.plan.contact_name || "איש הקשר"}`}>
+                      📞
+                    </a>
+                    <a className="ib wa" href={waLink(v.plan.contact_phone, `היי${v.plan.contact_name ? " " + v.plan.contact_name : ""}, `)} target="_blank" rel="noreferrer" aria-label={`וואטסאפ: ${v.plan.contact_name || "איש הקשר"}`}>
+                      💬
+                    </a>
+                  </>
+                )}
+              </div>
             </div>
             <div className="f full">
               <FieldLabel>מה שסיכמנו עם הלקוח (מוצג ללקוח בפרטי האירוע)</FieldLabel>

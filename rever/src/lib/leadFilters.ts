@@ -1,0 +1,102 @@
+/**
+ * הסינונים של רשימת הלידים (FilterBar + "🎚 סינון מתקדם"), ותצוגות שמורות.
+ * סטאטוס, מטפל, מקור, תאריך פניה, תאריך מועדף, אזור, כמות מוזמנים, פולואפ (באיחור / היום / השבוע / אין), תיק אירוע, אולי כפול.
+ * הארכיון הוא מסך נפרד (כפתור), לא סינון: לידים בארכיון לא נטענים לרשימה בכלל.
+ */
+import type { Lead, Member } from "./types";
+import { STATUSES } from "./types";
+import { GUEST_RANGES, LEAD_SOURCES, REGIONS, handlingOf, listOf } from "./leadSheet";
+import { looseDate } from "./leadsGrid";
+import type { FilterDef, FilterState } from "./filters";
+import { sanitizeFilters } from "./filters";
+
+export const NONE = "-";
+export type FollowBucket = "late" | "today" | "week" | "later" | "none";
+export const FOLLOW_LABELS: Record<FollowBucket, string> = { late: "באיחור", today: "היום", week: "ב-7 הימים הקרובים", later: "מאוחר יותר", none: "בלי פולואפ" };
+
+/** איפה הפולואפ של הליד ביחס לעכשיו. ליד שנסגר / לא רלוונטי = בלי פולואפ */
+export function followBucket(l: Pick<Lead, "status" | "next_followup">, now = new Date()): FollowBucket {
+  if (!l.next_followup || l.status === "won" || l.status === "lost") return "none";
+  const t = +new Date(l.next_followup);
+  if (!Number.isFinite(t)) return "none";
+  const sod = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const eod = sod + 86400000 - 1;
+  if (t < sod) return "late";
+  if (t <= eod) return "today";
+  if (t <= eod + 7 * 86400000) return "week";
+  return "later";
+}
+
+export const LEAD_FILTER_KEYS = ["pipe", "status", "owner", "source", "inquiry", "preferred", "region", "guests", "followup", "file", "dup"] as const;
+
+export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "active">[]; statuses: string[]; isDup: (l: Lead) => boolean; now?: Date; stageLabel?: (id: string) => string }): FilterDef<Lead>[] {
+  const now = ctx.now ?? new Date();
+  return [
+    // השלב בצנרת (הסטאטוס הפנימי, נגזר מסטאטוס הטיפול): כרטיסי הצנרת במסך הבית מקשרים לכאן (?pipe=new)
+    { key: "pipe", label: "שלב", kind: "multi", get: (l) => l.status, options: STATUSES.map((s) => ({ value: s.id, label: ctx.stageLabel?.(s.id) ?? s.label })) },
+    { key: "status", label: "סטאטוס טיפול", kind: "multi", get: (l) => handlingOf(l) || NONE, options: [{ value: NONE, label: "חדש" }, ...ctx.statuses.map((s) => ({ value: s, label: s }))] },
+    { key: "owner", label: "בטיפול של", kind: "multi", get: (l) => l.assigned_to || NONE, options: [{ value: NONE, label: "בלי מטפל" }, ...ctx.members.filter((m) => m.active !== false).map((m) => ({ value: m.id, label: m.name }))] },
+    { key: "source", label: "מקור", kind: "multi", get: (l) => (l.source || "").trim() || NONE, options: LEAD_SOURCES.map((s) => ({ value: s, label: s })) },
+    { key: "inquiry", label: "תאריך פניה", kind: "date", get: (l) => { const t = looseDate(l.inquiry_at); return Number.isNaN(t) ? looseDate(l.created_at) : t; } },
+    { key: "preferred", label: "תאריך מועדף", kind: "date", get: (l) => looseDate(l.preferred_date) },
+    { key: "region", label: "אזור", kind: "multi", get: (l) => listOf(l.regions), options: REGIONS.map((s) => ({ value: s, label: s })) },
+    { key: "guests", label: "כמות מוזמנים", kind: "multi", get: (l) => (l.guests_text || "").trim() || NONE, options: GUEST_RANGES.map((s) => ({ value: s, label: s })) },
+    { key: "followup", label: "פולואפ", kind: "multi", get: (l) => followBucket(l, now), options: (["late", "today", "week", "none"] as FollowBucket[]).map((b) => ({ value: b, label: FOLLOW_LABELS[b] })) },
+    { key: "file", label: "יש תיק אירוע", kind: "bool", get: (l) => !!l.event_file_url },
+    { key: "dup", label: "⚠️ אולי כפול", kind: "bool", get: (l) => ctx.isDup(l) },
+  ];
+}
+
+/** הגדרות בלי הקשר (לניקוי מצב שמור) */
+export const LEAD_FILTER_SHAPE = [
+  { key: "pipe", kind: "multi" }, { key: "status", kind: "multi" }, { key: "owner", kind: "multi" }, { key: "source", kind: "multi" }, { key: "inquiry", kind: "date" }, { key: "preferred", kind: "date" },
+  { key: "region", kind: "multi" }, { key: "guests", kind: "multi" }, { key: "followup", kind: "multi" }, { key: "file", kind: "bool" }, { key: "dup", kind: "bool" },
+] as const;
+export const sanitizeLeadFilters = (raw: unknown): FilterState => sanitizeFilters(raw, LEAD_FILTER_SHAPE as unknown as { key: string; kind: "multi" | "date" | "bool" }[]);
+
+/* ───── תצוגות שמורות: שם + סינון + מיון + עמודות. אישיות (במכשיר) או משותפות לצוות (settings.lead_views) ───── */
+export interface LeadView {
+  id: string;
+  name: string;
+  filters: FilterState;
+  sort?: { key: string; dir: 1 | -1 } | null;
+  columns?: { order: string[]; hidden: string[] };
+  /** משותפת: נשמרה בהגדרות ע"י מנהל */
+  shared?: boolean;
+  by?: string;
+}
+export const MAX_VIEWS = 40;
+const clean = (v: unknown, n: number) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const keyList = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((k): k is string => typeof k === "string" && /^[a-z_]{1,40}$/.test(k)))].slice(0, 60) : []);
+
+/** חייב להתאים ל-sanitizeLeadViews_ ב-apps-script/Code.gs (נבדק ב-tests/lead-filters.test.ts) */
+export function sanitizeLeadViews(raw: unknown): LeadView[] {
+  let arr = raw;
+  if (typeof raw === "string") {
+    try {
+      arr = JSON.parse(raw || "[]");
+    } catch {
+      arr = [];
+    }
+  }
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set<string>();
+  const out: LeadView[] = [];
+  for (const o of arr) {
+    if (!o || typeof o !== "object" || out.length >= MAX_VIEWS) continue;
+    const r = o as Record<string, unknown>;
+    const id = String(r.id ?? "");
+    const name = clean(r.name, 60);
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !name || seen.has(id)) continue;
+    seen.add(id);
+    const v: LeadView = { id, name, filters: sanitizeLeadFilters(r.filters) };
+    const s = r.sort as Record<string, unknown> | null | undefined;
+    if (s && typeof s.key === "string" && /^[a-z_]{1,40}$/.test(s.key) && (s.dir === 1 || s.dir === -1)) v.sort = { key: s.key, dir: s.dir };
+    const c = r.columns as Record<string, unknown> | undefined;
+    if (c && typeof c === "object") v.columns = { order: keyList(c.order), hidden: keyList(c.hidden) };
+    const by = clean(r.by, 60);
+    if (by) v.by = by;
+    out.push(v);
+  }
+  return out;
+}

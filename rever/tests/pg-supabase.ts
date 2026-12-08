@@ -21,11 +21,13 @@ export function pgSupabase(pg: PgLike, o: { maxRows?: number } = {}) {
       remove: async (paths: string[]) => (paths.forEach((p) => objects.delete(p)), { data: null, error: null }),
     }),
   };
-  const run = async (sql: string, params: unknown[]) => {
+  const run = async (sql: string, params: unknown[]): Promise<{ rows: Row[]; error: { message: string; code?: string } | null }> => {
     try {
       return { rows: (await pg.query<{ r: Row }>(sql, params)).rows.map((x) => x.r), error: null };
     } catch (e) {
       const x = e as { message: string; code?: string };
+      // מפתח מספרי (bigserial): בלי collate, השוואה וסדר לפי המספר (כמו PostgREST)
+      if (/collations are not supported/.test(x.message) && sql.includes(' collate "C"')) return run(sql.replaceAll(' collate "C"', ""), params);
       return { rows: [] as Row[], error: { message: x.message, code: x.code } };
     }
   };

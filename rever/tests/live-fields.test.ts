@@ -102,7 +102,8 @@ const last = ok("כרטיס הליד: 20 העמודות של הגיליון בס
   // רשימת הלידים: הטבלה (LeadsGrid) בנויה מעמודות הגיליון, ועורכת סטאטוס ומטפל בתוך הטבלה
   assert.match(src.find((x) => x.f === "app/(staff)/leads/page.tsx")!.s, /<LeadsGrid\s+rows=\{rows\}/);
   const grid = src.find((x) => x.f === "components/LeadsGrid.tsx")!.s;
-  assert.match(grid, /visibleColumns\(prefs, SHEET_FIELDS\)/);
+  assert.match(grid, /GRID_FIELDS: Col\[\] = \[\.\.\.SHEET_FIELDS,/);
+  assert.match(grid, /visibleColumns\(prefs, GRID_FIELDS\)/);
   assert.match(grid, /<HandlingSelect /);
   assert.match(grid, /<OwnerSelect /);
 });

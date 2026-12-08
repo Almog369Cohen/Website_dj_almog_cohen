@@ -32,16 +32,16 @@ var TABLES = {
   payments: ["תשלומים", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["amount", "סכום"], ["date", "תאריך"], ["method", "אמצעי"], ["note", "הערה"], ["row_rev", "גרסת שורה"]]],
   expenses: ["הוצאות", [["id", "מזהה"], ["date", "תאריך"], ["amount", "סכום"], ["category", "קטגוריה"], ["supplier", "ספק"], ["note", "הערה"], ["lead_id", "אירוע"]]],
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
-  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"], ["supplier_layout", "תצוגת ספקים לזוג – ברירת מחדל"], ["task_view", "תצוגת משימות לצוות"]]],
+  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"], ["supplier_layout", "תצוגת ספקים לזוג – ברירת מחדל"], ["task_view", "תצוגת משימות לצוות"], ["lead_views", "תצוגות לידים משותפות"]]],
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"], ["task_view", "תצוגת משימות"], ["google_email", "מייל Google"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"]]],
-  suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"]]],
+  suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"], ["contact_name", "איש קשר"], ["region", "אזור"], ["price_min", "מחיר מ (פנימי)"], ["price_max", "מחיר עד (פנימי)"], ["created_at", "נוסף"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"]]],
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["supplier_layout", "תצוגת ספקים לזוג"]]],
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
 };
-var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, tok_ver: 1, row_rev: 1 };
+var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, tok_ver: 1, row_rev: 1, price_min: 1, price_max: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1, fee_show_client: 1, due_manual: 1 };
 // טבלאות עם גרסת שורה: שמירה במקביל = התנגשות שנשלחת שוב וממוזגת, לא דריסה (חייב להתאים ל-CAS_FIELDS ב-runtime.ts ול-access.ts)
 var VERSIONED = { leads: 1, event_plans: 1, tasks: 1, calendar_items: 1, suppliers: 1, payments: 1 };
@@ -179,6 +179,8 @@ function handle_(req) {
   if (a === "cal_recat") return withLock_(function () { return calRecat_(me, String(req.from || ""), String(req.to || "")); });
   if (a === "lead_dup_dismiss") return withLock_(function () { return dupDismiss_(me, String(req.a || ""), String(req.b || "")); });
   if (a === "lead_merge") return withLock_(function () { return mergeLeads_(me, String(req.keep || ""), String(req.other || ""), req.role); });
+  if (a === "supplier_merge") return withLock_(function () { return supplierMerge_(me, String(req.keep || ""), String(req.other || "")); });
+  if (a === "supplier_unmerge") return withLock_(function () { return supplierUnmerge_(me, String(req.id || "")); });
   if (a === "recycle_list") return withLock_(function () { return recycleList_(me); });
   if (a === "lead_restore") return withLock_(function () { return leadRestore_(me, String(req.id || "")); });
   if (a === "lead_purge") return withLock_(function () { return leadPurge_(me, String(req.id || "")); });
@@ -463,6 +465,7 @@ function loadAll_(me) {
     if (t === "settings") rows.forEach(function (r) { r.gcal_read_only = gcalReadOnly_(); }); // לא עמודה: מצב הסנכרון עם גוגל, למסכים
     if (t === "event_plans" && !costs) rows.forEach(function (r) { r.suppliers = stripCosts_(r.suppliers); });
     if (t === "suppliers" && !prices) rows.forEach(function (r) { CATALOG_PRIVATE.forEach(function (k) { delete r[k]; }); });
+    if (t === "suppliers") rows.forEach(function (r) { delete r.merge_moved; });
     if (t === "event_plans" && !(prices && finance)) rows.forEach(function (r) { delete r.payment_plan; }); // תוכנית בלי תשלומים = "באיחור" מזויף
     if (t === "event_plans") rows.forEach(function (r) {
       SERVER_ONLY.forEach(function (k) { delete r[k]; });
@@ -595,6 +598,7 @@ function upsert_(me, table, input, base) {
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
   if (table === "settings") row.labels = sanitizeLabels_(row.labels); // טקסטים ערוכים: טקסט רגיל בלבד
   if (table === "settings") row.task_template = prev && !("task_template" in input) ? prev.task_template : sanitizeTaskTemplate_(row.task_template);
+  if (table === "settings") row.lead_views = prev && !("lead_views" in input) ? prev.lead_views : sanitizeLeadViews_(row.lead_views); // תצוגות משותפות: רק מנהל (הגדרות)
   if (table === "settings" || table === "members") row.task_view = taskView_(row.task_view); // תצוגת "משימות שוטפות" (ברירת מחדל לצוות / של העובד)
   if (table === "event_plans" && !me.am) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
   if (table === "guests") {
@@ -642,7 +646,12 @@ function upsert_(me, table, input, base) {
     // משימה של הזוג (מהתבנית): את התוכן עורך רק מנהל. סימון, שלב ואחראי: כל הצוות
     if (prev && prev.who === "couple" && me.role !== "admin" && COUPLE_LOCKED.some(function (k) { return normVal_(row[k]) !== normVal_(prev[k]); })) throw err_("משימה של הזוג: רק מנהל עורך את התוכן שלה");
   }
-  if (table === "suppliers" && !can_(me, "prices")) CATALOG_PRIVATE.forEach(function (k) { row[k] = prev && prev[k] !== undefined ? prev[k] : ""; }); // חוזה: מנהלים בלבד
+  if (table === "suppliers" && !can_(me, "prices")) CATALOG_PRIVATE.forEach(function (k) { row[k] = prev && prev[k] !== undefined ? prev[k] : ""; }); // מחיר: רק מי שרואה מחירים
+  if (table === "suppliers") {
+    SUP_SERVER_ONLY.forEach(function (k) { row[k] = prev && prev[k] !== undefined ? prev[k] : ""; });
+    if (!prev) row.created_at = new Date().toISOString();
+    CATALOG_PRIVATE.forEach(function (k) { if (row[k] !== "" && row[k] !== null && (!isFinite(Number(row[k])) || Number(row[k]) < 0)) throw err_("מחיר לא תקין"); });
+  }
   if (table === "event_plans" && !can_(me, "prices")) row.payment_plan = prev ? prev.payment_plan : "";
   var keepPortal = table === "event_plans" && (!can_(me, "portal") || (prev && staleAccess_(row, prev))); // אין הרשאה / עותק ישן של הדף
   var resetLock = table === "event_plans" && !keepPortal && prev && accessChanged_(row, prev);
@@ -924,6 +933,96 @@ function mergeLeads_(me, keepId, otherId, role) {
   return { ok: true, id: keepId };
 }
 
+/* ───── קטלוג ספקים: איחוד כפולים (חייב להתאים ל-mergeSuppliers / unmergeSuppliers ב-src/lib/suppliersCatalog.ts; הבדיקות משוות) ───── */
+var SUP_MERGE_FILL = ["instagram", "phone", "contact_name", "region", "includes", "price_min", "price_max", "contract_url", "contract_note", "contract_until"];
+function supNorm_(v) { return String(v == null ? "" : v).trim().toLowerCase().replace(/\s+/g, " "); }
+function supEmpty_(v) { return v === undefined || v === null || v === ""; }
+/** ספק באירוע ↔ ספק בקטלוג (כמו isSame ב-catalog.ts) */
+function supSame_(x, s) { if (x.supplier_id) return x.supplier_id === s.id; return !!x.name && supNorm_(x.name) === supNorm_(s.name) && (x.category || "other") === s.category; }
+function supCopy_(o, skip) { var r = {}; Object.keys(o).forEach(function (k) { if (k !== skip) r[k] = o[k]; }); return r; }
+function supStrings_(v) { return jsonList_(v).filter(function (x) { return typeof x === "string"; }); }
+/** איחוד: other נבלע ב-keep (שדות ריקים מתמלאים, הערות של שניהם), כל ההפניות עוברות, other נשאר לא פעיל עם merged_into (לביטול). מנהלים בלבד */
+function supplierMerge_(me, keepId, otherId) {
+  if (me.role !== "admin" || me.ai) throw err_("איחוד ספקים: רק מנהלים");
+  var keep = findRow_("suppliers", keepId), other = findRow_("suppliers", otherId);
+  if (!keep || !other || keepId === otherId) throw err_("הספק לא נמצא");
+  if (keep.merged_into || other.merged_into) throw err_("הספק כבר אוחד");
+  var moved = { keep: {}, after: {}, plans: {}, sug: {}, money: {}, files: [], active: !!other.active };
+  var upd = { id: keepId };
+  SUP_MERGE_FILL.forEach(function (f) { if (supEmpty_(keep[f]) && !supEmpty_(other[f])) { moved.keep[f] = supEmpty_(keep[f]) ? "" : keep[f]; upd[f] = other[f]; } });
+  if (!supEmpty_(other.notes) && supNorm_(other.notes) !== supNorm_(keep.notes)) { moved.keep.notes = supEmpty_(keep.notes) ? "" : keep.notes; upd.notes = supEmpty_(keep.notes) ? other.notes : keep.notes + "\n---\n" + other.notes; }
+  Object.keys(moved.keep).forEach(function (f) { moved.after[f] = upd[f]; });
+  readTable_("event_plans").forEach(function (p) {
+    var u = { id: p.id }, hit = false;
+    var list = jsonList_(p.suppliers).map(function (x) {
+      if (!x || typeof x !== "object" || !supSame_(x, other)) return x;
+      hit = true;
+      (moved.plans[p.id] = moved.plans[p.id] || {})[x.id] = x.supplier_id || "";
+      var y = supCopy_(x); y.supplier_id = keepId; return y;
+    });
+    if (hit) u.suppliers = JSON.stringify(list);
+    var sug = supStrings_(p.suggested_suppliers);
+    if (sug.indexOf(otherId) >= 0) {
+      var had = sug.indexOf(keepId) >= 0;
+      moved.sug[p.id] = had ? "d" : "r";
+      u.suggested_suppliers = JSON.stringify(had ? sug.filter(function (x) { return x !== otherId; }) : sug.map(function (x) { return x === otherId ? keepId : x; }));
+    }
+    if (u.suppliers !== undefined || u.suggested_suppliers !== undefined) writeRow_("event_plans", supRev_(p, u));
+  });
+  readTable_("leads").forEach(function (l) {
+    var items = jsonList_(l.money_items), ids = items.filter(function (i) { return i && i.supplier_id === otherId; }).map(function (i) { return i.id; });
+    if (!ids.length) return;
+    moved.money[l.id] = ids;
+    writeRow_("leads", supRev_(l, { id: l.id, money_items: JSON.stringify(items.map(function (i) { if (!i || i.supplier_id !== otherId) return i; var y = supCopy_(i); y.supplier_id = keepId; return y; })) }));
+  });
+  readTable_("files").forEach(function (f) { if (f.supplier_id === otherId) { moved.files.push(f.id); writeRow_("files", { id: f.id, supplier_id: keepId }); } });
+  if (Object.keys(upd).length > 1) writeRow_("suppliers", supRev_(keep, upd));
+  writeRow_("suppliers", supRev_(other, { id: otherId, active: false, merged_into: keepId, merge_moved: JSON.stringify(moved) }));
+  return { ok: true, id: keepId };
+}
+function supRev_(r, u) { u.row_rev = (Number(r.row_rev) || 0) + 1; return u; }
+/** ביטול איחוד: מחזיר רק מה שעדיין כמו שהאיחוד השאיר (מה שנערך מאז נשאר) */
+function supplierUnmerge_(me, otherId) {
+  if (me.role !== "admin" || me.ai) throw err_("איחוד ספקים: רק מנהלים");
+  var other = findRow_("suppliers", otherId);
+  if (!other || !other.merged_into) throw err_("הספק לא אוחד");
+  var keepId = other.merged_into, m;
+  try { m = JSON.parse(other.merge_moved || ""); } catch (e) { throw err_("אין פרטים לביטול האיחוד"); }
+  var keep = findRow_("suppliers", keepId);
+  if (keep) {
+    var upd = { id: keepId };
+    Object.keys(m.keep || {}).forEach(function (f) { if (String(keep[f] == null ? "" : keep[f]) === String((m.after || {})[f] == null ? "" : m.after[f])) upd[f] = supEmpty_(m.keep[f]) ? "" : m.keep[f]; });
+    if (Object.keys(upd).length > 1) writeRow_("suppliers", supRev_(keep, upd));
+  }
+  readTable_("event_plans").forEach(function (p) {
+    var u = { id: p.id }, back = (m.plans || {})[p.id], how = (m.sug || {})[p.id];
+    if (back) {
+      var hit = false;
+      var list = jsonList_(p.suppliers).map(function (x) {
+        if (!x || typeof x !== "object" || !(x.id in back) || x.supplier_id !== keepId) return x;
+        hit = true;
+        var y = supCopy_(x, "supplier_id"); if (back[x.id]) y.supplier_id = back[x.id]; return y;
+      });
+      if (hit) u.suppliers = JSON.stringify(list);
+    }
+    if (how) {
+      var sug = supStrings_(p.suggested_suppliers);
+      if (sug.indexOf(otherId) < 0) u.suggested_suppliers = JSON.stringify(how === "r" && sug.indexOf(keepId) >= 0 ? sug.map(function (x) { return x === keepId ? otherId : x; }) : sug.concat([otherId]));
+    }
+    if (u.suppliers !== undefined || u.suggested_suppliers !== undefined) writeRow_("event_plans", supRev_(p, u));
+  });
+  readTable_("leads").forEach(function (l) {
+    var ids = (m.money || {})[l.id];
+    if (!ids) return;
+    var items = jsonList_(l.money_items), mine = function (i) { return i && ids.indexOf(i.id) >= 0 && i.supplier_id === keepId; };
+    if (!items.some(mine)) return;
+    writeRow_("leads", supRev_(l, { id: l.id, money_items: JSON.stringify(items.map(function (i) { if (!mine(i)) return i; var y = supCopy_(i); y.supplier_id = otherId; return y; })) }));
+  });
+  readTable_("files").forEach(function (f) { if ((m.files || []).indexOf(f.id) >= 0 && f.supplier_id === keepId) writeRow_("files", { id: f.id, supplier_id: otherId }); });
+  writeRow_("suppliers", supRev_(other, { id: otherId, active: !!m.active, merged_into: "", merge_moved: "" }));
+  return { ok: true, id: otherId };
+}
+
 /** "התנתקות מכל המכשירים": כל האסימונים של העובד (כולל "זכור את המכשיר") מפסיקים לעבוד. לעצמי, או מנהל לעובד אחר */
 function logoutAll_(me, staffId) {
   if (me.ai) throw err_("לא זמין בחיבור ה-AI");
@@ -952,7 +1051,9 @@ function setPin_(me, staffId, pin, oldPin, remember) {
 
 // שדות בספקי האירוע שרק מנהלים רואים ("הכספת"): עלות. חוזים גלויים לכל הצוות (חייב להתאים ל-PRIVATE_SUPPLIER ב-access.ts)
 var PRIVATE_SUPPLIER = ["cost"];
-var CATALOG_PRIVATE = [];
+var CATALOG_PRIVATE = ["price_min", "price_max"];
+/** קטלוג: נקבעים רק בשרת (מתי נוסף, איחוד). merge_moved לא נשלח לאף אחד (יש בו ערכים קודמים, גם מחירים) */
+var SUP_SERVER_ONLY = ["created_at", "merged_into", "merge_moved"];
 /** שורות הכסף בלי עלות ו"שולם לספק" (חייב להתאים ל-stripItemCosts / keepItemCosts ב-money.ts) */
 function stripItemCosts_(json) {
   if (!json) return json;
@@ -995,7 +1096,7 @@ var CHECK_IDS = ["contract", "deposit", "meeting", "suppliers", "timeline", "ven
 var CLIENT_STEP_LABELS = { contract: "החוזה נחתם", deposit: "מקדמה התקבלה", meeting: "פגישת תיאום", suppliers: "הספקים נסגרו", timeline: "לו״ז סופי", venue: "תיאום עם המקום", invoice: "חשבונית", final_payment: "תשלום אחרון" };
 var DEFAULT_CLIENT_STEPS = []; // כבויים עד שהצוות בוחר (חייב להתאים ל-portal.ts)
 var DOC_LABELS = { quote: "הצעת מחיר", invoice: "חשבונית מס", receipt: "קבלה" };
-var SUP_CATS = { venue: ["אולם / מקום", "🏛️"], catering: ["קייטרינג", "🍽️"], design: ["עיצוב ופרחים", "💐"], photo: ["צילום", "📸"], dj: ["DJ", "🎧"], light: ["תאורה והגברה", "💡"], attraction: ["אטרקציות", "🎉"], other: ["אחר", "🤝"] };
+var SUP_CATS = { venue: ["אולם / מקום", "🏛️"], catering: ["קייטרינג", "🍽️"], design: ["הפקה / עיצוב", "🎨"], flowers: ["פרחים", "💐"], photo: ["צילום", "📸"], video: ["וידאו", "🎥"], dj: ["DJ", "🎧"], light: ["תאורה והגברה", "💡"], attraction: ["אטרקציות", "🎉"], makeup: ["איפור ושיער", "💄"], transport: ["הסעות", "🚌"], other: ["אחר", "🤝"] };
 
 var CLIENT_DAYS = 90, CLIENT_MAX_TRIES = 5, CLIENT_LOCK_MIN = 15;
 // חייב להתאים ל-src/lib/portal.ts
@@ -1413,6 +1514,54 @@ function sanitizeLabels_(raw) {
       if (v) out[k] = v;
     });
   }
+  return JSON.stringify(out);
+}
+/* ───── תצוגות לידים משותפות (חייב להתאים ל-sanitizeLeadViews ב-src/lib/leadFilters.ts) ───── */
+var LEAD_FILTER_SHAPE = { pipe: "multi", status: "multi", owner: "multi", source: "multi", inquiry: "date", preferred: "date", region: "multi", guests: "multi", followup: "multi", file: "bool", dup: "bool" };
+function sanitizeLeadFilters_(raw) {
+  var o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}, out = {};
+  var iso = function (x) { return typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : undefined; };
+  Object.keys(LEAD_FILTER_SHAPE).forEach(function (k) {
+    var kind = LEAD_FILTER_SHAPE[k], v = o[k];
+    if (kind === "multi" && Array.isArray(v)) {
+      var vals = [];
+      v.forEach(function (x) { if (typeof x === "string" && x.length <= 120 && vals.indexOf(x) < 0) vals.push(x); });
+      vals = vals.slice(0, 50);
+      if (vals.length) out[k] = vals;
+    } else if (kind === "bool" && v === true) out[k] = true;
+    else if (kind === "date" && v && typeof v === "object" && !Array.isArray(v)) {
+      var from = iso(v.from), to = iso(v.to), r = {};
+      if (from) r.from = from;
+      if (to) r.to = to;
+      if (from || to) out[k] = r;
+    }
+  });
+  return out;
+}
+function sanitizeLeadViews_(raw) {
+  var arr = raw;
+  if (typeof raw === "string") { try { arr = JSON.parse(raw || "[]"); } catch (x) { arr = []; } }
+  if (!Array.isArray(arr)) return "[]";
+  var clean = function (v, n) { return String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n); };
+  var keyList = function (v) {
+    var out = [];
+    if (Array.isArray(v)) v.forEach(function (k) { if (typeof k === "string" && /^[a-z_]{1,40}$/.test(k) && out.indexOf(k) < 0) out.push(k); });
+    return out.slice(0, 60);
+  };
+  var seen = {}, out = [];
+  arr.forEach(function (o) {
+    if (!o || typeof o !== "object" || out.length >= 40) return;
+    var id = String(o.id == null ? "" : o.id), name = clean(o.name, 60);
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !name || seen[id]) return;
+    seen[id] = 1;
+    var v = { id: id, name: name, filters: sanitizeLeadFilters_(o.filters) };
+    var s = o.sort;
+    if (s && typeof s.key === "string" && /^[a-z_]{1,40}$/.test(s.key) && (s.dir === 1 || s.dir === -1)) v.sort = { key: s.key, dir: s.dir };
+    if (o.columns && typeof o.columns === "object") v.columns = { order: keyList(o.columns.order), hidden: keyList(o.columns.hidden) };
+    var by = clean(o.by, 60);
+    if (by) v.by = by;
+    out.push(v);
+  });
   return JSON.stringify(out);
 }
 /* ───── תבנית משימות לאירוע (חייב להתאים ל-sanitizeTaskTemplate ב-src/lib/taskTemplate.ts) ───── */

@@ -22,19 +22,25 @@ export interface GridPrefs {
 export const NAME_KEY = "name";
 export const ROW_H: Record<Density, number> = { comfortable: 48, compact: 36 };
 export const MIN_W = 70, MAX_W = 600;
-const KIND_W: Record<string, number> = { status: 190, member: 150, long: 240, phone: 130, email: 200, url: 100, date: 120, multi: 200, choice: 160, text: 140 };
+const KIND_W: Record<string, number> = { followup: 150, status: 190, member: 150, long: 240, phone: 130, email: 200, url: 100, date: 120, multi: 200, choice: 160, text: 140 };
 export const defaultWidth = (f: Col) => (f.key === NAME_KEY ? 200 : KIND_W[f.kind] ?? 140);
 
-export const defaultPrefs = (fields: { key: string }[]): GridPrefs => ({ order: fields.map((f) => f.key), hidden: [], widths: {}, density: "comfortable", sort: null, date: null });
+/** ברירת מחדל: העמודות ב-visible מוצגות בסדר הזה, והשאר מוסתרות (אפשר להציג מ"⚙️ עמודות"). בלי visible: הכל */
+export const defaultPrefs = (fields: { key: string }[], visible?: string[]): GridPrefs => {
+  const keys = fields.map((f) => f.key);
+  const vis = visible ? visible.filter((k) => keys.includes(k)) : keys;
+  return { order: [...vis, ...keys.filter((k) => !vis.includes(k))], hidden: keys.filter((k) => !vis.includes(k)), widths: {}, density: "comfortable", sort: null, date: null };
+};
 
 /** העדפות שמורות (localStorage) → ערכים תקינים בלבד. עמודה חדשה במערכת נכנסת בסוף; עמודה שנעלמה יוצאת */
-export function sanitizePrefs(raw: unknown, fields: { key: string }[]): GridPrefs {
+export function sanitizePrefs(raw: unknown, fields: { key: string }[], visible?: string[]): GridPrefs {
   const keys = fields.map((f) => f.key);
-  const d = defaultPrefs(fields);
-  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const order = Array.isArray(o.order) ? [...new Set(o.order.filter((k): k is string => typeof k === "string" && keys.includes(k)))] : [];
+  const d = defaultPrefs(fields, visible);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return d;
+  const o = raw as Record<string, unknown>;
+  const order = Array.isArray(o.order) ? [...new Set(o.order.filter((k): k is string => typeof k === "string" && keys.includes(k)))] : [...d.order];
   for (const k of keys) if (!order.includes(k)) order.push(k);
-  const hidden = Array.isArray(o.hidden) ? [...new Set(o.hidden.filter((k): k is string => typeof k === "string" && keys.includes(k) && k !== NAME_KEY))] : [];
+  const hidden = Array.isArray(o.hidden) ? [...new Set(o.hidden.filter((k): k is string => typeof k === "string" && keys.includes(k) && k !== NAME_KEY))] : [...d.hidden];
   const widths: Record<string, number> = {};
   if (o.widths && typeof o.widths === "object")
     for (const [k, v] of Object.entries(o.widths as Record<string, unknown>)) if (keys.includes(k) && Number.isFinite(Number(v))) widths[k] = clampW(Number(v));

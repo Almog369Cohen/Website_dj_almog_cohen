@@ -9,13 +9,17 @@ import { uid } from "./format";
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
+/** שמות ישנים של קטגוריות (לפני 12.26) */
+const ALIASES: Record<string, string> = { "עיצוב ופרחים": "design", "צילום ווידאו": "photo", "צילום וידאו": "photo" };
+
 /** קטגוריה מטקסט חופשי ("צילום", "photo", "📸 צילום") → מזהה. לא מוכר = "other" */
 export function categoryId(raw: unknown): string {
   const t = norm(raw).replace(/[^\p{L}\p{N} /]/gu, "").trim();
   if (!t) return "other";
+  if (ALIASES[t]) return ALIASES[t];
   const hit = SUPPLIER_CATEGORIES.find((c) => c.id === t || norm(c.label) === t || norm(c.label).split(" / ").includes(t) || norm(c.label).includes(t) || t.includes(norm(c.label)));
   if (hit) return hit.id;
-  const words: Record<string, string> = { אולם: "venue", גן: "venue", מקום: "venue", קייטרינג: "catering", אוכל: "catering", עיצוב: "design", פרחים: "design", צלם: "photo", וידאו: "photo", מגנטים: "photo", דיגיי: "dj", "דיג'יי": "dj", תקליטן: "dj", הגברה: "light", תאורה: "light", אטרקציה: "attraction", אטרקציות: "attraction" };
+  const words: Record<string, string> = { אולם: "venue", גן: "venue", מקום: "venue", קייטרינג: "catering", אוכל: "catering", עיצוב: "design", הפקה: "design", פרחים: "flowers", פרח: "flowers", זרים: "flowers", וידאו: "video", קליפ: "video", צלם: "photo", מגנטים: "photo", דיגיי: "dj", "דיג'יי": "dj", תקליטן: "dj", הגברה: "light", תאורה: "light", אטרקציה: "attraction", אטרקציות: "attraction", איפור: "makeup", מאפרת: "makeup", שיער: "makeup", תסרוקת: "makeup", הסעות: "transport", הסעה: "transport", אוטובוס: "transport", שאטל: "transport" };
   for (const [w, id] of Object.entries(words)) if (t.includes(w)) return id;
   return "other";
 }

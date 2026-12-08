@@ -22,7 +22,7 @@ export const UPLOADS_PER_MIN = 20;
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
 /** פעולות שמירה של עובד (לנקישה בערוץ המשרד) */
-const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "cal_recat", "cal_done", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list"];
+const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "cal_recat", "cal_done", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list", "supplier_merge", "supplier_unmerge"];
 /** מה ששייך לליד (חוץ ממוזמנים והיסטוריה) ועובר איתו באיחוד / נמחק איתו */
 const MERGE_KIDS = ["calendar_items", "payments", "expenses", "docs", "files", "tasks"];
 
