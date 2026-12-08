@@ -1449,9 +1449,11 @@ function payOf_(i, o) {
   var deposit = Number(i.deposit) || 0;
   o.deposit = deposit;
   o.remaining = Math.max(0, (Number(i.price) || 0) - deposit);
-  if (i.due) o.due = i.due;
-  if (i.method) o.method = i.method;
+  // רשימה סגורה (חייב להתאים ל-payOf ב-portal.ts): תאריך רק YYYY-MM-DD, שיטת תשלום רק מפתח מוכר
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(i.due || ""))) o.due = i.due;
+  if (PAY_METHOD_KEYS_.indexOf(String(i.method || "")) >= 0) o.method = i.method;
 }
+var PAY_METHOD_KEYS_ = ["transfer", "cash", "check", "bit", "credit", "other"]; // חייב להתאים ל-PAY_METHODS ב-src/lib/types.ts
 
 function clientView_(lead, plan, payments, docs, settingsRows, members, catalog) {
   // הכל כבוי עד שהצוות מדליק במפורש: רק true שנשמר מוצג (חייב להתאים ל-sectionsOf ב-src/lib/portal.ts)
