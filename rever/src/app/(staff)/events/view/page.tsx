@@ -120,6 +120,39 @@ function EventCard({ l }: { l: Lead }) {
   ];
 
   const summaries = eventSummaries(db, l, v, { prices: can("prices"), today: todayYmd() });
+  // איפה אני בכרטיס: בגלילה, הקיצור של החלק שעל המסך מסומן ונגלל לתוך שורת הקיצורים (בטלפון היא רחבה מהמסך)
+  const shown = TABS.filter((t) => t.show).map((t) => t.id).join(",");
+  useEffect(() => {
+    if (!folds.ready) return;
+    const ids = shown.split(",") as Tab[];
+    let raf = 0;
+    const spy = () => {
+      raf = 0;
+      const line = (document.querySelector(".acc-jump")?.getBoundingClientRect().bottom ?? 0) + 16;
+      let at: Tab | undefined;
+      for (const id of ids) {
+        const el = document.querySelector(`details[data-fold="${id}"]`);
+        if (el && el.getBoundingClientRect().top <= line) at = id;
+      }
+      // סוף הדף: החלק האחרון לא מגיע לראש המסך, אבל הוא מה שרואים
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+        const last = [...ids].reverse().find((id) => (document.querySelector(`details[data-fold="${id}"]`)?.getBoundingClientRect().top ?? 1e9) < window.innerHeight);
+        if (last) at = last;
+      }
+      setCurrent((c) => (c === at ? c : at));
+    };
+    const on = () => {
+      if (!raf) raf = requestAnimationFrame(spy);
+    };
+    spy();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("resize", on);
+    };
+  }, [folds.ready, shown]);
   const typing = live.peers.filter((p) => p.at);
   // מישהו מקליד בשורה שעוד אין אצלי (הוסיף אותה הרגע): טוענים את הכרטיס
   const unknownRow = live.peers.some((p) => p.at?.startsWith("timeline:") && !v.timeline.some((t) => p.at!.startsWith("timeline:" + t.id + ":")));

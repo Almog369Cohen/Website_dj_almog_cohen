@@ -1,5 +1,6 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo ב-:4555 תחת /demo/rever, ואז node tests/e2e/task-sheet.e2e.cjs
 // יומן: לחיצה על משימה פותחת חלון במקום (לא עוברת דף); "✓ הושלם" מהרשימה נשמר אחרי רענון; פריט ⓖ מסומן מקומית; פגישה = חלון פרטים
+process.env.TZ = 'Asia/Jerusalem'; // "היום" / "מחר" כמו בדף (timezoneId), גם סביב חצות כשהמכונה ב-UTC
 const { chromium } = require('playwright');
 const B = 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
