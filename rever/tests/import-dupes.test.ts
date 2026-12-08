@@ -22,8 +22,8 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
 
 const Q_HEAD = ["תאריך פניה", "שם הזוג", "סטאטוס טיפול", "בטיפול של", "הערות שיחה", "לינק לתיק אירוע", "טלפון", "מייל", "תאריך מועדף", "כמות מוזמנים", "הערות", "תאריך חתונה"];
 const FB_HEAD = ["שם", "טלפון", "מייל", "תאריך", "סטאטוס", "שאלון", "הערות כליף"];
-const q = (o: { at: string; name: string; phone: string; status?: string; f?: string; notes?: string; date?: string; call?: string }) => [o.at, o.name, o.status ?? "", "", o.call ?? "", o.f ?? "", o.phone, "", "", "", o.notes ?? "", o.date ?? ""];
-const fb = (o: { at: string; name: string; phone: string; f?: string; status?: string }) => [o.name, o.phone, "", o.at, o.status ?? "", o.f ?? "", ""];
+const q = (o: { at: string; name: string; phone: string; status?: string; f?: string; notes?: string; date?: string; call?: string; email?: string }) => [o.at, o.name, o.status ?? "", "", o.call ?? "", o.f ?? "", o.phone, o.email ?? "", "", "", o.notes ?? "", o.date ?? ""];
+const fb = (o: { at: string; name: string; phone: string; f?: string; status?: string; email?: string }) => [o.name, o.phone, o.email ?? "", o.at, o.status ?? "", o.f ?? "", ""];
 
 const book = writeXlsxBook([
   {
@@ -42,8 +42,8 @@ const book = writeXlsxBook([
       // 4. שם חלקי + אותו טלפון → מאוחד, השם החלקי לאנשי הקשר; המאוחר קובע, הקודם להיסטוריה; הערות של שניהם
       q({ at: "2025-01-04 10:00", name: "נוגה", phone: "050-9000004", status: "פולו אפ", call: "שיחה א", f: "https://example.com/file/4" }),
       q({ at: "2025-01-20 10:00", name: "נוגה ואלון", phone: "050-9000004", status: "נקבעה פגישה", call: "שיחה ב" }),
-      // 5. כלה (שאלון) — החתן מגיע מפייסבוק עם טלפון אחר
-      q({ at: "2025-01-06 10:00", name: "טליה ועומרי", phone: "050-9000005" }),
+      // 5. כלה (שאלון) — החתן מגיע מפייסבוק עם טלפון אחר, אותו מייל (שמות פרטיים לבד כבר לא סיבה)
+      q({ at: "2025-01-06 10:00", name: "טליה ועומרי", phone: "050-9000005", email: "couple5@example.com" }),
       // 6. עמודה F בשאלון: טקסט = סטאטוס / הערה
       q({ at: "2025-01-07 10:00", name: "שקד ונדב", phone: "050-9000006", f: "נקבעה פגישה" }),
       q({ at: "2025-01-08 10:00", name: "ענבל ויגאל", phone: "050-9000007", f: "שלחנו בוואטסאפ", notes: "הערה קיימת" }),
@@ -56,7 +56,7 @@ const book = writeXlsxBook([
     name: "טופס מיידי פייסבוק",
     rows: [
       FB_HEAD,
-      fb({ at: "2025-01-10 09:00", name: "עומרי וטליה", phone: "052-8000005", f: "נשלח טופס שאלון" }),
+      fb({ at: "2025-01-10 09:00", name: "עומרי וטליה", phone: "052-8000005", f: "נשלח טופס שאלון", email: "couple5@example.com" }),
       // עמודה F בפייסבוק: קישור → תיק אירוע + חריג
       fb({ at: "2025-01-11 09:00", name: "הדס ואורי", phone: "052-8000006", f: "https://example.com/file/fb" }),
     ],
@@ -107,7 +107,7 @@ const book = writeXlsxBook([
   await ok("כלה ו/או חתן בטלפונים שונים עם אותו שם זוג: מסומנים, לא מאוחדים. שם פרטי נפוץ אחד בהפרש של חודשים: לא מסומן", () => {
     const q1 = one("טליה ועומרי"), f1 = one("עומרי וטליה");
     assert.deepEqual([susIds(q1), susIds(f1)], [[f1.id], [q1.id]]);
-    assert.equal(q1.dup_suspect[0].reason, "שם דומה, טלפון אחר");
+    assert.equal(q1.dup_suspect[0].reason, "אותו מייל, טלפון אחר");
     assert.equal(one("רוני ואביב").dup_suspect, undefined);
     assert.equal(one("רוני וקרן").dup_suspect, undefined);
   });

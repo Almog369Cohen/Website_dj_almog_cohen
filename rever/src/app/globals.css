@@ -23,7 +23,7 @@ input,select,textarea{font:inherit;color:inherit}
 .nav .cnt{margin-right:auto;background:var(--red);color:#fff;font-size:12px;font-weight:700;padding:1px 8px;border-radius:20px}
 .side .foot{margin-top:auto;color:#9aa1ad;font-size:13px;padding:10px 14px;display:flex;flex-direction:column;gap:6px}
 .side .mode{font-size:11.5px;background:#262b36;border-radius:8px;padding:6px 10px;color:#e2bd72}
-.main{flex:1;padding:28px 34px 40px;display:flex;flex-direction:column;gap:20px;min-width:0;max-width:1500px}
+.main{flex:1;padding:28px 34px 40px;display:flex;flex-direction:column;gap:20px;min-width:0;max-width:none}
 
 /* ---------- common ---------- */
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}

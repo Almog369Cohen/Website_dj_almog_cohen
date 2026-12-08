@@ -3,8 +3,10 @@ import { useOfficeLive } from "@/lib/live";
 import { SaveStatus } from "./SaveStatus";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import "./mobile.css";
+import { QuickAddFab } from "./QuickAdd";
+import { SearchPalette, useSearchShortcut } from "./SearchPalette";
 import { usePullSheet } from "./ImportSheet";
 import { useStore } from "@/lib/store";
 import { onServer, sheetsUrl } from "@/lib/repo";
@@ -30,8 +32,30 @@ const NAV: { href: string; e: string; label: LabelKey; perm?: Perm; match?: stri
   { href: "/finance", e: "🔒", label: "nav.finance", perm: "vault", match: ["/balance"] },
   { href: "/settings", e: "⚙️", label: "nav.settings", perm: "settings" },
 ];
-/** בטלפון: 5 הראשונים בסרגל התחתון, והשאר מאחורי "עוד" (9 פריטים לא נכנסים ב-390px) */
-const MOBILE_PRIMARY = 5;
+/** בטלפון (<900px): סרגל תחתון עם 4 לשוניות + "☰ עוד" (שאר המסכים והתנתקות). במחשב: התפריט בצד */
+const TABS: { href: string; e: string; label: string }[] = [
+  { href: "/today", e: "☀️", label: "היום" },
+  { href: "/leads", e: "👥", label: "לידים" },
+  { href: "/calendar", e: "📅", label: "יומן" },
+  { href: "/tasks", e: "✅", label: "משימות" },
+];
+const inTabs = (href: string) => TABS.some((t) => t.href === href);
+
+/** המקלדת פתוחה בטלפון (שדה טקסט בפוקוס / המסך התכווץ): הסרגל והכפתור הצף מתחבאים */
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const typing = (el: Element | null) => !!el && (el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "range", "file", "color"].includes((el as HTMLInputElement).type)) || (el as HTMLElement).isContentEditable);
+    const vv = window.visualViewport;
+    const check = () => setOpen(matchMedia("(max-width: 900px)").matches && (typing(document.activeElement) || (!!vv && window.innerHeight - vv.height > 150)));
+    const later = () => setTimeout(check, 0);
+    document.addEventListener("focusin", check);
+    document.addEventListener("focusout", later);
+    vv?.addEventListener("resize", check);
+    return () => (document.removeEventListener("focusin", check), document.removeEventListener("focusout", later), vv?.removeEventListener("resize", check));
+  }, []);
+  return open;
+}
 const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? [])].some((h) => path.startsWith(h));
 
 export default function Shell({ children }: { children: React.ReactNode }) {
@@ -50,6 +74,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const { lock } = useAuth();
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [path]);
+  const kb = useKeyboardOpen();
+  const [searching, setSearching] = useState(false);
+  useSearchShortcut(useCallback(() => setSearching(true), []));
   const onSupabase = /\/functions\/v1\/rever-api/.test(sheetsUrl() ?? ""); // שרת ה-Edge (rever-api) מדבר כמו הגיליון, אבל הנתונים ב-Supabase
 
   if (!ready) return <div className="empty">טוען…</div>;
@@ -96,18 +123,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <small>מערכת ניהול</small>
             </div>
           </div>
-          {NAV.filter((n) => !n.perm || can(n.perm)).map((n, i) => (
-            <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "") + (i >= MOBILE_PRIMARY ? " nav-extra" : "")}>
+          <button type="button" className="nav nav-search" onClick={() => setSearching(true)} title="חיפוש בכל המערכת (⌘K / Ctrl+K)">
+            <span className="e">🔍</span>
+            חיפוש
+            <kbd>⌘K</kbd>
+          </button>
+          {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => (
+            <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "")}>
               <span className="e">{n.e}</span>
               <T k={n.label} />
               {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
             </Link>
           ))}
-          {/* טלפון בלבד: שאר המסכים בחלונית מלמטה */}
-          <button type="button" className={"nav nav-more" + (NAV.filter((n) => !n.perm || can(n.perm)).slice(MOBILE_PRIMARY).some((n) => isOn(path, n)) ? " on" : "")} aria-expanded={more} onClick={() => setMore((x) => !x)}>
-            <span className="e">☰</span>
-            עוד
-          </button>
           <div className="foot">
             {mode === "demo" && <span className="mode">מצב דמו · הנתונים נשמרים בדפדפן</span>}
             {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגוגל שיטס"}</span>}
@@ -127,6 +154,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <div className="logo">{(settings.business_name || "R").trim()[0]}</div>
             <b>{settings.business_name}</b>
             <span className="ml muted">{me.name}</span>
+            <button className="btn sm mb-search" onClick={() => setSearching(true)} aria-label="חיפוש בכל המערכת">
+              🔍
+            </button>
             <button className="btn sm" onClick={lock}>
               {mode === "demo" ? "החלפה ⇄" : "התנתקות"}
             </button>
@@ -146,11 +176,26 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           )}
         </main>
       </div>
+      {/* טלפון: סרגל תחתון (4 + עוד), מתחבא כשהמקלדת פתוחה */}
+      <nav className={"tabbar" + (kb ? " kb" : "")} aria-label="ניווט">
+        {TABS.map((t) => (
+          <Link key={t.href} href={t.href} className={"tab-i" + (path.startsWith(t.href) ? " on" : "")} aria-current={path.startsWith(t.href) ? "page" : undefined}>
+            <span className="e">{t.e}</span>
+            {t.label}
+            {t.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
+          </Link>
+        ))}
+        <button type="button" className={"tab-i" + (NAV.some((n) => !inTabs(n.href) && isOn(path, n)) ? " on" : "")} aria-expanded={more} onClick={() => setMore((x) => !x)}>
+          <span className="e">☰</span>
+          עוד
+        </button>
+      </nav>
+      <QuickAddFab hidden={kb || more} />
+      {searching && <SearchPalette onClose={() => setSearching(false)} />}
       {more && (
         <div className="more-back" onClick={() => setMore(false)}>
           <nav className="more-sheet" aria-label="עוד מסכים" onClick={(e) => e.stopPropagation()}>
-            {NAV.filter((n) => !n.perm || can(n.perm))
-              .slice(MOBILE_PRIMARY)
+            {NAV.filter((n) => (!n.perm || can(n.perm)) && !inTabs(n.href))
               .map((n) => (
                 <Link key={n.href} href={n.href} className={"more-item" + (isOn(path, n) ? " on" : "")} onClick={() => setMore(false)}>
                   <span className="e">{n.e}</span>

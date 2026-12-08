@@ -87,8 +87,9 @@ async function drag(p, cardSel, colSel, touch) {
     await p.evaluate(seed, { LS, D });
 
     // ── בית: הכרטיס "משימות שוטפות" מוביל לדף ──
-    await p.goto(B + '/today'); await p.waitForSelector('.card h2');
+    await p.goto(B + '/today');
     const homeLink = p.locator('main .card h2 a', { hasText: 'משימות שוטפות' }).first();
+    await homeLink.waitFor(); // מסך הבית החדש: כרטיסים אחרים (מקופלים) לפניו
     check(await homeLink.count() === 1, `${tag} בית: הכרטיס נקרא "משימות שוטפות"`);
     check(await p.locator('.card h2', { hasText: 'אירועים שדורשים טיפול' }).count() === 0, `${tag} בית: השם הישן לא בכותרת`);
     await homeLink.click(); await p.waitForURL(/\/tasks/); await p.waitForSelector('.tb-views');
