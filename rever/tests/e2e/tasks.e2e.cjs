@@ -1,6 +1,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever && node <serve out-demo on :4555 under /demo/rever> && node tests/e2e/tasks.e2e.cjs [תיקיית צילומים]
 // "✅ משימות שוטפות": הוספת משימה כללית, סימון, גרירה בקנבן ובין אנשים, משימות הזוג מוסתרות, החלפת תצוגה + רענון שומר אותה,
 // וצילום של חמש התצוגות. 1280 ו-390. נתונים סינתטיים.
+process.env.TZ = 'Asia/Jerusalem'; // תאריכים כמו בדף (timezoneId), גם סביב חצות
 const { chromium } = require('playwright');
 const path = require('path');
 const B = 'http://localhost:4555/demo/rever';

@@ -220,15 +220,65 @@ export function namesCompatible(a?: string, b?: string): boolean {
   if (x.includes(y) || y.includes(x)) return true;
   return sharedTokens(a, b) >= 1;
 }
-/** טלפונים שונים, אולי אותה חתונה (כלה / חתן): שתי מילים משותפות, או מילה אחת + אותו תאריך / מייל / פנייה בהפרש של עד 14 יום */
-export function maybeSameWedding(a: { name?: string; event_date?: string; email?: string; inquiry_at?: string }, b: typeof a): boolean {
+/** מייל מנורמל ("" אם לא נראה כמו מייל) */
+export const emailKey = (e?: string) => {
+  const x = String(e ?? "").trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x) ? x : "";
+};
+/** תאריך חתונה מנורמל (YYYY-MM-DD) או "" */
+export const dayKey = (d?: string) => (/^\d{4}-\d{2}-\d{2}/.test(String(d ?? "")) ? String(d).slice(0, 10) : "");
+/**
+ * טלפונים שונים, אולי אותה חתונה (כלה מפייסבוק, חתן מהשאלון). אחד מאלה:
+ *  (א) שם משפחה משותף, או אדם שלם זהה (namesMatch). שמות פרטיים לבד = לא סיבה, גם שניים;
+ *  (ב) אותו תאריך חתונה + לפחות מילה משותפת אחת בשם ("נועה ועידו" מפייסבוק, "עידו כהן" מהשאלון).
+ *      תאריך לבד: בנתונים סינתטיים 64 לידים נתנו 300 זוגות (הרבה חתונות באותו חמישי), ולכן לא לבד.
+ *      dateAlone: true = גם תאריך לבד (רק לספירה בבדיקה, כדי שאלמוג יראה את ההבדל על הנתונים האמיתיים);
+ *  (ג) אותו מייל.
+ * תאריכים סותרים = לא אותה חתונה. אין יותר "פנייה בהפרש של עד 14 יום" (בגל של קמפיין זה סימן כמעט את כולם).
+ * אותו טלפון + שם אחר = חשד, בנפרד (planLeads / diffLeads).
+ */
+export function sameWeddingReason(a: { name?: string; event_date?: string; email?: string }, b: typeof a, o: { dateAlone?: boolean } = {}): string | null {
+  const da = dayKey(a.event_date), db = dayKey(b.event_date);
+  if (da && db && da !== db) return null;
+  const ea = emailKey(a.email), eb = emailKey(b.email);
+  if (ea && ea === eb) return "אותו מייל, טלפון אחר";
   const s = sharedTokens(a.name, b.name);
-  if (s >= 2) return true;
-  if (s < 1) return false;
-  if (a.event_date && b.event_date) return a.event_date === b.event_date;
-  if (a.email && b.email && a.email.trim().toLowerCase() === b.email.trim().toLowerCase()) return true;
-  const ta = Date.parse(String(a.inquiry_at ?? "").replace(" ", "T")), tb = Date.parse(String(b.inquiry_at ?? "").replace(" ", "T"));
-  return !isNaN(ta) && !isNaN(tb) && Math.abs(ta - tb) <= 14 * 86400000;
+  if (da && da === db && (s >= 1 || o.dateAlone)) return "אותו תאריך חתונה, טלפון אחר";
+  return namesMatch(a.name, b.name) ? "שם דומה, טלפון אחר" : null;
+}
+/**
+ * שם זוג "X Y ו-Z W" → [[x, y], [z, w]]: כל אדם = שם פרטי ואחריו שם משפחה (אם יש).
+ * מפרידים ב-ו' החיבור, "&", "+", "/", ",". "משפחת כהן" = שם משפחה בלי שם פרטי ("" במקום).
+ */
+export function couplePeople(name?: string): string[][] {
+  const words = String(name ?? "").toLowerCase().replace(/[&+/,]/g, " ו ").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  const people: string[][] = [[]];
+  const cur = () => people[people.length - 1];
+  for (const raw of words) {
+    let w = raw;
+    if (w === "ו" || w === "and") { if (cur().length) people.push([]); continue; }
+    if (/^ו\p{L}{2,}$/u.test(w)) { w = w.slice(1); if (cur().length) people.push([]); }
+    if (w === "משפחת" || w === "משפחה") { if (!cur().length) cur().push(""); continue; }
+    if (w.length < 2 || STOP.has(w) || /^\d+$/.test(w)) continue;
+    cur().push(w);
+  }
+  return people.filter((p) => p.some(Boolean));
+}
+/**
+ * (א) שם דומה = שם משפחה משותף, או אדם שלם (פרטי + משפחה) זהה גם בסדר הפוך.
+ * שמות פרטיים משותפים לבד (גם שניים: "אופיר" ו"יובל" בשני זוגות שונים) = לא אותה חתונה.
+ * לא ברור (מילה אחת / אין שם משפחה) = לא סיבה לבד.
+ */
+export function namesMatch(a?: string, b?: string): boolean {
+  const A = couplePeople(a), B = couplePeople(b);
+  const sur = new Set(B.flatMap((p) => p.slice(1)).filter(Boolean));
+  if (A.some((p) => p.slice(1).some((w) => w && sur.has(w)))) return true;
+  const key = (p: string[]) => p.filter(Boolean).sort().join(" ");
+  const full = new Set(B.filter((p) => p.filter(Boolean).length >= 2).map(key));
+  return A.some((p) => p.filter(Boolean).length >= 2 && full.has(key(p)));
+}
+export function maybeSameWedding(a: { name?: string; event_date?: string; email?: string; inquiry_at?: string }, b: typeof a, o: { dateAlone?: boolean } = {}): boolean {
+  return sameWeddingReason(a, b, o) !== null;
 }
 /** תאריכי חתונה סותרים (שניהם קיימים ושונים) = לא אותה חתונה */
 export const datesConflict = (a?: string, b?: string) => !!a && !!b && String(a).slice(0, 10) !== String(b).slice(0, 10);
