@@ -2,9 +2,13 @@
 import { RecycleBin, useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useDeferredValue, useMemo, useState } from "react";
-import { LeadsGrid } from "@/components/LeadsGrid";
+import { Suspense, useCallback, useDeferredValue, useMemo, useState } from "react";
+import { LeadsGrid, useGridPrefs } from "@/components/LeadsGrid";
 import { matches, searchIndex } from "@/lib/leadsGrid";
+import { FilterBar } from "@/components/FilterBar";
+import { LeadViews } from "@/components/LeadViews";
+import { activeCount, applyFilters, isActive, type FilterState } from "@/lib/filters";
+import { leadFilterDefs, sanitizeLeadFilters } from "@/lib/leadFilters";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
 import { H_LOST, handlingOf, leadStatuses } from "@/lib/leadSheet";
@@ -25,48 +29,81 @@ export default function LeadsPage() {
 function Leads() {
   const { db, me, can, archived, settings } = useStore();
   const pipe = pipeline(db.leads);
-  const [mine, setMine] = useState(false);
-  const nameOf = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const router = useRouter();
   const params = useSearchParams();
-  // סינון לפי סטאטוס הטיפול (כמו בגיליון) ולפי "בטיפול של". ברירת מחדל: בלי "לא רלוונטי"
-  const status = params.get("status") ?? "all";
-  const owner = params.get("owner") ?? "";
-  const handlings = leadStatuses(settings);
-  const [flow, setFlow] = useState<null | { l: Lead; kind: "won" | "lost" }>(null);
   const inArchive = params.get("view") === "archive";
+  const [flow, setFlow] = useState<null | { l: Lead; kind: "won" | "lost" }>(null);
   const [q, setQ] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [pulling, setPulling] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const [focusKey, setFocusKey] = useState<string | undefined>();
   const pull = usePullSheet();
+  const [prefs, setPrefs] = useGridPrefs();
   // חיפוש מהיר (1,100+ לידים): טקסט אחד לכל ליד, מחושב מחדש רק כשהרשימה משתנה; הקלדה לא נתקעת (useDeferredValue)
   const index = useMemo(() => searchIndex(db.leads), [db.leads]);
   const dq = useDeferredValue(q);
 
-  const active = db.leads.filter((l) => !["won", "lost"].includes(l.status)).length;
-  const byOwner = db.leads.filter((l) => (!mine || l.assigned_to === me?.id) && (!owner || (owner === "-" ? !l.assigned_to : l.assigned_to === owner)));
-  const isDup = (l: Lead) => dupList(l.dup_suspect).some((d) => db.leads.some((x) => x.id === d.id));
-  const dupCount = byOwner.filter(isDup).length;
-  const rows = byOwner
-    .filter((l) => (status === "dup" ? isDup(l) : status === "all" ? handlingOf(l) !== H_LOST : handlingOf(l) === (status === "-" ? "" : status)))
-    .filter((l) => !dq.trim() || matches(index, l.id, dq))
-    .sort((a, b) => {
-      // קודם מי שצריך לחזור אליו, לפי זמן פולואפ
-      const fa = a.next_followup && !["won", "lost"].includes(a.status) ? +new Date(a.next_followup) : Infinity;
-      const fb = b.next_followup && !["won", "lost"].includes(b.status) ? +new Date(b.next_followup) : Infinity;
-      if (fa !== fb) return fa - fb;
-      return +new Date(b.created_at) - +new Date(a.created_at);
-    });
-
-  const go = (st: string, ow: string) => {
-    const u = new URLSearchParams();
-    if (st !== "all") u.set("status", st);
-    if (ow) u.set("owner", ow);
-    router.replace("/leads" + (u.size ? "?" + u : ""));
+  // סינון: שדות (src/lib/leadFilters.ts). כמה ערכים באותו שדה = או; שדות שונים = וגם. נזכר לכל עובד במכשיר
+  const handlings = leadStatuses(settings);
+  const statuses = useMemo(() => [...handlings, ...[...new Set(db.leads.map(handlingOf))].filter((h) => h && !handlings.includes(h))], [handlings, db.leads]);
+  const isDup = useCallback((l: Lead) => dupList(l.dup_suspect).some((d) => db.leads.some((x) => x.id === d.id)), [db.leads]);
+  const defs = useMemo(() => leadFilterDefs({ members: db.members, statuses, isDup }), [db.members, statuses, isDup]);
+  const fkey = `rever-lead-filters:${me?.id ?? "anon"}`;
+  const [filters, setFiltersState] = useState<FilterState>(() => {
+    // קישור עם ?status / ?owner (מסך הבית, גרסאות קודמות) גובר על מה שנשמר
+    const st = params.get("status"), ow = params.get("owner");
+    if (st || ow) return st === "dup" ? { dup: true } : { ...(st && st !== "all" ? { status: [st] } : {}), ...(ow ? { owner: [ow] } : {}) };
+    try {
+      return sanitizeLeadFilters(JSON.parse(localStorage.getItem(fkey) || "{}"));
+    } catch {
+      return {};
+    }
+  });
+  const setFilters = (f: FilterState) => {
+    setFiltersState(f);
+    try {
+      localStorage.setItem(fkey, JSON.stringify(f));
+    } catch {
+      /* חסום */
+    }
+    if (params.get("status") || params.get("owner")) router.replace(inArchive ? "/leads?view=archive" : "/leads");
   };
-  const setStatus = (st: string) => go(st, owner);
-  const count = (h: string) => byOwner.filter((l) => handlingOf(l) === h).length;
+
+  const active = db.leads.filter((l) => !["won", "lost"].includes(l.status)).length;
+  // בלי סינון סטאטוס: הכל חוץ מ"לא רלוונטי" (כמו בגיליון)
+  const base = useMemo(() => (Array.isArray(filters.status) && filters.status.length ? db.leads : db.leads.filter((l) => handlingOf(l) !== H_LOST)), [db.leads, filters.status]);
+  const rows = useMemo(
+    () =>
+      applyFilters(base, defs, filters)
+        .filter((l) => !dq.trim() || matches(index, l.id, dq))
+        .sort((a, b) => {
+          // קודם מי שצריך לחזור אליו, לפי זמן פולואפ
+          const fa = a.next_followup && !["won", "lost"].includes(a.status) ? +new Date(a.next_followup) : Infinity;
+          const fb = b.next_followup && !["won", "lost"].includes(b.status) ? +new Date(b.next_followup) : Infinity;
+          if (fa !== fb) return fa - fb;
+          return +new Date(b.created_at) - +new Date(a.created_at);
+        }),
+    [base, defs, filters, dq, index],
+  );
+  const mine = Array.isArray(filters.owner) && filters.owner.length === 1 && filters.owner[0] === me?.id;
+  const anything = activeCount(filters) > 0 || !!q.trim();
+  const empty = anything ? (
+    <>
+      אין לידים שמתאימים לסינון.{" "}
+      <button className="link" onClick={() => (setFilters({}), setQ(""))}>
+        נקה הכל
+      </button>
+    </>
+  ) : (
+    <>
+      עוד אין לידים.{" "}
+      <button className="link" onClick={() => setAdding(true)}>
+        + ליד חדש
+      </button>
+    </>
+  );
 
   return (
     <>
@@ -84,76 +121,64 @@ function Leads() {
             )}
           </div>
         </div>
-        <input className="search ml" placeholder="🔍 חיפוש שם, טלפון, מקום…" value={q} onChange={(e) => setQ(e.target.value)} />
         {db.settings[0]?.sheet_url && !onServer() ? (
-          <button className="btn" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
+          <button className="btn ml" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
             {pulling ? "מושך…" : "🔄 משוך מהגיליון"}
           </button>
         ) : null}
         {!onServer() && (
-          <button className="btn" onClick={() => setImporting(true)}>
+          <button className={"btn" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setImporting(true)}>
             ⬇ ייבוא מגוגל שיטס
           </button>
         )}
-        <button className="btn pri" onClick={() => setAdding(true)}>
+        <button className={"btn pri" + (onServer() ? " ml" : "")} onClick={() => setAdding(true)}>
           + ליד חדש
         </button>
       </div>
-      <div className="filters">
-        <button className={"fl" + (mine ? " on" : "")} onClick={() => setMine(!mine)}>
-          👤 שלי<i>{db.leads.filter((l) => l.assigned_to === me?.id && handlingOf(l) !== H_LOST).length}</i>
-        </button>
-        <select className="fl" value={owner} onChange={(e) => go(status, e.target.value)} aria-label="בטיפול של">
-          <option value="">בטיפול של: כולם</option>
-          <option value="-">בלי מטפל</option>
-          {db.members
-            .filter((m) => m.active)
-            .map((m) => (
-              <option key={m.id} value={m.id}>
-                בטיפול של: {m.name}
-              </option>
-            ))}
-        </select>
-        <span style={{ width: 1, background: "var(--line)", margin: "0 4px" }} />
-        <button className={"fl" + (!inArchive && status === "all" ? " on" : "")} onClick={() => setStatus("all")} title='הכל חוץ מ"לא רלוונטי"'>
-          הכל<i>{byOwner.filter((l) => handlingOf(l) !== H_LOST).length}</i>
-        </button>
-        {count("") > 0 && (
-          <button className={"fl" + (!inArchive && status === "-" ? " on" : "")} onClick={() => setStatus("-")}>
-            חדש<i>{count("")}</i>
-          </button>
-        )}
-        {[...handlings, ...[...new Set(byOwner.map(handlingOf))].filter((h) => h && !handlings.includes(h))].map((h) => (
-          <button key={h} className={"fl" + (!inArchive && status === h ? " on" : "")} onClick={() => setStatus(h)}>
-            {h}
-            <i>{count(h)}</i>
-          </button>
-        ))}
-        {dupCount > 0 && (
-          <button className={"fl" + (!inArchive && status === "dup" ? " on" : "")} onClick={() => setStatus("dup")} title="ייתכן שאותה חתונה הגיעה מכמה אנשי קשר. פותחים כל אחד ומחליטים">
-            ⚠️ אולי כפול<i>{dupCount}</i>
-          </button>
-        )}
-        {(archived.length > 0 || can("delete")) && (
-          <button className={"fl" + (inArchive ? " on" : "")} onClick={() => router.replace(inArchive ? "/leads" : "/leads?view=archive")}>
-            🗄️ ארכיון<i>{archived.length}</i>
-          </button>
-        )}
-      </div>
+      <FilterBar
+        defs={defs}
+        base={db.leads}
+        total={rows.length}
+        state={filters}
+        setState={setFilters}
+        q={q}
+        setQ={setQ}
+        quickKey="status"
+        noun="לידים"
+        placeholder="🔍 חיפוש שם, טלפון, מקום…"
+        open={advanced}
+        setOpen={(v) => (setAdvanced(v), v || setFocusKey(undefined))}
+        focusKey={focusKey}
+        chips={[
+          { id: "mine", label: "👤 שלי", on: mine, toggle: () => setFilters(mine ? (({ owner: _o, ...r }) => r)(filters) : { ...filters, owner: [me?.id ?? ""] }) },
+          ...(base.some(isDup) ? [{ id: "dup", label: "⚠️ אולי כפול", count: base.filter(isDup).length, on: filters.dup === true, toggle: () => setFilters(filters.dup ? (({ dup: _d, ...r }) => r)(filters) : { ...filters, dup: true }), title: "ייתכן שאותה חתונה הגיעה מכמה אנשי קשר" }] : []),
+        ]}
+        extra={
+          <>
+            <LeadViews filters={filters} prefs={prefs} onApply={(v) => (setFilters(v.filters), setPrefs((p) => ({ ...p, sort: v.sort ?? null, ...(v.columns ? { order: v.columns.order, hidden: v.columns.hidden } : {}) })))} />
+            {(archived.length > 0 || can("delete")) && (
+              <button className={"fl" + (inArchive ? " on" : "")} onClick={() => router.replace(inArchive ? "/leads" : "/leads?view=archive")}>
+                🗄️ ארכיון<i>{archived.length}</i>
+              </button>
+            )}
+          </>
+        }
+      />
       {inArchive ? (
         <>
           <ArchiveList q={q} />
           <RecycleBin />
         </>
       ) : (
-      <>
-      <LeadsGrid
-        rows={rows}
-        onWon={(l) => setFlow({ l, kind: "won" })}
-        onLost={(l) => setFlow({ l, kind: "lost" })}
-        filters={{ status, owner, statuses: handlings, onStatus: setStatus, onOwner: (ow) => go(status, ow) }}
-      />
-      </>
+        <LeadsGrid
+          rows={rows}
+          onWon={(l) => setFlow({ l, kind: "won" })}
+          onLost={(l) => setFlow({ l, kind: "lost" })}
+          prefs={prefs}
+          setPrefs={setPrefs}
+          empty={empty}
+          filter={{ onFilter: (k) => (setFocusKey(k), setAdvanced(true)), active: Object.keys(filters).filter((k) => isActive(filters[k])) }}
+        />
       )}
       {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}

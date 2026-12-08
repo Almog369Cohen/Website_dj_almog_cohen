@@ -85,7 +85,7 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   await p.locator('.sp-in input').fill('שירן');
   check(await p.locator('.sp-hit').count() > 0, 'טלפון: 🔍 פותח חיפוש עם תוצאות');
   if (OUT) await p.screenshot({ path: `${OUT}/search-390.png` });
-  const hs = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const hs = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check(hs <= 0, 'בלי גלילה לרוחב');
   check(errs.length === 0, 'טלפון: בלי שגיאות JS ' + errs.join(' | '));
   await m.close();

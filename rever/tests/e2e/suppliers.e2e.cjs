@@ -59,7 +59,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
       }
       if (id === 'domains') check(/1 מתוך 1 סגורים/.test(text) && /0 מתוך 1 סגורים/.test(text), `${tag} תחומים: X מתוך Y סגורים`);
       if (id === 'cards') check(await sec.locator('.sv-chip.ok').count() === 3 && await sec.locator('.sv-chip.wait').count() === 3, `${tag} כרטיסים: 3 "סגור", 3 "בבחירה" (כולל ספקים מוצעים מהקטלוג)`);
-      const noScroll = await couple.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+      const noScroll = await couple.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
       check(noScroll, `${tag} ${label}: בלי גלילה לרוחב`);
       await sec.scrollIntoViewIfNeeded();
       await sec.screenshot({ path: `${OUT}/${id}-${dev}.png` });

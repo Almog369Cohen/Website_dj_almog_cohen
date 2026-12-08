@@ -34,6 +34,8 @@ const seed = (p) => p.evaluate((LS) => {
   await p.goto(B + '/leads'); await p.waitForSelector('.lg-tr');
   const total = await p.locator('.lg-count').innerText();
   check(/1,2\d\d/.test(total), `${total} בטבלה`);
+  const cols0 = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
+  check(JSON.stringify(cols0) === JSON.stringify(['name', 'inquiry_at', 'handling_status', 'assigned_to', 'next_followup', 'preferred_date', 'source']), 'עמודות ברירת המחדל: שם, תאריך פניה, סטאטוס, מטפל, פולואפ, תאריך מועדף, מקור');
   const domRows = await p.locator('.lg-tr').count();
   check(domRows < 60, `חלון גלילה: ${domRows} שורות ב-DOM מתוך 1,200+`);
 
@@ -59,7 +61,7 @@ const seed = (p) => p.evaluate((LS) => {
   check((await p.locator('.lg-th[data-key=preferred_date]').getAttribute('aria-sort')) === 'ascending', 'מיון לפי תאריך מועדף');
 
   // רוחב: גרירת הקצה
-  const th = p.locator('.lg-th[data-key=phone]');
+  const th = p.locator('.lg-th[data-key=preferred_date]');
   await th.scrollIntoViewIfNeeded();
   const w0 = (await th.boundingBox()).width;
   const h = await th.locator('.lg-resize').boundingBox();
@@ -67,7 +69,7 @@ const seed = (p) => p.evaluate((LS) => {
   await p.mouse.move(h.x - 80, h.y + h.height / 2, { steps: 6 }); await p.mouse.up();
   await p.waitForTimeout(200);
   const w1 = (await th.boundingBox()).width;
-  check(w1 > w0 + 60, `רוחב עמודת טלפון: ${Math.round(w0)} → ${Math.round(w1)}`);
+  check(w1 > w0 + 60, `רוחב עמודת תאריך מועדף: ${Math.round(w0)} → ${Math.round(w1)}`);
   // סדר: גרירת "בטיפול של" לפני "תאריך פניה"
   await p.locator('.lg-wrap').evaluate((el) => { el.scrollLeft = 0; }); await p.waitForTimeout(100);
   const from = await p.locator('.lg-th[data-key=assigned_to] .lg-sort').boundingBox(), to = await p.locator('.lg-th[data-key=inquiry_at]').boundingBox();
@@ -77,17 +79,20 @@ const seed = (p) => p.evaluate((LS) => {
   await p.waitForTimeout(200);
   const order1 = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
   check(order1.indexOf('assigned_to') < order1.indexOf('inquiry_at') && order1[0] === 'name', 'גרירה: "בטיפול של" עבר לפני "תאריך פניה" (השם נשאר ראשון)');
-  // הסתרה: "הערות שיחה"
+  // הסתרה: "מקור", הצגה: "טלפון"
   await p.getByRole('button', { name: '⚙️ עמודות' }).click();
-  await p.locator('.lg-col', { hasText: 'הערות שיחה' }).locator('input').uncheck();
+  await p.locator('.lg-col', { hasText: /^\s*מקור/ }).locator('input').uncheck();
+  await p.locator('.lg-col', { hasText: /^\s*טלפון/ }).locator('input').check();
   await p.keyboard.press('Escape');
-  check(await p.locator('.lg-th[data-key=call_notes]').count() === 0, 'הסתרת "הערות שיחה"');
+  check(await p.locator('.lg-th[data-key=source]').count() === 0 && await p.locator('.lg-th[data-key=phone]').count() === 1, 'הסתרת "מקור" והצגת "טלפון"');
+  const order1b = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
   if (OUT) await p.screenshot({ path: `${OUT}/leads-grid-1280.png` });
   // רענון: הכל נשמר
   await p.reload(); await p.waitForSelector('.lg-tr');
   const order2 = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
-  const w2 = (await p.locator('.lg-th[data-key=phone]').boundingBox()).width;
-  check(JSON.stringify(order2) === JSON.stringify(order1.filter((k) => k !== 'call_notes')) && Math.abs(w2 - w1) < 2 && !order2.includes('call_notes'), 'אחרי רענון: סדר, רוחב והסתרה נשמרו ' + (process.env.DBG ? JSON.stringify([order1, order2, w1, w2]) : ''));
+  await p.locator('.lg-th[data-key=preferred_date]').scrollIntoViewIfNeeded();
+  const w2 = (await p.locator('.lg-th[data-key=preferred_date]').boundingBox()).width;
+  check(JSON.stringify(order2) === JSON.stringify(order1b) && Math.abs(w2 - w1) < 2 && !order2.includes('source'), 'אחרי רענון: סדר, רוחב והסתרה נשמרו');
   check((await p.locator('.lg-th[data-key=preferred_date]').getAttribute('aria-sort')) === 'ascending', 'אחרי רענון: המיון נשמר');
 
   // חיפוש מתחת ל-200ms (מהקלדה ועד שהשורה היחידה מופיעה)
@@ -113,15 +118,50 @@ const seed = (p) => p.evaluate((LS) => {
   await p.locator('.lg-tr .lg-td.pin').first().click();
   await p.waitForURL(/leads\/view/);
   check(true, 'לחיצה על שורה פותחת את הליד');
-  // סינון תאריך
+  // פולואפ בתוך הטבלה
   await p.goto(B + '/leads'); await p.waitForSelector('.lg-tr');
   await p.locator('input.search').fill('');
+  const fu = p.locator('.lg-tr').first().locator('input.inline-date');
+  await fu.fill('2030-01-15'); await p.waitForTimeout(400);
+  check(p.url().endsWith('/leads') && /נשמר/.test(await p.locator('.toast').innerText().catch(() => '')), 'עריכת פולואפ בתוך הטבלה + "✓ נשמר"');
+  // סינון: צ'יפ סטאטוס (עם מספר), ושני ערכים באותו שדה = או
+  const chip = (t) => p.locator('.fb-chips .fl', { hasText: t }).first();
+  const nFollow = Number((await chip('פולו אפ').locator('i').innerText()).replace(/\D/g, ''));
+  const nNA = Number((await chip('לא זמין').locator('i').innerText()).replace(/\D/g, ''));
+  await chip('פולו אפ').click(); await p.waitForTimeout(200);
+  const c1 = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
+  await chip('לא זמין').click(); await p.waitForTimeout(200);
+  const c2 = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
+  check(c1 === nFollow && c2 === nFollow + nNA, `צ'יפים: "פולו אפ" ${c1}, + "לא זמין" = ${c2} (או)`);
+  check(await p.locator('.fb-tag').count() === 1 && (await p.locator('.fb-adv i').innerText()) === '1', 'סינון פעיל מוצג + מונה "1" על "סינון מתקדם"');
+  // סינון מתקדם מכותרת העמודה: תאריך מועדף במרץ 2027 (וגם = AND)
   await p.locator('.lg-th[data-key=preferred_date] .lg-filter').click();
-  await p.locator('.lg-date input[type=date]').first().fill('2027-03-01');
-  await p.locator('.lg-date input[type=date]').nth(1).fill('2027-03-31');
-  await p.getByRole('button', { name: 'סינון', exact: true }).click(); await p.waitForTimeout(300);
-  const cnt = await p.locator('.lg-count').innerText();
-  check(/^\d{2,3} לידים/.test(cnt), `סינון תאריך מועדף במרץ 2027: ${cnt}`);
+  const fp = p.locator('.fb-f[data-fkey=preferred]');
+  check(await fp.evaluate((el) => el.classList.contains('focus')), '⏷ בכותרת פותח את הסינון על אותו שדה');
+  await fp.locator('input[type=date]').first().fill('2027-03-01');
+  await fp.locator('input[type=date]').nth(1).fill('2027-03-31');
+  const show = await p.locator('.fb-foot .btn.pri').innerText();
+  await p.locator('.fb-foot .btn.pri').click(); await p.waitForTimeout(300);
+  const c3 = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
+  check(c3 > 0 && c3 < c2 && show.includes(String(c3)), `סטאטוס וגם תאריך מועדף במרץ: ${c3} ("${show}")`);
+  if (OUT) await p.screenshot({ path: `${OUT}/leads-filters-1280.png` });
+  // תצוגה שמורה: שמירה, ניקוי, החלה; נשארת אחרי רענון
+  await p.getByRole('button', { name: /⭐ תצוגות/ }).click();
+  check(await p.locator('.lv-share input').isEnabled(), 'מנהל (גל): "לשתף עם הצוות" פעיל (עובד: מושבת, והשרת דוחה: tests/lead-filters.test.ts)');
+  await p.locator('.lv-name input').fill('פולואפ מרץ');
+  await p.locator('.lv-save .btn.pri').click(); await p.waitForTimeout(200);
+  await p.keyboard.press('Escape');
+  await p.locator('.fb-clear').click(); await p.waitForTimeout(200);
+  const all = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
+  await p.reload(); await p.waitForSelector('.lg-tr');
+  await p.getByRole('button', { name: /⭐ תצוגות/ }).click();
+  await p.locator('.lv-apply', { hasText: 'פולואפ מרץ' }).click(); await p.waitForTimeout(300);
+  const c4 = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
+  check(all > c3 && c4 === c3, `תצוגה שמורה: נקה הכל → ${all}, החלת "פולואפ מרץ" אחרי רענון → ${c4}`);
+  // מצב ריק עם פעולה
+  await p.locator('input.search').fill('אין-כזה-ליד-בכלל');
+  await p.waitForTimeout(300);
+  check((await p.locator('.lg-wrap .empty').innerText()).includes('נקה הכל'), 'מצב ריק: "נקה הכל"');
   check(errs.length === 0, 'בלי שגיאות JS ' + errs.join(' | '));
   await ctx.close();
 
@@ -134,9 +174,15 @@ const seed = (p) => p.evaluate((LS) => {
   const cards = await q.locator('.lg-cards .lead-card').count();
   check(cards <= 60, `טלפון: ${cards} כרטיסים ב-DOM (עוד נטענים בגלילה)`);
   await q.locator('select[aria-label=מיון]').selectOption('name:1'); await q.waitForTimeout(300);
-  const c1 = await q.locator('.lg-cards .lead-card b').first().innerText();
-  check(c1.length > 0, `טלפון: מיון לפי שם ("${c1.trim()}")`);
-  const hs = await q.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const mc1 = await q.locator('.lg-cards .lead-card b').first().innerText();
+  check(mc1.length > 0, `טלפון: מיון לפי שם ("${mc1.trim()}")`);
+  await q.locator('.fb-adv').click();
+  const panel = await q.locator('.fb-panel').boundingBox();
+  const btn = await q.locator('.fb-foot .btn.pri').innerText();
+  check(panel && Math.abs(panel.y + panel.height - 844) < 2 && /הצג [\d,]+ לידים/.test(btn), `טלפון: סינון מתקדם בחלונית מלמטה ("${btn}")`);
+  if (OUT) await q.screenshot({ path: `${OUT}/leads-filters-390.png` });
+  await q.locator('.fb-foot .btn.pri').click();
+  const hs = await q.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check(hs <= 0, 'טלפון: בלי גלילה לרוחב');
   if (OUT) await q.screenshot({ path: `${OUT}/leads-cards-390.png` });
   await m.close();

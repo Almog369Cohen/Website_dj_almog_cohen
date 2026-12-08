@@ -209,6 +209,8 @@ export interface Settings {
   lead_statuses?: string; // JSON: string[] "סטאטוס טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
   /** תצוגת ספקים לזוג – ברירת מחדל (src/lib/supplierView.ts). מנהלים בלבד */
   supplier_layout?: string;
+  /** תצוגות לידים משותפות לצוות (JSON: LeadView[], src/lib/leadFilters.ts). רק מנהל שומר */
+  lead_views?: string;
   /** "משימות שוטפות": ברירת המחדל של הצוות (מנהל). ריק = "היום שלי" בטלפון, "רשימה לפי זמן" במחשב */
   task_view?: TaskView;
 }

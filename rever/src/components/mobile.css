@@ -47,6 +47,7 @@
   .main .btn,.main .btn.sm,.mobilebar .btn,.top .btn{height:auto;min-height:44px}
   .main .tab,.main .seg button,.main .fl,.main .chip,.main .cal-views button,.main [role=tab]{min-height:44px}
   .main select,.main input:not([type=checkbox]):not([type=radio]):not([type=range]),.main .cell{min-height:44px;font-size:16px}
+  .main select{max-width:100%;text-overflow:ellipsis}
   .main input[type=checkbox],.main input[type=radio]{width:22px;height:22px}
   .main button.link,.main a.link:only-child,.crumb a{display:inline-flex;align-items:center;min-height:44px}
   .main :is(summary,select,label.radio,label.row,.cal-chip,.chip,.tk-chk,.tk-plus,.ck-label,.file-name,.sup-row,.gl-btn,.tt-title,.cal-lhead,.cal-done-toggle,button.r,a.r,button.link,button.muted,a.ib,.seg button,.tabs button){min-height:44px!important}

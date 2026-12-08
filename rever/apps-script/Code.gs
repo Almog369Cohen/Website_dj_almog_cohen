@@ -32,7 +32,7 @@ var TABLES = {
   payments: ["תשלומים", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["amount", "סכום"], ["date", "תאריך"], ["method", "אמצעי"], ["note", "הערה"], ["row_rev", "גרסת שורה"]]],
   expenses: ["הוצאות", [["id", "מזהה"], ["date", "תאריך"], ["amount", "סכום"], ["category", "קטגוריה"], ["supplier", "ספק"], ["note", "הערה"], ["lead_id", "אירוע"]]],
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
-  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"], ["supplier_layout", "תצוגת ספקים לזוג – ברירת מחדל"], ["task_view", "תצוגת משימות לצוות"]]],
+  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"], ["supplier_layout", "תצוגת ספקים לזוג – ברירת מחדל"], ["task_view", "תצוגת משימות לצוות"], ["lead_views", "תצוגות לידים משותפות"]]],
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"], ["task_view", "תצוגת משימות"], ["google_email", "מייל Google"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
@@ -595,6 +595,7 @@ function upsert_(me, table, input, base) {
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
   if (table === "settings") row.labels = sanitizeLabels_(row.labels); // טקסטים ערוכים: טקסט רגיל בלבד
   if (table === "settings") row.task_template = prev && !("task_template" in input) ? prev.task_template : sanitizeTaskTemplate_(row.task_template);
+  if (table === "settings") row.lead_views = prev && !("lead_views" in input) ? prev.lead_views : sanitizeLeadViews_(row.lead_views); // תצוגות משותפות: רק מנהל (הגדרות)
   if (table === "settings" || table === "members") row.task_view = taskView_(row.task_view); // תצוגת "משימות שוטפות" (ברירת מחדל לצוות / של העובד)
   if (table === "event_plans" && !me.am) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
   if (table === "guests") {
@@ -1413,6 +1414,54 @@ function sanitizeLabels_(raw) {
       if (v) out[k] = v;
     });
   }
+  return JSON.stringify(out);
+}
+/* ───── תצוגות לידים משותפות (חייב להתאים ל-sanitizeLeadViews ב-src/lib/leadFilters.ts) ───── */
+var LEAD_FILTER_SHAPE = { status: "multi", owner: "multi", source: "multi", inquiry: "date", preferred: "date", region: "multi", guests: "multi", followup: "multi", file: "bool", dup: "bool" };
+function sanitizeLeadFilters_(raw) {
+  var o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}, out = {};
+  var iso = function (x) { return typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : undefined; };
+  Object.keys(LEAD_FILTER_SHAPE).forEach(function (k) {
+    var kind = LEAD_FILTER_SHAPE[k], v = o[k];
+    if (kind === "multi" && Array.isArray(v)) {
+      var vals = [];
+      v.forEach(function (x) { if (typeof x === "string" && x.length <= 120 && vals.indexOf(x) < 0) vals.push(x); });
+      vals = vals.slice(0, 50);
+      if (vals.length) out[k] = vals;
+    } else if (kind === "bool" && v === true) out[k] = true;
+    else if (kind === "date" && v && typeof v === "object" && !Array.isArray(v)) {
+      var from = iso(v.from), to = iso(v.to), r = {};
+      if (from) r.from = from;
+      if (to) r.to = to;
+      if (from || to) out[k] = r;
+    }
+  });
+  return out;
+}
+function sanitizeLeadViews_(raw) {
+  var arr = raw;
+  if (typeof raw === "string") { try { arr = JSON.parse(raw || "[]"); } catch (x) { arr = []; } }
+  if (!Array.isArray(arr)) return "[]";
+  var clean = function (v, n) { return String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n); };
+  var keyList = function (v) {
+    var out = [];
+    if (Array.isArray(v)) v.forEach(function (k) { if (typeof k === "string" && /^[a-z_]{1,40}$/.test(k) && out.indexOf(k) < 0) out.push(k); });
+    return out.slice(0, 60);
+  };
+  var seen = {}, out = [];
+  arr.forEach(function (o) {
+    if (!o || typeof o !== "object" || out.length >= 40) return;
+    var id = String(o.id == null ? "" : o.id), name = clean(o.name, 60);
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || !name || seen[id]) return;
+    seen[id] = 1;
+    var v = { id: id, name: name, filters: sanitizeLeadFilters_(o.filters) };
+    var s = o.sort;
+    if (s && typeof s.key === "string" && /^[a-z_]{1,40}$/.test(s.key) && (s.dir === 1 || s.dir === -1)) v.sort = { key: s.key, dir: s.dir };
+    if (o.columns && typeof o.columns === "object") v.columns = { order: keyList(o.columns.order), hidden: keyList(o.columns.hidden) };
+    var by = clean(o.by, 60);
+    if (by) v.by = by;
+    out.push(v);
+  });
   return JSON.stringify(out);
 }
 /* ───── תבנית משימות לאירוע (חייב להתאים ל-sanitizeTaskTemplate ב-src/lib/taskTemplate.ts) ───── */
