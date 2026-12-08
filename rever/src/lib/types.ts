@@ -324,14 +324,23 @@ export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string 
   { id: "suppliers", label: "🤝 ספקים", hint: "שם, מה כולל, ותג מחיר רק אם הוזן" },
   { id: "details", label: "📍 פרטי האירוע ומה שסיכמנו" },
 ];
+/**
+ * סוגי ספקים. הסדר כאן = הסדר בדף הזוג ובכרטיס האירוע (חייב להתאים ל-SUP_CATS ב-Code.gs).
+ * בקטלוג הספקים הצ'יפים לפי CATALOG_TYPE_ORDER (src/lib/suppliersCatalog.ts).
+ * video / flowers / makeup / transport נוספו בקטלוג "pro max" (12.26); design היה "עיצוב ופרחים".
+ */
 export const SUPPLIER_CATEGORIES = [
   { id: "venue", label: "אולם / מקום", icon: "🏛️" },
   { id: "catering", label: "קייטרינג", icon: "🍽️" },
-  { id: "design", label: "עיצוב ופרחים", icon: "💐" },
+  { id: "design", label: "הפקה / עיצוב", icon: "🎨" },
+  { id: "flowers", label: "פרחים", icon: "💐" },
   { id: "photo", label: "צילום", icon: "📸" },
+  { id: "video", label: "וידאו", icon: "🎥" },
   { id: "dj", label: "DJ", icon: "🎧" },
   { id: "light", label: "תאורה והגברה", icon: "💡" },
   { id: "attraction", label: "אטרקציות", icon: "🎉" },
+  { id: "makeup", label: "איפור ושיער", icon: "💄" },
+  { id: "transport", label: "הסעות", icon: "🚌" },
   { id: "other", label: "אחר", icon: "🤝" },
 ];
 
@@ -345,6 +354,18 @@ export interface CatalogSupplier {
   includes?: string;
   /** חוזה כללי (קישור ל-Drive/PDF), הערה ותוקף. מנהלים בלבד */
   contract_url?: string; contract_note?: string; contract_until?: string;
+  /** איש קשר אצל הספק (פנימי) */
+  contact_name?: string;
+  /** אזור עבודה (טקסט חופשי, למשל "מרכז", "צפון") */
+  region?: string;
+  /** מחיר / טווח מחיר (₪). רק מי שרואה מחירים: השרת לא שולח ולא משנה לאחרים (CATALOG_PRIVATE ב-Code.gs וב-access.ts) */
+  price_min?: number; price_max?: number;
+  /** מתי נוסף (קובע השרת) */
+  created_at?: string;
+  /** "איחוד ספקים": הספק הזה אוחד לתוך ספק אחר (קובע השרת בלבד, supplier_merge). מוסתר מהקטלוג, אפשר לבטל */
+  merged_into?: string;
+  /** מה עבר באיחוד (לביטול). שרת בלבד, לא נשלח למסכים */
+  merge_moved?: string;
 }
 
 /** משימת צוות (לא המשימות של הזוג). כולם רואים ויוצרים. created_by נקבע בשרת */

@@ -41,6 +41,8 @@ interface Store {
   /** "אולי כפול" (undefined = לא זמין בשרת הזה). שגיאה עוברת למסך */
   leadDup?: (op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) => Promise<void>;
   recatCal?: (from: string, to: string) => Promise<{ moved: number }>;
+  /** "איחוד ספקים" / ביטול (undefined = לא זמין בשרת הזה). שגיאה עוברת למסך */
+  supplierMerge?: (op: "merge" | "unmerge", input: { keep?: string; other: string }) => Promise<void>;
   /** "משימות שוטפות": התצוגה שלי (נשמרת אצלי בשרת, עוברת בין מכשירים). "" = ברירת המחדל של הצוות */
   setMyTaskView(v: TaskView | ""): Promise<void>;
   calDone?: (id: string, done: boolean) => Promise<void>;
@@ -539,6 +541,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [load, me?.id, me?.name],
   );
+  const supMergeFn = useCallback(
+    async (op: "merge" | "unmerge", input: { keep?: string; other: string }) => {
+      pending.current++;
+      writeSeq.current++;
+      try {
+        await repoRef.current!.supplierMerge!(op, input);
+      } finally {
+        pending.current--;
+        await load();
+      }
+    },
+    [load],
+  );
   const recatFn = useCallback(
     async (from: string, to: string) => {
       pending.current++;
@@ -629,6 +644,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       saveGuests,
       leadDup: repoRef.current?.leadDup ? leadDupFn : undefined,
       recatCal: repoRef.current?.recatCal ? recatFn : undefined,
+      supplierMerge: repoRef.current?.supplierMerge ? supMergeFn : undefined,
       setMyTaskView,
       calDone: repoRef.current?.calDone ? calDoneFn : undefined,
       log,
@@ -679,7 +695,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, recatFn, calDoneFn, log, setStatus, updateLead, toast, toastMsg, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, log, setStatus, updateLead, toast, toastMsg, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

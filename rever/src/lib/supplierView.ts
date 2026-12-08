@@ -44,7 +44,7 @@ export const AREAS: { id: Area; label: string; icon: string }[] = [
   { id: "other", label: "אחר", icon: "🤝" },
 ];
 /** קטגוריית ספק → תחום. "אחר": לפי מילים בשם / במה שכולל */
-const BY_CAT: Record<string, Area> = { dj: "music", attraction: "music", light: "music", photo: "photo", design: "design", catering: "food", venue: "logistics" };
+const BY_CAT: Record<string, Area> = { dj: "music", attraction: "music", light: "music", photo: "photo", video: "photo", design: "design", flowers: "design", catering: "food", makeup: "look", venue: "logistics", transport: "logistics" };
 const WORDS: [Area, RegExp][] = [
   ["look", /איפור|מאפר|שיער|תסרוק|שמל|חליפ|כלות|סטייל|ציפורני|makeup|hair/i],
   ["food", /בר |ברמן|אלכוהול|קינוח|עוגה|עוגות|קייטר|שף|יין|קפה|מתוק/i],
