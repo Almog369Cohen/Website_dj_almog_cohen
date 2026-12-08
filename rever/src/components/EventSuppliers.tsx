@@ -131,7 +131,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
           </div>
         );
       })}
-      <button className="link" style={{ marginTop: 8 }} onClick={() => setAll([...fresh().suppliers, { id: uid(), role: "", name: "", confirmed: false, show_client: true }])}>
+      <button className="link" style={{ marginTop: 8 }} onClick={() => setAll([...fresh().suppliers, { id: uid(), role: "", name: "", confirmed: false, show_client: false }])}>
         + ספק ידני
       </button>
     </div>

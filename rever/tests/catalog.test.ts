@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { buildSuppliers, byCategory, catalogFromEvent, categoryId, closeSupplier, contractState, findInCatalog, guessSupplierColumns, instagramHandle, isSame, suggestedIds, supplierHistory, toggleSuggested } from "../src/lib/catalog";
 import { clientView } from "../src/lib/portal";
 import type { CatalogSupplier, DB, EventPlan, Lead } from "../src/lib/types";
+const OLD_ON = { status: true, tasks: true, guests: true, timeline: true, suppliers: true, details: true, payments: false }; // ברירת המחדל הישנה, במפורש (היום הכל כבוי)
 
 let n = 0;
 const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
@@ -61,7 +62,7 @@ ok("נסגר: נכנס לספקי האירוע (מאושר); מנהל מקבל �
 
 ok("דף הלקוח: טלפון והערות של ספק מוצע לא מגיעים לזוג, בשני השרתים", () => {
   const lead = { id: "e", name: "דנה ויובל", status: "won", event_type: "חתונה", phone: "0", source: "x", created_at: "x" } as Lead;
-  const plan = { id: "e", portal_enabled: true, suggested_suppliers: JSON.stringify(["s1"]) } as EventPlan;
+  const plan = { id: "e", portal_enabled: true, portal_sections: JSON.stringify(OLD_ON), suggested_suppliers: JSON.stringify(["s1"]) } as EventPlan;
   const db = { payments: [], docs: [], settings: [{ id: "main", business_name: "רבר" }], members: [], suppliers: [S({ id: "s1", name: "סטודיו", phone: "050-9998887", notes: "הערה-פנימית-סודית", instagram: "studio" })] } as unknown as DB;
   const ctx: Record<string, unknown> = {};
   vm.createContext(ctx);
@@ -116,7 +117,7 @@ ok("תוקף חוזה: פג / פג בקרוב (30 יום) / בתוקף / בלי 
 
 ok("דף הלקוח: חוזים (של הספק ושל האירוע) לא מגיעים לזוג, בשני השרתים", () => {
   const lead = { id: "e", name: "דנה ויובל", status: "won", event_type: "חתונה", phone: "0", source: "x", created_at: "x" } as Lead;
-  const plan = { id: "e", portal_enabled: true, suggested_suppliers: JSON.stringify(["s1"]), suppliers: JSON.stringify([{ id: "x", role: "צילום", name: "סטודיו", category: "photo", supplier_id: "s1", confirmed: true, show_client: true, contract_url: "https://drive.example/contract-event-secret", contract_note: "הערת-חוזה-אירוע", cost: 7777 }]) } as EventPlan;
+  const plan = { id: "e", portal_enabled: true, portal_sections: JSON.stringify(OLD_ON), suggested_suppliers: JSON.stringify(["s1"]), suppliers: JSON.stringify([{ id: "x", role: "צילום", name: "סטודיו", category: "photo", supplier_id: "s1", confirmed: true, show_client: true, contract_url: "https://drive.example/contract-event-secret", contract_note: "הערת-חוזה-אירוע", cost: 7777 }]) } as EventPlan;
   const db = { payments: [], docs: [], settings: [{ id: "main", business_name: "רבר" }], members: [], suppliers: [S({ id: "s1", name: "סטודיו", contract_url: "https://drive.example/contract-general-secret", contract_note: "הערת-חוזה-כללי", contract_until: "2031-01-01" })] } as unknown as DB;
   const ctx: Record<string, unknown> = {};
   vm.createContext(ctx);

@@ -87,7 +87,7 @@ function CloseModal({ s, l, admin, fresh, savePlan, onClose }: { s: CatalogSuppl
   const [service, setService] = useState(label);
   const [price, setPrice] = useState("");
   const [cost, setCost] = useState("");
-  const [showClient, setShowClient] = useState(true);
+  const [showClient, setShowClient] = useState(false); // הזוג לא רואה עד שמדליקים
   // מחיר ידני בלי שורות: נשמר כשורה "מחיר שסוכם", כדי שהסכום הכולל לא יתאפס לסכום של הספק החדש
   const before = moneyItems(l);
   const keep = !before.length && Number(l.price) > 0 ? [{ id: "mi_agreed", service: "מחיר שסוכם", price: Number(l.price) || 0, show_client: true }] : [];

@@ -24,9 +24,14 @@ export const CLIENT_STEP_LABELS: Record<string, string> = {
   invoice: "חשבונית",
   final_payment: "תשלום אחרון",
 };
-export const DEFAULT_CLIENT_STEPS = ["contract", "deposit", "meeting", "suppliers", "timeline"];
-// תשלומים: כבוי עד שהצוות מדליק (חייב להתאים ל-clientView_ ב-Code.gs)
-export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, guests: true, timeline: true, payments: false, suppliers: true, details: true };
+// הכל כבוי עד שהצוות מדליק במפורש: שום דבר פנימי לא יוצא לזוג "בברירת מחדל" (חייב להתאים ל-clientView_ ב-Code.gs)
+export const DEFAULT_CLIENT_STEPS: string[] = [];
+export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: false, tasks: false, guests: false, timeline: false, payments: false, suppliers: false, details: false };
+/** מה הלקוח רואה: רק מה שנשמר במפורש כ-true. חסר / ריק / כל ערך אחר = מוסתר */
+export function sectionsOf(raw: unknown): Record<PortalSection, boolean> {
+  const s = parse<Record<string, unknown> | null>(typeof raw === "string" ? raw : JSON.stringify(raw ?? {}), {}) ?? {};
+  return Object.fromEntries((Object.keys(DEFAULT_SECTIONS) as PortalSection[]).map((k) => [k, s[k] === true])) as Record<PortalSection, boolean>;
+}
 
 /** ספק בדף הזוג: שם, עמוד לרשתות, תג מחיר ללקוח (רק אם הוזן לאירוע) ו"מה השירות כולל" */
 export interface ClientSupplier { name: string; instagram?: string; closed: boolean; price?: string; includes?: string }
@@ -88,7 +93,7 @@ function payOf(i: MoneyItem) {
 
 export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram" | "includes">[] } }): ClientView {
   const { lead, plan, db } = input;
-  const sections = { ...DEFAULT_SECTIONS, ...(parse<Partial<Record<PortalSection, boolean>> | null>(plan.portal_sections, {}) ?? {}) };
+  const sections = sectionsOf(plan.portal_sections);
   const checklist = parse<Record<string, boolean>>(plan.checklist, {});
   const extra = parse<string[]>(plan.extra_checks, []);
   const ids = [...CHECKS.map((c) => c.id), ...extra.map((x) => "x:" + x)];
@@ -97,7 +102,8 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
 
   const view: ClientView = {
     business: settings?.business_name || "",
-    event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
+    // המינימום: שם, סוג ותאריך. מקום וכמות מוזמנים רק כש"פרטי האירוע" דלוק
+    event: { name: lead.name, type: lead.event_type, date: lead.event_date, ...(sections.details ? { venue: lead.venue, guests: lead.guests } : {}) },
     sections,
     // מי מלווה: המטפל בליד. אין מטפל = שם העסק (לא שם של עובד אחר)
     contact: { name: settings?.business_name || "", phone: settings?.contact_phone || undefined }, // העסק, לא העובד המטפל
@@ -262,8 +268,8 @@ export class TasksConflict extends Error {}
  * rev חייב להיות זהה לגרסה השמורה, אחרת זו התנגשות (מישהו אחר שמר בינתיים).
  */
 export function applyClientTasks(plan: EventPlan, input: { tasks: unknown; dismissed?: unknown; rev: unknown }, opts: { client: boolean } = { client: true }) {
-  const sections = { ...DEFAULT_SECTIONS, ...(parse<Partial<Record<PortalSection, boolean>> | null>(plan.portal_sections, {}) ?? {}) };
-  if (opts.client && sections.tasks === false) throw new Error("המשימות לא פתוחות לעריכה");
+  const sections = sectionsOf(plan.portal_sections);
+  if (opts.client && !sections.tasks) throw new Error("המשימות לא פתוחות לעריכה");
   const cur = Number(plan.client_tasks_rev) || 0;
   if (Number(input.rev) !== cur) throw new TasksConflict("הרשימה עודכנה בינתיים. טוענים מחדש");
   const tasks = sanitizeTasks(input.tasks);
