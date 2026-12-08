@@ -6,6 +6,7 @@
 import type { CatalogSupplier, DB, Lead, MoneyItem, Supplier } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { categoryId, instagramHandle, isSame } from "./catalog";
+import { applyFilters, type FilterDef, type FilterState } from "./filters";
 
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 /** טלפון להשוואה: 9 הספרות האחרונות (050-1234567 = +972501234567) */
@@ -107,25 +108,53 @@ export const SORTS: { id: CatalogSort; label: string }[] = [
   { id: "price", label: "מחיר (נמוך ← גבוה)" },
   { id: "recent", label: "נוספו לאחרונה" },
 ];
-export interface CatalogFilter {
-  q: string;
-  types: string[];
-  regions: string[];
-  /** טווח מחיר: ספק שהטווח שלו נוגע בטווח הזה. ספק בלי מחיר לא עובר כשיש סינון מחיר */
-  priceFrom?: number;
-  priceTo?: number;
-  /** עבדנו איתו השנה (לפחות אירוע אחד בעונה) */
-  thisYear: boolean;
-  /** פנוי בתאריך (yyyy-mm-dd) */
-  date?: string;
-  /** גם ספקים שלא עובדים איתם (לא פעילים) */
-  showOff: boolean;
+/* ───── סינון: על בסיס FilterBar המשותף (src/lib/filters.ts) ─────
+ * שדות (כמה ערכים באותו שדה = או, בין שדות = וגם): סוג (צ'יפים מהירים), אזור, טווח מחיר (רצועות; רק עם הרשאת מחירים),
+ * "עבדנו השנה", "גם לא עובדים איתם". "פנוי בתאריך" (avail) נשמר באותו מצב, כדי שייספר וינוקה ב"נקה הכל", אבל מוחל כאן (catalogBase).
+ */
+export const AVAIL_KEY = "avail";
+export const OFF_KEY = "off";
+/** רצועות מחיר: ספק עובר כשהטווח שלו (מ–עד) נוגע ברצועה */
+export const PRICE_BANDS: { value: string; label: string; from: number; to: number }[] = [
+  { value: "p0", label: "עד ₪3,000", from: 0, to: 3000 },
+  { value: "p3", label: "₪3,000–6,000", from: 3000, to: 6000 },
+  { value: "p6", label: "₪6,000–10,000", from: 6000, to: 10000 },
+  { value: "p10", label: "מעל ₪10,000", from: 10000, to: Infinity },
+];
+export function priceBands(s: Pick<CatalogSupplier, "price_min" | "price_max">): string[] {
+  const lo = priceLow(s), hi = priceHigh(s);
+  if (lo === undefined || hi === undefined) return [];
+  const a = Math.min(lo, hi), b = Math.max(lo, hi);
+  return PRICE_BANDS.filter((x) => a < x.to && b >= x.from).map((x) => x.value);
 }
-export const EMPTY_FILTER: CatalogFilter = { q: "", types: [], regions: [], thisYear: false, showOff: false };
 
-/** כמה סינונים פעילים (בלי סוג, שמוצג בצ'יפים, ובלי "גם לא פעילים"): לכפתור "סינון (3)" */
-export function activeFilterCount(f: CatalogFilter): number {
-  return (f.q.trim() ? 1 : 0) + (f.types.length ? 1 : 0) + (f.regions.length ? 1 : 0) + (f.priceFrom !== undefined || f.priceTo !== undefined ? 1 : 0) + (f.thisYear ? 1 : 0) + (f.date ? 1 : 0) + (f.showOff ? 1 : 0);
+/** השדות של הקטלוג ל-FilterBar. מחיר: רק למי שרואה מחירים */
+export function supplierFilterDefs(stats: Map<string, SupplierStats>, opts: { prices: boolean; regions: string[] }): FilterDef<CatalogSupplier>[] {
+  const defs: FilterDef<CatalogSupplier>[] = [
+    { key: "type", label: "סוג", kind: "multi", get: (s) => (CATALOG_TYPE_ORDER.includes(s.category) ? s.category : "other"), options: catalogTypes().map((t) => ({ value: t.id, label: `${t.icon} ${t.label}` })) },
+    { key: "region", label: "📍 אזור", kind: "multi", get: (s) => String(s.region ?? "").trim(), options: opts.regions.map((r) => ({ value: r, label: r })) },
+  ];
+  if (opts.prices) defs.push({ key: "price", label: "💰 טווח מחיר", kind: "multi", get: priceBands, options: PRICE_BANDS.map(({ value, label }) => ({ value, label })) });
+  defs.push({ key: "year", label: "עבדנו איתו השנה", kind: "bool", get: (s) => statsOf(stats, s.id).season > 0 });
+  // "גם לא עובדים איתם": מרחיב את הרשימה (catalogBase), לא מצמצם. כאן רק כדי שיופיע בלוח ובתגיות
+  defs.push({ key: OFF_KEY, label: "גם ספקים שלא עובדים איתם", kind: "bool", get: () => true });
+  return defs;
+}
+export const availOf = (s: FilterState): string | undefined => {
+  const v = s[AVAIL_KEY] as { from?: string } | undefined;
+  return v && typeof v === "object" && !Array.isArray(v) && typeof v.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.from) ? v.from : undefined;
+};
+
+/** הבסיס לפני שדות ה-FilterBar: בלי מאוחדים, פעילים (או גם לא פעילים), חיפוש, ופנוי בתאריך */
+export function catalogBase(list: CatalogSupplier[], q: string, s: FilterState, stats: Map<string, SupplierStats>): CatalogSupplier[] {
+  const date = availOf(s), off = s[OFF_KEY] === true;
+  return list.filter((x) => !isMerged(x) && (off || x.active) && (!date || availableOn(stats, x.id, date)) && (!q.trim() || matchesQuery(x, q)));
+}
+
+/** כל הסינון (בסיס + שדות). הדף והבדיקות משתמשים באותה פונקציה */
+export function filterSuppliers(list: CatalogSupplier[], q: string, s: FilterState, stats: Map<string, SupplierStats>, opts: { prices: boolean }): CatalogSupplier[] {
+  const defs = supplierFilterDefs(stats, { prices: opts.prices, regions: regionsOf(list) });
+  return applyFilters(catalogBase(list, q, s, stats), defs, s);
 }
 
 /** טקסט לחיפוש: שם, איש קשר, טלפון (ספרות בלבד, גם בלי מקפים), אינסטגרם, הערות, אזור */
@@ -139,26 +168,6 @@ export function matchesQuery(s: CatalogSupplier, q: string, text = searchText(s)
     // מספר טלפון עם מקפים / רווחים: לפי הספרות
     if (digits.length >= 3 && digits.length >= w.replace(/[-\s()+]/g, "").length) return text.includes(digits.replace(/^972/, "").replace(/^0/, "")) || text.includes(digits);
     return text.includes(w.replace(/^@/, ""));
-  });
-}
-
-export function filterSuppliers(list: CatalogSupplier[], f: CatalogFilter, stats: Map<string, SupplierStats>, opts: { prices: boolean }): CatalogSupplier[] {
-  const regions = new Set(f.regions.map(norm));
-  return list.filter((s) => {
-    if (isMerged(s)) return false;
-    if (!f.showOff && !s.active) return false;
-    if (f.types.length && !f.types.includes(s.category)) return false;
-    if (regions.size && !regions.has(norm(s.region))) return false;
-    if (f.thisYear && !statsOf(stats, s.id).season) return false;
-    if (f.date && !availableOn(stats, s.id, f.date)) return false;
-    if (opts.prices && (f.priceFrom !== undefined || f.priceTo !== undefined)) {
-      const lo = priceLow(s), hi = priceHigh(s);
-      if (lo === undefined || hi === undefined) return false;
-      if (f.priceTo !== undefined && lo > f.priceTo) return false;
-      if (f.priceFrom !== undefined && hi < f.priceFrom) return false;
-    }
-    if (f.q.trim() && !matchesQuery(s, f.q)) return false;
-    return true;
   });
 }
 
