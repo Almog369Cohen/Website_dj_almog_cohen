@@ -21,6 +21,7 @@ import { deps } from "../rever-api/deps.ts";
 import { corsHeaders, officeTopicOf, type RealtimeOpts } from "../rever-api/handler.ts";
 import { makeIntake } from "./intake.ts";
 import { makeEventImport } from "./eventImport.ts";
+import { recheckDups } from "../_shared/dupRecheck.ts";
 import { DEFAULT_EXTRA_CATS, defaultCalMapping, gcalCalMap, isEventTitle, nearestCalColor, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT } from "../_shared/calCats.ts";
 
 type Row = Record<string, unknown>;
@@ -1100,6 +1101,68 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         if (action === "gcal_intake_run") {
           const r = await intake.run("manual", { dry: body.dry === true, allow: body.allow === true });
           return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);
+        }
+        if (action === "dup_recheck") {
+          // "⚠️ אולי כפול" לפי הכלל החדש. ברירת מחדל: בדיקה (ספירות בלבד). confirm: מוריד סימונים שכבר לא עומדים בכלל. undo: מחזיר
+          if (!(await db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: LOCK_SECONDS })).data) return json({ error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" });
+          try {
+            const at = now().toISOString();
+            const by = String(a.me.name ?? "");
+            if (body.undo === true) {
+              let saved: { at?: string; items?: { id: string; before: string | null; after: string | null }[] } = {};
+              try {
+                saved = JSON.parse(a.cfg.dup_recheck_undo || "{}");
+              } catch {
+                saved = {};
+              }
+              const items = saved.items ?? [];
+              if (!items.length) return json({ error: "אין מה לבטל" });
+              const cur = new Map((await allIn("leads", "id,dup_suspect,row_rev", "id", items.map((x) => x.id))).map((r) => [String(r.id), r]));
+              const changes: Row[] = [];
+              let restored = 0;
+              for (const x of items) {
+                const r = cur.get(x.id);
+                if (!r) continue;
+                changes.push({ table: "leads", op: "update", id: x.id, values: { dup_suspect: x.before, row_rev: (Number(r.row_rev) || 0) + 1 } });
+                changes.push({ table: "activities", op: "insert", id: "dupu-" + sha(x.id + at).slice(0, 20), values: { id: "dupu-" + sha(x.id + at).slice(0, 20), lead_id: x.id, kind: "note", text: "↺ 'אולי כפול': הסימונים הוחזרו (ביטול הבדיקה מחדש)", at, by } });
+                restored++;
+              }
+              const { error } = await db.rpc("rever_apply", { p_changes: changes, p_order: ["leads", "activities"] });
+              if (error) return json({ error: error.code === "RV409" ? "מישהו עדכן לידים בדיוק עכשיו. נסו שוב" : "הביטול נכשל" });
+              await setConfig({ dup_recheck_undo: null });
+              if (opts.realtime && a.cfg.SECRET) opts.realtime.broadcast(officeTopicOf(a.cfg.SECRET), "changed", { tables: ["leads", "activities"] }).catch(log);
+              return json({ ok: true, restored });
+            }
+            const leads = (await all("leads", "id,name,phone,email,event_date,dup_suspect,dup_ok,row_rev,deleted_at")).filter((l) => !l.deleted_at) as unknown as Parameters<typeof recheckDups>[0];
+            const r = recheckDups(leads);
+            if (body.confirm !== true) {
+              // ספירות בלבד, בלי שמות ובלי מזהים; + האם יש מה לבטל (מתי, מי, כמה לידים)
+              let undo: { at: string; by: string; n: number } | null = null;
+              try {
+                const u = JSON.parse(a.cfg.dup_recheck_undo || "null");
+                if (u?.items?.length) undo = { at: String(u.at ?? ""), by: String(u.by ?? ""), n: u.items.length };
+              } catch {
+                undo = null;
+              }
+              return json({ ok: true, dry: true, ...r.stats, undo });
+            }
+            const rev = new Map((leads as unknown as Row[]).map((l) => [String(l.id), Number(l.row_rev) || 0]));
+            const changes: Row[] = [];
+            for (const c of r.changes) {
+              changes.push({ table: "leads", op: "update", id: c.id, values: { dup_suspect: c.after, row_rev: (rev.get(c.id) ?? 0) + 1 } });
+              changes.push({ table: "activities", op: "insert", id: "dupr-" + sha(c.id + at).slice(0, 20), values: { id: "dupr-" + sha(c.id + at).slice(0, 20), lead_id: c.id, kind: "note", text: `🧹 'אולי כפול': ${c.removed === 1 ? "סימון אחד הוסר" : `${c.removed} סימונים הוסרו`} לפי הכלל החדש (אפשר לבטל בהגדרות)`, at, by } });
+            }
+            if (changes.length) {
+              const { error } = await db.rpc("rever_apply", { p_changes: changes, p_order: ["leads", "activities"] });
+              if (error) return json({ error: error.code === "RV409" ? "מישהו עדכן לידים בדיוק עכשיו. נסו שוב" : "העדכון נכשל" });
+            }
+            // שמירת המצב הקודם לביטול
+            await setConfig({ dup_recheck_undo: changes.length ? JSON.stringify({ at, by, items: r.changes.map((c) => ({ id: c.id, before: c.before, after: c.after })) }) : null });
+            if (changes.length && opts.realtime && a.cfg.SECRET) opts.realtime.broadcast(officeTopicOf(a.cfg.SECRET), "changed", { tables: ["leads", "activities"] }).catch(log);
+            return json({ ok: true, dry: false, ...r.stats });
+          } finally {
+            await db.rpc("rever_unlock", { p_key: "gcal-sync" });
+          }
         }
         if (action === "gcal_intake_mark_all") {
           const r = await intake.markAllRead();

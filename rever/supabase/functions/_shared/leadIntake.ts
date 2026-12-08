@@ -9,7 +9,7 @@ import { deps } from "../rever-api/deps.ts";
 import {
   FB_FIELDS, LOCATION_TYPES, REGIONS, SHEET_FIELDS, DEFAULT_LEAD_STATUSES, QUESTIONNAIRE,
   normHeader, parseDay, parseInquiry, phoneKey, splitKnown, statusFromHandling,
-  dupList, okList, namesCompatible, maybeSameWedding, datesConflict, nameTokens,
+  dupList, okList, namesCompatible, maybeSameWedding, sameWeddingReason, datesConflict, nameTokens, emailKey, dayKey,
 } from "./leadSheet.ts";
 
 export interface ParsedRow { tab: "q" | "fb"; tabName: string; row: number; data: Record<string, string> }
@@ -220,7 +220,7 @@ export function planLeads(parsed: Parsed, members: { id?: unknown; name?: unknow
         pair(A, B, datesConflict(A.event_date, B.event_date) && namesCompatible(A.name, B.name) ? "אותו טלפון, תאריך חתונה אחר" : "אותו טלפון, שם אחר");
       }
   }
-  for (const [a, b] of similarPairs(leads)) pair(a, b, "שם דומה, טלפון אחר");
+  for (const [a, b, reason] of similarPairs(leads)) pair(a, b, reason);
   for (const l of leads) {
     const sus = pairs.filter((p) => p.a === l.id || p.b === l.id).map((p) => ({ id: p.a === l.id ? p.b : p.a, reason: p.reason }));
     if (sus.length) l.dup_suspect = sus;
@@ -229,23 +229,26 @@ export function planLeads(parsed: Parsed, members: { id?: unknown; name?: unknow
   return { leads, exceptions, pairs, stats: { rows: parsed.rows.length, leads: leads.length, merged, dupPhones, suspects: pairs.length, tabs: parsed.tabs } };
 }
 
-/** זוגות לידים עם טלפונים שונים ושם דומה (אינדקס לפי מילה, לא כל זוג מול כל זוג) */
-function similarPairs(leads, against = null) {
+/** מפתחות לחיפוש מועמדים: מילים בשם, מייל, תאריך חתונה (לא כל זוג מול כל זוג) */
+const candKeys = (l) => [...nameTokens(l.name).map((w) => "n:" + w), ...(emailKey(l.email) ? ["e:" + emailKey(l.email)] : []), ...(dayKey(l.event_date) ? ["d:" + dayKey(l.event_date)] : [])];
+/** זוגות לידים עם טלפונים שונים שאולי אותה חתונה (maybeSameWedding) */
+export function similarPairs(leads, against = null, o = {}) {
   const idx = new Map();
   const pool = against ?? leads;
-  for (const l of pool) for (const w of nameTokens(l.name)) (idx.get(w) ?? idx.set(w, []).get(w)).push(l);
+  for (const l of pool) for (const w of candKeys(l)) (idx.get(w) ?? idx.set(w, []).get(w)).push(l);
   const out = [], seen = new Set();
   for (const a of leads) {
-    const cands = new Set(nameTokens(a.name).flatMap((w) => idx.get(w) ?? []));
+    const cands = new Set(candKeys(a).flatMap((w) => idx.get(w) ?? []));
     for (const b of cands) {
       if (a === b || a.id === b.id) continue;
       const pa = a.phone_key ?? phoneKey(a.phone), pb = b.phone_key ?? phoneKey(b.phone);
       if (pa && pb && pa === pb) continue;
       const key = [a.id, b.id].sort().join("|");
       if (seen.has(key)) continue;
-      if (!maybeSameWedding(a, b)) continue;
+      const reason = sameWeddingReason(a, b, o);
+      if (!reason) continue;
       seen.add(key);
-      out.push([a, b]);
+      out.push([a, b, reason]);
     }
   }
   return out;
@@ -305,7 +308,7 @@ export function diffLeads(plan: any, existing: any[]) {
   }
   // חדשים מול קיימים: טלפון אחר, שם דומה
   const exLeads = existing.map((e) => ({ ...e, phone_key: phoneKey(e.phone) }));
-  for (const [a, b] of similarPairs(inserts, exLeads)) newPairs.push({ a: a.id, b: b.id, reason: "שם דומה, טלפון אחר" });
+  for (const [a, b, reason] of similarPairs(inserts, exLeads)) newPairs.push({ a: a.id, b: b.id, reason });
   // כל הזוגות, במזהים של המערכת, בלי מה שכבר סומן / נפתר
   const all = new Map();
   for (const p of [...plan.pairs, ...newPairs]) {
