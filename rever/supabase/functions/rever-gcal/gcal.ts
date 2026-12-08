@@ -1153,7 +1153,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
               if (opts.realtime && a.cfg.SECRET) opts.realtime.broadcast(officeTopicOf(a.cfg.SECRET), "changed", { tables: ["leads", "activities"] }).catch(log);
               return json({ ok: true, restored });
             }
-            const leads = (await all("leads", "id,name,phone,email,event_date,dup_suspect,dup_ok,row_rev,deleted_at")).filter((l) => !l.deleted_at) as unknown as Parameters<typeof recheckDups>[0];
+            const leads = (await all("leads", "id,name,phone,email,event_date,venue,guests_text,regions,dup_suspect,dup_ok,row_rev,deleted_at")).filter((l) => !l.deleted_at) as unknown as Parameters<typeof recheckDups>[0];
             const r = recheckDups(leads);
             if (body.confirm !== true) {
               // ספירות בלבד, בלי שמות ובלי מזהים; + האם יש מה לבטל (מתי, מי, כמה לידים)

@@ -43,6 +43,15 @@ const D = "2027-06-10";
     assert.equal(sameWeddingReason({ name: "נועה לוי ועידו כהן" }, { name: "עידו כהן" }), "אותו שם מלא, טלפון אחר");
     assert.equal(sameWeddingReason({ name: "נועה לוי ועידו כהן" }, { name: "דנה כהן ויוסי מזרחי" }), null, "שם משפחה משותף לבד = לא");
     assert.equal(sameWeddingReason({ name: "משפחת ברקאי" }, { name: "שחר ברקאי ועומר דגן" }), null, "שם משפחה לבד = לא");
+    // הדוגמה השנייה של אלמוג: "דניאל" משותף, אבל חתן / כלה אחרים = לא
+    assert.equal(sameWeddingReason({ name: "דניאל סדון ואמיר חוסרבי" }, { name: "שיר ודניאל אברהמוב" }), null);
+    assert.equal(sameWeddingReason({ name: "בר סויסה ואופיר חדד" }, { name: "בר סויסה ויוסי לוי" }), null, "אותה כלה, חתן אחר = לא");
+    assert.equal(sameWeddingReason({ name: "בר סויסה ואופיר חדד" }, { name: "בר סויסה ואופיר" }), "אותו שם מלא, טלפון אחר", "בן הזוג מתאים");
+    // פרטים סותרים בליד = לא, גם עם אדם שלם זהה
+    assert.equal(sameWeddingReason({ name: "נועה כהן", venue: "אחוזת שרונה" }, { name: "נועה כהן", venue: "גן אירועים הדקל" }), null, "אולם אחר");
+    assert.equal(sameWeddingReason({ name: "נועה כהן", venue: "שרונה" }, { name: "נועה כהן", venue: "אחוזת שרונה" }), "אותו שם מלא, טלפון אחר", "אותו אולם בכתיב אחר");
+    assert.equal(sameWeddingReason({ name: "נועה כהן", guests_text: "בין 100-200", regions: '["צפון"]' }, { name: "נועה כהן", guests_text: "בין 500-600", regions: '["דרום"]' }), null, "כמות ואזור שונים");
+    assert.equal(sameWeddingReason({ name: "נועה כהן", guests_text: "בין 100-200", regions: '["צפון"]' }, { name: "נועה כהן", guests_text: "בין 300-400", regions: '["צפון","מרכז"]' }), "אותו שם מלא, טלפון אחר", "רק כמות שונה = עדיין חשד");
     // תאריכים סותרים = לא, גם עם אותו שם
     assert.equal(maybeSameWedding({ name: "נועה כהן", event_date: D }, { name: "נועה כהן", event_date: "2027-07-01" }), false);
     // אותו תאריך בלי שום מילה משותפת: רק עם dateAlone (לספירה)

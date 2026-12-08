@@ -236,9 +236,30 @@ export const dayKey = (d?: string) => (/^\d{4}-\d{2}-\d{2}/.test(String(d ?? "")
  *      dateAlone: true = גם תאריך לבד (רק לספירה בבדיקה);
  * תאריכים סותרים = לא אותה חתונה. אותו טלפון + שם אחר = חשד, בנפרד (planLeads / diffLeads).
  */
-export function sameWeddingReason(a: { name?: string; event_date?: string; email?: string }, b: typeof a, o: { dateAlone?: boolean } = {}): string | null {
+export interface DupFacts { name?: string; event_date?: string; email?: string; venue?: string; guests_text?: string; regions?: string }
+/**
+ * פרטים נוספים שסותרים = לא אותה חתונה, גם אם השם זהה (אלמוג 08.12: "יש פרטים נוספים בליד"):
+ * אולם / מקום שונה (בלי מילה משותפת), או גם כמות מוזמנים שונה וגם אזורים בלי חפיפה.
+ */
+export function detailsConflict(a: DupFacts, b: DupFacts): boolean {
+  const va = flat(a.venue), vb = flat(b.venue);
+  if (va && vb && !va.includes(vb) && !vb.includes(va) && sharedTokens(a.venue, b.venue) === 0) return true;
+  const ga = String(a.guests_text ?? "").trim(), gb = String(b.guests_text ?? "").trim();
+  const ra = regionList(a.regions), rb = regionList(b.regions);
+  const guestsDiff = !!ga && !!gb && ga !== gb;
+  const regionsDiff = ra.length > 0 && rb.length > 0 && !ra.some((x) => rb.includes(x));
+  return guestsDiff && regionsDiff;
+}
+const regionList = (v?: string): string[] => {
+  const t = String(v ?? "").trim();
+  if (!t) return [];
+  try { const j = JSON.parse(t); if (Array.isArray(j)) return j.map((x) => String(x).trim()).filter(Boolean); } catch { /* טקסט חופשי */ }
+  return t.split(/[,،;/]+/).map((x) => x.trim()).filter(Boolean);
+};
+export function sameWeddingReason(a: DupFacts, b: DupFacts, o: { dateAlone?: boolean } = {}): string | null {
   const da = dayKey(a.event_date), db = dayKey(b.event_date);
   if (da && db && da !== db) return null;
+  if (detailsConflict(a, b)) return null;
   const ea = emailKey(a.email), eb = emailKey(b.email);
   if (ea && ea === eb) return "אותו מייל, טלפון אחר";
   const s = sharedTokens(a.name, b.name);
@@ -265,14 +286,23 @@ export function couplePeople(name?: string): string[][] {
   return people.filter((p) => p.some(Boolean));
 }
 /**
- * אדם שלם (פרטי + משפחה) זהה בשני הלידים, גם בסדר הפוך ("נועה כהן" = "כהן נועה").
+ * אדם שלם (פרטי + משפחה) זהה בשני הלידים, גם בסדר הפוך ("נועה כהן" = "כהן נועה"), ובן / בת הזוג לא סותר.
  * שם משפחה משותף לבד ("כהן"), שמות פרטיים משותפים (גם שניים) או מילה אחת = לא אותה חתונה.
  */
 export function namesMatch(a?: string, b?: string): boolean {
   const A = couplePeople(a), B = couplePeople(b);
   const key = (p: string[]) => p.filter(Boolean).sort().join(" ");
-  const full = new Set(B.filter((p) => p.filter(Boolean).length >= 2).map(key));
-  return A.some((p) => p.filter(Boolean).length >= 2 && full.has(key(p)));
+  const first = (p: string[]) => p[0] || "";
+  for (const pa of A) {
+    if (pa.filter(Boolean).length < 2) continue;
+    const pb = B.find((x) => x.filter(Boolean).length >= 2 && key(x) === key(pa));
+    if (!pb) continue;
+    // בן / בת הזוג: אם בשני הלידים יש עוד אדם עם שם פרטי, והשמות שונים = זוגות שונים ("שיר ודניאל" מול "דניאל ואמיר")
+    const oa = A.filter((x) => x !== pa).map(first).filter(Boolean), ob = B.filter((x) => x !== pb).map(first).filter(Boolean);
+    if (oa.length && ob.length && !oa.some((x) => ob.includes(x))) continue;
+    return true;
+  }
+  return false;
 }
 export function maybeSameWedding(a: { name?: string; event_date?: string; email?: string; inquiry_at?: string }, b: typeof a, o: { dateAlone?: boolean } = {}): boolean {
   return sameWeddingReason(a, b, o) !== null;
