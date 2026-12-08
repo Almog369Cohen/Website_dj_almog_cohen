@@ -17,7 +17,7 @@ export function inlineScripts(html) {
 }
 export const hashOf = (s) => "'sha256-" + createHash("sha256").update(s, "utf8").digest("base64") + "'";
 
-export function csp(hashes, serverUrl) {
+export function csp(hashes, serverUrl, frameSelf = false) {
   let connect = "'self'";
   if (serverUrl) {
     const u = new URL(serverUrl);
@@ -30,7 +30,7 @@ export function csp(hashes, serverUrl) {
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     `connect-src ${connect}`,
-    "frame-ancestors 'none'",
+    frameSelf ? "frame-ancestors 'self'" : "frame-ancestors 'none'", // דף הזוג (/e): מוצג גם בתצוגה המקדימה בכרטיס האירוע (iframe מאותו אתר)
     "base-uri 'self'",
     "form-action 'self'",
     "object-src 'none'",
@@ -63,7 +63,8 @@ export function headersFor(outDir, base = "", serverUrl = "") {
     const paths = new Set([b + rel, b + (route === "/" ? "/" : route)]);
     if (route !== "/" && !route.endsWith("/")) paths.add(b + route + "/");
     if (route === "/" && b) paths.add(b);
-    for (const path of paths) blocks.push(`${path}\n  Content-Security-Policy: ${csp(hashes, serverUrl)}`);
+    const frameSelf = route === "/e"; // תצוגה מקדימה של דף הזוג בתוך המערכת
+    for (const path of paths) blocks.push(`${path}\n${frameSelf ? "  ! X-Frame-Options\n" : ""}  Content-Security-Policy: ${csp(hashes, serverUrl, frameSelf)}`);
   }
   // כותרות כלליות לכל הקבצים. CSP רק בכללים של הדפים: ב-Cloudflare Pages כללים תואמים מתחברים, ושתי מדיניות CSP נאכפות יחד
   return [`/*\n${COMMON.map((h) => "  " + h).join("\n")}`, ...blocks].join("\n") + "\n";
