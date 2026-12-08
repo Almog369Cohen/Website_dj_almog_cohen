@@ -5,6 +5,7 @@ import { CHECKS, byTime } from "./events";
 import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
+import { hhmm, resolveLayout, type SupplierLayout } from "./supplierView";
 import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeDismissed, sanitizeTasks, viewTasks, type ClientTask } from "./tasks";
 
 /**
@@ -24,12 +25,21 @@ export const CLIENT_STEP_LABELS: Record<string, string> = {
   invoice: "חשבונית",
   final_payment: "תשלום אחרון",
 };
-export const DEFAULT_CLIENT_STEPS = ["contract", "deposit", "meeting", "suppliers", "timeline"];
-// תשלומים: כבוי עד שהצוות מדליק (חייב להתאים ל-clientView_ ב-Code.gs)
-export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, guests: true, timeline: true, payments: false, suppliers: true, details: true };
+// הכל כבוי עד שהצוות מדליק במפורש: שום דבר פנימי לא יוצא לזוג "בברירת מחדל" (חייב להתאים ל-clientView_ ב-Code.gs)
+export const DEFAULT_CLIENT_STEPS: string[] = [];
+export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: false, tasks: false, guests: false, timeline: false, payments: false, suppliers: false, details: false };
+/** מה הלקוח רואה: רק מה שנשמר במפורש כ-true. חסר / ריק / כל ערך אחר = מוסתר */
+export function sectionsOf(raw: unknown): Record<PortalSection, boolean> {
+  const s = parse<Record<string, unknown> | null>(typeof raw === "string" ? raw : JSON.stringify(raw ?? {}), {}) ?? {};
+  return Object.fromEntries((Object.keys(DEFAULT_SECTIONS) as PortalSection[]).map((k) => [k, s[k] === true])) as Record<PortalSection, boolean>;
+}
 
 /** ספק בדף הזוג: שם, עמוד לרשתות, תג מחיר ללקוח (רק אם הוזן לאירוע) ו"מה השירות כולל" */
-export interface ClientSupplier { name: string; instagram?: string; closed: boolean; price?: string; includes?: string }
+/**
+ * ספק בדף הזוג: שם, סוג (קטגוריה), עמוד לרשתות, תג מחיר ללקוח (רק אם הוזן לאירוע), "מה השירות כולל",
+ * ושעת הגעה + מיקום / הערה ליום האירוע (לתצוגת "ציר זמן"). בלי טלפון: אין לזוג פרטי קשר של ספקים
+ */
+export interface ClientSupplier { name: string; cat: string; instagram?: string; closed: boolean; price?: string; includes?: string; time?: string; place?: string }
 
 export interface ClientView {
   business: string;
@@ -53,6 +63,8 @@ export interface ClientView {
   };
   /** לפי קטגוריה. לכל ספק: שם, אינסטגרם (handle בלבד) ו"סגור". בלי טלפון, בלי הערות ובלי מחיר */
   suppliers?: { category: string; icon: string; closed: boolean; items: ClientSupplier[] }[];
+  /** איך הזוג רואה את הספקים (נבחר ע"י מנהל, src/lib/supplierView.ts). רק כשחלק הספקים פתוח */
+  supplier_layout?: SupplierLayout;
   details?: { venue?: string; arrival?: string; guests?: number; day_contact?: string; requests?: string };
   contact: { name: string; phone?: string };
   /** טקסטים ערוכים לדף הזוג: רק client.* (src/lib/labels.ts) */
@@ -88,7 +100,7 @@ function payOf(i: MoneyItem) {
 
 export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram" | "includes">[] } }): ClientView {
   const { lead, plan, db } = input;
-  const sections = { ...DEFAULT_SECTIONS, ...(parse<Partial<Record<PortalSection, boolean>> | null>(plan.portal_sections, {}) ?? {}) };
+  const sections = sectionsOf(plan.portal_sections);
   const checklist = parse<Record<string, boolean>>(plan.checklist, {});
   const extra = parse<string[]>(plan.extra_checks, []);
   const ids = [...CHECKS.map((c) => c.id), ...extra.map((x) => "x:" + x)];
@@ -97,7 +109,8 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
 
   const view: ClientView = {
     business: settings?.business_name || "",
-    event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
+    // המינימום: שם, סוג ותאריך. מקום וכמות מוזמנים רק כש"פרטי האירוע" דלוק
+    event: { name: lead.name, type: lead.event_type, date: lead.event_date, ...(sections.details ? { venue: lead.venue, guests: lead.guests } : {}) },
     sections,
     // מי מלווה: המטפל בליד. אין מטפל = שם העסק (לא שם של עובד אחר)
     contact: { name: settings?.business_name || "", phone: settings?.contact_phone || undefined }, // העסק, לא העובד המטפל
@@ -144,7 +157,10 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
           plan: m.plan.map((p) => ({ name: p.name, amount: Number(p.amount) || 0, due: p.due || undefined, paid: !!p.paid })),
         };
   }
-  if (sections.suppliers) view.suppliers = clientSuppliers(plan, db.suppliers ?? []);
+  if (sections.suppliers) {
+    view.suppliers = clientSuppliers(plan, db.suppliers ?? []);
+    view.supplier_layout = resolveLayout(plan.supplier_layout, settings?.supplier_layout);
+  }
   if (sections.details) {
     const tl = view.timeline ?? [];
     view.details = {
@@ -174,26 +190,29 @@ export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_s
   const catOf = (x: Supplier) => catalog.find((c) => (x.supplier_id && c.id === x.supplier_id) || key(c.name, c.category) === key(x.name, known(x.category)));
   const txt = (v: unknown, n: number) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
   const rows: { cat: string; k: string; item: ClientSupplier }[] = [];
-  const push = (name: unknown, cat: unknown, ig: unknown, price?: unknown, includes?: unknown) => {
+  const push = (name: unknown, cat: unknown, ig: unknown, price?: unknown, includes?: unknown, time?: unknown, place?: unknown) => {
     const n = String(name ?? "").trim().slice(0, 80);
     if (!n) return;
     const c = known(cat), k = key(n, c);
     const have = rows.find((r) => r.k === k);
-    const item: ClientSupplier = have ? have.item : { name: n, closed: closedKeys.has(k) };
+    const item: ClientSupplier = have ? have.item : { name: n, cat: c, closed: closedKeys.has(k) };
     const h = instagramHandle(ig);
     if (h && !item.instagram) item.instagram = h;
-    const p = txt(price, 40), inc = txt(includes, 300);
+    const p = txt(price, 40), inc = txt(includes, 300), t = hhmm(time), pl = txt(place, 80);
     if (p) item.price = p;
     if (inc) item.includes = inc;
+    if (t) item.time = t;
+    if (pl) item.place = pl;
     if (!have) rows.push({ cat: c, k, item });
   };
   for (const id of suggestedIds(plan)) {
     const s = catalog.find((c) => c.id === id);
     if (s) push(s.name, s.category, s.instagram, "", s.includes);
   }
-  for (const x of own) if (x.show_client && x.name) {
+  // רק ספק שסומן במפורש "הזוג רואה" (show_client === true)
+  for (const x of own) if (x.show_client === true && x.name) {
     const m = catOf(x);
-    push(x.name, x.category, m?.instagram, x.client_price, x.includes || m?.includes);
+    push(x.name, x.category, m?.instagram, x.client_price, x.includes || m?.includes, x.arrival_time, x.arrival_note);
   }
   return SUPPLIER_CATEGORIES.map((c) => {
     const items = rows.filter((r) => r.cat === c.id).map((r) => r.item);
@@ -262,8 +281,8 @@ export class TasksConflict extends Error {}
  * rev חייב להיות זהה לגרסה השמורה, אחרת זו התנגשות (מישהו אחר שמר בינתיים).
  */
 export function applyClientTasks(plan: EventPlan, input: { tasks: unknown; dismissed?: unknown; rev: unknown }, opts: { client: boolean } = { client: true }) {
-  const sections = { ...DEFAULT_SECTIONS, ...(parse<Partial<Record<PortalSection, boolean>> | null>(plan.portal_sections, {}) ?? {}) };
-  if (opts.client && sections.tasks === false) throw new Error("המשימות לא פתוחות לעריכה");
+  const sections = sectionsOf(plan.portal_sections);
+  if (opts.client && !sections.tasks) throw new Error("המשימות לא פתוחות לעריכה");
   const cur = Number(plan.client_tasks_rev) || 0;
   if (Number(input.rev) !== cur) throw new TasksConflict("הרשימה עודכנה בינתיים. טוענים מחדש");
   const tasks = sanitizeTasks(input.tasks);

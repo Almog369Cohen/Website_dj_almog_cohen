@@ -4,10 +4,11 @@ import { portalDemoAllowed, sheetsUrl } from "../src/lib/repo";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { allocatePlan, clientPath, clientView, newPortalCode, newPortalToken, normPhone, CLIENT_LINK_INACTIVE, CLIENT_LOCKED_ERROR, CLIENT_LOGIN_ERROR, CLIENT_LOCK_MIN, CLIENT_MAX_TRIES } from "../src/lib/portal";
+import { allocatePlan, applyClientTasks, clientPath, clientView, newPortalCode, newPortalToken, normPhone, CLIENT_LINK_INACTIVE, CLIENT_LOCKED_ERROR, CLIENT_LOGIN_ERROR, CLIENT_LOCK_MIN, CLIENT_MAX_TRIES } from "../src/lib/portal";
 import { changedKeys } from "../src/lib/merge";
 import { partnersOf, sanitizeTasks, starterTasks, suggestions, whenText } from "../src/lib/tasks";
 import type { DB, EventPlan, Lead } from "../src/lib/types";
+const OLD_ON = { status: true, tasks: true, guests: true, timeline: true, suppliers: true, details: true, payments: false }; // ברירת המחדל הישנה, במפורש (היום הכל כבוי)
 
 const lead = { id: "L3", name: "שירן ועומר", phone: "0500000003", event_type: "חתונה", event_date: "2026-11-30", guests: 400, venue: "אולם הגן", source: "אינסטגרם", status: "won", price: 30000, assigned_to: "m-gal", notes: "הערה פנימית בליד", created_at: "x",
   money_items: JSON.stringify([{ id: "i1", service: "אולם", supplier: "אולם הגן", price: 20000 }, { id: "i2", service: "צילום", supplier: "סטודיו", price: 7500 }, { id: "i3", service: "פנימי-מוסתר", supplier: "x", price: 2500, show_client: false }]),
@@ -16,7 +17,8 @@ const plan: EventPlan = {
   id: "L3",
   portal_token: "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   portal_enabled: true,
-  portal_sections: JSON.stringify({ payments: true }), // תשלומים כבויים כברירת מחדל: בבדיקות האלה הצוות הדליק
+  portal_sections: JSON.stringify({ ...OLD_ON, payments: true }), // תשלומים כבויים כברירת מחדל: בבדיקות האלה הצוות הדליק
+  client_steps: JSON.stringify(["contract", "deposit", "meeting", "suppliers", "timeline"]), // השלבים: כבויים עד שהצוות בוחר
   timeline: JSON.stringify([
     { id: "1", time: "00:30", title: "סיום ופירוק", who: "גל", show_client: false },
     { id: "2", time: "19:30", title: "קבלת פנים", who: "אולם" },
@@ -59,7 +61,7 @@ ok("לו\"ז: רק שורות שמוצגות ללקוח, ממוין, בלי 'מ�
   assert.deepEqual(view.timeline, [{ time: "19:30", title: "קבלת פנים" }, { time: "21:00", title: "חופה" }]);
 });
 ok("ספקים: רק מי שסומן להציג, בלי מחיר ובלי טלפון; מסומן מאושר = סגור", () => {
-  assert.deepEqual(view.suppliers, [{ category: "DJ", icon: "🎧", closed: true, items: [{ name: "די ג'יי", closed: true }] }]);
+  assert.deepEqual(view.suppliers, [{ category: "DJ", icon: "🎧", closed: true, items: [{ name: "די ג'יי", cat: "dj", closed: true }] }]);
   assert.ok(!JSON.stringify(view.suppliers).includes("phone"));
 });
 ok("ספקים מוצעים מהקטלוג: באקורדיון לפי קטגוריה, שם + אינסטגרם בלבד, סגור, בלי דליפה; זהה בשני השרתים", () => {
@@ -87,17 +89,17 @@ ok("ספקים מוצעים מהקטלוג: באקורדיון לפי קטגור
   const J = (x: unknown) => JSON.parse(JSON.stringify(x));
   assert.deepEqual(J(gs), J(ts));
   assert.deepEqual(ts.suppliers, [
-    { category: "עיצוב ופרחים", icon: "💐", closed: false, items: [{ name: "פרחי בר", closed: false }] }, // אינסטגרם לא תקין לא נשלח
-    { category: "צילום", icon: "📸", closed: true, items: [{ name: "סטודיו אור", closed: true, instagram: "studio.or" }, { name: "רגעים", closed: false, instagram: "regaim.il" }] },
-    { category: "DJ", icon: "🎧", closed: false, items: [{ name: "די ג'יי", closed: false }] },
-    { category: "אחר", icon: "🤝", closed: false, items: [{ name: "בלי קטגוריה", closed: false }] },
+    { category: "עיצוב ופרחים", icon: "💐", closed: false, items: [{ name: "פרחי בר", cat: "design", closed: false }] }, // אינסטגרם לא תקין לא נשלח
+    { category: "צילום", icon: "📸", closed: true, items: [{ name: "סטודיו אור", cat: "photo", closed: true, instagram: "studio.or" }, { name: "רגעים", cat: "photo", closed: false, instagram: "regaim.il" }] },
+    { category: "DJ", icon: "🎧", closed: false, items: [{ name: "די ג'יי", cat: "dj", closed: false }] },
+    { category: "אחר", icon: "🤝", closed: false, items: [{ name: "בלי קטגוריה", cat: "other", closed: false }] },
   ]);
   const f = JSON.stringify(ts);
   for (const secret of ["054-", "סוד-ספק", "6000", "8000", "javascript", "igsh", "לא הוצע", "ספק פנימי"]) assert.ok(!f.includes(secret), "דלף: " + secret);
   const fs = JSON.stringify(ts.suppliers); // שמות שדות פנימיים (בשאר הדף יש "phone" של איש הקשר, וזה מכוון)
   for (const k of ["phone", "notes", "cost", "active", "role", "id"]) assert.ok(!fs.includes(`"${k}"`), "שדה פנימי: " + k);
   // חלק ספקים כבוי: כלום לא נשלח
-  const off = clientView({ lead, plan: { ...p2, portal_sections: JSON.stringify({ suppliers: false }) }, db: { ...db, suppliers: catalog } as never });
+  const off = clientView({ lead, plan: { ...p2, portal_sections: JSON.stringify({ ...OLD_ON, suppliers: false }) }, db: { ...db, suppliers: catalog } as never });
   assert.equal(off.suppliers, undefined);
   // גיליון ישן בלי קטלוג: רק ספקי האירוע
   assert.deepEqual(J((ctx.clientView_ as (...a: unknown[]) => unknown)(lead, p2, db.payments, db.docs, db.settings, db.members)).suppliers, J(clientView({ lead, plan: p2, db }).suppliers));
@@ -172,22 +174,22 @@ ok("ספק בדף הזוג: תג מחיר רק אם הוזן לאירוע, 'מה
     { id: "c", role: "אולם", name: "גן", category: "venue", show_client: false, client_price: "₪99" },
   ]);
   const catalog = [{ id: "c1", category: "photo", name: "סטודיו אור", instagram: "studio.or", includes: "6 שעות צילום, אלבום" }, { id: "c2", category: "dj", name: "די ג'יי רון", includes: "ישן" }];
-  const v = clientView({ lead, plan: { ...plan, suppliers: sp, portal_sections: JSON.stringify({ suppliers: true }) }, db: { ...db, suppliers: catalog as never } });
+  const v = clientView({ lead, plan: { ...plan, suppliers: sp, portal_sections: JSON.stringify({ ...OLD_ON, suppliers: true }) }, db: { ...db, suppliers: catalog as never } });
   const items = v.suppliers!.flatMap((g) => g.items);
-  assert.deepEqual(items.find((i) => i.name === "סטודיו אור"), { name: "סטודיו אור", closed: false, instagram: "studio.or", price: "₪8,000", includes: "6 שעות צילום, אלבום" });
-  assert.deepEqual(items.find((i) => i.name === "די ג'יי רון"), { name: "די ג'יי רון", closed: false, includes: "5 שעות + תאורה" }); // דריסה לאירוע, בלי תג = בלי מחיר
+  assert.deepEqual(items.find((i) => i.name === "סטודיו אור"), { name: "סטודיו אור", cat: "photo", closed: false, instagram: "studio.or", price: "₪8,000", includes: "6 שעות צילום, אלבום" });
+  assert.deepEqual(items.find((i) => i.name === "די ג'יי רון"), { name: "די ג'יי רון", cat: "dj", closed: false, includes: "5 שעות + תאורה" }); // דריסה לאירוע, בלי תג = בלי מחיר
   assert.ok(!items.some((i) => i.name === "גן") && !JSON.stringify(v).includes("₪99"));
   // Code.gs (Supabase / Apps Script) מחזיר בדיוק אותו דבר
   const ctx: Record<string, unknown> = {};
   vm.createContext(ctx);
   vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx);
   const J2 = (x: unknown) => JSON.parse(JSON.stringify(x));
-  const gsv = J2((ctx.clientView_ as (...a: unknown[]) => unknown)(lead, { ...plan, suppliers: sp, portal_sections: JSON.stringify({ suppliers: true }) }, db.payments, db.docs, db.settings, db.members, catalog)) as ReturnType<typeof clientView>;
+  const gsv = J2((ctx.clientView_ as (...a: unknown[]) => unknown)(lead, { ...plan, suppliers: sp, portal_sections: JSON.stringify({ ...OLD_ON, suppliers: true }) }, db.payments, db.docs, db.settings, db.members, catalog)) as ReturnType<typeof clientView>;
   assert.deepEqual(gsv.suppliers, J2(v.suppliers));
   assert.deepEqual(gsv.contact, v.contact);
 });
 ok("חלק שכובה לא נשלח בכלל", () => {
-  const v = clientView({ lead, plan: { ...plan, portal_sections: JSON.stringify({ payments: false, suppliers: false }) }, db });
+  const v = clientView({ lead, plan: { ...plan, portal_sections: JSON.stringify({ ...OLD_ON, payments: false, suppliers: false }) }, db });
   assert.equal(v.payments, undefined);
   assert.equal(v.suppliers, undefined);
   assert.ok(!JSON.stringify(v).includes("30000"));
@@ -207,7 +209,7 @@ ok("השרת שבגוגל שיטס מחזיר בדיוק את אותה גרסת 
   const gs = (ctx.clientView_ as (...a: unknown[]) => unknown)(lead, plan, db.payments, db.docs, db.settings, db.members);
   assert.deepEqual(J(gs), J(view));
   for (const sec of [{ status: false }, { timeline: false, details: false }]) {
-    const p2 = { ...plan, portal_sections: JSON.stringify(sec) };
+    const p2 = { ...plan, portal_sections: JSON.stringify({ ...OLD_ON, ...sec }) };
     assert.deepEqual(J((ctx.clientView_ as (...a: unknown[]) => unknown)(lead, p2, db.payments, db.docs, db.settings, db.members)), J(clientView({ lead, plan: p2, db })));
   }
 });
@@ -226,7 +228,7 @@ ok("משימות הזוג: מגיעות ללקוח עם שמות בני הזוג
   assert.deepEqual(v.tasks!.partners, { a: "שירן", b: "עומר" });
   assert.equal(v.tasks!.rev, 4); assert.equal(v.tasks!.list.length, 1);
   assert.deepEqual(J(gsCtx.clientView_(lead, p2, db.payments, db.docs, db.settings, db.members)), J(v));
-  const off = { ...p2, portal_sections: JSON.stringify({ tasks: false }) };
+  const off = { ...p2, portal_sections: JSON.stringify({ ...OLD_ON, tasks: false }) };
   assert.equal(clientView({ lead, plan: off, db }).tasks, undefined);
   assert.deepEqual(J(gsCtx.clientView_(lead, off, db.payments, db.docs, db.settings, db.members)), J(clientView({ lead, plan: off, db })));
 });
@@ -357,4 +359,28 @@ ok("מסגרת: אתר אחר שמטמיע את דף הזוג נחסם; התצו
   const crossTop = { get location(): never { throw new Error("SecurityError"); } };
   assert.equal(framedCrossOrigin(w(crossTop)), true); // הדפדפן חוסם גישה = מקור אחר
 });
+ok("ברירת מחדל: הכל כבוי. אירוע חדש = 0 סעיפים ללקוח, רק שם / סוג / תאריך; ספק חדש מוסתר; ערך חסר = מוסתר, בשני השרתים", () => {
+  const fresh = { id: "N1", portal_enabled: true } as EventPlan;
+  const withSup = { ...fresh, suppliers: JSON.stringify([{ id: "s1", name: "ספק-חדש", category: "dj", confirmed: true }, { id: "s2", name: "ספק-גלוי", category: "photo", show_client: true }]), timeline: JSON.stringify([{ id: "t", time: "19:00", title: "קבלת פנים" }]), checklist: JSON.stringify({ contract: true }) } as EventPlan;
+  const ctx2: Record<string, unknown> = {};
+  vm.createContext(ctx2);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx2);
+  const gsv = (pl: EventPlan) => JSON.parse(JSON.stringify((ctx2.clientView_ as (...a: unknown[]) => unknown)(lead, pl, db.payments, db.docs, db.settings, db.members, [])));
+  for (const pl of [fresh, withSup, { ...withSup, portal_sections: "" }, { ...withSup, portal_sections: "{bad" }, { ...withSup, portal_sections: JSON.stringify({ suppliers: "yes", tasks: 1 }) }]) {
+    const v = clientView({ lead, plan: pl, db });
+    assert.equal(Object.values(v.sections).filter(Boolean).length, 0, "סעיפים דלוקים");
+    for (const k of ["readiness", "steps", "tasks", "timeline", "payments", "suppliers", "details"] as const) assert.equal(v[k], undefined, k);
+    assert.deepEqual(Object.keys(v.event).sort(), ["date", "name", "type"]);
+    assert.deepEqual(gsv(pl), J(v), "Code.gs = portal.ts");
+  }
+  // ספקים דלוק: רק ספק שסומן במפורש "הזוג רואה"
+  const on = { ...withSup, portal_sections: JSON.stringify({ suppliers: true }) };
+  const names = JSON.stringify(clientView({ lead, plan: on, db }).suppliers);
+  assert.ok(names.includes("ספק-גלוי") && !names.includes("ספק-חדש"));
+  // סטטוס דלוק בלי שלבים שנבחרו: מוכנות בלבד, 0 שלבים
+  assert.deepEqual(clientView({ lead, plan: { ...withSup, portal_sections: JSON.stringify({ status: true }) }, db }).steps, []);
+  // משימות כבויות: הזוג לא יכול לשמור משימות
+  assert.throws(() => applyClientTasks(fresh, { tasks: [], rev: 0 }), /לא פתוחות/);
+});
+
 console.log(`\nכל ${n} בדיקות הקישור ללקוח עברו`);

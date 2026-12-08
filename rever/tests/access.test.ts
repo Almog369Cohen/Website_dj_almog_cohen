@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import type { Member } from "../src/lib/types";
+const OLD_ON = { status: true, tasks: true, guests: true, timeline: true, suppliers: true, details: true, payments: false }; // ברירת המחדל הישנה, במפורש (היום הכל כבוי)
 
 type Row = Record<string, unknown>;
 const IS_NULL = Symbol("null");
@@ -352,7 +353,7 @@ async function main() {
     const { portalLogin } = await import("../src/lib/server/access");
     tables.leads[0].status = "won"; tables.leads[0].phone = "050-1234567"; tables.leads[0].assigned_to = "gal";
     tables.members.find((m) => m.id === "gal")!.phone = "050-1112222";
-    tables.event_plans = [{ id: "L1", portal_token: TOKA, portal_enabled: true, portal_code: "482913", portal_code_ver: 0, client_tasks_rev: 0, internal_notes: "סודי" }];
+    tables.event_plans = [{ id: "L1", portal_token: TOKA, portal_enabled: true, portal_sections: JSON.stringify(OLD_ON), portal_code: "482913", portal_code_ver: 0, client_tasks_rev: 0, internal_notes: "סודי" }];
     await denied(portalLogin(TOKA, "111111"));
     await denied(portalLogin("0501234567", "482913")); // טלפון במקום קישור: לא נכנס
     await denied(portalLogin("tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "482913")); // קישור לא קיים
@@ -405,9 +406,9 @@ async function main() {
       money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "b", service: "צילום", price: 9500 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]),
       money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000, paid: { date: "2026-01-01", amount: 5000, method: "bit" } }, { id: "p2", name: "יתרה", amount: 24500 }]),
     });
-    tables.event_plans[0].portal_sections = JSON.stringify({ payments: true }); // תשלומים כבויים כברירת מחדל: הצוות מדליק
+    tables.event_plans[0].portal_sections = JSON.stringify({ ...OLD_ON, payments: true }); // תשלומים כבויים כברירת מחדל: הצוות מדליק
     const mv = (await portalView(session))!;
-    tables.event_plans[0].portal_sections = null;
+    tables.event_plans[0].portal_sections = JSON.stringify(OLD_ON);
     assert.equal(mv.payments!.total, 29500);
     assert.equal(mv.payments!.balance, 24500);
     assert.ok(!JSON.stringify(mv).includes("31500") && !JSON.stringify(mv).includes("עמלה") && !JSON.stringify(mv).includes("26500"));
@@ -418,7 +419,7 @@ async function main() {
     tables.event_plans[0].suggested_suppliers = JSON.stringify(["spA"]);
     const sv = (await portalView(session))!;
     const photo = sv.suppliers!.find((g) => g.category === "צילום")!;
-    assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", closed: false, instagram: "studio.test" }]);
+    assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", cat: "photo", closed: false, instagram: "studio.test" }]);
     assert.ok(!JSON.stringify(sv).includes("054-7654321") && !JSON.stringify(sv).includes("סוד-קטלוג"));
     tables.suppliers = keepCat; tables.event_plans[0].suggested_suppliers = keepSug;
     assert.equal(await portalView("tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), null); // הקישור הסודי לא מספיק
@@ -442,9 +443,9 @@ async function main() {
     await denied(portalTasksSave(session, { tasks: Array.from({ length: 101 }, (_, i) => T("k" + i, "x")), rev: 1 }));
     await denied(portalTasksSave(session, { tasks: [T("k1", "x", { owner: "hacker" })], rev: 1 }));
     await denied(portalTasksSave(session, { tasks: [T("k1", "x".repeat(121))], rev: 1 }));
-    tables.event_plans[0].portal_sections = JSON.stringify({ tasks: false });
+    tables.event_plans[0].portal_sections = JSON.stringify({ ...OLD_ON, tasks: false });
     await denied(portalTasksSave(session, { tasks: [], rev: 1 }));
-    tables.event_plans[0].portal_sections = null;
+    tables.event_plans[0].portal_sections = JSON.stringify(OLD_ON);
   });
   await ok("סימון נרשם בהיסטוריה באותה שורה (מקובץ לשעה)", async () => {
     const { portalTasksSave } = await import("../src/lib/server/access");
@@ -478,11 +479,11 @@ async function main() {
     const { portalPreview } = await import("../src/lib/server/access");
     const tok = String(tables.event_plans[0].portal_token);
     assert.equal(await portalPreview(tok, null), null);
-    tables.event_plans[0].portal_sections = JSON.stringify({ payments: true });
+    tables.event_plans[0].portal_sections = JSON.stringify({ ...OLD_ON, payments: true });
     const v = await portalPreview(tok, pub("sapir") as never);
     assert.equal(v!.payments, undefined);
     assert.ok((await portalPreview(tok, pub("gal")))!.payments);
-    tables.event_plans[0].portal_sections = null;
+    tables.event_plans[0].portal_sections = JSON.stringify(OLD_ON);
     assert.equal((await portalPreview(tok, pub("gal")))!.payments, undefined); // ברירת מחדל: כבוי
   });
   await ok("עותק ישן של הדף לא מחזיר קוד שהוחלף ולא מדליק דף שכובה", async () => {
@@ -498,7 +499,7 @@ async function main() {
     const { portalLogin } = await import("../src/lib/server/access");
     const T1 = String(tables.event_plans[0].portal_token), T2 = "tok_cccccccccccccccccccccccccccccc";
     tables.leads.push({ ...tables.leads[0], id: "L2", name: "אירוע שני" });
-    tables.event_plans.push({ id: "L2", portal_token: T2, portal_enabled: true, portal_code: "121212", portal_code_ver: 0 });
+    tables.event_plans.push({ id: "L2", portal_token: T2, portal_enabled: true, portal_code: "121212", portal_code_ver: 0, portal_sections: JSON.stringify(OLD_ON) });
     Object.assign(tables.event_plans[0], { portal_code: "343434", portal_code_ver: 9, portal_fails: 0, portal_locked_until: null, portal_enabled: true });
     for (let i = 0; i < 7; i++) assert.ok((await portalLogin(T1, "343434")).session);
     await denied(portalLogin(T1, "121212")); // הקוד של האירוע השני
@@ -518,7 +519,7 @@ async function main() {
     const { portalGuests, portalGuestsSave, portalView } = await import("../src/lib/server/access");
     const { makeClientSession } = await import("../src/lib/server/session");
     tables.leads.push({ ...tables.leads[0], id: "GA", name: "זוג א", status: "won" }, { ...tables.leads[0], id: "GB", name: "זוג ב", status: "won" });
-    tables.event_plans.push({ id: "GA", portal_token: "tok_gaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", portal_enabled: true, portal_code_ver: 0 }, { id: "GB", portal_token: "tok_gbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", portal_enabled: true, portal_code_ver: 0 });
+    tables.event_plans.push({ id: "GA", portal_token: "tok_gaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", portal_enabled: true, portal_code_ver: 0, portal_sections: JSON.stringify(OLD_ON) }, { id: "GB", portal_token: "tok_gbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", portal_enabled: true, portal_code_ver: 0, portal_sections: JSON.stringify(OLD_ON) });
     tables.guests = [];
     const sA = makeClientSession("GA", 0), sB = makeClientSession("GB", 0);
     await portalGuestsSave(sA, { upserts: [{ id: "ga1", name: "דוד בדיקה", count: 3, lead_id: "GB", added_by: "hacker", created_at: "1999" }, { id: "ga2", name: "רותי", phone: "050-0000001", side: "bride", rsvp: "yes" }] });
@@ -559,7 +560,7 @@ async function main() {
     await denied(portalGuestsSave(sB, { upserts: [{ id: "extra", name: "עוד אחד" }] }));
     await denied(portalGuestsSave(sB, { upserts: [{ id: "b1", name: "   " }] }));
     tables.guests = tables.guests.filter((g) => g.lead_id !== "GB");
-    tables.event_plans.find((p) => p.id === "GB")!.portal_sections = JSON.stringify({ guests: false });
+    tables.event_plans.find((p) => p.id === "GB")!.portal_sections = JSON.stringify({ ...OLD_ON, guests: false });
     await denied(portalGuests(sB));
     await denied(portalGuestsSave(sB, { upserts: [{ id: "x1", name: "x" }] }));
   });

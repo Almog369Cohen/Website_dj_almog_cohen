@@ -214,8 +214,8 @@ const TODAY = "2026-12-08"; // יום שלישי
     assert.deepEqual(cols.filter((c) => /price|amount|cost|fee|sum/.test(c)), []);
   });
 
-  await ok("מיגרציה 024: אפשר להריץ שוב, בלי drop, ושלב / תצוגה לא חוקיים נחסמים גם במסד", async () => {
-    const sql = readFileSync(new URL("../supabase/migrations/024_task_board.sql", import.meta.url), "utf8");
+  await ok("מיגרציה 025: אפשר להריץ שוב, בלי drop, ושלב / תצוגה לא חוקיים נחסמים גם במסד", async () => {
+    const sql = readFileSync(new URL("../supabase/migrations/025_task_board.sql", import.meta.url), "utf8");
     assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\bdrop\b/i);
     await pg.exec(sql);
     await assert.rejects(q("update tasks set stage = 'bogus' where id = 'k1'"));

@@ -201,6 +201,8 @@ export interface Settings {
   lead_statuses?: string; // JSON: string[] "סטאטוס טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
   /** "משימות שוטפות": ברירת המחדל של הצוות (מנהל). ריק = "היום שלי" בטלפון, "רשימה לפי זמן" במחשב */
   task_view?: TaskView;
+  /** תצוגת ספקים לזוג – ברירת מחדל (src/lib/supplierView.ts). מנהלים בלבד */
+  supplier_layout?: string;
 }
 
 export type Role = "admin" | "team";
@@ -257,6 +259,8 @@ export function memberCan(m: Member | undefined, perm: Perm): boolean {
 /** כרטיס אירוע (לליד שנסגר). id = מזהה הליד. רשימות נשמרות כ-JSON כדי שיעבדו גם בגוגל שיטס */
 export interface EventPlan {
   id: string;
+  /** תצוגת ספקים לזוג לאירוע הזה (cards / list / timeline / domains). ריק = ברירת המחדל בהגדרות. רק מנהל משנה */
+  supplier_layout?: string;
   updated_by?: string; // מי שמר אחרון (להודעה "X עדכן את זה עכשיו")
   row_rev?: number;
   timeline?: string; // JSON: TimelineItem[]
@@ -303,6 +307,9 @@ export interface Supplier {
   client_price?: string;
   /** "מה השירות כולל" לאירוע הזה (בלי = מהקטלוג) */
   includes?: string;
+  /** ביום האירוע: שעת הגעה ("16:30") ומיקום / הערה. מוצג לזוג בתצוגת "ציר זמן" (כשהספק מוצג לזוג) */
+  arrival_time?: string;
+  arrival_note?: string;
 }
 export interface PlanPayment { id: string; name: string; amount: number; due?: string }
 export type PortalSection = "status" | "tasks" | "guests" | "timeline" | "payments" | "suppliers" | "details";
@@ -342,7 +349,7 @@ export interface CatalogSupplier {
 export type TeamTaskStatus = "open" | "done";
 /** template_id / due_manual / who: משימה שנוצרה מתבנית האירוע (src/lib/taskTemplate.ts). נקבעים רק בשרת */
 export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string; template_id?: string; due_manual?: boolean; who?: "couple" | "production"; /** שלב בקנבן כשפתוחה (ריק = לעשות). "הושלם" = status done */ stage?: TaskStage; /** מתי סומנה "בוצע" (השרת קובע) */ done_at?: string }
-/** לוח "משימות שוטפות" (src/lib/taskBoard.ts). חייב להתאים ל-TASK_STAGES / TASK_VIEWS ב-Code.gs ולמיגרציה 024 */
+/** לוח "משימות שוטפות" (src/lib/taskBoard.ts). חייב להתאים ל-TASK_STAGES / TASK_VIEWS ב-Code.gs ולמיגרציה 025 */
 export type TaskStage = "todo" | "doing" | "waiting";
 export type TaskView = "list" | "kanban" | "event" | "person" | "day";
 

@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { CHECKS, checkItems, checkLate, checkOps, eventTodos, planOf, readiness, sanitizeCheckMeta, todayISO, type PlanView } from "../src/lib/events";
 import { clientView } from "../src/lib/portal";
 import type { DB, EventPlan, Lead } from "../src/lib/types";
+const OLD_ON = { status: true, tasks: true, guests: true, timeline: true, suppliers: true, details: true, payments: false }; // ברירת המחדל הישנה, במפורש (היום הכל כבוי)
 
 let n = 0;
 const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
@@ -89,7 +90,7 @@ const gs = (() => {
 const J = (x: unknown) => JSON.parse(JSON.stringify(x));
 
 ok("דף הלקוח: הערות, תאריכי יעד ושמות פנימיים לא נשלחים, בשני השרתים; מוכנות זהה לצוות", () => {
-  const plan: EventPlan = { id: "E1", portal_enabled: true, checklist: JSON.stringify({ contract: true }) };
+  const plan: EventPlan = { id: "E1", portal_enabled: true, portal_sections: JSON.stringify(OLD_ON), client_steps: JSON.stringify(["contract", "deposit", "meeting", "suppliers", "timeline"]), checklist: JSON.stringify({ contract: true }) };
   apply(plan, checkOps.add(view(plan), "שם-פנימי-סודי", "after", "c_s"));
   apply(plan, checkOps.update(view(plan), "contract", { note: "הערה-סודית", due: "2031-07-07", label: "חוזה-פנימי" }));
   apply(plan, checkOps.move(view(plan), "deposit", "after"));

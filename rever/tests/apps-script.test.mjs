@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import vm from "node:vm";
+const OLD_ON = { status: true, tasks: true, guests: true, timeline: true, suppliers: true, details: true, payments: false }; // ברירת המחדל הישנה, במפורש (היום הכל כבוי)
 
 // ---- גוגל שיטס מדומה ----
 class Range {
@@ -270,7 +271,7 @@ const TOK = "tok_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 let session = "";
 ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קישור אישי + קוד נכונים, בלי טלפון; תצוגה מקדימה לא רושמת צפייה", () => {
   call({ action: "upsert", token: gal, table: "leads", row: { ...ctx.readTable_("leads")[0], status: "won" } });
-  call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_token: TOK, portal_enabled: false, portal_code: "482913", portal_code_ver: 1, payment_plan: JSON.stringify([{ id: "a", name: "מקדמה", amount: 5000 }]), internal_notes: "סודי" } });
+  call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_token: TOK, portal_enabled: false, portal_code: "482913", portal_code_ver: 1, portal_sections: JSON.stringify(OLD_ON), client_steps: JSON.stringify(["contract", "deposit", "meeting", "suppliers", "timeline"]), payment_plan: JSON.stringify([{ id: "a", name: "מקדמה", amount: 5000 }]), internal_notes: "סודי" } });
   assert.match(call({ action: "portal_login", portal_token: TOK, code: "482913" }).error, /הקישור לא פעיל/);
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_enabled: true, portal_code_ver: 2 } });
   assert.match(call({ action: "portal_login", portal_token: TOK, code: "111111" }).error, /הקוד שגוי/);
@@ -296,9 +297,9 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   // דליפה: סה"כ ונותר רק מהשורות הגלויות (שורה מוסתרת לא ניתנת לחישוב מההפרש)
   const l0 = ctx.readTable_("leads")[0], keepLead = { money_items: l0.money_items, money_plan: l0.money_plan };
   ctx.writeRow_("leads", { ...l0, money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "b", service: "צילום", price: 9500 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000, paid: { date: "2026-01-01", amount: 5000, method: "bit" } }, { id: "p2", name: "יתרה", amount: 24500 }]) });
-  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ payments: true }) }); // כבוי כברירת מחדל
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) }); // כבוי כברירת מחדל
   const mv = call({ action: "portal_view", session }).view;
-  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: "" });
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify(OLD_ON) });
   assert.equal(call({ action: "portal_view", session }).view.payments, undefined); // ברירת מחדל: הזוג לא רואה תשלומים
   assert.equal(mv.payments.total, 29500);
   assert.equal(mv.payments.balance, 24500);
@@ -310,7 +311,7 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   ctx.writeRow_("event_plans", { ...pS, suggested_suppliers: JSON.stringify(["spA"]) });
   const sv = call({ action: "portal_view", session }).view;
   const photo = sv.suppliers.find((g) => g.category === "צילום");
-  assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", closed: false, instagram: "studio.test" }]);
+  assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", cat: "photo", closed: false, instagram: "studio.test" }]);
   assert.ok(!JSON.stringify(sv).includes("054-7654321") && !JSON.stringify(sv).includes("סוד-קטלוג"));
   ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], suggested_suppliers: keepSug });
   assert.equal(call({ action: "portal_view", portal_token: TOK }).code, "auth"); // הקישור הסודי לא מספיק לכניסה
@@ -381,9 +382,9 @@ ok("התנגשות גרסה, ולידציה, וחלק משימות כבוי חו
   assert.match(call({ action: "portal_tasks", session, tasks: Array.from({ length: 101 }, (_, i) => T("k" + i, "x")), rev: 2 }).error, /עד 100/);
   assert.match(call({ action: "portal_tasks", session, tasks: [T("k1", "x", { owner: "hacker" })], rev: 2 }).error, /אחראי/);
   assert.match(call({ action: "portal_tasks", session, tasks: [T("k1", "x".repeat(121))], rev: 2 }).error, /120/);
-  call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ tasks: false }) } });
+  call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ ...OLD_ON, tasks: false }) } });
   assert.match(call({ action: "portal_tasks", session, tasks: [], rev: 2 }).error, /לא פתוחות/);
-  call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_sections: "" } });
+  call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify(OLD_ON) } });
 });
 ok("שמירה רגילה של הצוות לא דורסת משימות; הצוות שומר משימות בגרסה; קוד חדש מנתק", () => {
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], client_tasks: "[]", client_tasks_rev: 0 } });
@@ -607,11 +608,11 @@ ok("תצוגה מקדימה: רק לעובד מחובר; בלי מחירים+כ�
   assert.equal(call({ action: "portal_preview", portal_token: TOK }).code, "auth");
   const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(ctx.readTable_("members").find((m) => m.id === "arad")), can_prices: false, can_finance: false, can_portal: true } });
-  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ payments: true }) });
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) });
   const v = call({ action: "portal_preview", token: arad, portal_token: ctx.readTable_("event_plans")[0].portal_token }).view;
   assert.equal(v.payments, undefined); assert.equal(v.sections.payments, false);
   assert.ok(call({ action: "portal_preview", token: gal, portal_token: ctx.readTable_("event_plans")[0].portal_token }).view.payments);
-  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: "" });
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify(OLD_ON) });
 });
 ok("עותק ישן של הדף לא מחזיר קוד שהוחלף ולא מדליק דף שכובה", () => {
   const old = ctx.readTable_("event_plans")[0];
@@ -631,7 +632,7 @@ ok("מוזמנים: זוג לא רואה ולא כותב מוזמנים של א�
   const base = ctx.readTable_("leads")[0];
   for (const [id, tok, code] of [["GA", "tok_gaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "131313"], ["GB", "tok_gbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "242424"]]) {
     ctx.writeRow_("leads", { ...base, id, name: "זוג " + id, status: "won" });
-    ctx.writeRow_("event_plans", { id, portal_token: tok, portal_enabled: true, portal_code: code, portal_code_ver: 0 });
+    ctx.writeRow_("event_plans", { id, portal_token: tok, portal_enabled: true, portal_code: code, portal_code_ver: 0, portal_sections: JSON.stringify(OLD_ON) });
   }
   const sA = call({ action: "portal_login", portal_token: "tok_gaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", code: "131313" }).session;
   const sB = call({ action: "portal_login", portal_token: "tok_gbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", code: "242424" }).session;
@@ -669,7 +670,7 @@ ok("מוזמנים: 1501 נדחים (בבת אחת ובהצטברות), שורה
   assert.match(call({ action: "portal_guests_save", session: sB, upserts: [{ id: "extra", name: "עוד" }] }).error, /1500/);
   assert.match(call({ action: "portal_guests_save", session: sB, upserts: [{ id: "b1", name: "  " }] }).error, /חסר שם/);
   for (const g of ctx.readTable_("guests").filter((g) => g.lead_id === "GB")) ctx.deleteRow_("guests", g.id);
-  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans").find((p) => p.id === "GB"), portal_sections: JSON.stringify({ guests: false }) });
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans").find((p) => p.id === "GB"), portal_sections: JSON.stringify({ ...OLD_ON, guests: false }) });
   assert.match(call({ action: "portal_guests", session: sB }).error, /לא פתוחה/);
   assert.match(call({ action: "portal_guests_save", session: sB, upserts: [{ id: "x1", name: "x" }] }).error, /לא פתוחה/);
 });
@@ -788,7 +789,7 @@ ok("טקסטים ערוכים: רק מנהל שומר, השרת מנקה (בלי
 });
 ok("תוכנית שחושפת שורה מוסתרת: לזוג רק שמות ותאריכים (pending), בשני ה-runtimes", () => {
   const lead = { ...ctx.readTable_("leads")[0], money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 22000, due: "2027-01-01", paid: { date: "2026-12-01", amount: 22000 } }]) };
-  const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ payments: true }) }, [], [], ctx.readTable_("settings"), [], [])));
+  const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) }, [], [], ctx.readTable_("settings"), [], [])));
   assert.equal(v.payments.pending, true);
   assert.deepEqual(v.payments.plan, [{ name: "הכל", due: "2027-01-01" }]);
   assert.equal(v.payments.paid, undefined); assert.equal(v.payments.balance, undefined);
@@ -797,7 +798,7 @@ ok("תוכנית שחושפת שורה מוסתרת: לזוג רק שמות ות
 ok("טבלת הכספים לזוג: מקדמה / נותר / מועד / שיטה רק בשורה שסומן לה 'ללקוח: תשלום', זהה ל-portal.ts; עלות אף פעם", async () => {
   const items = [{ id: "a", service: "אולם", supplier: "גן", price: 20000, deposit: 6000, due: "2027-01-01", method: "transfer", show_pay: true, cost: 15000 }, { id: "b", service: "צילום", price: 8000, deposit: 2000, due: "2027-02-01", method: "bit", cost: 5000 }];
   const lead = { ...ctx.readTable_("leads")[0], money_items: JSON.stringify(items), money_plan: "" };
-  const plan = { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ payments: true }) };
+  const plan = { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) };
   const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, plan, [], [], ctx.readTable_("settings"), [], [])));
   assert.deepEqual(v.payments.items, [{ service: "אולם", supplier: "גן", price: 20000, deposit: 6000, remaining: 14000, due: "2027-01-01", method: "transfer" }, { service: "צילום", price: 8000 }]);
   if (process.env.REVER_RUNTIME === "edge") { // רץ עם tsx: אותה תוצאה מ-portal.ts

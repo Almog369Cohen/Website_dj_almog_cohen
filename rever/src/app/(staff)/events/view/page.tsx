@@ -13,12 +13,13 @@ import { FilesPanel } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
 import { AFTER_STEPS, CHECKS, byTime, daysUntil, planOf, planView, readiness, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
-import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, DEFAULT_SECTIONS, allocatePlan, clientPath, newPortalCode, newPortalToken, portalPath } from "@/lib/portal";
+import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, allocatePlan, clientPath, newPortalCode, newPortalToken, portalPath } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } from "@/lib/tasks";
 import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
 import { GuestList } from "@/components/GuestList";
+import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
 import { CommitArea, CommitInput } from "@/components/ui";
 import { AdminFrame, AdminModeButton, useAdminModeScope } from "@/components/AdminMode";
@@ -491,7 +492,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const enabled = !!v.plan.portal_enabled && !!token;
   const url = token ? base + portalPath(token) : ""; // תצוגה מקדימה לצוות בלבד
   const clientUrl = token ? base + clientPath(token) : ""; // הקישור האישי של הזוג
-  const sections = { ...DEFAULT_SECTIONS, ...parse<Partial<Record<PortalSection, boolean>>>(v.plan.portal_sections, {}) };
+  const sections = sectionsOf(v.plan.portal_sections); // רק מה שהודלק במפורש (ברירת מחדל: הכל כבוי)
   const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
   // הודעה אחת: קישור + קוד, להעתקה או לשליחה בוואטסאפ (החלטת אלמוג: פשוט לזוג)
   const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם ואנשי הקשר.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
@@ -590,6 +591,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
             </label>
           </div>
         ))}
+        <SupplierLayoutPicker plan={v.plan} savePlan={savePlan} onSaved={refresh} />
       </div>
 
       <div className="card">

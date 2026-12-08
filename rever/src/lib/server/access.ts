@@ -2,6 +2,7 @@ import "server-only";
 import type { DB, Member, Table } from "../types";
 import { memberCan, TABLES } from "../types";
 import { stripItemCosts } from "../money";
+import { isSupplierLayout } from "../supplierView";
 import { adminDb } from "./db";
 import { makeClientSession, readSession, verifyClientSession } from "./session";
 
@@ -14,13 +15,13 @@ const COLUMNS: Record<Table, string[]> = {
   payments: ["id", "lead_id", "kind", "amount", "date", "method", "note", "row_rev"],
   expenses: ["id", "date", "amount", "category", "supplier", "note", "lead_id"],
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
-  settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses", "task_template"],
+  settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses", "task_template", "supplier_layout"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "can_admin_mode", "can_vault", "active", "created_at"],
   guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at", "row_rev"],
   suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev", "includes"],
-  event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by"],
+  event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by", "supplier_layout"],
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 /** נכתבים רק דרך מסלולים ייעודיים (צפייה של הלקוח, כניסה, שמירת משימות), לא בשמירה רגילה */
@@ -358,7 +359,13 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     const keepPortal = !memberCan(me, "portal") || (data && staleAccess(row, data)); // אין הרשאה / עותק ישן של הדף
     if (keepPortal) for (const k of PORTAL_FIELDS) row[k] = data?.[k] ?? null;
     resetLock = !!data && !keepPortal && accessChanged(row, data); // קוד חדש מבטל נעילה
+    // תצוגת ספקים לזוג: רק מנהל משנה (חייב להתאים ל-Code.gs upsert_)
+    if ("supplier_layout" in row) {
+      row.supplier_layout = isSupplierLayout(row.supplier_layout) ? row.supplier_layout : null;
+      if (me.role !== "admin" && (row.supplier_layout ?? null) !== ((data?.supplier_layout || null) as unknown)) throw new Forbidden("רק מנהל בוחר את תצוגת הספקים לזוג");
+    }
   }
+  if (table === "settings" && "supplier_layout" in row) row.supplier_layout = isSupplierLayout(row.supplier_layout) ? row.supplier_layout : null;
   if (table === "event_plans") for (const k of GUARDED) delete row[k]; // נשמר הערך הקיים
   if (resetLock) Object.assign(row, { portal_fails: 0, portal_locked_until: null });
   if (resetLock && only) only.add("portal_fails").add("portal_locked_until");
@@ -570,7 +577,7 @@ async function guestsPlan(session: unknown) {
   try {
     sec = JSON.parse(String(plan.portal_sections || "{}")) ?? {};
   } catch {}
-  if (sec.guests === false) throw new Forbidden("רשימת המוזמנים לא פתוחה");
+  if (sec.guests !== true) throw new Forbidden("רשימת המוזמנים לא פתוחה"); // כבוי עד שהצוות מדליק במפורש
   return plan;
 }
 export async function portalGuests(session: unknown) {
