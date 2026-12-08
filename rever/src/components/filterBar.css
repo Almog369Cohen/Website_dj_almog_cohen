@@ -60,3 +60,23 @@
 .lc-edit .lc-fu{display:grid;gap:2px;min-width:0}
 .lc-edit .lc-fu:first-child{grid-column:1/-1}
 .lc-edit .lc-fu select,.lc-edit .lc-fu .inline-date{width:100%;min-width:0;height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 8px}
+
+/* לידים בטלפון: קומפקטי. שורה אחת לחיפוש + 🎚 ⭐ 🗄️ (אייקונים), הצ'יפים בשורה גוללת, ספירה + מיון בשורה; כרטיס נמוך */
+@media (max-width:900px){
+  .fb{gap:6px;margin-bottom:6px}
+  .fb-row{flex-wrap:nowrap;gap:6px}
+  .fb-search{flex:1 1 auto;flex-basis:auto}
+  .fb-row .fl{flex:none;min-width:44px;padding:0 12px;justify-content:center}
+  .fb-chips{margin-inline:0;padding-inline:0}
+  .fb-lbl{display:none}
+  .lg-bar{margin-bottom:6px;gap:8px}
+  .lg-bar .lg-count{font-size:13px;margin:0}
+  .lg-bar select.fl{min-height:40px}
+  .desk-only{display:none!important}
+  .lead-card{padding:10px 12px;gap:4px;margin-bottom:8px}
+  .lc-sub{font-size:13.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .lc-edit{grid-template-columns:1.3fr 1fr 1.1fr;gap:6px}
+  .lc-edit .lc-fu:first-child{grid-column:auto}
+  .lc-edit .lc-fu span{font-size:11.5px}
+  .lc-edit .lc-fu select,.lc-edit .lc-fu .inline-date{font-size:14px;padding:0 4px}
+}

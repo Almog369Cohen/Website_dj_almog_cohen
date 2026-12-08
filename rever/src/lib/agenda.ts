@@ -103,7 +103,7 @@ export function planCatDelete(list: CalendarCat[], id: string, to: string, link:
 export const catOf = (cats: CalendarCat[], id: string, kind: string = "meeting") => cats.find((c) => c.id === id) ?? cats.find((c) => c.id === kind) ?? cats[1];
 
 /* ───────── תצוגות ───────── */
-export type CalView = "day" | "week" | "month" | "list";
+export type CalView = "day" | "3day" | "week" | "month" | "list";
 /** תחילת השבוע (יום ראשון) */
 export function weekStart(d: Date) {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -115,6 +115,7 @@ export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMo
 export function viewDays(view: CalView, cursor: Date): Date[] {
   if (view === "list") return Array.from({ length: 30 }, (_, i) => addDays(cursor, i));
   if (view === "day") return [new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate())];
+  if (view === "3day") return Array.from({ length: 3 }, (_, i) => addDays(cursor, i));
   if (view === "week") return Array.from({ length: 7 }, (_, i) => addDays(weekStart(cursor), i));
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
   const last = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
@@ -124,6 +125,7 @@ export function viewDays(view: CalView, cursor: Date): Date[] {
 /** קדימה/אחורה: יום, שבוע או חודש */
 export function stepCursor(view: CalView, cursor: Date, n: number) {
   if (view === "day") return addDays(cursor, n);
+  if (view === "3day") return addDays(cursor, 3 * n);
   if (view === "list") return addDays(cursor, 30 * n);
   if (view === "week") return addDays(cursor, 7 * n);
   return new Date(cursor.getFullYear(), cursor.getMonth() + n, 1);

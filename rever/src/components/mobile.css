@@ -57,7 +57,7 @@
   .main :is(label.radio,label.row,.cal-done-toggle,.cal-chip,.ck-label,.file-name,.tt-title,button.r,a.r){display:inline-flex;align-items:center}
   .main .sup-row{display:flex;align-items:center}
   /* כל כפתור (חוץ מתאי לוח השנה הצפוף) וקישור שעומד לבד */
-  .main button:not(.num):not(.ev):not(.tg-ev){min-height:44px;min-width:44px}
+  .main button:not(.num):not(.ev):not(.tg-ev):not(.gc-dense){min-height:44px;min-width:44px}
   .main :is(a.link,a.cat-link,a.muted){display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
   .switch{width:46px;height:44px}
   .switch span{inset:9px 0}
@@ -199,12 +199,7 @@
 .qa-more[open]{display:grid;gap:10px;padding-bottom:12px}
 
 /* יומן בטלפון: חודש = נקודות צבע לכל פריט (לחיצה = רשימת היום); קטגוריות וסינון מאחורי כפתור */
-.cal-legend-btn{margin-bottom:8px}
-.cal-legend-btn i{margin-inline-start:6px}
-.cal-legend.cal-legend-closed{display:none}
-.cal-dots{display:flex;flex-wrap:wrap;align-items:center;gap:3px;width:100%;min-height:28px;padding:2px;background:none;border:none;cursor:pointer}
 .ev-dot{display:block;width:8px;height:8px;border-radius:50%;background:var(--c,#9aa1ad)}
-.cal-dots small{font-size:10px;color:var(--muted);font-weight:600}
 .ev .ev-tm{font-variant-numeric:tabular-nums}
 
 /* יומן שבוע במחשב: עמודת יום לפחות 220px; כשאין מקום, הלוח גולל לרוחב בתוך הכרטיס (לא הדף) */

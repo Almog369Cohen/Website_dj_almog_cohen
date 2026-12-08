@@ -136,7 +136,7 @@ function Leads() {
           </button>
         ) : null}
         {!onServer() && (
-          <button className={"btn" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setImporting(true)}>
+          <button className={"btn desk-only" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setImporting(true)}>
             ⬇ ייבוא מגוגל שיטס
           </button>
         )}
@@ -167,7 +167,7 @@ function Leads() {
             <LeadViews filters={filters} prefs={prefs} onApply={(v) => (setFilters(v.filters), setPrefs((p) => ({ ...p, sort: v.sort ?? null, ...(v.columns ? { order: v.columns.order, hidden: v.columns.hidden } : {}) })))} />
             {(archived.length > 0 || can("delete")) && (
               <button className={"fl" + (inArchive ? " on" : "")} onClick={() => router.replace(inArchive ? "/leads" : "/leads?view=archive")}>
-                🗄️ ארכיון<i>{archived.length}</i>
+                🗄️<span className="fb-lbl"> ארכיון</span>
               </button>
             )}
           </>

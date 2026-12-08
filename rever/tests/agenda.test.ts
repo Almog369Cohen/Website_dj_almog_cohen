@@ -60,6 +60,8 @@ ok("תצוגות: יום = יום אחד, שבוע = ראשון עד שבת, ח�
 ok("קדימה/אחורה: יום, שבוע וחודש (כולל מעבר שנה)", () => {
   const d = new Date(2026, 11, 31);
   assert.equal(ymd(stepCursor("day", d, 1)), "2027-01-01");
+  assert.equal(ymd(stepCursor("3day", d, 1)), "2027-01-03");
+  assert.deepEqual(viewDays("3day", d).map(ymd), ["2026-12-31", "2027-01-01", "2027-01-02"]);
   assert.equal(ymd(stepCursor("week", d, -1)), "2026-12-24");
   assert.equal(ymd(stepCursor("month", d, 1)), "2027-01-01");
 });

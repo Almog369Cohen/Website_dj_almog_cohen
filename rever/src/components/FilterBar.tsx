@@ -60,7 +60,7 @@ export function FilterBar<T>({
       <div className="fb-row">
         <input className="search fb-search" type="search" enterKeyHint="search" placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} aria-label={placeholder} />
         <button className={"fl fb-adv" + (n ? " on" : "")} aria-expanded={open} onClick={() => setOpen(!open)}>
-          🎚 סינון מתקדם{n ? <i>{n}</i> : null}
+          🎚<span className="fb-lbl"> סינון מתקדם</span>{n ? <i>{n}</i> : null}
         </button>
         {(n > 0 || q) && (
           <button className="fl fb-clear" onClick={clearAll}>

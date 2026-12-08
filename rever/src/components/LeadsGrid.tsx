@@ -372,8 +372,11 @@ function Cards({ rows, onWon, onLost, empty }: { rows: Lead[]; onWon(l: Lead): v
                 📞
               </a>
             </div>
-            {sub && <div className="muted" style={{ fontSize: 14 }}>{sub}</div>}
-            {openFollowup(l)}
+            {(sub || openFollowup(l)) && (
+              <div className="muted lc-sub">
+                {sub} {openFollowup(l)}
+              </div>
+            )}
             <div className="row lc-edit" onClick={(e) => e.stopPropagation()}>
               <label className="lc-fu">
                 <span>סטאטוס</span>
