@@ -634,7 +634,7 @@ function upsert_(me, table, input, base) {
     row.template_id = prev ? prev.template_id || "" : "";
     row.who = prev ? prev.who || "" : "";
     row.due_manual = !!(prev && prev.template_id && (prev.due_manual === true || String(prev.due_manual).toUpperCase() === "TRUE" || normVal_(row.due) !== normVal_(prev.due)));
-    // לוח המשימות (מיגרציה 024): שלב בקנבן כשהמשימה פתוחה; "הושלם" = status done. מתי בוצעה: קובע השרת
+    // לוח המשימות (מיגרציה 025): שלב בקנבן כשהמשימה פתוחה; "הושלם" = status done. מתי בוצעה: קובע השרת
     if (TASK_STAGES.indexOf(row.stage) < 0) row.stage = "";
     row.done_at = row.status !== "done" ? "" : prev && prev.status === "done" && prev.done_at ? prev.done_at : new Date().toISOString();
     // משימה של הזוג (מהתבנית): את התוכן עורך רק מנהל. סימון, שלב ואחראי: כל הצוות

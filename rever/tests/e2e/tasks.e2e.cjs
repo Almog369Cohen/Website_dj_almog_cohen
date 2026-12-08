@@ -128,6 +128,18 @@ async function drag(p, cardSel, colSel, touch) {
     check(await p.locator('.tb-sec .tb-row', { hasText: title }).count() === 0, `${tag} סימון: יצאה מהרשימה הפתוחה`);
     await p.screenshot({ path: path.join(SHOTS, `tasks-list-${dev}.png`), fullPage: true });
 
+    // ── חלון משימה: לחיצה על השורה פותחת את המשימה במקום (לא ניווט לאירוע), "✓ הושלם", קישור לאירוע משני ──
+    const url0 = p.url();
+    await p.locator('.tb-row[data-task="tb-3"]').click({ position: { x: 30, y: 10 } });
+    const sheet = p.getByRole('dialog');
+    await sheet.waitFor();
+    check(p.url() === url0 && (await sheet.locator('input').first().inputValue()) === 'ליין אפ הקמה ופירוק', `${tag} חלון: לחיצה על שורה פותחת את המשימה עצמה, בלי ניווט`);
+    check(await sheet.getByRole('link', { name: /לכרטיס האירוע/ }).count() === 1, `${tag} חלון: קישור לאירוע (משני)`);
+    await sheet.getByRole('button', { name: '✓ הושלם' }).click(); await p.waitForTimeout(250);
+    check((await taskIn(p, 'tb-3')).status === 'done' && await p.locator('.modal').count() === 0, `${tag} חלון: "✓ הושלם" מסמן וסוגר`);
+    const evHref = await p.locator('.tb-row[data-task="tb-1"] a.tb-ev').getAttribute('href');
+    check(/events\/view\?id=tb-ev1/.test(evHref || ''), `${tag} צ'יפ האירוע = קישור משני לכרטיס (${evHref})`);
+
     // ── קנבן: גרירה לעמודה ──
     await p.getByRole('tab', { name: /קנבן/ }).click(); await p.waitForSelector('.tb-col');
     check(await p.locator('.tb-col').count() === 4, `${tag} קנבן: 4 עמודות`);
@@ -161,7 +173,7 @@ async function drag(p, cardSel, colSel, touch) {
     const heads = await p.locator('.tb-acc .tb-acc-t').allInnerTexts();
     check(heads[0].includes('נועה ואיתי') && heads.some((h) => h.includes('משימות כלליות')), `${tag} לפי אירוע: הקרוב ראשון + כלליות (${heads.map((h) => h.split('·')[0].trim()).join(' | ')})`);
     const pct = await p.locator('.tb-acc').first().locator('.tb-prog b').innerText();
-    check(pct === '25%', `${tag} לפי אירוע: אחוז הושלם (1 מ-4 בלי הזוג) = ${pct}`);
+    check(pct === '50%', `${tag} לפי אירוע: אחוז הושלם (2 מ-4 בלי הזוג, אחרי "✓ הושלם" בחלון) = ${pct}`);
     await p.screenshot({ path: path.join(SHOTS, `tasks-event-${dev}.png`), fullPage: true });
 
     // ── היום שלי ──

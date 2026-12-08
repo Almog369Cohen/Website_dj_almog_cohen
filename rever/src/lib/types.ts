@@ -351,7 +351,7 @@ export interface CatalogSupplier {
 export type TeamTaskStatus = "open" | "done";
 /** template_id / due_manual / who: משימה שנוצרה מתבנית האירוע (src/lib/taskTemplate.ts). נקבעים רק בשרת */
 export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string; template_id?: string; due_manual?: boolean; who?: "couple" | "production"; /** שלב בקנבן כשפתוחה (ריק = לעשות). "הושלם" = status done */ stage?: TaskStage; /** מתי סומנה "בוצע" (השרת קובע) */ done_at?: string }
-/** לוח "משימות שוטפות" (src/lib/taskBoard.ts). חייב להתאים ל-TASK_STAGES / TASK_VIEWS ב-Code.gs ולמיגרציה 024 */
+/** לוח "משימות שוטפות" (src/lib/taskBoard.ts). חייב להתאים ל-TASK_STAGES / TASK_VIEWS ב-Code.gs ולמיגרציה 025 */
 export type TaskStage = "todo" | "doing" | "waiting";
 export type TaskView = "list" | "kanban" | "event" | "person" | "day";
 

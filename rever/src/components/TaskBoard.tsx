@@ -3,14 +3,14 @@ import "./taskboard.css";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { Modal } from "./ui";
+import { TaskSheet } from "./TaskSheet";
 import { DAYS, initials, todayYmd, uid } from "@/lib/format";
 import {
-  BUCKETS, COLUMNS, DAY_FILTERS, TASK_VIEWS, WHENS, addDays, assignTo, canEditContent, columnOf, dayFilter, dayStats, eventGroups, eventOptions,
+  BUCKETS, COLUMNS, DAY_FILTERS, TASK_VIEWS, WHENS, addDays, assignTo, columnOf, dayFilter, dayStats, eventGroups, eventOptions,
   isLate, moveToColumn, personColumns, quickTask, resolveView, sortByDue, timeGroups, toggleDone, weekStrip, withCouple,
   type Column, type DayFilter, type When,
 } from "@/lib/taskBoard";
-import type { Lead, Member, TaskView, TeamTask } from "@/lib/types";
+import type { Lead, TaskView, TeamTask } from "@/lib/types";
 
 /**
  * "✅ משימות שוטפות": כל משימות הצוות בחמש תצוגות. כל עובד בוחר תצוגה, והיא נשמרת אצלו בשרת (עוברת בין מכשירים).
@@ -92,7 +92,7 @@ export function TaskBoard() {
       {view === "event" && <EventView {...ctx} />}
       {view === "person" && <PersonView {...ctx} />}
       {view === "day" && <DayView {...ctx} />}
-      {editing && <TaskEdit t={editing} onClose={() => setEditing(null)} />}
+      {editing && <TaskSheet task={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }
@@ -135,7 +135,8 @@ function Due({ t, today }: { t: TeamTask; today: string }) {
 function Row({ t, today, put, open, hideEvent }: { t: TeamTask; hideEvent?: boolean } & Omit<ViewCtx, "tasks">) {
   const late = isLate(t, today);
   return (
-    <div className={"tb-row" + (t.status === "done" ? " done" : "") + (late ? " late" : "")} data-task={t.id}>
+    // לחיצה על השורה פותחת את המשימה עצמה (חלון), לא את כרטיס האירוע. הסימון והצ'יפ של האירוע: לחיצה משלהם
+    <div className={"tb-row" + (t.status === "done" ? " done" : "") + (late ? " late" : "")} data-task={t.id} onClick={(e) => !(e.target as HTMLElement).closest("input,a,button,label") && open(t)}>
       <input type="checkbox" checked={t.status === "done"} onChange={() => put(toggleDone(t))} aria-label={"בוצע: " + t.title} />
       <button className="tb-title" onClick={() => open(t)}>
         {t.title}
@@ -558,99 +559,6 @@ function DayView(c: ViewCtx) {
         <More list={list} render={(t) => <Row key={t.id} t={t} {...c} />} />
       </div>
     </div>
-  );
-}
-
-// ───── עריכה ─────
-function TaskEdit({ t, onClose }: { t: TeamTask; onClose(): void }) {
-  const { db, me, save, remove, can } = useStore();
-  const [f, setF] = useState<TeamTask>(t);
-  const locked = !canEditContent(t, me);
-  const creator = db.members.find((m) => m.id === t.created_by)?.name;
-  const canDelete = can("delete") || t.created_by === me?.id; // כמו בשרת: הרשאת מחיקה, או מי שיצר
-  const events = eventOptions(db.leads, todayYmd());
-  const lead = t.lead_id ? db.leads.find((l) => l.id === t.lead_id) : undefined;
-  const members: Member[] = db.members.filter((m) => m.active || m.id === f.assignee);
-  return (
-    <Modal title={t.who === "couple" ? "משימה של הזוג" : "משימה"} onClose={onClose}>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          await save("tasks", { ...f, title: f.title.trim().slice(0, 200) || t.title, notes: f.notes?.trim() || undefined }, t); // רק מה ששיניתי
-          onClose();
-        }}
-      >
-        <div className="form">
-          <div className="f full">
-            <label>משימה</label>
-            <input required maxLength={200} disabled={locked} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
-          </div>
-          <div className="f">
-            <label>אחראי</label>
-            <select value={f.assignee ?? ""} onChange={(e) => setF({ ...f, assignee: e.target.value || undefined })}>
-              <option value="">ללא</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="f">
-            <label>עד מתי</label>
-            <input type="date" disabled={locked} value={f.due ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
-          </div>
-          <div className="f">
-            <label>סטטוס</label>
-            <select value={columnOf(f)} onChange={(e) => setF(moveToColumn(f, e.target.value as Column))}>
-              {COLUMNS.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="f">
-            <label>אירוע</label>
-            <select disabled={locked || !!t.template_id} value={f.lead_id ?? ""} onChange={(e) => setF({ ...f, lead_id: e.target.value || undefined })}>
-              <option value="">🗂️ כללי</option>
-              {lead && !events.includes(lead) && <option value={lead.id}>💍 {lead.name}</option>}
-              {events.map((l) => (
-                <option key={l.id} value={l.id}>
-                  💍 {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="f full">
-            <label>הערות</label>
-            <textarea rows={3} maxLength={1000} disabled={locked} value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} />
-          </div>
-        </div>
-        {locked && <p className="muted tb-note">👰 משימה של הזוג (מהגאנט): את התוכן עורך רק מנהל. אפשר לסמן, לשנות סטטוס ולשייך.</p>}
-        {t.template_id && <p className="muted tb-note">🔁 נוצרה מתבנית האירוע.</p>}
-        {creator && <p className="muted tb-note">נוצרה על ידי {creator}</p>}
-        <div className="row" style={{ marginTop: 14 }}>
-          <button className="btn pri">שמירה</button>
-          <button type="button" className="btn" onClick={onClose}>
-            ביטול
-          </button>
-          {canDelete && (
-            <button
-              type="button"
-              className="btn danger ml"
-              onClick={async () => {
-                if (!confirm("למחוק את המשימה?")) return;
-                await remove("tasks", t.id);
-                onClose();
-              }}
-            >
-              מחיקה
-            </button>
-          )}
-        </div>
-      </form>
-    </Modal>
   );
 }
 

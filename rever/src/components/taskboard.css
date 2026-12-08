@@ -117,3 +117,5 @@
   .tb-add{padding:12px}
   .tb-add-chips .btn{margin-inline-start:0}
 }
+.btn.tb-donebtn{background:var(--green);color:#fff;border-color:var(--green)}
+.tb-row{cursor:pointer}
