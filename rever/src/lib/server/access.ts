@@ -15,7 +15,7 @@ const COLUMNS: Record<Table, string[]> = {
   payments: ["id", "lead_id", "kind", "amount", "date", "method", "note", "row_rev"],
   expenses: ["id", "date", "amount", "category", "supplier", "note", "lead_id"],
   docs: ["id", "lead_id", "type", "number", "amount", "date", "status", "show_client"],
-  settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses", "task_template", "supplier_layout"],
+  settings: ["id", "business_name", "owner_name", "whatsapp_mode", "make_webhook_url", "vat_rate", "sheet_url", "sheet_map", "sheet_auto", "sheet_last_pull", "contact_phone", "calendar_cats", "labels", "lead_statuses", "task_template", "supplier_layout", "lead_views"],
   members: ["id", "name", "title", "phone", "role", "can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "can_admin_mode", "can_vault", "active", "created_at"],
   guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
@@ -365,6 +365,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
       if (me.role !== "admin" && (row.supplier_layout ?? null) !== ((data?.supplier_layout || null) as unknown)) throw new Forbidden("רק מנהל בוחר את תצוגת הספקים לזוג");
     }
   }
+  if (table === "settings" && "lead_views" in row) row.lead_views = JSON.stringify((await import("../leadFilters")).sanitizeLeadViews(row.lead_views));
   if (table === "settings" && "supplier_layout" in row) row.supplier_layout = isSupplierLayout(row.supplier_layout) ? row.supplier_layout : null;
   if (table === "event_plans") for (const k of GUARDED) delete row[k]; // נשמר הערך הקיים
   if (resetLock) Object.assign(row, { portal_fails: 0, portal_locked_until: null });
