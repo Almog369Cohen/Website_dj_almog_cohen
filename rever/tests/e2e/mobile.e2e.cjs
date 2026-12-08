@@ -22,11 +22,13 @@ const login = async (p) => {
   await p.goto(B + '/events/view?id=l3#portal');
   const pv = p.locator('.pv-open');
   await pv.waitFor();
-  const tab = await p.locator('.ev-tabs .tab.on').boundingBox();
-  check(tab && tab.x >= 0 && tab.x + tab.width <= 390, 'הלשונית הפעילה ("קישור ללקוח") נראית בסרגל הלשוניות');
-  await p.evaluate(() => window.scrollBy(0, 1600)); await p.waitForTimeout(400);
+  // הכרטיס בנוי מחלקים מקופלים עם שורת קיצורים דביקה (במקום לשוניות): הקיצור של החלק שנפתח נראה בשורה
+  const tab = await p.locator('.acc-jump-b[data-jump=portal]').boundingBox();
+  check(tab && tab.x >= 0 && tab.x + tab.width <= 390, 'הקיצור הפעיל ("קישור ללקוח") נראה בשורת הקיצורים');
+  await p.mouse.wheel(0, 1600); await p.waitForTimeout(400);
   const mini = await p.locator('.phone-wrap .phone').boundingBox();
-  check(mini && mini.y >= 0 && mini.y < 60 && mini.height <= 844 * 0.42 && mini.height > 200, `תצוגה מקדימה מוקטנת דביקה למעלה גם אחרי גלילה (y=${Math.round(mini?.y)}, גובה ${Math.round(mini?.height)})`);
+  const jump = await p.locator('.acc-jump').boundingBox(); // דביקה מתחת לשורת הקיצורים (שגם היא דביקה למעלה)
+  check(mini && mini.y >= jump.y + jump.height - 2 && mini.y < jump.y + jump.height + 40 && mini.height <= 844 * 0.42 && mini.height > 200, `תצוגה מקדימה מוקטנת דביקה למעלה גם אחרי גלילה (y=${Math.round(mini?.y)}, גובה ${Math.round(mini?.height)})`);
   // מתג → התצוגה מתרעננת (ה-iframe נטען מחדש)
   const before = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
   const sw = p.locator('.trow', { hasText: 'ספקים' }).first().locator('label.switch');

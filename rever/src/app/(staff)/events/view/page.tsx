@@ -1,14 +1,18 @@
 "use client";
-import { Fold } from "@/components/Fold";
-import { suggestedIds } from "@/lib/catalog";
 import { CardLive, typingText, useCardLive, useLive } from "@/lib/live";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Doc, EventPlan, Guest, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "@/lib/types";
 import { DOC_STATUS, DOC_TYPES, PORTAL_SECTIONS, SUPPLIER_CATEGORIES } from "@/lib/types";
-import { copyText, nis, relDay, shortDate, uid } from "@/lib/format";
+import { copyText, nis, relDay, shortDate, todayYmd, uid } from "@/lib/format";
+import { AccJump } from "@/components/SectionJump";
+import { Fold, useFolds } from "@/components/Fold";
+import { suggestedIds } from "@/lib/catalog";
+import { eventSummaries, lateText, nextUp } from "@/lib/cardSummary";
+import { TaskSheet } from "@/components/TaskSheet";
+import type { TeamTask } from "@/lib/types";
 import { Checklist } from "@/components/Checklist";
 import { TeamTasks } from "@/components/TeamTasks";
 import { FilesPanel } from "@/components/FilesPanel";
@@ -29,6 +33,8 @@ import type { LabelKey } from "@/lib/labels";
 import { MAX_GUESTS } from "@/lib/guests";
 
 type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "guests" | "docs" | "payments" | "portal";
+/** החלקים בכרטיס (היו לשוניות): "הכנה" פתוח כברירת מחדל */
+const EVENT_FOLDS: Record<Tab, boolean> = { timeline: false, suppliers: false, prep: true, tasks: false, guests: false, docs: false, payments: false, portal: false };
 
 export default function EventPage() {
   return (
@@ -66,16 +72,28 @@ function EventCard({ l }: { l: Lead }) {
   const live = useCardLive(l.id); // מי עוד בכרטיס, מי מקליד, ונקישה כשמישהו שמר
   useAdminModeScope(); // מצב מנהל נסגר כשיוצאים מהכרטיס
   const [date, setDate] = useState("");
-  const [tab, setTab] = useState<Tab>("timeline");
+  // חלקים מקופלים (Fold) במקום לשוניות: "הכנה" פתוח כברירת מחדל, והמכשיר זוכר מה פתחת. קישור עם # (למשל #portal) פותח את החלק וגולל אליו
+  const folds = useFolds(EVENT_FOLDS);
+  const [current, setCurrent] = useState<Tab | undefined>();
+  // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
+  const openSection = useCallback((id: Tab, smooth = true) => {
+    folds.set(id, true);
+    setCurrent(id);
+    history.replaceState(null, "", "#" + id);
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-fold="${id}"]`)?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folds.set]);
   useEffect(() => {
+    if (!folds.ready) return;
     const read = () => {
       const h = window.location.hash.slice(1) as Tab;
-      if (["timeline", "suppliers", "prep", "tasks", "guests", "docs", "payments", "portal"].includes(h)) setTab(h);
+      if (["timeline", "suppliers", "prep", "tasks", "guests", "docs", "payments", "portal"].includes(h)) openSection(h, false);
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folds.ready]);
   const v = planOf(db, l);
   const r = readiness(v);
   const days = daysUntil(l.event_date);
@@ -101,6 +119,7 @@ function EventCard({ l }: { l: Lead }) {
     { id: "portal", show: can("portal") },
   ];
 
+  const summaries = eventSummaries(db, l, v, { prices: can("prices"), today: todayYmd() });
   const typing = live.peers.filter((p) => p.at);
   // מישהו מקליד בשורה שעוד אין אצלי (הוסיף אותה הרגע): טוענים את הכרטיס
   const unknownRow = live.peers.some((p) => p.at?.startsWith("timeline:") && !v.timeline.some((t) => p.at!.startsWith("timeline:" + t.id + ":")));
@@ -163,7 +182,7 @@ function EventCard({ l }: { l: Lead }) {
           <T k="btn.client_card" />
         </Link>
         {can("portal") && (
-          <button className="btn pri" onClick={() => setTab("portal")}>
+          <button className="btn pri" onClick={() => openSection("portal")}>
             <T k="btn.client_link" />
           </button>
         )}
@@ -189,39 +208,96 @@ function EventCard({ l }: { l: Lead }) {
           </button>
         </form>
       )}
-      <div className="tabs ev-tabs" role="tablist" ref={(el) => showActiveTab(el)}>
-        {TABS.filter((t) => t.show).map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => (setTab(t.id), history.replaceState(null, "", "#" + t.id))}>
-            <T k={`tab.${t.id}` as LabelKey} />
-          </button>
+      <NextUpRow l={l} onAll={() => openSection("prep")} />
+      <AccJump current={current} items={TABS.filter((t) => t.show).map((t) => ({ id: t.id, label: <T k={`tab.${t.id}` as LabelKey} />, on: folds.isOpen(t.id) }))} onJump={(id) => openSection(id as Tab)} />
+      {folds.ready &&
+        TABS.filter((t) => t.show).map((t) => (
+          <Fold key={t.id} id={t.id} lazy title={<T k={`tab.${t.id}` as LabelKey} />} summary={summaries[t.id]} open={folds.isOpen(t.id)} onToggle={(o) => folds.set(t.id, o)}>
+            {t.id === "timeline" && <TimelineTab l={l} v={v} fresh={fresh} onChange={(x) => savePlan({ timeline: JSON.stringify(x) })} />}
+            {t.id === "suppliers" && (
+              <div className="acc-stack">
+                {/* בתוך החלק: ספקי האירוע פתוחים, הקטלוג והעלויות סגורים (נזכר לכל דפדפן) */}
+                <Fold id="ev-catalog" title="📚 קטלוג ספקים" summary={`${suggestedIds(v.plan).length} הוצעו לזוג`}>
+                  <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
+                </Fold>
+                <Fold id="ev-suppliers" title="🤝 ספקי האירוע" summary={`${v.suppliers.length} · ${v.suppliers.filter((x) => x.confirmed).length} סגורים`} defaultOpen>
+                  <EventSuppliers v={v} fresh={fresh} savePlan={savePlan} />
+                </Fold>
+                {can("prices") && (
+                  <Fold id="ev-costs" title="💸 עלויות ספקים" summary="מתוך טבלת הכספים">
+                    <SupplierCosts l={l} v={v} fresh={fresh} savePlan={savePlan} onOpenMoney={() => openSection("payments")} />
+                  </Fold>
+                )}
+              </div>
+            )}
+            {t.id === "docs" && <FilesPanel leadId={l.id} title={<T k="section.docs" />} zipName={`מסמכים - ${l.name}`} />}
+            {t.id === "guests" && <GuestsTab l={l} />}
+            {t.id === "prep" && <PrepTab l={l} v={v} days={days} savePlan={savePlan} fresh={fresh} />}
+            {t.id === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
+            {t.id === "payments" && can("prices") && <MoneyPanel l={l} />}
+            {t.id === "portal" && can("portal") && <PortalTab l={l} v={v} savePlan={savePlan} />}
+          </Fold>
         ))}
-      </div>
-
-      {tab === "timeline" && <TimelineTab l={l} v={v} fresh={fresh} onChange={(t) => savePlan({ timeline: JSON.stringify(t) })} />}
-      {tab === "suppliers" && (
-        <>
-          {/* אקורדיון: ספקי האירוע פתוחים, הקטלוג והעלויות סגורים (נזכר לכל דפדפן) */}
-          <Fold id="ev-catalog" title="📚 קטלוג ספקים" summary={`${suggestedIds(v.plan).length} הוצעו לזוג`}>
-            <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
-          </Fold>
-          <Fold id="ev-suppliers" title="🤝 ספקי האירוע" summary={`${v.suppliers.length} · ${v.suppliers.filter((x) => x.confirmed).length} סגורים`} defaultOpen>
-            <EventSuppliers v={v} fresh={fresh} savePlan={savePlan} />
-          </Fold>
-          {can("prices") && (
-            <Fold id="ev-costs" title="💸 עלויות ספקים" summary="מתוך טבלת הכספים">
-              <SupplierCosts l={l} v={v} fresh={fresh} savePlan={savePlan} onOpenMoney={() => (setTab("payments"), history.replaceState(null, "", "#payments"))} />
-            </Fold>
-          )}
-        </>
-      )}
-      {tab === "docs" && <FilesPanel leadId={l.id} title={<T k="section.docs" />} zipName={`מסמכים - ${l.name}`} />}
-      {tab === "guests" && <GuestsTab l={l} />}
-      {tab === "prep" && <PrepTab l={l} v={v} days={days} savePlan={savePlan} fresh={fresh} />}
-      {tab === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
-      {tab === "payments" && can("prices") && <MoneyPanel l={l} />}
-      {tab === "portal" && can("portal") && <PortalTab l={l} v={v} savePlan={savePlan} />}
       </AdminFrame>
     </CardLive.Provider>
+  );
+}
+
+/* ---------------- מה הלאה ---------------- */
+/** בראש הכרטיס: הפעולה הבאה (המשימה הפתוחה הכי מוקדמת של הצוות, או הפולואפ), על מי, אם באיחור, ו"✓ הושלם" במקום */
+function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
+  const { db, save } = useStore();
+  const [open, setOpen] = useState<TeamTask | null>(null);
+  const today = todayYmd();
+  const n = nextUp(db.tasks, l, today);
+  const who = (id?: string) => db.members.find((m) => m.id === id)?.name;
+  if (!n)
+    return (
+      <div className="nextup empty-next" role="status">
+        <span aria-hidden>🎉</span>
+        <div className="nx-t">
+          <b>אין פעולות פתוחות לאירוע</b>
+          <small>כל המשימות של הצוות הושלמו</small>
+        </div>
+        <button className="btn sm" onClick={onAll}>
+          + משימה
+        </button>
+      </div>
+    );
+  if (n.kind === "followup")
+    return (
+      <div className={"nextup" + (n.late ? " late" : "")} role="status">
+        <span aria-hidden>📌</span>
+        <div className="nx-t">
+          <b>הבא: {n.note || "פולואפ"}</b>
+          <small>
+            {n.late ? "⚠ באיחור · " : ""}
+            {relDay(n.at)}
+          </small>
+        </div>
+      </div>
+    );
+  const t = n.task;
+  return (
+    <div className={"nextup" + (n.late ? " late" : "")} role="status" data-next={t.id}>
+      <span aria-hidden>⏭</span>
+      <button className="nx-t" onClick={() => setOpen(t)}>
+        <b>הבא: {t.title}</b>
+        <small>
+          {n.late ? lateText(n.late) : t.due ? `עד ${relDay(t.due + "T00:00:00", false)}` : "בלי תאריך"} · {who(t.assignee) ?? "ללא אחראי"}
+          {n.more > 0 && ` · ועוד ${n.more}`}
+        </small>
+      </button>
+      <button className="btn sm nx-done" onClick={() => save("tasks", { ...t, status: "done" }, t)}>
+        ✓ הושלם
+      </button>
+      {n.more > 0 && (
+        <button className="link nx-all" onClick={onAll}>
+          לכל המשימות
+        </button>
+      )}
+      {open && <TaskSheet task={open} onClose={() => setOpen(null)} />}
+    </div>
   );
 }
 
@@ -485,15 +561,6 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
   );
 }
 
-/** טלפון: הלשוניות גוללות לרוחב; הלשונית הפעילה תמיד נראית (רק כשהסרגל עצמו על המסך, כדי לא להקפיץ את הדף) */
-function showActiveTab(el: HTMLDivElement | null) {
-  const on = el?.querySelector<HTMLElement>(".tab.on");
-  if (!el || !on || el.scrollWidth <= el.clientWidth) return;
-  const r = el.getBoundingClientRect();
-  if (r.top < 0 || r.bottom > window.innerHeight) return;
-  on.scrollIntoView({ block: "nearest", inline: "nearest" });
-}
-
 /* ---------------- קישור ללקוח ---------------- */
 function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void> }) {
   const { settings, toast, can, reload } = useStore();
@@ -520,9 +587,11 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
   // הודעה אחת: קישור + קוד, להעתקה או לשליחה בוואטסאפ (החלטת אלמוג: פשוט לזוג)
   const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם ואנשי הקשר.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
+  // התצוגה המקדימה נטענת מחדש אחרי שהשמירה הסתיימה (לא לפי ניחוש זמן): כל מתג מתעדכן מיד
   const [frame, setFrame] = useState(0);
-  const refresh = () => setTimeout(() => setFrame((x) => x + 1), 600);
-  const [pv, setPv] = useState(false); // טלפון: התצוגה המקדימה במסך מלא (במחשב היא דביקה ליד ההגדרות)
+  const refresh = () => setFrame((x) => x + 1);
+  const saveAndShow = (p: Partial<EventPlan>) => Promise.resolve(savePlan(p)).then(refresh);
+  const [pv, setPv] = useState(false); // התצוגה המקדימה במסך מלא (בטלפון: גם נגיעה בטלפון המוקטן)
 
   if (l.status !== "won") return <div className="card empty">הקישור ללקוח זמין לאירוע שנסגר.</div>;
 
@@ -611,7 +680,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
               {s.label} {s.hint && <span className="muted" style={{ fontSize: 13 }}>({s.hint})</span>}
             </span>
             <label className="switch ml">
-              <input type="checkbox" checked={sections[s.id]} onChange={(e) => (savePlan({ portal_sections: JSON.stringify({ ...sections, [s.id]: e.target.checked }) }), refresh())} />
+              <input type="checkbox" checked={sections[s.id]} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...sections, [s.id]: e.target.checked }) })} />
               <span />
             </label>
           </div>
@@ -630,7 +699,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
               <input
                 type="checkbox"
                 checked={steps.includes(c.id)}
-                onChange={(e) => (savePlan({ client_steps: JSON.stringify(e.target.checked ? [...steps, c.id] : steps.filter((x) => x !== c.id)) }), refresh())}
+                onChange={(e) => saveAndShow({ client_steps: JSON.stringify(e.target.checked ? [...steps, c.id] : steps.filter((x) => x !== c.id)) })}
               />
               <span />
             </label>
@@ -645,7 +714,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
         <div className="pv-sheet" role="dialog" aria-modal="true" aria-label="תצוגה מקדימה: כך הלקוח רואה את הדף">
           <div className="pv-bar">
             <b>👁 כך הלקוח רואה</b>
-            <button type="button" className="btn sm" onClick={() => setFrame((x) => x + 1)}>
+            <button type="button" className="btn sm" onClick={refresh}>
               ↻ רענון
             </button>
             <button type="button" className="btn sm" onClick={() => setPv(false)} aria-label="סגירת התצוגה המקדימה">
@@ -655,18 +724,18 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
           <iframe key={frame} src={url} title="תצוגה מקדימה" />
         </div>
       )}
-      {/* במחשב: דביק ליד ההגדרות. בטלפון: טלפון מוקטן דביק למעלה (תמיד על המסך בזמן העריכה) + מסך מלא */}
+      {/* תצוגה מקדימה אחת: במחשב דביקה ליד ההגדרות; בטלפון מוקטנת ודביקה למעלה (נגיעה = מסך מלא). מתעדכנת כשהשמירה מסתיימת */}
       <div className="phone-wrap">
         <div className="pv-side">
-          <div className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>תצוגה מקדימה · כך זה נראה אצל הלקוח</div>
+          <div className="muted" style={{ fontSize: 14, fontWeight: 600 }}>תצוגה מקדימה · כך זה נראה אצל הלקוח</div>
           {enabled && base && (
-            <button type="button" className="btn pri pv-open" onClick={() => (setFrame((x) => x + 1), setPv(true))}>
+            <button type="button" className="btn pri pv-open" onClick={() => setPv(true)}>
               ⤢ מסך מלא
             </button>
           )}
         </div>
         {enabled ? (
-          <div className="phone">
+          <div className="phone" onClick={() => window.matchMedia("(max-width: 900px)").matches && base && setPv(true)}>
             {/* רק אחרי שידוע הנתיב של האתר: בלי זה הרינדור הראשון טוען /e משורש הדומיין (404) */}
             {base && <iframe key={frame} src={url} title="תצוגה מקדימה" />}
           </div>
