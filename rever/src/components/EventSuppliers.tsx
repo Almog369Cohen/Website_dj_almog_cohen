@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { useAdminMode } from "./AdminMode";
 import { CommitInput } from "./ui";
 import Link from "next/link";
@@ -17,10 +18,11 @@ export const catLabel = (s: { role?: string; category?: string; name: string }) 
 /**
  * ספקי האירוע (event_plans.suppliers): איש קשר, אישר, מוצג לזוג, כרטיס ספק וחוזה לאירוע.
  * בלי עלות: העלות נמצאת בשורות הכסף (money_items) בלבד, ב"עלויות ספקים" למטה.
- * כרטיסים ולא טבלה: נקרא גם בטלפון. כל הצוות רואה ועורך.
+ * שורה קצרה לכל ספק (אייקון, שם, מחיר, תגים); לחיצה פותחת את העריכה המלאה (אקורדיון). כל הצוות רואה ועורך.
  */
 export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
-  const { db, save, toast } = useStore();
+  const { db, save, toast, can, lead } = useStore();
+  const [open, setOpen] = useState<string | null>(null);
   const setAll = (list: Supplier[]) => savePlan({ suppliers: JSON.stringify(list) });
   const set = (id: string, patch: Partial<Supplier>) => setAll(fresh().suppliers.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const confirmed = v.suppliers.filter((s) => s.confirmed).length;
@@ -36,8 +38,34 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
       {!v.suppliers.length && <div className="muted" style={{ fontSize: 14 }}>עוד אין ספקים באירוע. "נסגר" בקטלוג למעלה מוסיף ספק, או מוסיפים ידנית.</div>}
       {v.suppliers.map((s) => {
         const c = s.name?.trim() ? findInCatalog(s, db.suppliers) : undefined;
+        const icon = SUPPLIER_CATEGORIES.find((x) => x.id === s.category)?.icon ?? "🧩";
+        // מחיר בשורה: התג ללקוח, ואם אין, המחיר בשורת הכסף של הספק (רק למי שרואה מחירים)
+        const l = lead(v.plan.id);
+        const mi = can("prices") && l ? moneyItems(l).find((i) => (s.supplier_id && i.supplier_id === s.supplier_id) || (!!s.name && i.supplier === s.name)) : undefined;
+        const price = s.client_price || (mi?.price ? nis(Number(mi.price)) : "");
+        const isOpen = open === s.id;
         return (
-          <div key={s.id} className="evs-card">
+          <div key={s.id} className={"evs-row" + (isOpen ? " open" : "")}>
+            <button type="button" className="evs-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.id)}>
+              <span className="evs-ic" aria-hidden>
+                {icon}
+              </span>
+              <span className="evs-nm">
+                <b>{s.name || "ספק חדש"}</b>
+                <small className="muted">{catLabel({ ...s, name: "" }) || ""}</small>
+              </span>
+              {price && <span className="evs-pr">{price}</span>}
+              <span className="evs-chips">
+                <span className={"tag " + (s.confirmed ? "t-green" : "t-gray")}>{s.confirmed ? "✓ אישר" : "ממתין"}</span>
+                {s.show_client && <span className="tag t-gold">👁 הזוג רואה</span>}
+                {s.contract_url && <span className="tag t-gray">📄 חוזה</span>}
+              </span>
+              <span className="evs-chev" aria-hidden>
+                {isOpen ? "▴" : "▾"}
+              </span>
+            </button>
+            {isOpen && (
+          <div className="evs-card">
             <div className="evs-top">
               <select
                 className="cell evs-cat"
@@ -129,9 +157,19 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
               </a>
             )}
           </div>
+            )}
+          </div>
         );
       })}
-      <button className="link" style={{ marginTop: 8 }} onClick={() => setAll([...fresh().suppliers, { id: uid(), role: "", name: "", confirmed: false, show_client: false }])}>
+      <button
+        className="link"
+        style={{ marginTop: 8 }}
+        onClick={() => {
+          const id = uid();
+          setAll([...fresh().suppliers, { id, role: "", name: "", confirmed: false, show_client: false }]);
+          setOpen(id); // ספק חדש: נפתח ישר לעריכה
+        }}
+      >
         + ספק ידני
       </button>
     </div>
