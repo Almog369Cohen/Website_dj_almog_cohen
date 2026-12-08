@@ -4,7 +4,7 @@ import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from
 import { sameValue } from "./merge";
 import { applyOp, diffOps, type Op, type Row } from "../../supabase/functions/rever-api/patchOps";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { Activity, ActivityKind, DB, EventPlan, Lead, LeadStatus, Member, Perm, Settings, Table } from "./types";
+import type { Activity, ActivityKind, DB, EventPlan, Lead, LeadStatus, Member, Perm, Settings, Table, TaskView } from "./types";
 import { useAuth } from "./auth";
 import { memberCan, statusLabel, TABLES } from "./types";
 import { deletedOf, errorCode, makeRepo, partialOf, type CardLoad, type Repo } from "./repo";
@@ -41,6 +41,8 @@ interface Store {
   /** "אולי כפול" (undefined = לא זמין בשרת הזה). שגיאה עוברת למסך */
   leadDup?: (op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) => Promise<void>;
   recatCal?: (from: string, to: string) => Promise<{ moved: number }>;
+  /** "משימות שוטפות": התצוגה שלי (נשמרת אצלי בשרת, עוברת בין מכשירים). "" = ברירת המחדל של הצוות */
+  setMyTaskView(v: TaskView | ""): Promise<void>;
   log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
   setStatus(lead: Lead, status: LeadStatus): Promise<void>;
   updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
@@ -550,6 +552,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [load],
   );
   const can = useCallback((perm: Perm) => memberCan(me, perm), [me]);
+  const setMyTaskView = useCallback(
+    async (v: TaskView | "") => {
+      if (!staffId) return;
+      const put = (d: DB): DB => ({ ...d, members: d.members.map((m) => (m.id === staffId ? { ...m, task_view: v || undefined } : m)) });
+      dbRef.current = put(dbRef.current);
+      setDb(put); // מיד על המסך
+      if (!repoRef.current?.setPrefs) return;
+      // כמו שמירה: רענון ברקע לא מחזיר את הערך הישן לפני שהשמירה הגיעה לשרת
+      pending.current++;
+      writeSeq.current++;
+      try {
+        const w = repoRef.current.setPrefs(staffId, { task_view: v }).finally(() => pending.current--);
+        writes.current = Promise.allSettled([writes.current, w]);
+        await w;
+      } catch (e) {
+        toast("התצוגה לא נשמרה: " + (e instanceof Error ? e.message : e));
+      }
+    },
+    [staffId, toast],
+  );
 
   const log = useCallback(
     (lead_id: string, kind: ActivityKind, text: string) =>
@@ -593,6 +615,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       saveGuests,
       leadDup: repoRef.current?.leadDup ? leadDupFn : undefined,
       recatCal: repoRef.current?.recatCal ? recatFn : undefined,
+      setMyTaskView,
       log,
       setStatus,
       updateLead,
@@ -641,7 +664,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, recatFn, log, setStatus, updateLead, toast, toastMsg, me, can, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, recatFn, log, setStatus, updateLead, toast, toastMsg, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

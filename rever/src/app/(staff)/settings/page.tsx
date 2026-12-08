@@ -9,6 +9,7 @@ import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
 import { LeadStatusesSettings } from "@/components/LeadSheet";
 import { TaskTemplateSettings } from "@/components/TaskTemplate";
+import { TaskViewSettings } from "@/components/TaskBoard";
 import { AiKeysSettings } from "@/components/AiKeys";
 import { LogoutAll } from "@/components/LogoutAll";
 import { GcalSettings } from "@/components/Gcal";
@@ -40,6 +41,7 @@ export default function SettingsPage() {
       {me?.role === "admin" && <LeadStatusesSettings />}
       {me?.role === "admin" && <TaskTemplateSettings />}
       {me?.role === "admin" && <SupplierLayoutDefault />}
+      {me?.role === "admin" && <TaskViewSettings />}
       {/* חיבור ChatGPT מוסתר עד שאלמוג יחבר את רבר (הקוד נשאר: AiKeys.tsx). להחזרה: NEXT_PUBLIC_REVER_AI=1 */}
       {process.env.NEXT_PUBLIC_REVER_AI === "1" && <AiKeysSettings />}
       <GcalSettings />
