@@ -32,6 +32,8 @@ export interface Repo {
   saveGuests(leadId: string, input: { upserts: unknown[]; deletes: string[] }, by: string): Promise<unknown>;
   /** "אולי כפול": לאחד (אותה חתונה) / חתונות שונות. בשרת (Code.gs) ובמצב מקומי; לא בשרת Next */
   leadDup?(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }): Promise<void>;
+  /** כל פריטי היומן בקטגוריה from עוברים ל-to (מחיקת קטגוריה). בשרת: מנהל בלבד, גם פריטים מגוגל */
+  recatCal?(from: string, to: string): Promise<{ moved: number }>;
   /** סל מחזור (מנהלים, רק בשרת): לידים שנמחקו / אוחדו, 30 יום */
   recycle?: {
     list(): Promise<{ items: RecycleItem[]; days: number }>;
@@ -152,6 +154,13 @@ class LocalRepo implements Repo {
     db.guests = all.filter((g) => !r.deletes.includes(g.id));
     this.write(db);
     return { ok: true };
+  }
+  async recatCal(from: string, to: string) {
+    const db = this.read();
+    let moved = 0;
+    for (const c of db.calendar_items) if (c.cat === from) (c.cat = to, moved++);
+    this.write(db);
+    return { moved };
   }
   async leadDup(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }) {
     const db = this.read();
@@ -447,6 +456,9 @@ class SheetsRepo implements Repo {
     restore: async (id: string) => void (await sheetsCall("lead_restore", { id })),
     purge: async (id: string) => void (await sheetsCall("lead_purge", { id })),
   };
+  async recatCal(from: string, to: string) {
+    return sheetsCall<{ moved: number }>("cal_recat", { from, to });
+  }
   async leadDup(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) {
     if (op === "merge") await sheetsCall("lead_merge", { keep: input.keep, other: input.other, role: input.role });
     else await sheetsCall("lead_dup_dismiss", { a: input.keep, b: input.other });

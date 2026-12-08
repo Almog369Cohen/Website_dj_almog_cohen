@@ -322,8 +322,15 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
         <ul className="muted" style={{ fontSize: 13, margin: "4px 0 6px", paddingInlineStart: 18 }}>
           {st.held_detail.map((h) => (
             <li key={h.cal + h.reason}>
-              {h.n} מחיקות ממתינות מיומן &quot;{h.name}&quot;
-              {h.reason === "unmapped" ? " (היומן כבר לא ממופה בהגדרות: כל מה שנמשך ממנו ייצא מהמערכת)" : " (לא נמצאו בגוגל)"}
+              {h.reason === "unmapped" ? (
+                <>
+                  היומן &quot;{h.name}&quot; הוסר מהמיפוי: {h.n} פגישות יוסרו מהמערכת – לאשר? (אם זו טעות: מחברים אותו שוב לקטגוריה למטה)
+                </>
+              ) : (
+                <>
+                  {h.n} מחיקות ממתינות מיומן &quot;{h.name}&quot; (לא נמצאו בגוגל)
+                </>
+              )}
             </li>
           ))}
         </ul>

@@ -95,7 +95,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const r = await sync();
     assert.equal(r.held.local, 300);
     assert.deepEqual(r.held.by_cal.map((b: R) => [b.cal, b.n, b.reason, b.sample.length]), [[NEWC, 300, "unmapped", 5]]);
-    assert.ok(!JSON.stringify(r.held).includes("פגישה"), "בלי כותרות");
+    assert.ok(!/פגישה \d/.test(JSON.stringify(r.held)), "בלי כותרות של פריטים (שם היומן מותר)");
     const st = await gpost({ action: "gcal_status", token: gal });
     assert.deepEqual(st.held_detail.map((h: R) => [h.cal, h.n, h.reason]), [[NEWC, 300, "unmapped"]]);
     assert.equal(await items(), first, "שום דבר לא נמחק");
@@ -103,6 +103,37 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.ok((await gpost({ action: "gcal_map_save", token: gal, mapping: { ...mapping, [NEWC]: "new_client" } })).ok);
     zero(await sync(), "אחרי תיקון המיפוי");
     assert.equal((await gpost({ action: "gcal_status", token: gal })).held_detail.length, 0);
+  });
+
+  await ok("יומן עם מעט פריטים שהוסר מהמיפוי: גם 3 מחיקות נעצרות (לא רק מעל התקרה), עם 'היומן X הוסר מהמיפוי: N פגישות יוסרו מהמערכת – לאשר?'; אישור מבצע", async () => {
+    for (let i = 0; i < 3; i++) G.human.create(PROD, { summary: "אירוע זוג " + i, start: { date: day(10 + i) }, end: { date: day(11 + i) } });
+    await sync();
+    const before = await items();
+    const cats = JSON.parse((await q("select calendar_cats from settings"))[0].calendar_cats) as R[];
+    const mapping = Object.fromEntries(cats.filter((c) => c.gcal_calendar_id && c.gcal_calendar_id !== PROD).map((c) => [c.gcal_calendar_id, c.id]));
+    assert.ok((await gpost({ action: "gcal_map_save", token: gal, mapping })).ok);
+    const r = await sync();
+    assert.deepEqual([r.held.local, r.pulled.deleted], [3, 0]);
+    assert.equal(r.held.by_cal[0].name, "רבר הפקה");
+    const st = await gpost({ action: "gcal_status", token: gal });
+    assert.match(st.error, /היומן "רבר הפקה" הוסר מהמיפוי: 3 פגישות יוסרו מהמערכת – לאשר\?/);
+    assert.equal(await items(), before);
+    const ok2 = await sync({ allowDeletes: true });
+    assert.equal(ok2.pulled.deleted, 3);
+    assert.equal(await items(), before - 3);
+  });
+
+  await ok("הסרת קטגוריה עם פריטים (cal_recat): הפריטים עוברים לקטגוריה אחרת, גם פריטי ⓖ בקריאה בלבד; רק מנהל", async () => {
+    assert.ok((await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } })).ok);
+    assert.ok((await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" })).ok);
+    const arad = (await post({ action: "login", staff_id: "arad", pin: "333333" })).token as string;
+    const n0 = Number((await q("select count(*)::int c from calendar_items where cat = 'existing_client'"))[0].c);
+    assert.ok(n0 > 0);
+    assert.match((await post({ action: "cal_recat", token: arad, from: "existing_client", to: "meeting" })).error, /רק מנהלים/);
+    const r = await post({ action: "cal_recat", token: gal, from: "existing_client", to: "meeting" });
+    assert.equal(r.moved, n0, JSON.stringify(r));
+    assert.equal(Number((await q("select count(*)::int c from calendar_items where cat = 'existing_client'"))[0].c), 0);
+    assert.match((await post({ action: "cal_recat", token: gal, from: "x y", to: "meeting" })).error, /לא תקינה/);
   });
 
   void PROD;

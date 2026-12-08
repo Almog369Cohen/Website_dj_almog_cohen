@@ -174,6 +174,7 @@ function handle_(req) {
   if (a === "portal_preview") { var pv = portalPreview_(req.portal_token); if (!can_(me, "prices")) { delete pv.view.payments; pv.view.sections.payments = false; } return pv; } // תצוגה מקדימה: רק עובד מחובר
   if (a === "guests_save") return staffGuestsSave_(me, req);
   if (a === "tasks_save") return withLock_(function () { if (leadGone_(req.id)) throw err_("הליד נמחק", "gone"); return saveTasks_(findRow_("event_plans", req.id) || { id: req.id }, req, false); });
+  if (a === "cal_recat") return withLock_(function () { return calRecat_(me, String(req.from || ""), String(req.to || "")); });
   if (a === "lead_dup_dismiss") return withLock_(function () { return dupDismiss_(me, String(req.a || ""), String(req.b || "")); });
   if (a === "lead_merge") return withLock_(function () { return mergeLeads_(me, String(req.keep || ""), String(req.other || ""), req.role); });
   if (a === "recycle_list") return withLock_(function () { return recycleList_(me); });
@@ -824,6 +825,18 @@ function mergeLeadRows_(keep, other, role, newId) {
   if (ok.indexOf("=" + other.id) < 0) ok.push("=" + other.id); // "=" = אוחד לכאן (ייבוא חוזר ממלא את הכרטיס הזה, לא יוצר את השני מחדש)
   out.dup_ok = ok.length ? JSON.stringify(ok) : "";
   return out;
+}
+/** מחיקת קטגוריה ביומן: כל הפריטים שלה עוברים לקטגוריה אחרת (גם פריטים מגוגל: הקטגוריה היא שלנו, לא של גוגל). מנהל בלבד */
+function calRecat_(me, from, to) {
+  if (me.role !== "admin") throw err_("רק מנהלים");
+  if (!/^[\w-]{1,40}$/.test(from) || !/^[\w-]{1,40}$/.test(to) || from === to) throw err_("קטגוריה לא תקינה");
+  var moved = 0;
+  readTable_("calendar_items").forEach(function (r) {
+    if (r.cat !== from) return;
+    writeRow_("calendar_items", { id: r.id, cat: to, row_rev: (Number(r.row_rev) || 0) + 1 });
+    moved++;
+  });
+  return { ok: true, moved: moved };
 }
 function dupDismiss_(me, aId, bId) {
   var a = findRow_("leads", aId), b = findRow_("leads", bId);

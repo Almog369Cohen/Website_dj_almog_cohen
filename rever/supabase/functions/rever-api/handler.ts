@@ -22,7 +22,7 @@ export const UPLOADS_PER_MIN = 20;
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
 /** פעולות שמירה של עובד (לנקישה בערוץ המשרד) */
-const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list"];
+const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "cal_recat", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list"];
 /** מה ששייך לליד (חוץ ממוזמנים והיסטוריה) ועובר איתו באיחוד / נמחק איתו */
 const MERGE_KIDS = ["calendar_items", "payments", "expenses", "docs", "files", "tasks"];
 
@@ -227,6 +227,9 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         const upIds = uniq(((p?.upserts ?? []) as Row[]).map((g) => g?.id));
         return { preload: ["members", "tombstones"], partial: scope(lead, { guests: upIds }) };
       }
+      case "cal_recat":
+        // רק הפריטים של הקטגוריה שנמחקת
+        return { preload: ["members"], partial: { calendar_items: () => selectWhere("calendar_items", (q) => q.eq("cat", String(p?.from ?? ""))) } };
       case "tasks_save":
         return { preload: ["members", "event_plans"], partial: scope(uniq([p?.id])) };
       case "lead_merge":

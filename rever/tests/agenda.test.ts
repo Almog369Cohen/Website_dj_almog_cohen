@@ -1,6 +1,6 @@
 // יומן: קטגוריות צבע, תצוגות יום/שבוע/חודש, ופריסת פריטים חופפים
 import assert from "node:assert/strict";
-import { BUILTIN_CATS, MAX_CATS, MAX_LANES, agendaItems, isManualWedding, calendarCats, catOf, dayKeyOf, daysInRange, endOf, groupByDay, layoutDay, layoutLanes, sanitizeCats, stepCursor, viewDays, weekStart } from "../src/lib/agenda";
+import { BUILTIN_CATS, MAX_CATS, MAX_LANES, planCatDelete, agendaItems, isManualWedding, calendarCats, catOf, dayKeyOf, daysInRange, endOf, groupByDay, layoutDay, layoutLanes, sanitizeCats, stepCursor, viewDays, weekStart } from "../src/lib/agenda";
 import type { DB } from "../src/lib/types";
 
 let n = 0;
@@ -10,15 +10,15 @@ const at = (s: string) => new Date(s).toISOString(); // זמן מקומי
 
 ok("קטגוריות: שלוש קבועות תמיד קיימות; שם וצבע ניתנים לשינוי; ערכים לא תקינים נזרקים", () => {
   // עוד לא נשמרו קטגוריות: הקבועות + ארבע הקטגוריות של רבר (כמו בגוגל), בלי לחתוך את השם הארוך
-  const defaults = [...BUILTIN_CATS.map((b) => b.id), "new_client", "supplier_client", "existing_client", "tasks"];
+  const defaults = [...BUILTIN_CATS.map((b) => b.id), "new_client", "supplier_client", "existing_client"]; // "משימות" קבועה (ב-BUILTIN_CATS)
   assert.deepEqual(calendarCats({}).map((c) => c.id), defaults);
   assert.deepEqual(calendarCats({ calendar_cats: "{bad" }).map((c) => c.id), defaults);
   assert.equal(calendarCats({}).find((c) => c.id === "existing_client")!.label, "סבב אולמות\\פגישת לקוח");
   // יומן Google של קטגוריה (סנכרון) נשמר; ברירת מחדל לפגישות רק עם יומן
-  const g = calendarCats({ calendar_cats: JSON.stringify([{ id: "k9", label: "x", color: "red", gcal_calendar_id: "cal-9", gcal_calendar_name: "יומן", gcal_default: true }, { id: "k8", label: "y", color: "red", gcal_default: true }]) }).slice(3);
+  const g = calendarCats({ calendar_cats: JSON.stringify([{ id: "k9", label: "x", color: "red", gcal_calendar_id: "cal-9", gcal_calendar_name: "יומן", gcal_default: true }, { id: "k8", label: "y", color: "red", gcal_default: true }]) }).slice(BUILTIN_CATS.length);
   assert.deepEqual(g.map((c) => [c.gcal_calendar_id, c.gcal_default]), [["cal-9", true], [undefined, undefined]]);
   const c = sanitizeCats([{ id: "meeting", label: "פגישת מכירה", color: "blue" }, { id: "k1", label: " חזרות ", color: "teal" }, { id: "k2", label: "", color: "red" }, { id: "k3", label: "x", color: "#ff0000" }, { id: "k1", label: "כפול", color: "red" }, "junk"]);
-  assert.deepEqual(c.map((x) => [x.id, x.label, x.color]), [["event", "אירוע", "green"], ["meeting", "פגישת מכירה", "blue"], ["followup", "פולואפ", "orange"], ["k1", "חזרות", "teal"], ["k3", "x", "gray"]]);
+  assert.deepEqual(c.map((x) => [x.id, x.label, x.color]), [["event", "אירוע", "green"], ["meeting", "פגישת מכירה", "blue"], ["followup", "פולואפ", "orange"], ["tasks", "משימות", "teal"], ["k1", "חזרות", "teal"], ["k3", "x", "gray"]]);
   const many = sanitizeCats(Array.from({ length: 30 }, (_, i) => ({ id: "k" + i, label: "c" + i, color: "red" })));
   assert.equal(many.length, MAX_CATS);
 });
@@ -191,6 +191,29 @@ ok("קיבוץ לפי יום: מפתח מקומי, כל-היום קודם ואז
   const t1 = Date.now() - t0;
   assert.equal([...bi.values()].reduce((n, l) => n + l.length, 0), 20000);
   assert.ok(t1 < 1500, `קיבוץ של 20,000 לקח ${t1}ms`);
+});
+
+ok("קטגוריות: 'משימות' ו'אירוע' קבועות (נשארות גם אם נמחקו מההגדרות, אפשר לשנות שם וצבע); מחיקה מעבירה חיבור ליומן Google ופריטים", () => {
+  // ההגדרות בייצור: tasks ו-new_client נמחקו, followup שונה שם
+  const prod = calendarCats({ calendar_cats: JSON.stringify([{ id: "event", label: "אירוע", color: "green", gcal_calendar_id: "prod" }, { id: "meeting", label: "פגישה עם לקוח חדש", color: "violet" }, { id: "followup", label: "פולואפ\\משימה", color: "orange" }, { id: "k1", label: "פגישה שבוטלה", color: "red" }]) });
+  assert.deepEqual(prod.map((c) => c.id), ["event", "meeting", "followup", "tasks", "k1"]);
+  assert.equal(prod.find((c) => c.id === "tasks")!.label, "משימות");
+  assert.equal(prod.find((c) => c.id === "event")!.gcal_calendar_id, "prod", "שם / צבע / מחיקה של אחרות לא נוגעים בחיבור");
+  const list = sanitizeCats([{ id: "new_client", label: "לקוח חדש", color: "violet", gcal_calendar_id: "newc", gcal_calendar_name: "פגישה עם לקוח חדש", gcal_default: true }, { id: "k2", label: "אחרת", color: "red" }]);
+  // קבועה לא נמחקת
+  assert.equal(planCatDelete(list, "tasks", "meeting").recat, null);
+  assert.equal(planCatDelete(list, "event", "meeting").list.length, list.length);
+  // מחוברת: "להעביר את החיבור" ל-meeting = meeting מקבלת את היומן (וגם ברירת המחדל), והפריטים עוברים אליה
+  const mv = planCatDelete(list, "new_client", "meeting", "move");
+  assert.deepEqual(mv.recat, { from: "new_client", to: "meeting" });
+  const m = mv.list.find((c) => c.id === "meeting")!;
+  assert.deepEqual([m.gcal_calendar_id, m.gcal_calendar_name, m.gcal_default, mv.list.some((c) => c.id === "new_client")], ["newc", "פגישה עם לקוח חדש", true, false]);
+  // "להפסיק לסנכרן": אף קטגוריה לא מחוברת ליומן, הפריטים עוברים לקטגוריה שנבחרה
+  const st = planCatDelete(list, "new_client", "k2", "stop");
+  assert.deepEqual([st.list.some((c) => c.gcal_calendar_id === "newc"), st.recat], [false, { from: "new_client", to: "k2" }]);
+  // יעד שכבר מחובר ליומן אחר לא מקבל חיבור שני
+  const two = sanitizeCats([{ id: "a1", label: "א", color: "red", gcal_calendar_id: "c1" }, { id: "a2", label: "ב", color: "red", gcal_calendar_id: "c2" }]);
+  assert.equal(planCatDelete(two, "a1", "a2", "move").list.find((c) => c.id === "a2")!.gcal_calendar_id, "c2");
 });
 
 console.log(`כל ${n} בדיקות היומן עברו`);

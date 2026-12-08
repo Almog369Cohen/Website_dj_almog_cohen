@@ -36,7 +36,7 @@ export const DEFAULT_EXTRA_CATS = [
   { id: "new_client", label: "פגישה עם לקוח חדש", color: "violet" },
   { id: "supplier_client", label: "פגישת לקוח & ספק", color: "blue" },
   { id: "existing_client", label: "סבב אולמות\\פגישת לקוח", color: "gold" },
-  { id: "tasks", label: "משימות", color: "teal" },
+  { id: "tasks", label: "משימות", color: "teal" }, // גם קבועה ב-BUILTIN_CATS (src/lib/agenda.ts): לא נמחקת
 ];
 
 /** ברירת המחדל אחרי החיבור: ארבעת היומנים של רבר לפי השם. יומנים אחרים (אישיים, ימי הולדת) = לא לסנכרן */

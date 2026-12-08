@@ -373,7 +373,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       skipped: [] as string[],
       trigger,
       dry: false,
-      held: { local: 0, google: 0, creates: 0, by_cal: [] as { cal: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[] },
+      held: { local: 0, google: 0, creates: 0, by_cal: [] as { cal: string; name: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[] },
       mode: "full" as "full" | "changes",
       relinked: 0,
       guard: [] as string[],
@@ -424,12 +424,6 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         else stats.skipped.push(c);
       }
       const calOfPath = (path: string) => decodeURIComponent(path.split("/")[2] ?? "");
-      let catIds = new Set<string>();
-      try {
-        catIds = new Set((JSON.parse(String(settings.calendar_cats || "[]")) as Row[]).map((c) => String(c.id)));
-      } catch {
-        /* ריק */
-      }
       const wedCal = cm.calOfCat("event");
       /**
        * ביומן "רבר הפקה" (היומן של "אירוע") יש גם משימות ושיחות: רק כותרת "אירוע …" היא יום חתונה.
@@ -438,7 +432,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       const catFor = (cal: string, title: unknown) => {
         const base = cm.catOfCal(cal)!;
         if (base !== "event" || isEventTitle(title)) return base;
-        return catIds.has("tasks") ? "tasks" : base;
+        return TASKS_CAT; // "משימות" קבועה (BUILTIN_CATS): קיימת גם אם נמחקה בטעות מההגדרות
       };
       const kindFor = (cal: string, title: unknown) => (cal === wedCal && isEventTitle(title) ? "event" : "meeting");
       /** יום חתונה שנרשם ידנית ב"רבר הפקה": המערכת לא דורסת אותו (לא כותבת אליו, וגוגל תמיד קובע) */
@@ -686,14 +680,16 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       }
 
       // מחיקות במערכת: יותר מדי בבת אחת = לא מוחקים אף אחת (ולא מתקדמים ב-syncToken, כדי שאישור יבצע אותן)
-      const holdLocal = localDel.length > MAX_DELETES && !o.allowDeletes;
+      // יומן שהוסר מהמיפוי (אולי בטעות: קטגוריה שנמחקה / שמירה חלקית): לא מוחקים בלי אישור מפורש, גם אם אלה מעט פריטים
+      const unmappedN = localDel.filter((d) => d.reason === "unmapped").length;
+      const holdLocal = (localDel.length > MAX_DELETES || unmappedN > 0) && !o.allowDeletes;
       if (holdLocal) {
         stats.held.local = localDel.length;
         // אבחון: כמה מכל יומן ולמה, ודוגמה של עד 5 מזהים (בלי כותרות)
-        const by = new Map<string, { cal: string; n: number; reason: "gone" | "unmapped"; sample: string[] }>();
+        const by = new Map<string, { cal: string; name: string; n: number; reason: "gone" | "unmapped"; sample: string[] }>();
         for (const d of localDel) {
           const k = `${d.cal ?? ""}|${d.reason ?? "gone"}`;
-          const b = by.get(k) ?? { cal: d.cal ?? "", n: 0, reason: d.reason ?? "gone", sample: [] };
+          const b = by.get(k) ?? { cal: d.cal ?? "", name: accountCals.find((c) => c.id === d.cal)?.summary.slice(0, 100) ?? "", n: 0, reason: d.reason ?? "gone", sample: [] };
           b.n++;
           if (b.sample.length < 5) b.sample.push(d.id);
           by.set(k, b);
@@ -846,9 +842,13 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         await setConfig({ gcal_last_dry: JSON.stringify({ at: now().toISOString(), ...stats, conflicts: stats.conflicts.slice(0, 10) }) });
         return { ok: true, ...stats };
       }
+      const unmappedHeld = stats.held.by_cal.filter((b) => b.reason === "unmapped");
+      const calName = (id: string) => accountCals.find((c) => c.id === id)?.summary || id;
       const err = stats.skipped.length
         ? "יומן שנבחר לסנכרון לא נמצא בחשבון (נמחק או שהשיתוף הוסר). בחרו מחדש בהגדרות"
-        : held
+        : unmappedHeld.length
+          ? unmappedHeld.map((b) => `היומן "${calName(b.cal)}" הוסר מהמיפוי: ${b.n} פגישות יוסרו מהמערכת – לאשר?`).join(" · ") + " (אם זו טעות: מחברים אותו שוב לקטגוריה בהגדרות → חיבור יומן Google)"
+          : held
           ? stats.held.creates
             ? `חשד לכפילות: הסנכרון עצר ${stats.held.creates} יצירות ביומן Google (יותר מ-${MAX_CREATES} בבת אחת). בסנכרון הראשון זה צפוי: בדקו ב"בדיקה בלי לשנות" ואשרו בהגדרות`
             : `הסנכרון עצר ${held} מחיקות (יותר מ-${MAX_DELETES} בבת אחת). בדקו שזה מכוון ואשרו בהגדרות`
@@ -963,7 +963,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       }
     }
     const held_detail = Number(cfg.gcal_held)
-      ? byCal.map((b) => ({ cal: String(b.cal), name: names[String(b.cal)] || String(b.cal), n: Number(b.n) || 0, reason: b.reason === "unmapped" ? "unmapped" : "gone", sample: ((b.sample as unknown[]) ?? []).map(String).slice(0, 5) }))
+      ? byCal.map((b) => ({ cal: String(b.cal), name: names[String(b.cal)] || String(b.name || "") || String(b.cal), n: Number(b.n) || 0, reason: b.reason === "unmapped" ? "unmapped" : "gone", sample: ((b.sample as unknown[]) ?? []).map(String).slice(0, 5) }))
       : [];
     return {
       held_detail,

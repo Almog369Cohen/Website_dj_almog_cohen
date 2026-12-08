@@ -45,10 +45,12 @@ export const BUILTIN_CATS: CalendarCat[] = [
   { id: "event", label: "אירוע", color: "green" },
   { id: "meeting", label: "פגישה", color: "violet" },
   { id: "followup", label: "פולואפ", color: "orange" },
+  // משימות: קבועה (אפשר לשנות שם וצבע, לא למחוק). הסנכרון עם גוגל וההגדרות סומכים עליה (TASKS_CAT)
+  { id: "tasks", label: "משימות", color: "teal" },
 ];
 export const MAX_CATS = 12;
 
-/** הקטגוריות מההגדרות: הקבועות תמיד קיימות (אפשר לשנות להן שם וצבע), ועוד עד 9 של העסק */
+/** הקטגוריות מההגדרות: הקבועות תמיד קיימות (אפשר לשנות להן שם וצבע), ועוד עד 8 של העסק */
 export function calendarCats(settings?: Pick<Settings, "calendar_cats">): CalendarCat[] {
   let raw: unknown = [];
   try {
@@ -75,6 +77,22 @@ export function sanitizeCats(raw: unknown): CalendarCat[] {
     if (x && !seen.has(x.id) && extra.length < MAX_CATS - builtins.length) (seen.add(x.id), extra.push(x));
   }
   return [...builtins, ...extra];
+}
+/**
+ * מחיקת קטגוריה (העורך ביומן). קבועה = לא נמחקת. מחוברת ליומן Google:
+ * "move" = החיבור (יומן, שם, ברירת מחדל) עובר לקטגוריה to; "stop" = הסנכרון של היומן נעצר (הסנכרון יבקש אישור להסיר את מה שהגיע ממנו).
+ * הפריטים של הקטגוריה עוברים ל-to (בשרת: cal_recat). מחזיר את הרשימה החדשה
+ */
+export function planCatDelete(list: CalendarCat[], id: string, to: string, link: "move" | "stop" = "move"): { list: CalendarCat[]; recat: { from: string; to: string } | null } {
+  const c = list.find((x) => x.id === id);
+  if (!c || BUILTIN_CATS.some((b) => b.id === id) || !list.some((x) => x.id === to) || to === id) return { list, recat: null };
+  let out = list.filter((x) => x.id !== id);
+  if (c.gcal_calendar_id && link === "move") {
+    const dest = out.find((x) => x.id === to);
+    if (dest && !dest.gcal_calendar_id)
+      out = out.map((x) => (x.id === to ? { ...x, gcal_calendar_id: c.gcal_calendar_id, gcal_calendar_name: c.gcal_calendar_name, ...(c.gcal_default ? { gcal_default: true } : {}) } : x));
+  }
+  return { list: out, recat: { from: id, to } };
 }
 /** הקטגוריה של פריט. נמחקה? חוזר לקטגוריה של הסוג שלו */
 export const catOf = (cats: CalendarCat[], id: string, kind: string = "meeting") => cats.find((c) => c.id === id) ?? cats.find((c) => c.id === kind) ?? cats[1];
