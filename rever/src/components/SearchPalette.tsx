@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import type { CalendarItem, TeamTask } from "@/lib/types";
 import { globalSearch, type SearchHit } from "@/lib/globalSearch";
 import { TaskSheet } from "./TaskSheet";
+import { Layer } from "./ui";
 
 /**
  * חיפוש בכל המערכת: ⌘K / Ctrl+K במחשב, 🔍 בראש המסך בטלפון. מהנתונים שכבר בזיכרון (מהיר, בלי שרת).
@@ -42,6 +43,7 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
   if (sheet) return <TaskSheet task={sheet.task} item={sheet.item} onClose={onClose} />;
   let i = -1;
   return (
+    <Layer onClose={onClose}>
     <div className="overlay sp-back" onClick={onClose}>
       <div className="sp" role="dialog" aria-modal="true" aria-label="חיפוש בכל המערכת" onClick={(e) => e.stopPropagation()}>
         <div className="sp-in">
@@ -67,12 +69,12 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
             Esc
           </button>
         </div>
-        <div className="sp-list" id="sp-list" role="listbox" ref={list}>
+        <div className="sp-list" id="sp-list" role={flat.length ? "listbox" : undefined} aria-label="תוצאות החיפוש" ref={list}>
           {!q.trim() && <div className="sp-empty">מקלידים שם, טלפון, מייל, ספק או משימה. ⌘K / Ctrl+K פותח את החיפוש מכל מסך.</div>}
           {q.trim() && !flat.length && <div className="sp-empty">לא נמצא כלום עבור &quot;{q}&quot;. אפשר לנסות חלק מהשם או מהטלפון.</div>}
           {groups.map((g) => (
-            <div key={g.type} className="sp-g">
-              <div className="sp-gh">
+            <div key={g.type} className="sp-g" role="group" aria-labelledby={`sp-g-${g.type}`}>
+              <div className="sp-gh" id={`sp-g-${g.type}`}>
                 {g.label} <small>{g.total > g.hits.length ? `${g.hits.length} מתוך ${g.total}` : g.total}</small>
               </div>
               {g.hits.map((h) => {
@@ -93,5 +95,6 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
         </div>
       </div>
     </div>
+    </Layer>
   );
 }

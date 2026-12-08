@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { Modal } from "./ui";
+import { Modal, FieldLabel } from "./ui";
 import { instagramHandle, instagramUrl } from "@/lib/catalog";
 import { SUPPLIER_CATEGORIES, type CatalogSupplier } from "@/lib/types";
 
@@ -37,11 +37,11 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
       >
         <div className="form">
           <div className="f">
-            <label>שם *</label>
+            <FieldLabel>שם *</FieldLabel>
             <input required maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </div>
           <div className="f">
-            <label>קטגוריה *</label>
+            <FieldLabel>קטגוריה *</FieldLabel>
             <select required value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>
               <option value="" disabled>
                 — לבחור קטגוריה
@@ -54,7 +54,7 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
             </select>
           </div>
           <div className="f">
-            <label>אינסטגרם (מוצג לזוג)</label>
+            <FieldLabel>אינסטגרם (מוצג לזוג)</FieldLabel>
             <input dir="ltr" placeholder="@name או קישור" value={f.instagram ?? ""} onChange={(e) => setF({ ...f, instagram: e.target.value })} />
             {f.instagram && !ig && <small style={{ color: "var(--red)" }}>לא נראה כמו שם משתמש באינסטגרם</small>}
             {ig && (
@@ -64,28 +64,28 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
             )}
           </div>
           <div className="f">
-            <label>טלפון (פנימי)</label>
+            <FieldLabel>טלפון (פנימי)</FieldLabel>
             <input dir="ltr" inputMode="tel" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} />
           </div>
           <div className="f full">
-            <label>מה השירות כולל (מוצג לזוג; אפשר לשנות לכל אירוע)</label>
+            <FieldLabel>מה השירות כולל (מוצג לזוג; אפשר לשנות לכל אירוע)</FieldLabel>
             <textarea rows={2} maxLength={300} placeholder="למשל: 6 שעות צילום, אלבום, מגנטים" value={f.includes ?? ""} onChange={(e) => setF({ ...f, includes: e.target.value })} />
           </div>
           <div className="f full">
-            <label>הערות (פנימי, הזוג לא רואה)</label>
+            <FieldLabel>הערות (פנימי, הזוג לא רואה)</FieldLabel>
             <textarea rows={2} maxLength={500} value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} />
           </div>
           <>
             <div className="f full">
-              <label>📄 חוזה כללי (קישור ל-Drive או PDF)</label>
+              <FieldLabel>📄 חוזה כללי (קישור ל-Drive או PDF)</FieldLabel>
               <input dir="ltr" type="url" placeholder="https://drive.google.com/…" value={f.contract_url ?? ""} onChange={(e) => setF({ ...f, contract_url: e.target.value })} />
             </div>
             <div className="f">
-              <label>בתוקף עד</label>
+              <FieldLabel>בתוקף עד</FieldLabel>
               <input type="date" value={f.contract_until ?? ""} onChange={(e) => setF({ ...f, contract_until: e.target.value || undefined })} />
             </div>
             <div className="f">
-              <label>הערת חוזה</label>
+              <FieldLabel>הערת חוזה</FieldLabel>
               <input maxLength={300} placeholder="למשל: 10% הנחה ללקוחות רבר" value={f.contract_note ?? ""} onChange={(e) => setF({ ...f, contract_note: e.target.value })} />
             </div>
           </>

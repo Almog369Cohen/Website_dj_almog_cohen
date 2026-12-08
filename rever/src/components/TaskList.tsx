@@ -1,4 +1,5 @@
 "use client";
+import { FieldLabel } from "./ui";
 import { useEffect, useRef, useState } from "react";
 import "./tasklist.css";
 import {
@@ -270,7 +271,7 @@ function Editor({ task, isNew, partners, onClose, onSave, onDelete }: { task: Cl
         <div className="tk-handle" />
         <input className="tk-in tk-in-title" autoFocus={isNew} required maxLength={TASK_LIMITS.title} value={t.title} placeholder="מה צריך לעשות?" onChange={(e) => set({ title: e.target.value })} />
         <div className="tk-f">
-          <label>מי אחראי</label>
+          <FieldLabel>מי אחראי</FieldLabel>
           <div className="tk-seg">
             {(["a", "b", "both", "none"] as TaskOwner[]).map((o) => (
               <button type="button" key={o} className={t.owner === o ? "on" : ""} onClick={() => set({ owner: o })}>
@@ -280,7 +281,7 @@ function Editor({ task, isNew, partners, onClose, onSave, onDelete }: { task: Cl
           </div>
         </div>
         <div className="tk-f">
-          <label>סטטוס</label>
+          <FieldLabel>סטטוס</FieldLabel>
           <div className="tk-seg">
             {STATUSES.map((s) => (
               <button type="button" key={s.id} className={t.status === s.id ? "on" : ""} onClick={() => set({ status: s.id })}>
@@ -291,7 +292,7 @@ function Editor({ task, isNew, partners, onClose, onSave, onDelete }: { task: Cl
         </div>
         <div className="tk-row2">
           <div className="tk-f">
-            <label>קטגוריה</label>
+            <FieldLabel>קטגוריה</FieldLabel>
             <select className="tk-in" value={t.category} onChange={(e) => set({ category: e.target.value })}>
               {TASK_CATEGORIES.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -301,12 +302,12 @@ function Editor({ task, isNew, partners, onClose, onSave, onDelete }: { task: Cl
             </select>
           </div>
           <div className="tk-f">
-            <label>מתי להתחיל</label>
+            <FieldLabel>מתי להתחיל</FieldLabel>
             <input className="tk-in" type="date" value={t.start ?? ""} onChange={(e) => set({ start: e.target.value || undefined })} />
           </div>
         </div>
         <div className="tk-f">
-          <label>מתי</label>
+          <FieldLabel>מתי</FieldLabel>
           <div className="tk-seg">
             <button type="button" className={t.section !== "after" ? "on" : ""} onClick={() => set({ section: "before" })}>
               לפני האירוע
@@ -317,7 +318,7 @@ function Editor({ task, isNew, partners, onClose, onSave, onDelete }: { task: Cl
           </div>
         </div>
         <div className="tk-f">
-          <label>הערה</label>
+          <FieldLabel>הערה</FieldLabel>
           <textarea className="tk-in" maxLength={TASK_LIMITS.note} value={t.note ?? ""} placeholder="פרטים, טלפון, מה להביא…" onChange={(e) => set({ note: e.target.value })} />
         </div>
         <div className="tk-btns">

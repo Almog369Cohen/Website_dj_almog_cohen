@@ -3,7 +3,7 @@ import { useAdminMode } from "./AdminMode";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { Modal } from "./ui";
+import { Modal, FieldLabel } from "./ui";
 import { nis } from "@/lib/format";
 import { T } from "./Labels";
 import { byCategory, closeSupplier, instagramUrl, isSame, suggestedIds, toggleSuggested } from "@/lib/catalog";
@@ -109,17 +109,17 @@ function CloseModal({ s, l, admin, fresh, savePlan, onClose }: { s: CatalogSuppl
       >
         <div className="form">
           <div className="f full">
-            <label>שירות (כך יופיע בכרטיס)</label>
+            <FieldLabel>שירות (כך יופיע בכרטיס)</FieldLabel>
             <input required value={service} onChange={(e) => setService(e.target.value)} />
           </div>
           {admin && (
             <>
               <div className="f">
-                <label>מחיר ללקוח</label>
+                <FieldLabel>מחיר ללקוח</FieldLabel>
                 <input type="number" inputMode="numeric" min={0} value={price} onChange={(e) => setPrice(e.target.value)} />
               </div>
               <div className="f">
-                <label>עלות לרבר (פנימי)</label>
+                <FieldLabel>עלות לרבר (פנימי)</FieldLabel>
                 <input type="number" inputMode="numeric" min={0} value={cost} onChange={(e) => setCost(e.target.value)} />
               </div>
             </>

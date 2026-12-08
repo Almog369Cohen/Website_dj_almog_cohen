@@ -1,6 +1,6 @@
 "use client";
 import { Fold } from "./Fold";
-import { CommitInput } from "./ui";
+import { CommitInput, FieldLabel } from "./ui";
 import { useCardLabels } from "./cardTable";
 import { useState } from "react";
 import { useAdminMode } from "./AdminMode";
@@ -409,15 +409,15 @@ function PaidModal({ pay, onClose, onSave }: { pay: MoneyPay; onClose(): void; o
       >
         <div className="form">
           <div className="f">
-            <label>מתי שולם</label>
+            <FieldLabel>מתי שולם</FieldLabel>
             <input type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           </div>
           <div className="f">
-            <label>כמה</label>
+            <FieldLabel>כמה</FieldLabel>
             <input type="number" inputMode="numeric" required value={f.amount || ""} onChange={(e) => setF({ ...f, amount: Number(e.target.value) || 0 })} />
           </div>
           <div className="f full">
-            <label>איך</label>
+            <FieldLabel>איך</FieldLabel>
             <div className="seg" style={{ flexWrap: "wrap" }}>
               {(Object.keys(PAY_METHODS) as PayMethod[]).map((k) => (
                 <button type="button" key={k} className={f.method === k ? "on" : ""} onClick={() => setF({ ...f, method: k })}>
@@ -427,7 +427,7 @@ function PaidModal({ pay, onClose, onSave }: { pay: MoneyPay; onClose(): void; o
             </div>
           </div>
           <div className="f full">
-            <label>הערה (לא מוצג ללקוח)</label>
+            <FieldLabel>הערה (לא מוצג ללקוח)</FieldLabel>
             <input value={f.note ?? ""} placeholder="למשל: אסמכתא, מי העביר" onChange={(e) => setF({ ...f, note: e.target.value })} />
           </div>
         </div>

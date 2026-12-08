@@ -6,7 +6,7 @@ import { calendarCats, catOf, isTaskItem, type AgendaItem } from "@/lib/agenda";
 import { shortDate, time } from "@/lib/format";
 import { createdBy, linkParts, recurringCount } from "@/lib/gcalDetails";
 import type { CalendarItem, TeamTask } from "@/lib/types";
-import { Modal } from "./ui";
+import { Modal, FieldLabel } from "./ui";
 
 /**
  * חלון משימה / פריט ביומן, במקום (בלי לעבור דף). לשימוש חוזר: יומן, רשימות משימות.
@@ -140,15 +140,15 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
       >
         <div className="form">
           <div className="f full">
-            <label>משימה</label>
+            <FieldLabel>משימה</FieldLabel>
             <input required maxLength={200} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
           </div>
           <div className="f">
-            <label>עד מתי</label>
+            <FieldLabel>עד מתי</FieldLabel>
             <input type="date" value={f.due?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
           </div>
           <div className="f">
-            <label>אחראי</label>
+            <FieldLabel>אחראי</FieldLabel>
             <select value={f.assignee ?? ""} onChange={(e) => setF({ ...f, assignee: e.target.value || undefined })}>
               <option value="">ללא</option>
               {db.members.filter((m) => m.active || m.id === f.assignee).map((m) => (
@@ -159,14 +159,14 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
             </select>
           </div>
           <div className="f">
-            <label>קטגוריה</label>
+            <FieldLabel>קטגוריה</FieldLabel>
             <span className={"tag c-" + cat.color} style={{ alignSelf: "flex-start" }}>
               {cat.label}
               {t.who === "couple" ? " · זוג" : ""}
             </span>
           </div>
           <div className="f full">
-            <label>הערות</label>
+            <FieldLabel>הערות</FieldLabel>
             <textarea rows={3} maxLength={1000} value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} />
           </div>
         </div>
