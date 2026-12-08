@@ -113,6 +113,28 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.equal((await q("select title from calendar_items where id = $1", [g.id]))[0].title, g.title);
   });
 
+  await ok("'✓ הושלם' לפריט ⓖ בקריאה בלבד (cal_done): נשמר רק במערכת, כל עובד, לא נכתב לגוגל, ושורד סנכרון עם שינוי בגוגל", async () => {
+    G.human.create(PROD, { summary: "להזמין תאורה", start: { dateTime: day(5) + "T10:00:00Z" }, end: { dateTime: day(5) + "T11:00:00Z" } });
+    await sync();
+    const t = (await q("select * from calendar_items where title = 'להזמין תאורה'"))[0];
+    assert.ok(t && t.source === "google");
+    const before = nonGet().length;
+    assert.ok((await post({ action: "cal_done", token: arad, id: t.id, done: true })).ok);
+    assert.ok((await q("select done_at from calendar_items where id = $1", [t.id]))[0].done_at);
+    // שינוי בגוגל (כותרת / שעה) + סנכרון: הכותרת מתעדכנת, ה"הושלם" נשאר
+    G.human.edit(PROD, String(t.gcal_id), { summary: "להזמין תאורה והגברה" });
+    const r = await sync();
+    assert.equal(r.pulled.updated, 1);
+    const after = (await q("select title, done_at from calendar_items where id = $1", [t.id]))[0];
+    assert.deepEqual([after.title, !!after.done_at], ["להזמין תאורה והגברה", true]);
+    assert.deepEqual(nonGet().slice(before), [], "לא נכתב לגוגל");
+    // עדיין נעול לעריכה רגילה; ביטול ההושלם עובד
+    assert.match((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: t.id, kind: "meeting", title: "x", start: new Date(t.start).toISOString(), cat: t.cat } })).error, /עורכים שם/);
+    assert.ok((await post({ action: "cal_done", token: gal, id: t.id, done: false })).ok);
+    assert.equal((await q("select done_at from calendar_items where id = $1", [t.id]))[0].done_at, null);
+    assert.match((await post({ action: "cal_done", token: gal, id: "nope", done: true })).error, /לא נמצא/);
+  });
+
   await ok("כיבוי: רק מנהל, רק עם אישור מפורש; אחרי כיבוי חוזר הסנכרון בשני הכיוונים, ⓖ ניתן לעריכה; הדלקה מחדש נועלת שוב", async () => {
     assert.match((await gpost({ action: "gcal_read_only_save", token: arad, read_only: false, confirm: true })).error, /רק מנהלים/);
     assert.match((await gpost({ action: "gcal_read_only_save", token: gal, read_only: false })).error, /אישור מפורש/);

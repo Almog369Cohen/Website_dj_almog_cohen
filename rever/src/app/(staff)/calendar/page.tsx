@@ -25,6 +25,7 @@ import { DAYS, MONTHS, sameDay, time, ymd } from "@/lib/format";
 import { CalendarModal } from "@/components/forms";
 import { CategoriesModal } from "@/components/CalendarCats";
 import { Modal } from "@/components/ui";
+import { TaskSheet, useToggleDone } from "@/components/TaskSheet";
 
 const VIEWS: { id: CalView; label: string }[] = [
   { id: "list", label: "רשימה" },
@@ -34,6 +35,7 @@ const VIEWS: { id: CalView; label: string }[] = [
 ];
 const VIEW_KEY = "rever-cal-view";
 const HIDDEN_KEY = "rever-cal-hidden";
+const DONE_KEY = "rever-cal-showdone";
 const HOUR_PX = 48;
 const MONTH_MAX = 3; // בחודש: עד 3 פריטים ליום, והשאר "+N עוד"
 const LIST_CHUNK = 45; // ימים שנטענים בכל פעם ברשימה
@@ -54,6 +56,9 @@ export default function CalendarPage() {
   const [more, setMore] = useState<null | { title: string; items: AgendaItem[] }>(null);
   const [catsOpen, setCatsOpen] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [sheet, setSheet] = useState<AgendaItem | null>(null);
+  const [showDone, setShowDone] = useState(true);
+  const toggleDone = useToggleDone();
   const narrow = useNarrow();
 
   useEffect(() => {
@@ -61,6 +66,7 @@ export default function CalendarPage() {
       const v = localStorage.getItem(VIEW_KEY) as CalView | null;
       if (v && VIEWS.some((x) => x.id === v)) setView(v);
       else if (window.matchMedia("(max-width: 720px)").matches) setView("list"); // בטלפון: רשימה כברירת מחדל
+      if (localStorage.getItem(DONE_KEY) === "0") setShowDone(false);
       const h = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]");
       if (Array.isArray(h)) setHidden(new Set(h.map(String)));
     } catch {}
@@ -84,7 +90,7 @@ export default function CalendarPage() {
 
   const cats = calendarCats(settings);
   // פעם אחת לכל שינוי בנתונים (לא בכל ציור): כל הפריטים → סינון לפי קטגוריה → אינדקס לפי יום
-  const items = useMemo(() => agendaItems(db), [db]);
+  const items = useMemo(() => agendaItems(db, { showDone }), [db, showDone]);
   const catIdOf = (a: AgendaItem) => catOf(cats, a.cat, a.kind).id;
   const catsKey = JSON.stringify(cats.map((c) => c.id));
   const visible = useMemo(() => (hidden.size ? items.filter((a) => !hidden.has(catIdOf(a))) : items), [items, hidden, catsKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -94,13 +100,17 @@ export default function CalendarPage() {
 
   // ✅ / ❌ בסוף הכותרת בגוגל = בוצע / בוטל (תצוגה בלבד)
   const color = (a: AgendaItem) => "c-" + catOf(cats, a.cat, a.kind).color + (a.status ? " st-" + a.status : "");
+  // לחיצה על פריט: חלון במקום (משימה / פגישה / אירוע), בלי לעבור דף. הקישור לכרטיס הוא כפתור משני בחלון
   const onItem = (e: React.MouseEvent, a: AgendaItem) => {
     e.stopPropagation();
     setMore(null);
-    if (a.item_id) setModal({ itemId: a.item_id });
-    else if (a.task_id && !a.lead_id) router.push("/today#team-tasks");
-    else if (a.lead_id) router.push(a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`);
+    setSheet(a);
   };
+  const onCheck = (e: React.SyntheticEvent, a: AgendaItem) => {
+    e.stopPropagation();
+    void toggleDone(a);
+  };
+  void router;
   const editing = modal?.itemId ? db.calendar_items.find((c) => c.id === modal.itemId) : undefined;
   // ⓖ = הגיע מיומן Google
   const label = (a: AgendaItem) => (a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : "") + (a.src === "google" ? "ⓖ " : "") + a.title.replace(/^(פגישה|פולואפ): /, "");
@@ -171,6 +181,19 @@ export default function CalendarPage() {
         {items.some((a) => a.src === "google") && (
           <span className="muted">{db.settings[0]?.gcal_read_only !== false ? "ⓖ = מיומן Google (עורכים שם) · השאר רק במערכת" : "ⓖ = מיומן Google"}</span>
         )}
+        <label className="cal-done-toggle">
+          <input
+            type="checkbox"
+            checked={showDone}
+            onChange={(e) => {
+              setShowDone(e.target.checked);
+              try {
+                localStorage.setItem(DONE_KEY, e.target.checked ? "1" : "0");
+              } catch {}
+            }}
+          />
+          להציג מה שהושלם
+        </label>
         {can("settings") && (
           <button className="link" onClick={() => setCatsOpen(true)}>
             🎨 עריכת קטגוריות
@@ -178,7 +201,7 @@ export default function CalendarPage() {
         )}
       </div>
 
-      {view === "list" && <ListView index={index} from={listFrom} now={now} cats={cats} label={label} color={color} onItem={onItem} onPrev={() => setListFrom(addDays(listFrom, -30))} />}
+      {view === "list" && <ListView index={index} from={listFrom} now={now} cats={cats} label={label} color={color} onItem={onItem} onCheck={onCheck} onPrev={() => setListFrom(addDays(listFrom, -30))} />}
 
       {view === "month" && (
         <div className="cal">
@@ -246,6 +269,7 @@ export default function CalendarPage() {
           label={label}
           tip={tip}
           onItem={onItem}
+          onCheck={onCheck}
           onMore={showMore}
           onSlot={(d, h) => setModal({ date: ymd(d), hour: h })}
           onDay={(d) => (setCursor(d), pickView("day"))}
@@ -256,11 +280,24 @@ export default function CalendarPage() {
         <Modal title={more.title} onClose={() => setMore(null)}>
           <div className="cal-agenda">
             {more.items.map((a) => (
-              <AgRow key={a.key} a={a} cats={cats} label={label} color={color} onItem={onItem} />
+              <AgRow key={a.key} a={a} cats={cats} label={label} color={color} onItem={onItem} onCheck={onCheck} />
             ))}
           </div>
         </Modal>
       )}
+      {sheet && (() => {
+        const t = sheet.task_id ? db.tasks.find((x) => x.id === sheet.task_id) : undefined;
+        const it = sheet.item_id ? db.calendar_items.find((x) => x.id === sheet.item_id) : undefined;
+        return (
+          <TaskSheet
+            task={t}
+            item={t ? undefined : it}
+            info={t || it ? undefined : sheet}
+            onClose={() => setSheet(null)}
+            onEditItem={it ? () => (setSheet(null), setModal({ itemId: it.id })) : undefined}
+          />
+        );
+      })()}
       {modal && <CalendarModal item={editing} date={modal.date} hour={modal.hour} onClose={() => setModal(null)} />}
       {catsOpen && <CategoriesModal onClose={() => setCatsOpen(false)} />}
     </>
@@ -270,11 +307,23 @@ export default function CalendarPage() {
 type Cats = ReturnType<typeof calendarCats>;
 
 /** שורה ברשימה (בסגנון "אירועים שדורשים טיפול"): שעה, פס צבע, כותרת מלאה, קטגוריה, ⓖ, קישור לכרטיס */
-function AgRow({ a, cats, label, color, onItem }: { a: AgendaItem; cats: Cats; label(a: AgendaItem): string; color(a: AgendaItem): string; onItem(e: React.MouseEvent, a: AgendaItem): void }) {
+function AgRow({ a, cats, label, color, onItem, onCheck }: { a: AgendaItem; cats: Cats; label(a: AgendaItem): string; color(a: AgendaItem): string; onItem(e: React.MouseEvent, a: AgendaItem): void; onCheck?(e: React.SyntheticEvent, a: AgendaItem): void }) {
   const cat = catOf(cats, a.cat, a.kind);
   const href = a.lead_id ? (a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`) : null;
   return (
     <div className={"ag cal-ag " + color(a)} role="button" tabIndex={0} onClick={(e) => onItem(e, a)} onKeyDown={(e) => e.key === "Enter" && onItem(e as unknown as React.MouseEvent, a)}>
+      {a.checkable && onCheck ? (
+        <input
+          type="checkbox"
+          className="cal-chk"
+          checked={a.status === "done"}
+          aria-label={`הושלם: ${a.title}`}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => onCheck(e, a)}
+        />
+      ) : (
+        <span className="cal-chk-space" />
+      )}
       <div className="tm">{a.allDay ? <small>כל היום</small> : time(a.start)}</div>
       <div className="bar" />
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -303,6 +352,7 @@ function ListView(p: {
   label(a: AgendaItem): string;
   color(a: AgendaItem): string;
   onItem(e: React.MouseEvent, a: AgendaItem): void;
+  onCheck(e: React.SyntheticEvent, a: AgendaItem): void;
   onPrev(): void;
 }) {
   const [span, setSpan] = useState(LIST_CHUNK);
@@ -337,7 +387,7 @@ function ListView(p: {
               {d.getFullYear() !== p.now.getFullYear() ? ` ${d.getFullYear()}` : ""}
             </h3>
             {p.index.get(k)!.map((a) => (
-              <AgRow key={a.key} a={a} cats={p.cats} label={p.label} color={p.color} onItem={p.onItem} />
+              <AgRow key={a.key} a={a} cats={p.cats} label={p.label} color={p.color} onItem={p.onItem} onCheck={p.onCheck} />
             ))}
           </section>
         );
@@ -358,6 +408,7 @@ function TimeGrid(p: {
   label(a: AgendaItem): string;
   tip(a: AgendaItem): string;
   onItem(e: React.MouseEvent, a: AgendaItem): void;
+  onCheck(e: React.SyntheticEvent, a: AgendaItem): void;
   onMore(d: Date, items: AgendaItem[]): void;
   onSlot(d: Date, hour: number): void;
   onDay(d: Date): void;
@@ -401,9 +452,16 @@ function TimeGrid(p: {
           return (
             <div key={ymd(d)} className="tg-allcell">
               {all.slice(0, all.length > cap ? cap - 1 : cap).map((a) => (
-                <button key={a.key} className={"ev " + p.color(a)} onClick={(e) => p.onItem(e, a)} title={p.tip(a)}>
-                  {p.label(a)}
-                </button>
+                <div key={a.key} className="tg-allrow">
+                  {a.checkable && (
+                    <button type="button" role="checkbox" aria-checked={a.status === "done"} aria-label={`הושלם: ${a.title}`} className={"tg-chk inline" + (a.status === "done" ? " on" : "")} onClick={(e) => p.onCheck(e, a)}>
+                      {a.status === "done" ? "✓" : ""}
+                    </button>
+                  )}
+                  <button className={"ev " + p.color(a)} onClick={(e) => p.onItem(e, a)} title={p.tip(a)}>
+                    {p.label(a)}
+                  </button>
+                </div>
               ))}
               {all.length > cap && (
                 <button className="cal-moreday" onClick={() => p.onMore(d, all)}>
@@ -447,13 +505,29 @@ function TimeGrid(p: {
                     onClick={(e) => p.onItem(e, it)}
                     title={p.tip(it)}
                   >
-                    <span className="tx" style={{ WebkitLineClamp: lines }}>
+                    <span className="tx" style={{ WebkitLineClamp: lines, ...(it.checkable ? { paddingInlineStart: 18 } : {}) }}>
                       <b className="tm">{time(it.start)}</b> <span className="tt">{p.label(it)}</span>
                       {single && it.sub && lines >= 3 && <small> · {it.sub}</small>}
                     </span>
                   </button>
                 );
               })}
+              {placed
+                .filter(({ it }) => it.checkable)
+                .map(({ it, top, col, cols: n }) => (
+                  <button
+                    key={"chk" + it.key}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={it.status === "done"}
+                    aria-label={`הושלם: ${it.title}`}
+                    className={"tg-chk" + (it.status === "done" ? " on" : "")}
+                    style={{ top: y(top) + 3, insetInlineStart: `calc(${(col / n) * 100}% + 7px)` }}
+                    onClick={(e) => p.onCheck(e, it)}
+                  >
+                    {it.status === "done" ? "✓" : ""}
+                  </button>
+                ))}
               {more.map((m) => (
                 <button
                   key={"more" + m.top}

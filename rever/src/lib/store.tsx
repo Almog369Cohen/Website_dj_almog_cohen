@@ -43,6 +43,7 @@ interface Store {
   recatCal?: (from: string, to: string) => Promise<{ moved: number }>;
   /** "משימות שוטפות": התצוגה שלי (נשמרת אצלי בשרת, עוברת בין מכשירים). "" = ברירת המחדל של הצוות */
   setMyTaskView(v: TaskView | ""): Promise<void>;
+  calDone?: (id: string, done: boolean) => Promise<void>;
   log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
   setStatus(lead: Lead, status: LeadStatus): Promise<void>;
   updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
@@ -551,6 +552,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [load],
   );
+  const calDoneFn = useCallback(
+    async (id: string, done: boolean) => {
+      pending.current++;
+      writeSeq.current++;
+      try {
+        await repoRef.current!.calDone!(id, done);
+      } finally {
+        pending.current--;
+        await load();
+      }
+    },
+    [load],
+  );
   const can = useCallback((perm: Perm) => memberCan(me, perm), [me]);
   const setMyTaskView = useCallback(
     async (v: TaskView | "") => {
@@ -616,6 +630,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       leadDup: repoRef.current?.leadDup ? leadDupFn : undefined,
       recatCal: repoRef.current?.recatCal ? recatFn : undefined,
       setMyTaskView,
+      calDone: repoRef.current?.calDone ? calDoneFn : undefined,
       log,
       setStatus,
       updateLead,
@@ -664,7 +679,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, recatFn, log, setStatus, updateLead, toast, toastMsg, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, recatFn, calDoneFn, log, setStatus, updateLead, toast, toastMsg, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
