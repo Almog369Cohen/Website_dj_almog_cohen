@@ -1,0 +1,137 @@
+"use client";
+import { useState } from "react";
+import { useStore } from "@/lib/store";
+import { relDay } from "@/lib/format";
+import { gcalCall } from "./Gcal";
+
+/** מצב הייבוא מהשרת (rever-gcal/eventImport.ts). ספירות בלבד: בלי שמות ובלי מזהי קבצים */
+export interface EventsImportStatus {
+  running: Progress | null;
+  last: (Progress & { done?: boolean; at?: string; undone?: string; restored?: number; kept_edited?: number; leads?: number }) | null;
+  batch: string | null;
+}
+interface Totals {
+  files_total: number; read: number; matched: number; created: number; past: number; partial: number; already: number;
+  errors: Record<string, number>; exception_types: Record<string, number>;
+  money: number; suppliers: number; tasks: number; tasks_template: number; guests: number; contacts: number; suspects: number;
+  skipped: Record<string, number>; written: Record<string, number> | null;
+}
+interface Progress { mode: "dry" | "write"; batch: string | null; pos: number; total: number; totals: Totals; done?: boolean }
+
+const ERR: Record<string, string> = { no_access: "אין גישה לקובץ", not_found: "הקובץ לא נמצא", rate_limited: "עומס ב-Google (ננסה שוב)", parse: "לא הצלחנו לקרוא", other: "שגיאה אחרת" };
+
+function Counts({ t, mode }: { t: Totals; mode: "dry" | "write" }) {
+  const errs = Object.entries(t.errors ?? {}).filter(([, v]) => v > 0);
+  const ex = Object.entries(t.exception_types ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const row = (label: string, v: number | string) => (
+    <div className="field" key={label}>
+      <span>{label}</span>
+      <b>{v}</b>
+    </div>
+  );
+  return (
+    <div style={{ fontSize: 13.5 }}>
+      {row("קבצים", `${t.read} נקראו מתוך ${t.files_total}${t.already ? ` · ${t.already} כבר יובאו` : ""}`)}
+      {row("מקושרים לליד / כרטיסים חדשים", `${t.matched} / ${t.created}${t.suspects ? ` · ${t.suspects} "⚠️ אולי כפול"` : ""}`)}
+      {row("אירועים שעברו (ל\"📁 עברו\")", t.past)}
+      {row("תבנית ישנה (ייבוא חלקי, לבדיקה)", t.partial)}
+      {row(mode === "dry" ? "ייכנסו" : "נמצאו", `${t.suppliers} ספקים · ${t.money} שורות כסף · ${t.tasks} משימות (${t.tasks_template} מהתבנית) · ${t.guests} מוזמנים · ${t.contacts} אנשי קשר`)}
+      {t.written && row("נכתב בפועל", `${t.written.leads ?? 0} כרטיסים · ${t.written.suppliers ?? 0} ספקים · ${t.written.money ?? 0} שורות כסף · ${t.written.tasks ?? 0} משימות · ${t.written.guests ?? 0} מוזמנים · ${t.written.contacts ?? 0} אנשי קשר`)}
+      {errs.length > 0 && row("שגיאות", errs.map(([k, v]) => `${ERR[k] ?? k}: ${v}`).join(" · "))}
+      {ex.length > 0 && (
+        <details style={{ marginTop: 4 }}>
+          <summary className="muted">חריגים לפי סוג ({ex.reduce((s, [, v]) => s + v, 0)})</summary>
+          <ul style={{ margin: "4px 18px 0", fontSize: 12.5 }}>
+            {ex.map(([k, v]) => (
+              <li key={k}>
+                {k}: {v}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/**
+ * הגדרות → Google: ייבוא "תיק אירוע" מהחשבון של רבר (קריאה בלבד). בדיקה = ספירות בלבד; ייבוא אמיתי רק עם אישור;
+ * כל לחיצה מריצה חבילות עד הסוף (וה-cron ממשיך אם סוגרים את הדף); "ביטול הייבוא" מחזיר הכל.
+ */
+export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy: string; run(what: string, fn: () => Promise<void>): Promise<void> }) {
+  const { toast, refreshAll } = useStore();
+  const [live, setLive] = useState<Progress | null>(null);
+  const go = (what: string, payload: Record<string, unknown>) =>
+    run(what, async () => {
+      let r = await gcalCall<Progress & { ok: boolean }>("gcal_events_import", payload);
+      setLive(r);
+      for (let i = 0; i < 60 && !r.done; i++) {
+        r = await gcalCall<Progress & { ok: boolean }>("gcal_events_import", { dry: payload.dry, confirm: payload.confirm });
+        setLive(r);
+      }
+      setLive(null);
+      if (r.mode === "write") await refreshAll();
+    });
+  const cur = live ?? s.running;
+  const last = s.last;
+  return (
+    <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
+      <b>📁 ייבוא תיקי האירוע</b>
+      <p className="muted" style={{ fontSize: 13 }}>
+        קורא (בלי לשנות) את קבצי &quot;תיק אירוע&quot; שהקישור שלהם בעמודה &quot;לינק לתיק אירוע&quot;, ומכניס לכרטיס: ספקים ושורות כסף (העלות והרווח רק במצב מנהל), הגאנט כמשימות, מוזמנים ואנשי קשר. הכל מוסתר מהזוג. ממלא רק מה שריק, ולא מכפיל בהרצה חוזרת.
+      </p>
+      {cur && (
+        <div className="banner" style={{ marginBottom: 8 }} role="status">
+          {cur.mode === "dry" ? "🔍 בדיקה" : "⬇️ ייבוא"}: {cur.pos} מתוך {cur.total} קבצים{!live && " · ממשיך לבד כל 5 דקות"}
+        </div>
+      )}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button className="btn sm" disabled={!!busy || cur?.mode === "write"} onClick={() => go("ev-dry", { restart: true })}>
+          🔍 בדיקה (ספירות בלבד)
+        </button>
+        <button
+          className="btn sm pri"
+          disabled={!!busy}
+          onClick={() => {
+            if (!confirm(cur?.mode === "write" ? "להמשיך את הייבוא?" : "לייבא את תיקי האירוע למערכת? אפשר לבטל את כל הייבוא אחר כך.")) return;
+            go("ev-write", { dry: false, confirm: true, restart: cur?.mode !== "write" });
+          }}
+        >
+          {cur?.mode === "write" ? "⬇️ המשך הייבוא" : "⬇️ ייבוא"}
+        </button>
+        {cur && (
+          <button className="btn sm" disabled={!!busy} onClick={() => run("ev-cancel", async () => void (await gcalCall("gcal_events_import", { cancel: true })))}>
+            עצירה
+          </button>
+        )}
+        {s.batch && (
+          <button
+            className="btn sm danger"
+            disabled={!!busy}
+            onClick={() => {
+              if (!confirm("לבטל את כל הייבוא האחרון? מה שנוצר יימחק ומה שעודכן יחזור (חוץ ממה שנערך מאז).")) return;
+              run("ev-undo", async () => {
+                const r = await gcalCall<{ restored: number; kept_edited: number; leads: number }>("gcal_events_import_undo", { confirm: true });
+                toast(`הייבוא בוטל ✓ ${r.leads} כרטיסים נמחקו, ${r.restored} עדכונים הוחזרו${r.kept_edited ? `, ${r.kept_edited} נשארו (נערכו מאז)` : ""}`);
+                await refreshAll();
+              });
+            }}
+          >
+            ↩️ ביטול הייבוא האחרון
+          </button>
+        )}
+      </div>
+      {cur && <Counts t={cur.totals} mode={cur.mode} />}
+      {!cur && last?.totals && (
+        <div style={{ marginTop: 8 }}>
+          <div className="muted" style={{ fontSize: 12.5 }}>
+            {last.mode === "dry" ? "בדיקה אחרונה" : "ייבוא אחרון"}
+            {last.at ? ` · ${relDay(last.at)}` : ""}
+          </div>
+          <Counts t={last.totals} mode={last.mode} />
+        </div>
+      )}
+      {!cur && last?.undone && <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>הייבוא האחרון בוטל{last.at ? ` (${relDay(last.at)})` : ""}.</div>}
+    </div>
+  );
+}

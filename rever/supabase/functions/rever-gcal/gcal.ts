@@ -20,6 +20,7 @@ import { createRuntime, type Store } from "../rever-api/runtime.ts";
 import { deps } from "../rever-api/deps.ts";
 import { corsHeaders, officeTopicOf, type RealtimeOpts } from "../rever-api/handler.ts";
 import { makeIntake } from "./intake.ts";
+import { makeEventImport } from "./eventImport.ts";
 import { DEFAULT_EXTRA_CATS, defaultCalMapping, gcalCalMap, isEventTitle, nearestCalColor, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT } from "../_shared/calCats.ts";
 
 type Row = Record<string, unknown>;
@@ -60,6 +61,10 @@ export interface GcalOpts {
   log?: (e: unknown) => void;
   now?: () => Date;
   devOrigins?: boolean;
+  /** המתנה בין ניסיונות מול Sheets API (בדיקות: מיידי) */
+  sleep?: (ms: number) => Promise<void>;
+  /** מזהה חבילת ייבוא (בדיקות) */
+  batchId?: () => string;
   /** מפתח הצפנה לטוקן של גוגל (secret GCAL_TOKEN_KEY). בלי: נגזר מ-SECRET (כמו קודם) */
   tokenKey?: string;
   /** המפתח הקודם, בזמן החלפה (GCAL_TOKEN_KEY_OLD): פותחים איתו ומצפינים מחדש במפתח החדש */
@@ -268,6 +273,23 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     sha: (x) => sha(x).slice(0, 24),
     now,
     log,
+    ping: (cfg, tables) => {
+      if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
+    },
+  });
+
+  /** ייבוא תיקי האירוע (eventImport.ts): אותו טוקן (Sheets קריאה בלבד), אותו מנעול. מצב ניסיון כברירת מחדל */
+  const events = makeEventImport({
+    db,
+    config: () => config(),
+    setConfig: (v) => setConfig(v),
+    all: (t, c, k, fl) => all(t, c, k, fl),
+    sheetsGet: (cfg, path) => gcall(cfg, G.sheets ?? GOOGLE.sheets, "GET", path),
+    tabsOf: (cfg) => intake.tabsOf(cfg),
+    now,
+    log,
+    sleep: opts.sleep,
+    batchId: opts.batchId,
     ping: (cfg, tables) => {
       if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
     },
@@ -982,6 +1004,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       last_dry: dry,
       max_deletes: MAX_DELETES,
       intake: intake.status(cfg),
+      events_import: events.status(cfg),
     };
   }
 
@@ -989,6 +1012,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   return {
     sync,
     intake,
+    events,
     async handle(req: Request): Promise<Response> {
       const cors = corsHeaders(req.headers.get("origin"), !!opts.devOrigins);
       const json = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -1003,7 +1027,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           if (!(await secretGet("gcal_refresh"))) return json({ ok: true, skipped: "not connected" });
           const r = await sync("cron");
           const ir = await intake.run("cron"); // אחרי היומן, באותו מנעול
-          return json({ ok: !("error" in r) && !("error" in ir), busy: "busy" in r, intake: "busy" in ir ? "busy" : "error" in ir ? "error" : "ok" });
+          const er = await events.step("cron"); // ייבוא תיקי אירוע שהתחיל: ממשיכים חבילה אחת בכל ריצה עד הסוף
+          return json({ ok: !("error" in r) && !("error" in ir), busy: "busy" in r, intake: "busy" in ir ? "busy" : "error" in ir ? "error" : "ok", events_import: "busy" in er ? "busy" : "error" in er ? "error" : "idle" in er ? "idle" : "ok" });
         }
         const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "?").slice(0, 64);
         const hit = await db.rpc("rever_hit", { p_key: `gcal:${ip}:${Math.floor(Date.now() / 60000)}`, p_limit: 60 });
@@ -1078,6 +1103,16 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         }
         if (action === "gcal_intake_mark_all") {
           const r = await intake.markAllRead();
+          return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);
+        }
+        if (action === "gcal_events_import") {
+          // תיקי האירוע מהחשבון של רבר. dry (ברירת מחדל) = רק ספירות, בלי שמות. כתיבה רק עם dry: false + confirm: true
+          const r = await events.step("manual", { dry: body.dry !== false, confirm: body.confirm === true, restart: body.restart === true, cancel: body.cancel === true });
+          return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);
+        }
+        if (action === "gcal_events_import_undo") {
+          if (body.confirm !== true) return json({ error: "ביטול הייבוא דורש אישור מפורש" });
+          const r = await events.undo(typeof body.batch === "string" ? body.batch : undefined);
           return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);
         }
         if (action === "gcal_disconnect") {

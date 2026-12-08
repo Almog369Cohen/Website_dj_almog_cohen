@@ -1,11 +1,13 @@
 import type { Guest, GuestRsvp, GuestSide } from "./types";
 import { safeCell } from "./xlsx";
+import { MAX_GUESTS, dupKey, sanitizeGuest } from "../../supabase/functions/_shared/guestImport";
+// ולידציה וייבוא מקובץ: משותף עם השרת (supabase/functions/_shared/guestImport.ts)
+export { MAX_GUESTS, sanitizeGuest, GUEST_COLUMNS, guessGuestColumns, rsvpFrom, sideFrom, phoneKey, dupKey, buildGuests } from "../../supabase/functions/_shared/guestImport";
 
 /**
  * רשימת מוזמנים: ולידציה, ייבוא מקובץ, סיכום וייצוא.
  * הולידציה ו-applyGuestBatch ממומשות גם ב-apps-script/Code.gs (sanitizeGuest_, applyGuestBatch_), והבדיקות משוות.
  */
-export const MAX_GUESTS = 1500;
 export const GUEST_CONFLICT = "המוזמן עודכן בינתיים על ידי מישהו אחר. טענו את הגרסה החדשה, בדקו ונסו שוב";
 export class GuestConflict extends Error {
   constructor() {
@@ -21,42 +23,6 @@ export function nextGuestRev(prev: { rev?: unknown } | null | undefined, sent: u
 }
 export const SIDES: Record<GuestSide, string> = { groom: "חתן", bride: "כלה", both: "משותף" };
 export const RSVP: Record<GuestRsvp, string> = { pending: "ממתין", yes: "מגיע", no: "לא מגיע", maybe: "אולי" };
-const LIM = { name: 80, phone: 20, group_name: 40, table_no: 10, notes: 200 };
-
-const str = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-
-/** שורת מוזמן נקייה, או שגיאה בעברית */
-export function sanitizeGuest(x: unknown): Omit<Guest, "lead_id" | "added_by" | "created_at"> {
-  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-  const id = String(o.id ?? "");
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error("מזהה מוזמן לא תקין");
-  const name = str(o.name, LIM.name);
-  if (!name) throw new Error("חסר שם למוזמן");
-  const count = Math.round(Number(o.count ?? 1));
-  const g: Omit<Guest, "lead_id" | "added_by" | "created_at"> = {
-    id,
-    name,
-    count: Number.isFinite(count) && count >= 1 ? Math.min(count, 30) : 1,
-    rsvp: (["pending", "yes", "no", "maybe"] as const).includes(o.rsvp as GuestRsvp) ? (o.rsvp as GuestRsvp) : "pending",
-  };
-  const phone = str(o.phone, LIM.phone).replace(/[^\d+\- ]/g, "");
-  if (phone) g.phone = phone;
-  if (["groom", "bride", "both"].includes(String(o.side))) g.side = o.side as GuestSide;
-  const group = str(o.group_name, LIM.group_name);
-  if (group) g.group_name = group;
-  const table = str(o.table_no, LIM.table_no);
-  if (table) g.table_no = table;
-  const notes = str(o.notes, LIM.notes);
-  if (notes) g.notes = notes;
-  // הגיעו בפועל / ילדים (כמו ב"פורמט מוזמנים" של רבר): מספר שלם 0-30
-  for (const k of ["arrived", "kids"] as const) {
-    if (o[k] === undefined || o[k] === null || o[k] === "") continue;
-    const n = Math.round(Number(o[k]));
-    if (Number.isFinite(n) && n >= 0) g[k] = Math.min(n, 30);
-  }
-  return g;
-}
-
 /**
  * שמירה של הזוג (או ייבוא): הוספות/עדכונים ומחיקות, רק באירוע שלהם.
  * מזהה שקיים באירוע אחר = נדחה. lead_id ו-added_by נקבעים כאן, לא ממה שנשלח. עד MAX_GUESTS שורות לאירוע.
@@ -93,99 +59,6 @@ export function viewGuest(g: Record<string, unknown>) {
 
 /* ───── ייבוא מקובץ ───── */
 
-/** עמודות הייבוא (כולל "פורמט מוזמנים" של רבר: שם מלא, צד, טלפון, כמות, סוג קבוצה, שולחן, אישורי הגעה, הגיעו בפועל, ילדים, הערות) */
-export const GUEST_COLUMNS = [
-  { id: "name", keys: ["שם", "שם מלא", "שם המוזמן", "מוזמן", "name", "full name"] },
-  { id: "phone", keys: ["טלפון", "נייד", "פלאפון", "מספר טלפון", "phone", "mobile"] },
-  { id: "side", keys: ["צד", "side"] },
-  { id: "group_name", keys: ["סוג קבוצה", "קבוצה", "קטגוריה", "שייכות", "group", "category"] },
-  { id: "count", keys: ["כמות", "מספר מוזמנים", "מספר אנשים", "כמה", "אנשים", "count", "qty", "guests"] },
-  { id: "table_no", keys: ["שולחן", "מספר שולחן", "table"] },
-  { id: "rsvp", keys: ["אישורי הגעה", "אישור הגעה", "אישור", "rsvp"] },
-  { id: "arrived", keys: ["הגיעו בפועל", "הגיעו", "arrived"] },
-  { id: "kids", keys: ["ילדים", "kids", "children"] },
-  { id: "notes", keys: ["הערות", "הערה", "notes"] },
-] as const;
-type Col = (typeof GUEST_COLUMNS)[number]["id"];
-const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-
-export function guessGuestColumns(headers: string[]) {
-  const out: Partial<Record<Col, number>> = {};
-  const used = new Set<number>();
-  // קודם התאמה מדויקת ("סוג קבוצה" לא נתפס כ"קבוצה" של עמודה אחרת), אחר כך "מכיל"
-  for (const exact of [true, false])
-    headers.forEach((h, i) => {
-      const t = norm(h);
-      if (!t || used.has(i)) return;
-      for (const c of GUEST_COLUMNS)
-        if (out[c.id] === undefined && (c.keys as readonly string[]).some((k) => (exact ? t === k : k.length > 2 && t.includes(k)))) {
-          out[c.id] = i;
-          used.add(i);
-          return;
-        }
-    });
-  return out;
-}
-/** אישור הגעה מטקסט ("מגיע", "כן", "לא מגיע", "אולי") */
-export function rsvpFrom(raw: unknown): GuestRsvp {
-  const t = norm(raw);
-  if (!t) return "pending";
-  if (/^(לא|no)\b|לא מגיע|לא יגיע|declin/.test(t)) return "no";
-  if (/אולי|maybe/.test(t)) return "maybe";
-  if (/מגיע|כן|מאשר|אישר|yes|✓|✔/.test(t)) return "yes";
-  return "pending";
-}
-export function sideFrom(raw: unknown): GuestSide | undefined {
-  const t = norm(raw);
-  if (!t) return undefined;
-  if (/חתן|groom/.test(t)) return "groom";
-  if (/כלה|bride/.test(t)) return "bride";
-  if (/משותף|שניהם|both|common/.test(t)) return "both";
-  return undefined;
-}
-export const phoneKey = (p?: string) => {
-  const d = String(p ?? "").replace(/\D/g, "");
-  return d.startsWith("972") ? "0" + d.slice(3) : d;
-};
-/** מפתח כפילות: טלפון, ואם אין, שם */
-export const dupKey = (g: { name: string; phone?: string }) => (phoneKey(g.phone).length >= 9 ? "p:" + phoneKey(g.phone) : "n:" + norm(g.name));
-
-/** שורות מקובץ → מוזמנים חדשים. שורה ראשונה = כותרות. בלי ריקות, בלי כפולים (גם מול הקיימים), עד המגבלה */
-export function buildGuests(rows: string[][], existing: Pick<Guest, "name" | "phone">[], newId: () => string) {
-  const res = { add: [] as Omit<Guest, "lead_id" | "added_by" | "created_at">[], empty: 0, dup: 0, over: 0, clamped: 0, missingName: false };
-  if (!rows.length) return { ...res, missingName: true };
-  // שורת הכותרות: הראשונה עם עמודת שם (בחלק מהקבצים של רבר הכותרת בשורה 2, מתחת לכותרת של הטבלה)
-  const headAt = rows.slice(0, 5).findIndex((r) => guessGuestColumns(r).name !== undefined);
-  if (headAt < 0) return { ...res, missingName: true };
-  const map = guessGuestColumns(rows[headAt]);
-  rows = rows.slice(headAt);
-  const seen = new Set(existing.map(dupKey));
-  const room = MAX_GUESTS - existing.length;
-  for (const r of rows.slice(1)) {
-    const get = (c: Col) => (map[c] === undefined ? "" : String(r[map[c]!] ?? "").trim());
-    if (!r.some((x) => String(x ?? "").trim())) continue; // שורה ריקה לגמרי: לא נספרת
-    const name = get("name").replace(/^'/, "");
-    if (!name) {
-      res.empty++;
-      continue;
-    }
-    const g = { id: newId(), name, phone: get("phone") || undefined, side: sideFrom(get("side")), group_name: get("group_name") || undefined, count: Number(get("count")) || 1, rsvp: rsvpFrom(get("rsvp")), table_no: get("table_no") || undefined, arrived: get("arrived") || undefined, kids: get("kids") || undefined, notes: get("notes") || undefined };
-    const k = dupKey(g);
-    if (seen.has(k)) {
-      res.dup++;
-      continue;
-    }
-    if (res.add.length >= room) {
-      res.over++;
-      continue;
-    }
-    seen.add(k);
-    // כמות / הגיעו / ילדים מעל 30: נשמר 30, אבל מדווח (לא בשקט)
-    if ([g.count, g.arrived, g.kids].some((v) => Number(v) > 30)) res.clamped++;
-    res.add.push(sanitizeGuest(g));
-  }
-  return res;
-}
 export function importMessage(r: { add: unknown[]; empty: number; dup: number; over: number; clamped?: number }) {
   const parts = [];
   if (r.dup) parts.push(`${r.dup} כפולים (אותו טלפון או שם)`);

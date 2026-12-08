@@ -1,6 +1,6 @@
 import type { MoneyItem } from "./types";
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
-import { SUPPLIER_CATEGORIES } from "./types";
+import { PAY_METHODS, SUPPLIER_CATEGORIES } from "./types";
 import { CHECKS, byTime } from "./events";
 import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
@@ -95,7 +95,10 @@ export function allocatePlan(plan: PlanPayment[], paid: number) {
 function payOf(i: MoneyItem) {
   if (!i.show_pay) return {};
   const deposit = Number(i.deposit) || 0;
-  return { deposit, remaining: Math.max(0, (Number(i.price) || 0) - deposit), ...(i.due ? { due: i.due } : {}), ...(i.method ? { method: i.method } : {}) };
+  // רשימה סגורה (חייב להתאים ל-payOf_ ב-Code.gs): תאריך רק YYYY-MM-DD, שיטת תשלום רק מפתח ב-PAY_METHODS
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(String(i.due ?? "")) ? i.due : undefined;
+  const method = Object.prototype.hasOwnProperty.call(PAY_METHODS, String(i.method ?? "")) ? i.method : undefined;
+  return { deposit, remaining: Math.max(0, (Number(i.price) || 0) - deposit), ...(due ? { due } : {}), ...(method ? { method } : {}) };
 }
 
 export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram" | "includes">[] } }): ClientView {
