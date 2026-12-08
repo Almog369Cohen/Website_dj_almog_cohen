@@ -88,7 +88,8 @@
 .tb-kpi b{display:block;font-size:26px;color:var(--text);line-height:1.2}
 .tb-kpi.red b{color:var(--red)}
 .tb-kpi.green b{color:var(--green)}
-.tb-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;padding:8px}
+.tb-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:8px}
+.tb-strip-d{min-width:0}
 .tb-strip-d{background:none;border:1px solid transparent;border-radius:12px;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:2px;color:inherit}
 .tb-strip-d small{font-size:11.5px;color:var(--muted)}
 .tb-strip-d b{font-size:16px}

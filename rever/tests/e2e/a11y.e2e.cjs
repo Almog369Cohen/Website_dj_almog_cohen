@@ -61,6 +61,24 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
     check(await p.locator('[role=dialog]').count() === 0, `[${dev}] חיפוש: Esc סוגר`);
     await ctx.close();
   }
+  // ── 320px (WCAG 1.4.10 Reflow): אין גלילה לרוחב באף מסך ──
+  {
+    const ctx = await br.newContext({ viewport: { width: 320, height: 640 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: true, hasTouch: true });
+    const p = await ctx.newPage();
+    await p.goto(B + '/');
+    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
+    await p.waitForTimeout(700);
+    for (const s of SCREENS) {
+      await p.goto(B + s);
+      await p.waitForTimeout(700);
+      await p.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true))); // כולל חלקים סגורים (הגדרות)
+      await p.waitForTimeout(200);
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      check(over <= 0, `[320] ${s}: בלי גלילה לרוחב${over > 0 ? ` (+${over}px)` : ''}`);
+    }
+    await ctx.close();
+  }
   async function run(page, dev, name) {
     await page.addScriptTag({ path: AXE });
     const r = await page.evaluate(async (tags) => {

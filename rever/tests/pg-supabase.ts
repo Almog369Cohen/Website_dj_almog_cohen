@@ -42,7 +42,7 @@ export function pgSupabase(pg: PgLike, o: { maxRows?: number } = {}) {
     from(table: string) {
       const where: string[] = [];
       const params: unknown[] = [];
-      let op = "select", cols = "*", values: Row | Row[] | undefined, order: string | null = null, limit: number | null = null, single = false, returning = false;
+      let op = "select", cols = "*", values: Row | Row[] | undefined, order: string | null = null, desc = false, limit: number | null = null, single = false, returning = false;
       let up: { onConflict?: string; ignoreDuplicates?: boolean } = {};
       const p = (v: unknown) => (params.push(v), `$${params.length}`);
       const filt = () => (where.length ? " where " + where.join(" and ") : "");
@@ -54,7 +54,7 @@ export function pgSupabase(pg: PgLike, o: { maxRows?: number } = {}) {
           const parts: string[] = [];
           for (let i = 0; list && i < list.length; i += 40) parts.push(`jsonb_build_object(${list.slice(i, i + 40).map((c) => `'${c}', t.${q(c)}`).join(", ")})`);
           const proj = list ? parts.join(" || ") : "to_jsonb(t)";
-          const r = await run(`select ${proj} as r from ${T} t${filt()}${order ? ` order by t.${q(order)} collate "C"` : ""}${limit !== null || o.maxRows ? ` limit ${Math.min(limit ?? Infinity, o.maxRows ?? Infinity)}` : ""}`, params);
+          const r = await run(`select ${proj} as r from ${T} t${filt()}${order ? (desc ? ` order by t.${q(order)} desc` : ` order by t.${q(order)} collate "C"`) : ""}${limit !== null || o.maxRows ? ` limit ${Math.min(limit ?? Infinity, o.maxRows ?? Infinity)}` : ""}`, params);
           return { data: single ? (r.rows[0] ?? null) : r.rows, error: r.error };
         }
         if (op === "insert" || op === "upsert") {
@@ -93,7 +93,7 @@ export function pgSupabase(pg: PgLike, o: { maxRows?: number } = {}) {
         not(k: string, op: string, _v: null) { if (op !== "is") throw new Error("not: רק is null"); where.push(`t.${q(k)} is not null`); return b; },
         // זמנים (sync_at / at) כזמן, כל השאר כטקסט בסדר בתים (כמו מזהים ב-PostgREST)
         gt(k: string, v: unknown) { where.push(/(^|_)at$/.test(k) ? `t.${q(k)} > ${p(String(v))}::timestamptz` : `t.${q(k)} collate "C" > ${p(String(v))}`); return b; },
-        order(k: string) { order = k; return b; },
+        order(k: string, o?: { ascending?: boolean }) { order = k; desc = o?.ascending === false; return b; },
         limit(n: number) { limit = n; return b; },
         maybeSingle() { single = true; return b; },
         then(res: (x: unknown) => void, rej: (e: unknown) => void) { exec().then(res, rej); },

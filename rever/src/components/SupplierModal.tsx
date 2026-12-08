@@ -38,7 +38,7 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
         <div className="form">
           <div className="f">
             <FieldLabel>שם *</FieldLabel>
-            <input required maxLength={80} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <input required maxLength={80} autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </div>
           <div className="f">
             <FieldLabel>קטגוריה *</FieldLabel>
@@ -65,7 +65,7 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
           </div>
           <div className="f">
             <FieldLabel>טלפון (פנימי)</FieldLabel>
-            <input dir="ltr" inputMode="tel" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+            <input dir="ltr" type="tel" inputMode="tel" autoComplete="tel" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} />
           </div>
           <div className="f full">
             <FieldLabel>מה השירות כולל (מוצג לזוג; אפשר לשנות לכל אירוע)</FieldLabel>

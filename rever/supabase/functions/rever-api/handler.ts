@@ -40,6 +40,8 @@ export const RATE: Record<string, { ip: number; all?: number }> = {
   setup_first: { ip: 10, all: 100 },
   set_pin: { ip: 30, all: 300 },
   admin_mode_unlock: { ip: 30, all: 300 },
+  /** שגיאות מהדפדפן: גם בלי עובד מחובר (מסך הכניסה), אז לפי IP ובסך הכל */
+  client_error: { ip: 20, all: 600 },
   /** כל בקשה (כולל בלי טוקן תקין): מעל שימוש רגיל של משרד שלם מאותה כתובת */
   any: { ip: 600, all: 20000 },
 };
@@ -50,7 +52,26 @@ export const IP_PIN_FAILS = 20;
 export const MAX_BODY = 1_000_000;
 const SYNC_OVERLAP_MS = 60_000;
 /** פעולות בלי הזדהות: מגבלת הקצב שלהן נחסמת כשהמונה לא זמין */
-const UNAUTH_ACTIONS = ["login", "portal_login", "setup_first", "staff"];
+const UNAUTH_ACTIONS = ["login", "portal_login", "setup_first", "staff", "client_error"];
+
+/** שגיאה מהדפדפן → שורה בלי מידע אישי: טלפונים, מיילים, אסימונים ומספרים ארוכים מוחלפים; עד 500 תווים / stack עד 2KB */
+export function cleanClientError(b: Record<string, unknown>) {
+  const scrub = (v: unknown, max: number) =>
+    String(v ?? "")
+      .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "<email>")
+      .replace(/(\+?972[-\s]?|0)5\d[-\s]?\d{3}[-\s]?\d{4}/g, "<phone>")
+      .replace(/\b(eyJ[\w-]{10,}\.[\w-]+\.[\w-]+|rvr_[\w-]{10,}|[A-Za-z0-9_-]{32,})\b/g, "<token>")
+      .replace(/\d{7,}/g, "<num>")
+      .slice(0, max);
+  const route = String(b.route ?? "").split(/[?#]/)[0].replace(/[^\w/.-]/g, "").slice(0, 200);
+  return {
+    message: scrub(b.message, 500) || "(בלי הודעה)",
+    stack: scrub(b.stack, 2048) || null,
+    route: route || null,
+    version: String(b.version ?? "").replace(/[^\w.-]/g, "").slice(0, 40) || null,
+    ua: String(b.ua ?? "").slice(0, 300) || null,
+  };
+}
 
 export function corsHeaders(origin: string | null, dev = false): Record<string, string> {
   const h: Record<string, string> = { Vary: "Origin" };
@@ -443,6 +464,28 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     return { ok: true, row_rev: applied.row_rev ?? null, results: merged, by: me.name };
   }
 
+  /** שגיאה מהדפדפן (גם לפני כניסה): נשמרת בלי מידע אישי. תמיד "ok", כדי שדיווח לא ייצור עוד שגיאות */
+  async function clientErrorAction(body: Record<string, unknown>) {
+    const { error } = await db.from("client_errors").insert(cleanClientError(body));
+    if (error) log(new Error(`client_errors: ${error.message}`));
+    return { ok: true };
+  }
+  /** "שגיאות אחרונות" בהגדרות: מנהל בלבד, 50 האחרונות */
+  async function clientErrorsList(body: Record<string, unknown>) {
+    const [tables, config] = await Promise.all([loadTables(["members"]), loadConfig()]);
+    let me: { role?: string; ai?: boolean };
+    try {
+      me = rt.invoke({ tables, config }, "auth_", [body.token]).result as typeof me;
+    } catch (e) {
+      const x = e as { message: string; code?: string };
+      return { error: x.message, code: x.code ?? "auth" };
+    }
+    if (me.role !== "admin" || me.ai) return { error: "רק מנהלים" };
+    const { data, error } = await db.from("client_errors").select("id,at,message,stack,route,version,ua").order("id", { ascending: false }).limit(50);
+    if (error) throw new Error(`client_errors: ${error.message}`);
+    return { ok: true, errors: data ?? [] };
+  }
+
   /**
    * מפתחות לחיבור ה-AI (rever-mcp): מנהל יוצר / רואה / מבטל את המפתחות של עצמו. המפתח מוחזר פעם אחת בלבד;
    * בטבלה ai_keys נשמר רק sha256. אסימון של חיבור ה-AI עצמו לא יכול לנהל מפתחות
@@ -632,6 +675,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         reqBody = JSON.stringify(parsed);
       }
       if (parsed && /^ai_key/.test(action)) return json(JSON.stringify(await aiKeyAction(parsed, action)));
+      if (parsed && action === "client_error") return json(JSON.stringify(await clientErrorAction(parsed)));
+      if (parsed && action === "client_errors") return json(JSON.stringify(await clientErrorsList(parsed)));
       if (parsed && action === "patch") return json(JSON.stringify(await patchAction(parsed)));
       if (parsed && action === "load_card") return json(JSON.stringify(await loadCardAction(parsed)));
       let store: Store = { tables: {}, config: {} };

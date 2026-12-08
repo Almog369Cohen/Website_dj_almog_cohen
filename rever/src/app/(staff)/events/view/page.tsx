@@ -809,7 +809,7 @@ function GuestsTab({ l }: { l: Lead }) {
       <h2 className="row" style={{ flexWrap: "wrap", gap: 8 }}>
         <T k="section.guests" />
         {linkOk ? (
-          <span className="row ml" style={{ gap: 6 }}>
+          <span className="row ml" style={{ gap: 6, flexWrap: "wrap", minWidth: 0 }}>
             <button className="btn sm" onClick={() => copyText(guestMsg).then(() => toast("הקישור לרשימת המוזמנים הועתק ✓"), () => toast("לא הצלחתי להעתיק"))}>
               📋 קישור לרשימת המוזמנים
             </button>
