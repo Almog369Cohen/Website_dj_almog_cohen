@@ -39,7 +39,16 @@ export function csp(hashes, serverUrl, frameSelf = false) {
   ].join("; ");
 }
 
-const COMMON = ["X-Content-Type-Options: nosniff", "Referrer-Policy: strict-origin-when-cross-origin", "X-Frame-Options: DENY", "Permissions-Policy: camera=(), microphone=(), geolocation=()"];
+// HSTS: רק https (שנה, כולל תת-דומיינים). COOP same-origin: חלון שנפתח לאתר אחר (וואטסאפ, קובץ חתום) לא מקבל גישה לחלון שלנו.
+// התצוגה המקדימה של דף הזוג היא iframe מאותו מקור — COOP לא נוגע ב-iframe.
+const COMMON = [
+  "X-Content-Type-Options: nosniff",
+  "Referrer-Policy: strict-origin-when-cross-origin",
+  "X-Frame-Options: DENY",
+  "Permissions-Policy: camera=(), microphone=(), geolocation=()",
+  "Strict-Transport-Security: max-age=31536000; includeSubDomains",
+  "Cross-Origin-Opener-Policy: same-origin",
+];
 
 /** קובץ _headers: כלל לכל דף (הנתיב עם ובלי .html), וכלל כללי לשאר */
 export function headersFor(outDir, base = "", serverUrl = "") {

@@ -114,6 +114,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <LabelsProvider>
+      <a className="skip-link" href="#main-content">דלג לתוכן</a>
       <div className="app">
         <aside className="side">
           <div className="brand">
@@ -124,13 +125,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <button type="button" className="nav nav-search" onClick={() => setSearching(true)} title="חיפוש בכל המערכת (⌘K / Ctrl+K)">
-            <span className="e">🔍</span>
+            <span className="e" aria-hidden="true">🔍</span>
             חיפוש
             <kbd>⌘K</kbd>
           </button>
           {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => (
             <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "")}>
-              <span className="e">{n.e}</span>
+              <span className="e" aria-hidden="true">{n.e}</span>
               <T k={n.label} />
               {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
             </Link>
@@ -149,7 +150,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </aside>
-        <main className="main">
+        <main className="main" id="main-content" tabIndex={-1}>
           <div className="mobilebar">
             <div className="logo">{(settings.business_name || "R").trim()[0]}</div>
             <b>{settings.business_name}</b>
@@ -180,13 +181,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <nav className={"tabbar" + (kb ? " kb" : "")} aria-label="ניווט">
         {TABS.map((t) => (
           <Link key={t.href} href={t.href} className={"tab-i" + (path.startsWith(t.href) ? " on" : "")} aria-current={path.startsWith(t.href) ? "page" : undefined}>
-            <span className="e">{t.e}</span>
+            <span className="e" aria-hidden="true">{t.e}</span>
             {t.label}
             {t.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
           </Link>
         ))}
         <button type="button" className={"tab-i" + (NAV.some((n) => !inTabs(n.href) && isOn(path, n)) ? " on" : "")} aria-expanded={more} onClick={() => setMore((x) => !x)}>
-          <span className="e">☰</span>
+          <span className="e" aria-hidden="true">☰</span>
           עוד
         </button>
       </nav>
@@ -198,12 +199,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             {NAV.filter((n) => (!n.perm || can(n.perm)) && !inTabs(n.href))
               .map((n) => (
                 <Link key={n.href} href={n.href} className={"more-item" + (isOn(path, n) ? " on" : "")} onClick={() => setMore(false)}>
-                  <span className="e">{n.e}</span>
+                  <span className="e" aria-hidden="true">{n.e}</span>
                   <T k={n.label} />
                 </Link>
               ))}
             <button type="button" className="more-item" onClick={() => (setMore(false), lock())}>
-              <span className="e">⇄</span>
+              <span className="e" aria-hidden="true">⇄</span>
               {mode === "demo" ? "החלפת עובד" : "התנתקות"}
             </button>
           </nav>

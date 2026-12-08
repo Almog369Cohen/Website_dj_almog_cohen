@@ -51,7 +51,7 @@
 .tk-handle{width:42px;height:5px;border-radius:3px;background:#ddd3c2;margin:0 auto 14px}
 .tk-f{margin-bottom:12px}
 .tk-f label{display:block;font-size:13px;color:var(--tk-muted);margin-bottom:6px}
-.tk-in{width:100%;border:1px solid var(--tk-line);border-radius:12px;padding:11px 12px;font:inherit;font-size:16px;background:#fff;color:var(--tk-ink);outline:none}
+.tk-in{width:100%;border:1px solid var(--tk-line);border-radius:12px;padding:11px 12px;font:inherit;font-size:16px;background:#fff;color:var(--tk-ink)}
 .tk-in:focus{border-color:var(--tk-accent2)}
 .tk-in-title{font-size:19px;font-weight:700;margin-bottom:14px}
 textarea.tk-in{min-height:70px;resize:vertical}

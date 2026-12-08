@@ -21,6 +21,8 @@ const nextConfig = isStatic
               { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
               { key: "Referrer-Policy", value: "no-referrer" },
               { key: "X-Content-Type-Options", value: "nosniff" },
+              { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+              { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
             ],
           },
         ];
