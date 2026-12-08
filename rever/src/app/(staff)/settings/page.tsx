@@ -15,6 +15,7 @@ import { TaskViewSettings } from "@/components/TaskBoard";
 import { AiKeysSettings } from "@/components/AiKeys";
 import { LogoutAll } from "@/components/LogoutAll";
 import { GcalSettings } from "@/components/Gcal";
+import { BackupSettings } from "@/components/BackupSettings";
 import ImportSheet from "@/components/ImportSheet";
 import { relDay } from "@/lib/format";
 import type { DB } from "@/lib/types";
@@ -66,6 +67,7 @@ export default function SettingsPage() {
       {/* חיבור ChatGPT מוסתר עד שאלמוג יחבר את רבר (הקוד נשאר: AiKeys.tsx). להחזרה: NEXT_PUBLIC_REVER_AI=1 */}
       {process.env.NEXT_PUBLIC_REVER_AI === "1" && <AiKeysSettings />}
       <GcalSettings />
+      <BackupSettings />
       <LogoutAll />
       <div className="grid2" style={{ alignItems: "start" }}>
         <form
