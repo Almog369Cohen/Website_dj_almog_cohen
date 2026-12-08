@@ -122,6 +122,12 @@ export interface CalendarItem {
   id: string;
   /** "✓ הושלם" (רק במערכת, גם לפריט מגוגל). נקבע בשרת דרך cal_done */
   done_at?: string;
+  /** תוכן מיומן Google (קריאה בלבד, רק הסנכרון קובע): תיאור כטקסט נקי, מי יצר, מארגן, קישור לגוגל, אירוע חוזר */
+  description?: string;
+  creator_email?: string;
+  organizer_email?: string;
+  html_link?: string;
+  recurring_event_id?: string;
   kind: CalendarKind;
   title: string;
   start: string; // ISO datetime
@@ -226,6 +232,8 @@ export interface Member {
   name: string;
   title?: string; // תפקיד: מזכירה, תפעול…
   phone?: string; // מוצג ללקוח כשהעובד מטפל באירוע שלו
+  /** "מייל Google" (לא חובה): מאפשר להציג "נוצר ע״י <שם>" בפריטים מיומן Google */
+  google_email?: string;
   role: Role; // admin = קוד מאסטר
   can_prices: boolean;
   can_finance: boolean;

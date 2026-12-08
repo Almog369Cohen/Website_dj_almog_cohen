@@ -121,6 +121,16 @@ export default function Team() {
                           placeholder="טלפון (מוצג ללקוחות שלו)"
                           onCommit={(val) => update(m, { phone: val || undefined })}
                         />
+                        <CommitInput
+                          live={`members:${m.id}:google_email`}
+                          className="titleinput"
+                          dir="ltr"
+                          type="email"
+                          style={{ textAlign: "right" }}
+                          value={m.google_email ?? ""}
+                          placeholder="מייל Google (ל'נוצר ע״י' ביומן)"
+                          onCommit={(val) => update(m, { google_email: val.trim().toLowerCase() || undefined })}
+                        />
                       </div>
                     </div>
                   </td>

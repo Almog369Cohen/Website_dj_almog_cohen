@@ -22,6 +22,7 @@ import { corsHeaders, officeTopicOf, type RealtimeOpts } from "../rever-api/hand
 import { makeIntake } from "./intake.ts";
 import { makeEventImport } from "./eventImport.ts";
 import { recheckDups } from "../_shared/dupRecheck.ts";
+import { cleanDescription, personEmail, safeHtmlLink } from "../_shared/gcalText.ts";
 import { DEFAULT_EXTRA_CATS, defaultCalMapping, gcalCalMap, isEventTitle, nearestCalColor, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT } from "../_shared/calCats.ts";
 
 type Row = Record<string, unknown>;
@@ -46,6 +47,11 @@ export const MAX_DELETES = 25;
 export const MAX_CREATES = 50;
 /** ריצה מלאה (כל הטבלאות, בעמודים) לפחות פעם ביום; בין לבין: רק מה שהשתנה מאז הריצה הקודמת */
 const FULL_EVERY_MS = 24 * 3600_000;
+/**
+ * גרסת "התוכן מגוגל" (תיאור, יוצר, מארגן, קישור, אירוע חוזר: מיגרציה 028). כשהשמור שונה: הריצה הבאה קוראת כל יומן מחדש
+ * (בלי syncToken) ומעדכנת גם אירועים שלא השתנו בגוגל. עדכונים בלבד: אין מכסה על עדכונים, ומחיקות נשארות תחת אותן הגנות.
+ */
+export const DETAILS_V = "1";
 const LOCK_SECONDS = 120;
 
 export interface GcalOpts {
@@ -304,7 +310,15 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     const allDay = !!s.date;
     const start = allDay ? israelMidnight(String(s.date)) : iso(s.dateTime);
     const end = allDay ? (en.date ? israelMidnight(String(en.date)) : "") : iso(en.dateTime);
-    return { title: String(e.summary ?? "").slice(0, 300) || "(ללא כותרת)", start, ends_at: end || null, all_day: allDay, location: String(e.location ?? "").slice(0, 300) || null, cat };
+    return {
+      title: String(e.summary ?? "").slice(0, 300) || "(ללא כותרת)", start, ends_at: end || null, all_day: allDay, location: String(e.location ?? "").slice(0, 300) || null, cat,
+      // תוכן מגוגל (קריאה בלבד: לא ב-itemBody, ולכן לא נכתב לגוגל ולא משנה את "מה שסונכרן")
+      description: cleanDescription(e.description) || null,
+      creator_email: personEmail(e.creator) || null,
+      organizer_email: personEmail(e.organizer) || null,
+      html_link: safeHtmlLink(e.htmlLink) || null,
+      recurring_event_id: String(e.recurringEventId ?? "").slice(0, 300) || null,
+    };
   }
   /** פריט ביומן → גוף אירוע בגוגל (גם הבסיס ל"התוכן שסונכרן"). בלי צבע: הצבע הוא של היומן */
   function itemBody(it: Row): Row {
@@ -399,6 +413,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       held: { local: 0, google: 0, creates: 0, by_cal: [] as { cal: string; name: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[] },
       mode: "full" as "full" | "changes",
       relinked: 0,
+      backfill: false, // ריצה שממלאת את התוכן מגוגל (DETAILS_V)
       guard: [] as string[],
       plan: [] as string[],
       read_only: false,
@@ -460,7 +475,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       const kindFor = (cal: string, title: unknown) => (cal === wedCal && isEventTitle(title) ? "event" : "meeting");
       /** יום חתונה שנרשם ידנית ב"רבר הפקה": המערכת לא דורסת אותו (לא כותבת אליו, וגוגל תמיד קובע) */
       const lockedIn = (cal: unknown, it: Row) => it.source === "google" && cal === wedCal && isEventTitle(it.title);
-      const ITEM_COLS = "id,kind,title,start,ends_at,location,lead_id,cat,gcal_id,row_rev,source,all_day,updated_at";
+      const ITEM_COLS = "id,kind,title,start,ends_at,location,lead_id,cat,gcal_id,row_rev,source,all_day,updated_at,description,creator_email,organizer_email,html_link,recurring_event_id";
       const LEAD_COLS = "id,name,event_type,status,event_date,venue,archived_at,deleted_at";
       const TASK_COLS = "id,title,due,status,who";
       const MAP_COLS = "key,cal,gcal_id,etag,local_hash";
@@ -474,6 +489,9 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         !!o.full || !!o.allowDeletes || !!cfg.gcal_held || !Number.isFinite(sinceMs) || now().getTime() - sinceMs > FULL_EVERY_MS ||
         Date.parse(String(settings.sync_at ?? "")) > sinceMs || (cfg.gcal_last_mode ?? "") !== testCal;
       stats.mode = fullRun ? "full" : "changes";
+      /** מילוי חד-פעמי של התוכן מגוגל (DETAILS_V): קריאה מלאה של כל יומן, ועדכון גם של אירועים בלי שינוי */
+      const backfill = (cfg.gcal_details_v ?? "") !== DETAILS_V;
+      stats.backfill = backfill;
       const items = new Map<string, Item>();
       const map = new Map<string, Row>();
       const putItems = (rows: Row[]) => rows.forEach((r) => items.set(String(r.id), r as Item));
@@ -580,7 +598,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         if (!usable.has(cal)) continue;
         await renew();
         const tk = tokenKey(cal);
-        let token = cfg[tk] || "";
+        let token = backfill ? "" : cfg[tk] || "";
         let events: Row[] = [];
         let next = "";
         let missing = false;
@@ -627,7 +645,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           seen.add(gid);
           const m = gmap.get(`${cal}|${gid}`);
           const cancelled = e.status === "cancelled";
-          if (m && e.etag && e.etag === m.etag) continue; // ההד של מה שכתבנו / בלי שינוי
+          // ההד של מה שכתבנו / בלי שינוי. במילוי התוכן מגוגל: פריטים ביומן עוברים בכל זאת (תאריכי חתונה / משימות לא: המערכת קובעת)
+          if (m && e.etag && e.etag === m.etag && !(backfill && String(m.key).startsWith("item:"))) continue;
           if (m && /^(lead|task):/.test(String(m.key))) {
             // תאריך חתונה: המערכת קובעת. שינוי / מחיקה בגוגל = נכתב מחדש בשלב הבא
             if (cancelled) await mapDel(String(m.key));
@@ -883,6 +902,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         gcal_error: err,
         gcal_held: held ? String(held) : null,
         ...(held ? {} : { gcal_push_since: runStart, gcal_last_mode: testCal }),
+        ...(backfill && !stats.skipped.length ? { gcal_details_v: DETAILS_V } : {}),
       });
       if (localChanged && opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: ["calendar_items"] }).catch(log);
       return { ok: true, ...stats };

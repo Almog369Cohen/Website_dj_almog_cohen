@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { calendarCats, catOf, isTaskItem, type AgendaItem } from "@/lib/agenda";
 import { shortDate, time } from "@/lib/format";
+import { createdBy, linkParts, recurringCount } from "@/lib/gcalDetails";
 import type { CalendarItem, TeamTask } from "@/lib/types";
 import { Modal } from "./ui";
 
@@ -45,6 +46,29 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
             {item.location && <span>📍 {item.location}</span>}
             {l && <span>👥 {l.name}</span>}
           </div>
+          {item.description && (
+            <div className="tsheet-desc" data-testid="tsheet-desc">
+              {linkParts(item.description).map((p, i) =>
+                p.href ? (
+                  <a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow" dir="ltr">
+                    {p.text}
+                  </a>
+                ) : (
+                  <span key={i}>{p.text}</span>
+                ),
+              )}
+            </div>
+          )}
+          {(() => {
+            const who = createdBy(item, db.members);
+            const rec = recurringCount(item, db.calendar_items);
+            return who || item.recurring_event_id ? (
+              <div className="tsheet-meta" style={{ marginTop: 8 }}>
+                {who && <span data-testid="tsheet-creator">✍️ נוצר ע״י {who}</span>}
+                {item.recurring_event_id && <span>🔁 אירוע חוזר{rec > 1 ? ` · ${rec} מופעים בטווח` : ""}</span>}
+              </div>
+            ) : null;
+          })()}
           {fromG && <p className="muted tsheet-note">ⓖ מיומן Google{ro ? (checkable ? ": הסימון נשמר רק במערכת. עורכים כותרת ושעה בגוגל" : ": עורכים בגוגל") : ""}</p>}
           <div className="row tsheet-actions">
             {checkable && calDone && (
@@ -63,6 +87,11 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
               <button className="btn" onClick={onEditItem}>
                 ✏️ עריכה
               </button>
+            )}
+            {item.html_link && (
+              <a className="btn sm" href={item.html_link} target="_blank" rel="noopener noreferrer">
+                פתח בגוגל ↗
+              </a>
             )}
             <span className="ml">{cardLink}</span>
           </div>
