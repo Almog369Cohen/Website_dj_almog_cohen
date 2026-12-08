@@ -32,11 +32,11 @@ var TABLES = {
   payments: ["תשלומים", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["amount", "סכום"], ["date", "תאריך"], ["method", "אמצעי"], ["note", "הערה"], ["row_rev", "גרסת שורה"]]],
   expenses: ["הוצאות", [["id", "מזהה"], ["date", "תאריך"], ["amount", "סכום"], ["category", "קטגוריה"], ["supplier", "ספק"], ["note", "הערה"], ["lead_id", "אירוע"]]],
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
-  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"]]],
-  members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"]]],
+  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"], ["task_view", "תצוגת משימות לצוות"]]],
+  members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"], ["task_view", "תצוגת משימות"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
-  tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"]]],
+  tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"]]],
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"]]],
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
@@ -174,6 +174,7 @@ function handle_(req) {
   if (a === "portal_preview") { var pv = portalPreview_(req.portal_token); if (!can_(me, "prices")) { delete pv.view.payments; pv.view.sections.payments = false; } return pv; } // תצוגה מקדימה: רק עובד מחובר
   if (a === "guests_save") return staffGuestsSave_(me, req);
   if (a === "tasks_save") return withLock_(function () { if (leadGone_(req.id)) throw err_("הליד נמחק", "gone"); return saveTasks_(findRow_("event_plans", req.id) || { id: req.id }, req, false); });
+  if (a === "my_prefs") return withLock_(function () { return myPrefs_(me, req); });
   if (a === "cal_recat") return withLock_(function () { return calRecat_(me, String(req.from || ""), String(req.to || "")); });
   if (a === "lead_dup_dismiss") return withLock_(function () { return dupDismiss_(me, String(req.a || ""), String(req.b || "")); });
   if (a === "lead_merge") return withLock_(function () { return mergeLeads_(me, String(req.keep || ""), String(req.other || ""), req.role); });
@@ -593,6 +594,7 @@ function upsert_(me, table, input, base) {
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
   if (table === "settings") row.labels = sanitizeLabels_(row.labels); // טקסטים ערוכים: טקסט רגיל בלבד
   if (table === "settings") row.task_template = prev && !("task_template" in input) ? prev.task_template : sanitizeTaskTemplate_(row.task_template);
+  if (table === "settings" || table === "members") row.task_view = taskView_(row.task_view); // תצוגת "משימות שוטפות" (ברירת מחדל לצוות / של העובד)
   if (table === "event_plans" && !me.am) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
   if (table === "guests") {
     var g = sanitizeGuest_(row); // אחרי המיזוג עם הגיליון (שמירה חלקית)
@@ -630,6 +632,11 @@ function upsert_(me, table, input, base) {
     row.template_id = prev ? prev.template_id || "" : "";
     row.who = prev ? prev.who || "" : "";
     row.due_manual = !!(prev && prev.template_id && (prev.due_manual === true || String(prev.due_manual).toUpperCase() === "TRUE" || normVal_(row.due) !== normVal_(prev.due)));
+    // לוח המשימות (מיגרציה 024): שלב בקנבן כשהמשימה פתוחה; "הושלם" = status done. מתי בוצעה: קובע השרת
+    if (TASK_STAGES.indexOf(row.stage) < 0) row.stage = "";
+    row.done_at = row.status !== "done" ? "" : prev && prev.status === "done" && prev.done_at ? prev.done_at : new Date().toISOString();
+    // משימה של הזוג (מהתבנית): את התוכן עורך רק מנהל. סימון, שלב ואחראי: כל הצוות
+    if (prev && prev.who === "couple" && me.role !== "admin" && COUPLE_LOCKED.some(function (k) { return normVal_(row[k]) !== normVal_(prev[k]); })) throw err_("משימה של הזוג: רק מנהל עורך את התוכן שלה");
   }
   if (table === "suppliers" && !can_(me, "prices")) CATALOG_PRIVATE.forEach(function (k) { row[k] = prev && prev[k] !== undefined ? prev[k] : ""; }); // חוזה: מנהלים בלבד
   if (table === "event_plans" && !can_(me, "prices")) row.payment_plan = prev ? prev.payment_plan : "";
@@ -650,6 +657,20 @@ function upsert_(me, table, input, base) {
   }
   writeRow_(table, row);
   return { notice: notice };
+}
+
+/* ───── "משימות שוטפות": התצוגה של כל עובד (נשמרת אצלו, עוברת בין מכשירים). חייב להתאים ל-TASK_VIEWS ב-src/lib/taskBoard.ts ───── */
+var TASK_VIEWS = ["list", "kanban", "event", "person", "day"];
+var TASK_STAGES = ["todo", "doing", "waiting"];
+var COUPLE_LOCKED = ["title", "notes", "due", "lead_id"];
+function taskView_(v) { v = v === undefined || v === null ? "" : String(v); return TASK_VIEWS.indexOf(v) >= 0 ? v : ""; }
+/** כל עובד שומר לעצמו (לא דרך שמירת "צוות", שהיא למנהלים בלבד). ריק = ברירת המחדל של הצוות */
+function myPrefs_(me, req) {
+  if (me.ai) throw err_("לא זמין בחיבור ה-AI");
+  var v = taskView_(req.task_view);
+  if (req.task_view && !v) throw err_("תצוגה לא מוכרת");
+  writeRow_("members", { id: me.id, task_view: v });
+  return { ok: true, task_view: v };
 }
 
 function remove_(me, table, id) {

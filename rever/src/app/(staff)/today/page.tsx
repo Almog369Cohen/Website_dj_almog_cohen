@@ -23,6 +23,7 @@ export default function TodayPage() {
   const todos = eventTodos(db).filter((t) => t.kind !== "payment" || can("prices"));
   const [scope, setScope] = useState<"mine" | "all">(me?.role === "team" ? "mine" : "all");
   const nameOf = (id?: string) => db.members.find((m) => m.id === id)?.name;
+  const myOpenTasks = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id && t.who !== "couple").length;
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [pulling, setPulling] = useState(false);
@@ -232,14 +233,21 @@ export default function TodayPage() {
         </div>
       )}
       {scheduling && <FollowupModal lead={scheduling} onClose={() => setScheduling(null)} />}
-      {todos.length > 0 && (
+      {(
         <div className="card">
           <h2>
-            📋 אירועים שדורשים טיפול
-            <Link href="/events" className="r link">
-              לכל האירועים ←
+            <Link href="/tasks" style={{ color: "inherit" }}>
+              ✅ משימות שוטפות
+            </Link>
+            <Link href="/tasks" className="r link">
+              לכל המשימות ←
             </Link>
           </h2>
+          {!todos.length && (
+            <Link href="/tasks" className="muted" style={{ fontSize: 14 }}>
+              אין כרגע אירועים שדורשים טיפול · {myOpenTasks} משימות פתוחות שלך
+            </Link>
+          )}
           {todos.map((t, i) => (
             <button key={t.kind + t.lead.id + i} className="ag" style={{ width: "100%", textAlign: "right" }} onClick={() => router.push(`/events/view?id=${t.lead.id}${t.kind === "couple_task" ? "#tasks" : t.kind === "check_late" ? "#prep" : ""}`)}>
               <div className="tm" style={{ fontSize: 20 }}>{t.kind === "review" ? "⭐" : t.kind === "payment" ? "💳" : t.kind === "couple_task" ? "📝" : t.kind === "check_late" ? "⏰" : "🗓️"}</div>

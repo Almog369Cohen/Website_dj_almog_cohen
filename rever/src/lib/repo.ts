@@ -34,6 +34,8 @@ export interface Repo {
   leadDup?(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }): Promise<void>;
   /** כל פריטי היומן בקטגוריה from עוברים ל-to (מחיקת קטגוריה). בשרת: מנהל בלבד, גם פריטים מגוגל */
   recatCal?(from: string, to: string): Promise<{ moved: number }>;
+  /** העדפות של העובד המחובר (התצוגה ב"משימות שוטפות"). נשמר אצלו, עובר בין מכשירים */
+  setPrefs?(staffId: string, p: { task_view: string }): Promise<{ task_view: string }>;
   /** סל מחזור (מנהלים, רק בשרת): לידים שנמחקו / אוחדו, 30 יום */
   recycle?: {
     list(): Promise<{ items: RecycleItem[]; days: number }>;
@@ -154,6 +156,14 @@ class LocalRepo implements Repo {
     db.guests = all.filter((g) => !r.deletes.includes(g.id));
     this.write(db);
     return { ok: true };
+  }
+  async setPrefs(staffId: string, p: { task_view: string }) {
+    const db = this.read();
+    const m = db.members.find((x) => x.id === staffId);
+    if (!m) throw new Error("העובד לא נמצא");
+    m.task_view = (p.task_view || undefined) as never;
+    this.write(db);
+    return { task_view: p.task_view };
   }
   async recatCal(from: string, to: string) {
     const db = this.read();
@@ -458,6 +468,9 @@ class SheetsRepo implements Repo {
   };
   async recatCal(from: string, to: string) {
     return sheetsCall<{ moved: number }>("cal_recat", { from, to });
+  }
+  async setPrefs(_staffId: string, p: { task_view: string }) {
+    return sheetsCall<{ task_view: string }>("my_prefs", { task_view: p.task_view });
   }
   async leadDup(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }) {
     if (op === "merge") await sheetsCall("lead_merge", { keep: input.keep, other: input.other, role: input.role });

@@ -20,6 +20,7 @@ import { LabelsProvider, T, useLabelEdit } from "./Labels";
 // הטקסטים לפי מפתח (src/lib/labels.ts). הלוגיקה (נתיב, הרשאה) לא תלויה בטקסט
 const NAV: { href: string; e: string; label: LabelKey; perm?: Perm; match?: string[] }[] = [
   { href: "/today", e: "🏠", label: "nav.today" },
+  { href: "/tasks", e: "✅", label: "nav.tasks" },
   { href: "/leads", e: "👥", label: "nav.leads" },
   { href: "/calendar", e: "📅", label: "nav.calendar" },
   { href: "/events", e: "📋", label: "nav.events" },

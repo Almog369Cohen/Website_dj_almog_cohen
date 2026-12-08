@@ -199,6 +199,8 @@ export interface Settings {
   gcal_read_only?: boolean;
   task_template?: string; // JSON: TaskTemplateItem[] (ריק = ברירת המחדל ב-src/lib/taskTemplate.ts)
   lead_statuses?: string; // JSON: string[] "סטאטוס טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
+  /** "משימות שוטפות": ברירת המחדל של הצוות (מנהל). ריק = "היום שלי" בטלפון, "רשימה לפי זמן" במחשב */
+  task_view?: TaskView;
 }
 
 export type Role = "admin" | "team";
@@ -233,6 +235,8 @@ export interface Member {
   handle?: string; // מגיע מהשרת: הידית ללינק האישי (?u=), במקום המזהה
   pin?: string; // מצב דמו בלבד
   created_at?: string;
+  /** "משימות שוטפות": התצוגה שהעובד בחר לעצמו (ריק = ברירת המחדל של הצוות) */
+  task_view?: TaskView;
 }
 
 /** בדיקת הרשאה. משותף לשרת ולמסך. */
@@ -337,7 +341,10 @@ export interface CatalogSupplier {
 /** משימת צוות (לא המשימות של הזוג). כולם רואים ויוצרים. created_by נקבע בשרת */
 export type TeamTaskStatus = "open" | "done";
 /** template_id / due_manual / who: משימה שנוצרה מתבנית האירוע (src/lib/taskTemplate.ts). נקבעים רק בשרת */
-export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string; template_id?: string; due_manual?: boolean; who?: "couple" | "production" }
+export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string; template_id?: string; due_manual?: boolean; who?: "couple" | "production"; /** שלב בקנבן כשפתוחה (ריק = לעשות). "הושלם" = status done */ stage?: TaskStage; /** מתי סומנה "בוצע" (השרת קובע) */ done_at?: string }
+/** לוח "משימות שוטפות" (src/lib/taskBoard.ts). חייב להתאים ל-TASK_STAGES / TASK_VIEWS ב-Code.gs ולמיגרציה 024 */
+export type TaskStage = "todo" | "doing" | "waiting";
+export type TaskView = "list" | "kanban" | "event" | "person" | "day";
 
 /**
  * מסמך של אירוע (lead_id) או של ספק (supplier_id): קובץ שהועלה (path ב-Storage, דרך rever-api) או קישור (url).
