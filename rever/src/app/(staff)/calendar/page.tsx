@@ -333,6 +333,7 @@ function AgRow({ a, cats, label, color, onItem, onCheck }: { a: AgendaItem; cats
           {a.src === "google" ? " · ⓖ Google" : ""}
           {a.sub && a.sub !== cat.label ? ` · ${a.sub}` : ""}
         </span>
+        {a.desc && <span className="cal-desc">{a.desc}</span>}
       </div>
       {href && (
         <Link className="link cal-aglink" href={href} onClick={(e) => e.stopPropagation()}>

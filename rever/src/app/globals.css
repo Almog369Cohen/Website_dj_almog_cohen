@@ -413,6 +413,7 @@ pre{max-width:100%;overflow-x:auto}
 .cal-ag:hover{background:#fafbfc}
 .cal-ag .bar{background:var(--c)}
 .cal-ag b{overflow-wrap:anywhere}
+.cal-ag .cal-desc{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--dim)}
 .cal-aglink{flex:none;font-size:13.5px;white-space:nowrap}
 .cal-end{text-align:center;padding:14px 0 6px;font-size:13px}
 @media (max-width:600px){.cal-agenda{padding:4px 10px 8px}.cal-ag{gap:10px}.cal-ag .tm{width:46px;font-size:14px}.cal-aglink{font-size:12.5px}}
@@ -747,6 +748,8 @@ a.sup-row{text-decoration:none}
 .tsheet.done .tsheet-title{text-decoration:line-through;opacity:.7}
 .tsheet-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--muted);align-items:center}
 .tsheet-note{font-size:13px;margin:10px 0 0}
+.tsheet-desc{margin-top:10px;padding:10px 12px;background:var(--line2);border-radius:10px;font-size:14.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
+.tsheet-desc a{color:var(--blue);text-decoration:underline}
 .tsheet-actions{margin-top:16px;gap:8px;flex-wrap:wrap;align-items:center}
 .btn.big{padding:10px 22px;font-size:15.5px}
 .ev.st-cancelled,.tg-ev.st-cancelled{opacity:.55;text-decoration:line-through}
