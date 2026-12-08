@@ -11,6 +11,7 @@ import type { ClientTask } from "@/lib/tasks";
 import type { Guest } from "@/lib/types";
 import { GuestList } from "@/components/GuestList";
 import { clientText } from "@/lib/labels";
+import { ClientSuppliers } from "./Suppliers";
 
 /** דף הלקוח: "האירוע שלכם". כניסה מהקישור האישי + קוד מרבר. הזוג עורך רק את המשימות שלו. */
 export default function PortalPage() {
@@ -295,37 +296,8 @@ function Portal() {
             </section>
           )}
 
-          {v.suppliers && v.suppliers.length > 0 && (
-            <section className="sec">
-              <h2 className="serif"><span className="ic" aria-hidden="true">🤝</span>{tx("client.suppliers")}</h2>
-              {v.suppliers.map((g, i) => (
-                // אקורדיון לפי קטגוריה. הקטגוריה הראשונה שעוד לא נסגרה פתוחה מההתחלה
-                <details key={g.category} className="supg" open={i === v.suppliers!.findIndex((x) => !x.closed)}>
-                  <summary>
-                    <span className="si" aria-hidden="true">{g.icon}</span>
-                    <span className="sl">
-                      <b>{g.category}</b>
-                      <span>{g.closed ? "סגור ✓" : g.items.length === 1 ? "הצעה אחת" : `${g.items.length} הצעות`}</span>
-                    </span>
-                    <span className="chev" aria-hidden="true">⌄</span>
-                  </summary>
-                  <ul>
-                    {g.items.map((it) => (
-                      <li key={it.name} className={it.closed ? "closed" : ""}>
-                        <b>{it.name}</b>
-                        {it.closed && <span className="ok">סגור ✓</span>}
-                        {it.instagram && (
-                          <a href={`https://instagram.com/${it.instagram}`} target="_blank" rel="noopener noreferrer" aria-label={`${it.name} באינסטגרם (נפתח בחלון חדש)`}>
-                            <bdi dir="ltr">@{it.instagram}</bdi> ↗
-                          </a>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ))}
-            </section>
-          )}
+          {/* 4 תצוגות לבחירה (מנהל בוחר בכרטיס האירוע ← קישור ללקוח): src/app/e/Suppliers.tsx */}
+          {v.suppliers && v.suppliers.length > 0 && <ClientSuppliers v={v} title={tx("client.suppliers")} />}
 
           {hasDetails && v.details && (
             <section className="sec">

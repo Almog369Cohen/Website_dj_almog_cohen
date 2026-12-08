@@ -5,6 +5,7 @@ import { CHECKS, byTime } from "./events";
 import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
+import { hhmm, resolveLayout, type SupplierLayout } from "./supplierView";
 import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeDismissed, sanitizeTasks, viewTasks, type ClientTask } from "./tasks";
 
 /**
@@ -29,7 +30,11 @@ export const DEFAULT_CLIENT_STEPS = ["contract", "deposit", "meeting", "supplier
 export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: true, tasks: true, guests: true, timeline: true, payments: false, suppliers: true, details: true };
 
 /** ספק בדף הזוג: שם, עמוד לרשתות, תג מחיר ללקוח (רק אם הוזן לאירוע) ו"מה השירות כולל" */
-export interface ClientSupplier { name: string; instagram?: string; closed: boolean; price?: string; includes?: string }
+/**
+ * ספק בדף הזוג: שם, סוג (קטגוריה), עמוד לרשתות, תג מחיר ללקוח (רק אם הוזן לאירוע), "מה השירות כולל",
+ * ושעת הגעה + מיקום / הערה ליום האירוע (לתצוגת "ציר זמן"). בלי טלפון: אין לזוג פרטי קשר של ספקים
+ */
+export interface ClientSupplier { name: string; cat: string; instagram?: string; closed: boolean; price?: string; includes?: string; time?: string; place?: string }
 
 export interface ClientView {
   business: string;
@@ -53,6 +58,8 @@ export interface ClientView {
   };
   /** לפי קטגוריה. לכל ספק: שם, אינסטגרם (handle בלבד) ו"סגור". בלי טלפון, בלי הערות ובלי מחיר */
   suppliers?: { category: string; icon: string; closed: boolean; items: ClientSupplier[] }[];
+  /** איך הזוג רואה את הספקים (נבחר ע"י מנהל, src/lib/supplierView.ts). רק כשחלק הספקים פתוח */
+  supplier_layout?: SupplierLayout;
   details?: { venue?: string; arrival?: string; guests?: number; day_contact?: string; requests?: string };
   contact: { name: string; phone?: string };
   /** טקסטים ערוכים לדף הזוג: רק client.* (src/lib/labels.ts) */
@@ -144,7 +151,10 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
           plan: m.plan.map((p) => ({ name: p.name, amount: Number(p.amount) || 0, due: p.due || undefined, paid: !!p.paid })),
         };
   }
-  if (sections.suppliers) view.suppliers = clientSuppliers(plan, db.suppliers ?? []);
+  if (sections.suppliers) {
+    view.suppliers = clientSuppliers(plan, db.suppliers ?? []);
+    view.supplier_layout = resolveLayout(plan.supplier_layout, settings?.supplier_layout);
+  }
   if (sections.details) {
     const tl = view.timeline ?? [];
     view.details = {
@@ -174,26 +184,29 @@ export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_s
   const catOf = (x: Supplier) => catalog.find((c) => (x.supplier_id && c.id === x.supplier_id) || key(c.name, c.category) === key(x.name, known(x.category)));
   const txt = (v: unknown, n: number) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
   const rows: { cat: string; k: string; item: ClientSupplier }[] = [];
-  const push = (name: unknown, cat: unknown, ig: unknown, price?: unknown, includes?: unknown) => {
+  const push = (name: unknown, cat: unknown, ig: unknown, price?: unknown, includes?: unknown, time?: unknown, place?: unknown) => {
     const n = String(name ?? "").trim().slice(0, 80);
     if (!n) return;
     const c = known(cat), k = key(n, c);
     const have = rows.find((r) => r.k === k);
-    const item: ClientSupplier = have ? have.item : { name: n, closed: closedKeys.has(k) };
+    const item: ClientSupplier = have ? have.item : { name: n, cat: c, closed: closedKeys.has(k) };
     const h = instagramHandle(ig);
     if (h && !item.instagram) item.instagram = h;
-    const p = txt(price, 40), inc = txt(includes, 300);
+    const p = txt(price, 40), inc = txt(includes, 300), t = hhmm(time), pl = txt(place, 80);
     if (p) item.price = p;
     if (inc) item.includes = inc;
+    if (t) item.time = t;
+    if (pl) item.place = pl;
     if (!have) rows.push({ cat: c, k, item });
   };
   for (const id of suggestedIds(plan)) {
     const s = catalog.find((c) => c.id === id);
     if (s) push(s.name, s.category, s.instagram, "", s.includes);
   }
-  for (const x of own) if (x.show_client && x.name) {
+  // רק ספק שסומן במפורש "הזוג רואה" (show_client === true)
+  for (const x of own) if (x.show_client === true && x.name) {
     const m = catOf(x);
-    push(x.name, x.category, m?.instagram, x.client_price, x.includes || m?.includes);
+    push(x.name, x.category, m?.instagram, x.client_price, x.includes || m?.includes, x.arrival_time, x.arrival_note);
   }
   return SUPPLIER_CATEGORIES.map((c) => {
     const items = rows.filter((r) => r.cat === c.id).map((r) => r.item);

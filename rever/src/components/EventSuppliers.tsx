@@ -11,6 +11,7 @@ import { waLink } from "@/lib/whatsapp";
 import { SUPPLIER_CATEGORIES, type EventPlan, type Lead, type MoneyItem, type Supplier } from "@/lib/types";
 import { safeUrl } from "./SupplierModal";
 import { T } from "./Labels";
+import { SupplierArrival } from "./SupplierArrival";
 
 export const catLabel = (s: { role?: string; category?: string; name: string }) => s.role || SUPPLIER_CATEGORIES.find((c) => c.id === s.category)?.label || s.name;
 
@@ -106,6 +107,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
                 <CommitInput live={`suppliers:${s.id}:includes`} className="cell" aria-label={`מה השירות כולל: ${s.name}`} maxLength={300} placeholder={c?.includes ? `כולל (מהקטלוג): ${c.includes}` : "מה השירות כולל"} value={s.includes ?? ""} onCommit={(val) => val.trim() !== (s.includes ?? "") && set(s.id, { includes: val.trim() || undefined })} />
               </div>
             )}
+            <SupplierArrival s={s} set={set} onBad={toast} />
             <div className="evs-two">
               <CommitInput
                 live={`suppliers:${s.id}:contract_url`}
