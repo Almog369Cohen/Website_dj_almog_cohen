@@ -11,7 +11,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const day = (k) => { const d = new Date(); d.setDate(d.getDate() + k); return ymd(d); };
-const VIEWS = { list: 'לפי זמן', kanban: 'קנבן', event: 'לפי אירוע', person: 'לפי אדם', day: 'היום שלי' };
+const VIEWS = { list: 'לפי זמן', kanban: 'לפי שלב', event: 'לפי אירוע', person: 'לפי אדם', day: 'היום שלי' };
 
 // אירועים ומשימות סינתטיים: גאנט (זוג / הפקה) לשני אירועים + משימות כלליות, באיחור / היום / השבוע / בהמשך
 function seed({ LS, D }) {
@@ -87,8 +87,9 @@ async function drag(p, cardSel, colSel, touch) {
     await p.evaluate(seed, { LS, D });
 
     // ── בית: הכרטיס "משימות שוטפות" מוביל לדף ──
-    await p.goto(B + '/today'); await p.waitForSelector('.card h2');
+    await p.goto(B + '/today');
     const homeLink = p.locator('main .card h2 a', { hasText: 'משימות שוטפות' }).first();
+    await homeLink.waitFor(); // מסך הבית החדש: כרטיסים אחרים (מקופלים) לפניו
     check(await homeLink.count() === 1, `${tag} בית: הכרטיס נקרא "משימות שוטפות"`);
     check(await p.locator('.card h2', { hasText: 'אירועים שדורשים טיפול' }).count() === 0, `${tag} בית: השם הישן לא בכותרת`);
     await homeLink.click(); await p.waitForURL(/\/tasks/); await p.waitForSelector('.tb-views');
@@ -108,7 +109,7 @@ async function drag(p, cardSel, colSel, touch) {
     await p.getByRole('button', { name: /👰 זוג/ }).click();
     // באיחור באדום
     const lateColor = await p.locator('.tb-sec.overdue .tb-row', { hasText: 'ליין אפ ספקים' }).locator('.tb-title').evaluate((e) => getComputedStyle(e).color);
-    check(lateColor === 'rgb(214, 69, 69)', `${tag} באיחור באדום (${lateColor})`);
+    check(lateColor === 'rgb(192, 54, 54)' /* --red אחרי תיקון הניגודיות (WCAG AA) */, `${tag} באיחור באדום (${lateColor})`);
 
     // ── הוספה מהירה: משימה כללית ──
     const title = 'להזמין קפה למשרד ' + dev;
@@ -189,11 +190,11 @@ async function drag(p, cardSel, colSel, touch) {
     await p.screenshot({ path: path.join(SHOTS, `tasks-day-${dev}.png`), fullPage: true });
 
     // ── החלפת תצוגה + רענון = אותה תצוגה (נשמרה לעובד) ──
-    await p.getByRole('tab', { name: /קנבן/ }).click(); await p.waitForTimeout(300);
+    await p.getByRole('tab', { name: /לפי שלב/ }).click(); await p.waitForTimeout(300);
     check((await lsDb(p)).members.find((m) => m.id === 'm-gal').task_view === 'kanban', `${tag} התצוגה נשמרה לעובד (members.task_view)`);
     await p.reload(); await p.waitForSelector('.tb-views');
     const after = (await p.locator('.tb-views [aria-selected=true]').innerText()).trim();
-    check(after.includes('קנבן'), `${tag} אחרי רענון: ${after}`);
+    check(after.includes('לפי שלב'), `${tag} אחרי רענון: ${after}`);
     // אין גלילה לרוחב בדף
     const ow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(ow <= 1, `${tag} בלי גלילה לרוחב בדף (${ow})`);

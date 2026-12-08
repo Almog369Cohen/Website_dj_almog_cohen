@@ -12,7 +12,7 @@ const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${n
 const S = (p: Partial<CatalogSupplier> & { id: string }): CatalogSupplier => ({ category: "photo", name: p.id, active: true, ...p });
 
 ok("קטגוריה מטקסט חופשי ואינסטגרם מכל צורה", () => {
-  assert.deepEqual(["צילום", "📸 צילום", "photo", "צלם וידאו", "אולם", "תאורה והגברה", "DJ", "משהו אחר", ""].map(categoryId), ["photo", "photo", "photo", "photo", "venue", "light", "dj", "other", "other"]);
+  assert.deepEqual(["צילום", "📸 צילום", "photo", "צלם וידאו", "אולם", "תאורה והגברה", "DJ", "משהו אחר", ""].map(categoryId), ["photo", "photo", "photo", "video", "venue", "light", "dj", "other", "other"]);
   assert.deepEqual(["@studio.x", "https://www.instagram.com/studio_x/?igsh=abc", "instagram.com/name", "not a handle!", ""].map(instagramHandle), ["studio.x", "studio_x", "name", undefined, undefined]);
 });
 
@@ -27,7 +27,7 @@ ok("ייבוא: כותרות בעברית או באנגלית, דילוג על �
     ["פרחי חן", "פרחים", "instagram.com/flowers", "", ""],
   ];
   const r = buildSuppliers(rows, [S({ id: "x", name: "קיים", category: "dj" })]);
-  assert.deepEqual(r.add.map((s) => [s.name, s.category, s.instagram ?? null, s.phone ?? null, s.active]), [["סטודיו א", "photo", "studio_a", "050-1", true], ["פרחי חן", "design", "flowers", null, true]]);
+  assert.deepEqual(r.add.map((s) => [s.name, s.category, s.instagram ?? null, s.phone ?? null, s.active]), [["סטודיו א", "photo", "studio_a", "050-1", true], ["פרחי חן", "flowers", "flowers", null, true]]);
   assert.equal(r.skipped, 3);
   assert.deepEqual(buildSuppliers([["טלפון"], ["050"]], []).missing, ["name"]);
 });
@@ -83,7 +83,7 @@ ok("חיבור לקטלוג: לפי supplier_id; שורה ישנה בלי מזה
   assert.equal(r.suppliers[0].supplier_id, "s1"); assert.equal(r.items[0].supplier_id, "s1");
   assert.equal(findInCatalog(r.suppliers[0], [S({ id: "x" }), s])!.id, "s1");
   const n = catalogFromEvent({ id: "e1", role: "צלם וידאו", name: " וידאו בע״מ ", phone: "050", contract_url: "https://x" });
-  assert.deepEqual([n.name, n.category, n.phone, n.active, "contract_url" in n], ["וידאו בע״מ", "photo", "050", true, false]);
+  assert.deepEqual([n.name, n.category, n.phone, n.active, "contract_url" in n], ["וידאו בע״מ", "video", "050", true, false]);
 });
 
 ok("היסטוריה: הוצע / נסגר / בוטל, מהחדש לישן, עם מחיר ועלות מהכסף של הלקוח; סה״כ רק ממה שנסגר", () => {

@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { Modal } from "./ui";
+import { Modal, FieldLabel } from "./ui";
 import type { Lead } from "@/lib/types";
 import { buildLeads, fetchSheet, guessMapping, LEAD_FIELDS, parseCsv, type FieldId, type Mapping } from "@/lib/sheets";
 
@@ -70,7 +70,7 @@ export default function ImportSheet({ onClose }: { onClose: () => void }) {
             <li>מעתיקים את הקישור מהדפדפן ומדביקים כאן</li>
           </ol>
           <div className="f">
-            <label>קישור לגיליון</label>
+            <FieldLabel>קישור לגיליון</FieldLabel>
             <input dir="ltr" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" />
           </div>
           {err && <div className="banner err">{err}</div>}

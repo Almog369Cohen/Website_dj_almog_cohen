@@ -76,6 +76,23 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     await p.locator('.acc-jump-b', { hasText: 'מוזמנים' }).click(); await p.waitForTimeout(700);
     const gTop = (await p.locator('details[data-fold="guests"]').boundingBox()).y;
     check(await expanded(p, 'guests') === 'true' && gTop >= -5 && gTop < 200, `${tag} קיצור "מוזמנים": נפתח וגלל אליו (${Math.round(gTop)})`);
+    // איפה אני: בגלילה, הקיצור של החלק שעל המסך מסומן (cur) ונראה בשורה (בטלפון היא רחבה מהמסך)
+    const scrollToSec = (id) => p.evaluate((id) => { const el = document.querySelector(`details[data-fold="${id}"]`); window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 70); }, id);
+    const curChip = async () => {
+      const c = p.locator('.acc-jump-b.cur');
+      if (!(await c.count())) return { id: null };
+      const b = await c.boundingBox();
+      return { id: await c.getAttribute('data-jump'), inView: b.x >= 0 && b.x + b.width <= vp.width };
+    };
+    for (const id of ['suppliers', 'guests', 'timeline']) {
+      await scrollToSec(id); await p.waitForTimeout(700);
+      const c = await curChip();
+      check(c.id === id && c.inView, `${tag} בגלילה ל"${id}": הקיצור שלו מסומן ונראה (${c.id}, ${c.inView})`);
+    }
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await p.waitForTimeout(700);
+    const last = await curChip();
+    check(last.id === 'portal' && last.inView, `${tag} בסוף הדף: "קישור ללקוח" מסומן ונראה בשורה (${last.id}, ${last.inView})`);
+    await scrollToSec('guests'); await p.waitForTimeout(500);
     const jb = await p.locator('.acc-jump').boundingBox();
     check(jb.y >= -1 && jb.y < 5, `${tag} שורת הקיצורים דביקה למעלה (${Math.round(jb.y)})`);
     await p.screenshot({ path: path.join(SHOTS, `card-event-${dev}.png`) });
@@ -122,7 +139,9 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     check(await hscroll(p) <= 1, `${tag} כרטיס ליד: בלי גלילה לרוחב (${await hscroll(p)})`);
     if (dev === '390') {
       const bar = await p.locator('.lead-bar').boundingBox();
-      const nav = await p.locator('.side').boundingBox();
+      const nav = (await p.locator('.tabbar').boundingBox()) ?? (await p.locator('.side').boundingBox()); // הסרגל התחתון
+      const fab = await p.locator('.fab').boundingBox();
+      check(!fab || fab.y + fab.height <= (await p.locator('.lead-bar').boundingBox()).y + 1, `${tag} הכפתור ＋ הצף מעל הפס, לא מכסה פעולה`);
       check(bar && bar.y + bar.height <= nav.y + 1 && bar.y > vp.height * 0.6, `${tag} פס פעולות בתחתית, מעל התפריט (פס ${Math.round(bar.y)}-${Math.round(bar.y + bar.height)}, תפריט ${Math.round(nav.y)})`);
       const btns = await p.locator('.lead-bar > *').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)]));
       check(btns.length === 4 && btns.every(([h, f]) => h >= 44 && f >= 13), `${tag} 4 פעולות, כל אחת לפחות 44px (${btns.map(([h]) => Math.round(h)).join(',')})`);

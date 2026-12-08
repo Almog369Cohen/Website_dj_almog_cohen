@@ -89,7 +89,7 @@ ok("ספקים מוצעים מהקטלוג: באקורדיון לפי קטגור
   const J = (x: unknown) => JSON.parse(JSON.stringify(x));
   assert.deepEqual(J(gs), J(ts));
   assert.deepEqual(ts.suppliers, [
-    { category: "עיצוב ופרחים", icon: "💐", closed: false, items: [{ name: "פרחי בר", cat: "design", closed: false }] }, // אינסטגרם לא תקין לא נשלח
+    { category: "הפקה / עיצוב", icon: "🎨", closed: false, items: [{ name: "פרחי בר", cat: "design", closed: false }] }, // אינסטגרם לא תקין לא נשלח
     { category: "צילום", icon: "📸", closed: true, items: [{ name: "סטודיו אור", cat: "photo", closed: true, instagram: "studio.or" }, { name: "רגעים", cat: "photo", closed: false, instagram: "regaim.il" }] },
     { category: "DJ", icon: "🎧", closed: false, items: [{ name: "די ג'יי", cat: "dj", closed: false }] },
     { category: "אחר", icon: "🤝", closed: false, items: [{ name: "בלי קטגוריה", cat: "other", closed: false }] },

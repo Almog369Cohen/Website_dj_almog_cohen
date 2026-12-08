@@ -28,7 +28,7 @@ import { MoneyPanel } from "@/components/MoneyPanel";
 import { GuestList } from "@/components/GuestList";
 import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
-import { CommitArea, CommitInput } from "@/components/ui";
+import { CommitArea, CommitInput, FieldLabel } from "@/components/ui";
 import { AdminFrame, AdminModeButton, useAdminModeScope } from "@/components/AdminMode";
 import type { LabelKey } from "@/lib/labels";
 import { MAX_GUESTS } from "@/lib/guests";
@@ -121,6 +121,39 @@ function EventCard({ l }: { l: Lead }) {
   ];
 
   const summaries = eventSummaries(db, l, v, { prices: can("prices"), today: todayYmd() });
+  // איפה אני בכרטיס: בגלילה, הקיצור של החלק שעל המסך מסומן ונגלל לתוך שורת הקיצורים (בטלפון היא רחבה מהמסך)
+  const shown = TABS.filter((t) => t.show).map((t) => t.id).join(",");
+  useEffect(() => {
+    if (!folds.ready) return;
+    const ids = shown.split(",") as Tab[];
+    let raf = 0;
+    const spy = () => {
+      raf = 0;
+      const line = (document.querySelector(".acc-jump")?.getBoundingClientRect().bottom ?? 0) + 16;
+      let at: Tab | undefined;
+      for (const id of ids) {
+        const el = document.querySelector(`details[data-fold="${id}"]`);
+        if (el && el.getBoundingClientRect().top <= line) at = id;
+      }
+      // סוף הדף: החלק האחרון לא מגיע לראש המסך, אבל הוא מה שרואים
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+        const last = [...ids].reverse().find((id) => (document.querySelector(`details[data-fold="${id}"]`)?.getBoundingClientRect().top ?? 1e9) < window.innerHeight);
+        if (last) at = last;
+      }
+      setCurrent((c) => (c === at ? c : at));
+    };
+    const on = () => {
+      if (!raf) raf = requestAnimationFrame(spy);
+    };
+    spy();
+    window.addEventListener("scroll", on, { passive: true });
+    window.addEventListener("resize", on);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", on);
+      window.removeEventListener("resize", on);
+    };
+  }, [folds.ready, shown]);
   const typing = live.peers.filter((p) => p.at);
   // מישהו מקליד בשורה שעוד אין אצלי (הוסיף אותה הרגע): טוענים את הכרטיס
   const unknownRow = live.peers.some((p) => p.at?.startsWith("timeline:") && !v.timeline.some((t) => p.at!.startsWith("timeline:" + t.id + ":")));
@@ -354,6 +387,7 @@ function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: (
           <CommitInput
             live={"timeline:" + t.id + ":time"}
             className="tl-time"
+            aria-label="שעה"
             inputMode="numeric"
             placeholder="19:30"
             maxLength={5}
@@ -364,10 +398,10 @@ function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: (
               if (n !== t.time) set(t.id, { time: n });
             }}
           />
-          <CommitInput live={"timeline:" + t.id + ":title"} className="tl-title" maxLength={200} value={t.title} placeholder="מה קורה" onCommit={(val) => set(t.id, { title: val })} />
-          <CommitInput live={"timeline:" + t.id + ":who"} className="tl-who" maxLength={80} value={t.who ?? ""} placeholder="מי אחראי" onCommit={(val) => set(t.id, { who: val })} />
+          <CommitInput live={"timeline:" + t.id + ":title"} aria-label="מה קורה" className="tl-title" maxLength={200} value={t.title} placeholder="מה קורה" onCommit={(val) => set(t.id, { title: val })} />
+          <CommitInput live={"timeline:" + t.id + ":who"} aria-label="מי אחראי" className="tl-who" maxLength={80} value={t.who ?? ""} placeholder="מי אחראי" onCommit={(val) => set(t.id, { who: val })} />
           <label className="switch" title="להציג ללקוח">
-            <input type="checkbox" checked={t.show_client !== false} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
+            <input type="checkbox" aria-label={`להציג ללקוח: ${t.title || t.time || "שורה"}`} checked={t.show_client !== false} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
             <span />
           </label>
           <button className="muted" title="הסרה" onClick={() => onChange(fresh().timeline.filter((x) => x.id !== t.id))}>
@@ -442,11 +476,11 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
           <h2>📞 ביום האירוע</h2>
           <div className="form">
             <div className="f">
-              <label>איש קשר</label>
+              <FieldLabel>איש קשר</FieldLabel>
               <CommitInput live="plan:contact_name" value={v.plan.contact_name ?? ""} onCommit={(val) => savePlan({ contact_name: val || undefined })} />
             </div>
             <div className="f">
-              <label>טלפון</label>
+              <FieldLabel>טלפון</FieldLabel>
               <div className="row" style={{ gap: 8 }}>
                 <CommitInput live="plan:contact_phone" dir="ltr" type="tel" inputMode="tel" style={{ flex: 1, minWidth: 0 }} value={v.plan.contact_phone ?? ""} onCommit={(val) => savePlan({ contact_phone: val || undefined })} />
                 {v.plan.contact_phone && (
@@ -462,7 +496,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
               </div>
             </div>
             <div className="f full">
-              <label>מה שסיכמנו עם הלקוח (מוצג ללקוח בפרטי האירוע)</label>
+              <FieldLabel>מה שסיכמנו עם הלקוח (מוצג ללקוח בפרטי האירוע)</FieldLabel>
               <CommitArea live="plan:requests" maxLength={5000} value={v.plan.requests ?? ""} onCommit={(val) => savePlan({ requests: val || undefined })} />
             </div>
           </div>
@@ -540,11 +574,11 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
           <h2>👫 בני הזוג</h2>
           <div className="form">
             <div className="f">
-              <label>שם א׳</label>
+              <FieldLabel>שם א׳</FieldLabel>
               <CommitInput live="plan:partner_a" value={v.plan.partner_a ?? ""} placeholder={partners.a} onCommit={(val) => savePlan({ partner_a: val.trim() || undefined })} />
             </div>
             <div className="f">
-              <label>שם ב׳</label>
+              <FieldLabel>שם ב׳</FieldLabel>
               <CommitInput live="plan:partner_b" value={v.plan.partner_b ?? ""} placeholder={partners.b} onCommit={(val) => savePlan({ partner_b: val.trim() || undefined })} />
             </div>
           </div>
@@ -665,7 +699,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
             <div className="trow">
               <span>הדף פעיל</span>
               <label className="switch ml">
-                <input type="checkbox" checked={enabled} disabled={busy} onChange={(e) => access({ portal_enabled: e.target.checked, portal_code_ver: ver + 1 }).then(refresh)} />
+                <input type="checkbox" aria-label="הדף פעיל" checked={enabled} disabled={busy} onChange={(e) => access({ portal_enabled: e.target.checked, portal_code_ver: ver + 1 }).then(refresh)} />
                 <span />
               </label>
             </div>
@@ -696,7 +730,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
               {s.label} {s.hint && <span className="muted" style={{ fontSize: 13 }}>({s.hint})</span>}
             </span>
             <label className="switch ml">
-              <input type="checkbox" checked={sections[s.id]} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...sections, [s.id]: e.target.checked }) })} />
+              <input type="checkbox" aria-label={`הלקוח רואה: ${s.label}`} checked={sections[s.id]} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...sections, [s.id]: e.target.checked }) })} />
               <span />
             </label>
           </div>
@@ -714,6 +748,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
             <label className="switch ml">
               <input
                 type="checkbox"
+                aria-label={`שלב ללקוח: ${CLIENT_STEP_LABELS[c.id] ?? c.label}`}
                 checked={steps.includes(c.id)}
                 onChange={(e) => saveAndShow({ client_steps: JSON.stringify(e.target.checked ? [...steps, c.id] : steps.filter((x) => x !== c.id)) })}
               />

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { VaultTabs } from "@/components/VaultTabs";
 import { VaultGate } from "@/components/AdminMode";
-import { Modal } from "@/components/ui";
+import { Modal, FieldLabel } from "@/components/ui";
 import { MONTHS, nis, shortDate, todayYmd, uid } from "@/lib/format";
 import { balanceOf, migrateSupplierCosts, monthlyBalance, openBalances } from "@/lib/money";
 import { catLabel } from "@/components/EventSuppliers";
@@ -286,15 +286,15 @@ function ExpenseModal({ exp, isNew, onClose }: { exp: Expense; isNew: boolean; o
       >
         <div className="form">
           <div className="f">
-            <label>תאריך</label>
+            <FieldLabel>תאריך</FieldLabel>
             <input type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           </div>
           <div className="f">
-            <label>סכום</label>
+            <FieldLabel>סכום</FieldLabel>
             <input type="number" inputMode="numeric" required min={1} value={f.amount || ""} onChange={(e) => setF({ ...f, amount: Number(e.target.value) || 0 })} />
           </div>
           <div className="f">
-            <label>קטגוריה</label>
+            <FieldLabel>קטגוריה</FieldLabel>
             <input list="exp-cats" required value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} />
             <datalist id="exp-cats">
               {EXPENSE_CATS.map((c) => (
@@ -303,11 +303,11 @@ function ExpenseModal({ exp, isNew, onClose }: { exp: Expense; isNew: boolean; o
             </datalist>
           </div>
           <div className="f">
-            <label>למי (לא חובה)</label>
+            <FieldLabel>למי (לא חובה)</FieldLabel>
             <input value={f.supplier} onChange={(e) => setF({ ...f, supplier: e.target.value })} />
           </div>
           <div className="f full">
-            <label>הערה</label>
+            <FieldLabel>הערה</FieldLabel>
             <input value={f.note ?? ""} onChange={(e) => setF({ ...f, note: e.target.value })} />
           </div>
         </div>

@@ -9,6 +9,7 @@
 .acc-jump::-webkit-scrollbar{display:none}
 .acc-jump-b{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:#fff;font:inherit;font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;cursor:pointer}
 .acc-jump-b.on{border-color:var(--text)}
+.acc-jump-b.cur{background:var(--text);color:#fff;border-color:var(--text)}
 
 /* ── מה הלאה ── */
 .nextup{display:flex;align-items:center;gap:12px;background:var(--goldbg);border:1px solid #f0e2c4;border-radius:14px;padding:10px 14px;margin:4px 0 12px;font-size:20px;flex-wrap:wrap}
@@ -31,6 +32,10 @@
   .lead-bar .wa{background:var(--wa);border-color:var(--wa);color:#fff}
   .lead-bar select{appearance:none;-webkit-appearance:none;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:inherit;text-align:center;text-align-last:center;width:100%;padding:0}
   .lead-page{padding-bottom:84px}
+  /* כרטיס ליד: הכפתור ＋, התפריט שלו וההודעות עולים מעל פס הפעולות (הגובה נמדד: --leadbar) */
+  body.has-lead-bar .fab{bottom:calc(var(--navh,64px) + var(--leadbar,88px) + 12px)}
+  body.has-lead-bar .fab-menu{bottom:calc(var(--navh,64px) + var(--leadbar,88px) + 82px)}
+  body.has-lead-bar .toast{bottom:calc(var(--navh,64px) + var(--leadbar,88px) + 12px)}
 }
 /* כרטיס ליד: עמודת הפרטים (עכשיו חלקים מקופלים) תופסת שתי שורות כמו קודם */
 @media (min-width:1201px) and (max-width:1700px){.leadgrid>.lead-acc{grid-row:span 2}}

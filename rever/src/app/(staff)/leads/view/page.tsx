@@ -76,10 +76,21 @@ function LeadView({ l }: { l: Lead }) {
   const folds = useFolds(LEAD_FOLDS);
   const narrow = useNarrow();
   // פס הפעולות בטלפון יושב מעל התפריט התחתון: לפי הגובה שלו בפועל
+  // (הסרגל התחתון: .tabbar; בגרסה קודמת .side). הכפתור ＋ הצף וההודעות עולים מעל הפס, כדי לא לכסות את "סטטוס"
   useEffect(() => {
     if (!narrow) return;
-    const side = document.querySelector<HTMLElement>(".side");
-    if (side) document.documentElement.style.setProperty("--navh", side.offsetHeight + "px");
+    const nav = [".tabbar", ".side"].map((q) => document.querySelector<HTMLElement>(q)).find((el) => el && el.offsetHeight > 0);
+    document.documentElement.style.setProperty("--navh", (nav?.offsetHeight ?? 0) + "px");
+    document.body.classList.add("has-lead-bar");
+    const bar = document.querySelector<HTMLElement>(".lead-bar");
+    const fit = () => document.documentElement.style.setProperty("--leadbar", (bar?.offsetHeight ?? 72) + "px");
+    fit();
+    const ro = bar ? new ResizeObserver(fit) : null;
+    if (bar) ro!.observe(bar);
+    return () => {
+      ro?.disconnect();
+      document.body.classList.remove("has-lead-bar");
+    };
   }, [narrow]);
   const call = () => log(l.id, "call", "שיחת טלפון").then(() => updateLead(l, { last_contact: new Date().toISOString() }));
 

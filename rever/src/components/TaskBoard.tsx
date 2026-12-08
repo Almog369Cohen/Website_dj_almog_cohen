@@ -18,7 +18,7 @@ import type { Lead, TaskView, TeamTask } from "@/lib/types";
  */
 
 const PAGE = 8; // "הצג עוד"
-const AV_COLORS = [["#eaf1fd", "#2f6fde"], ["#e5f6ee", "#1f9d63"], ["#fbf4e6", "#b8893a"], ["#f1edfc", "#7b5cd6"], ["#fdf0e3", "#d9761e"], ["#fcebeb", "#d64545"]];
+const AV_COLORS = [["#eaf1fd", "#2459c4"], ["#e5f6ee", "#17804f"], ["#fbf4e6", "#8a6420"], ["#f1edfc", "#5f44b8"], ["#fdf0e3", "#a4520c"], ["#fcebeb", "#c03636"]]; // טקסט על רקע: ניגודיות AA
 const avColor = (id: string) => AV_COLORS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_COLORS.length];
 
 export function dueLabel(due: string, today: string) {

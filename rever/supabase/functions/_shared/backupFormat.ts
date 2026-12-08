@@ -1,0 +1,153 @@
+/**
+ * גיבוי לילי של רבר: פורמט, שמירה לאורך זמן (retention) ושחזור. משותף ל-rever-backup (Edge, Deno),
+ * לסקריפט השחזור (scripts/restore-backup.mjs, Node) ולבדיקות (pglite).
+ *
+ * קובץ = JSON מכווץ (gzip): { format: "rever-backup", v: 1, at, tables: { <טבלה>: [שורות] }, counts }.
+ * כל הטבלאות של המערכת (public), כולל app_config / app_secrets: בלעדיהם קישורי הלקוחות והחיבור לגוגל לא חוזרים.
+ * לכן ה-bucket פרטי לגמרי (בלי גישה ציבורית ובלי מדיניות ל-anon / authenticated), וההורדה רק למנהל בקישור קצר.
+ */
+export const FORMAT = "rever-backup";
+export const VERSION = 1;
+export const BUCKET = "rever-backups";
+
+/**
+ * סדר השחזור: טבלאות שאחרות מפנות אליהן (leads, suppliers) קודם. המפתח לקריאה בעמודים (PostgREST חותך ב-1,000).
+ * לא בגיבוי: rate_hits / app_locks (זמניים), row_deletes (יומן מחיקות לסנכרון; אחרי שחזור כל מכשיר טוען הכל מחדש).
+ */
+export const TABLES: [table: string, key: string][] = [
+  ["app_config", "key"],
+  ["app_secrets", "key"],
+  ["settings", "id"],
+  ["members", "id"],
+  ["ai_keys", "id"],
+  ["templates", "id"],
+  ["leads", "id"],
+  ["suppliers", "id"],
+  ["event_plans", "id"],
+  ["activities", "id"],
+  ["calendar_items", "id"],
+  ["payments", "id"],
+  ["expenses", "id"],
+  ["docs", "id"],
+  ["files", "id"],
+  ["tasks", "id"],
+  ["guests", "id"],
+  ["tombstones", "id"],
+  ["gcal_map", "key"],
+  ["intake_seen", "fp"],
+  ["import_files", "file_id"],
+  ["import_undo", "id"],
+];
+export const SKIPPED = ["rate_hits", "app_locks", "row_deletes"];
+/** טבלאות שהמיגרציות ממלאות בברירות מחדל (לא נתונים של המשרד) */
+const SEEDED = ["settings", "templates", "app_config"];
+
+type Row = Record<string, unknown>;
+export interface Backup {
+  format: string;
+  v: number;
+  at: string;
+  tables: Record<string, Row[]>;
+  counts: Record<string, number>;
+}
+
+export function makeBackup(tables: Record<string, Row[]>, at: string): Backup {
+  return { format: FORMAT, v: VERSION, at, tables, counts: Object.fromEntries(Object.entries(tables).map(([t, rows]) => [t, rows.length])) };
+}
+
+async function pipe(bytes: Uint8Array, stream: TransformStream<Uint8Array, Uint8Array>): Promise<Uint8Array> {
+  const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
+  return new Uint8Array(await new Response(out).arrayBuffer());
+}
+export const gzipJson = async (o: unknown) => pipe(new TextEncoder().encode(JSON.stringify(o)), new CompressionStream("gzip") as unknown as TransformStream<Uint8Array, Uint8Array>);
+export async function readBackup(gz: Uint8Array): Promise<Backup> {
+  const b = JSON.parse(new TextDecoder().decode(await pipe(gz, new DecompressionStream("gzip") as unknown as TransformStream<Uint8Array, Uint8Array>))) as Backup;
+  if (b?.format !== FORMAT || typeof b.tables !== "object") throw new Error("זה לא קובץ גיבוי של רבר");
+  if (b.v > VERSION) throw new Error(`גיבוי בגרסה חדשה יותר (${b.v}). צריך סקריפט שחזור מעודכן`);
+  return b;
+}
+
+/** תאריך בישראל (YYYY-MM-DD) ושעה (0-23) */
+export function israel(d: Date): { day: string; hour: number; hm: string } {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), hm: `${p.hour}:${p.minute}` };
+}
+export const fileOf = (day: string) => `daily/${day}.json.gz`;
+export const dayOf = (name: string) => /(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(name)?.[1] ?? null;
+
+/**
+ * מה למחוק: נשמרים 30 הימים האחרונים, וה-1 בכל חודש לשנה. החדש ביותר לא נמחק אף פעם.
+ * קבצים שלא נראים כמו גיבוי (שם אחר): לא נוגעים.
+ */
+export function retention(names: string[], today: string): string[] {
+  const t = Date.parse(today + "T00:00:00Z");
+  const dated = names.map((n) => ({ n, d: dayOf(n) })).filter((x): x is { n: string; d: string } => !!x.d).sort((a, b) => (a.d < b.d ? 1 : -1));
+  const newest = dated[0]?.n;
+  return dated
+    .filter(({ n, d }) => {
+      if (n === newest) return false;
+      const age = Math.round((t - Date.parse(d + "T00:00:00Z")) / 86400000);
+      if (age <= 30) return false;
+      const months = (Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7))) - (Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)));
+      if (d.endsWith("-01") && months <= 12) return false; // ה-1 בחודש, 12 החודשים האחרונים
+      return true;
+    })
+    .map((x) => x.n);
+}
+
+/* ───────── שחזור ───────── */
+export interface Query {
+  (sql: string, params?: unknown[]): Promise<{ rows: Row[] }>;
+}
+const qi = (s: string) => '"' + s.replace(/"/g, '""') + '"';
+
+/** מה יש בגיבוי ומה במסד היעד (ספירות בלבד) */
+export async function restorePlan(query: Query, b: Backup) {
+  const out: { table: string; backup: number; target: number | null }[] = [];
+  for (const [t] of TABLES) {
+    if (!(t in b.tables)) continue;
+    const ex = (await query("select to_regclass($1) is not null as ok", ["public." + t])).rows[0]?.ok;
+    const target = ex ? Number((await query(`select count(*)::int as c from public.${qi(t)}`)).rows[0]?.c ?? 0) : null;
+    out.push({ table: t, backup: b.tables[t].length, target });
+  }
+  return out;
+}
+
+/**
+ * שחזור מלא בטרנזקציה אחת: או הכל או כלום. טריגרים של המערכת כבויים בזמן ההכנסה (אחרת למשל ליד שנכנס היה מוסיף
+ * משימות מהתבנית פעם שנייה), ומופעלים מחדש בסוף. המסד צריך את כל המיגרציות.
+ * בלי replace: רק למסד ריק (אחרת נעצר). עם replace: מוחק את מה שיש בטבלאות שבגיבוי ומכניס את הגיבוי.
+ */
+export async function restoreInto(query: Query, b: Backup, o: { replace?: boolean; batch?: number } = {}) {
+  const plan = await restorePlan(query, b);
+  const missing = plan.filter((p) => p.target === null).map((p) => p.table);
+  if (missing.length) throw new Error(`חסרות טבלאות במסד היעד (צריך להריץ את המיגרציות קודם): ${missing.join(", ")}`);
+  // מסד חדש אחרי המיגרציות כבר מכיל הגדרות ותבניות ברירת מחדל: הן מוחלפות בשל הגיבוי, זה עדיין "מסד ריק"
+  const full = plan.filter((p) => (p.target ?? 0) > 0 && !SEEDED.includes(p.table));
+  if (full.length && !o.replace) throw new Error(`מסד היעד לא ריק (${full.map((p) => `${p.table}: ${p.target}`).join(", ")}). לשחזור במקום הקיים: --replace`);
+  const tables = plan.map((p) => p.table);
+  const size = o.batch ?? 500;
+  await query("begin");
+  try {
+    for (const t of tables) await query(`alter table public.${qi(t)} disable trigger user`);
+    if (tables.length) await query(`truncate ${tables.map((t) => "public." + qi(t)).join(", ")}`); // ריקות (או --replace / ברירות מחדל)
+    for (const t of tables) {
+      const rows = b.tables[t];
+      for (let i = 0; i < rows.length; i += size) {
+        await query(`insert into public.${qi(t)} select * from json_populate_recordset(null::public.${qi(t)}, $1::json)`, [JSON.stringify(rows.slice(i, i + size))]);
+      }
+    }
+    for (const t of tables) await query(`alter table public.${qi(t)} enable trigger user`);
+    // מונים (bigserial): ממשיכים אחרי המזהה הכי גבוה ששוחזר
+    const seqs = (await query(`select table_name as t, column_name as c from information_schema.columns where table_schema = 'public' and column_default like 'nextval(%' and table_name = any($1::text[])`, [tables])).rows;
+    for (const s of seqs) await query(`select setval(pg_get_serial_sequence($1, $2), coalesce((select max(${qi(String(s.c))}) from public.${qi(String(s.t))}), 0) + 1, false)`, ["public." + qi(String(s.t)), String(s.c)]);
+    const after = await restorePlan(query, b);
+    const bad = after.filter((p) => p.target !== p.backup);
+    if (bad.length) throw new Error(`ספירה לא תואמת אחרי השחזור: ${bad.map((p) => `${p.table} ${p.target}/${p.backup}`).join(", ")}`);
+    await query("commit");
+    return after;
+  } catch (e) {
+    await query("rollback").catch(() => {});
+    throw e;
+  }
+}

@@ -1,0 +1,201 @@
+// rever-backup: גיבוי לילי של כל טבלאות המערכת לקובץ JSON מכווץ ב-Storage פרטי (rever-backups). פורמט ושחזור: _shared/backupFormat.ts
+//  - POST /cron (x-cron-secret): pg_cron פעמיים בלילה (00:15 ו-01:15 UTC); רץ רק כשבישראל השעה 03 (03:15 בחורף ובקיץ), ופעם אחת ביום
+//  - POST { action, token } (מנהל בלבד, אסימון של Code.gs): backup_status / backup_run / backup_download (קישור חתום ל-2 דקות)
+import { createRuntime, type Store } from "../rever-api/runtime.ts";
+import { deps } from "../rever-api/deps.ts";
+import { corsHeaders } from "../rever-api/handler.ts";
+import { BUCKET, TABLES, SKIPPED, fileOf, gzipJson, israel, makeBackup, retention } from "../_shared/backupFormat.ts";
+
+type Row = Record<string, unknown>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Client = any;
+/** מה שהגיבוי צריך מ-Storage (בייצור: supabase-js; בבדיקות: בזיכרון) */
+export interface BackupStore {
+  /** null = אין bucket. true = ציבורי (ואז לא כותבים אליו) */
+  isPublic(): Promise<boolean | null>;
+  createPrivate(): Promise<void>;
+  put(path: string, bytes: Uint8Array): Promise<void>;
+  list(prefix: string): Promise<string[]>;
+  remove(paths: string[]): Promise<void>;
+  signedUrl(path: string, seconds: number): Promise<string>;
+}
+export interface BackupOpts {
+  cronSecret?: string;
+  store: BackupStore;
+  now?: () => Date;
+  log?: (e: unknown) => void;
+  /** בדיקות: לרוץ גם מחוץ לשעה 03 בישראל */
+  anyHour?: boolean;
+  devOrigins?: boolean;
+}
+
+const PAGE = 1000;
+const LOCK = "backup";
+
+/** Storage של Supabase */
+export function supabaseStore(db: Client): BackupStore {
+  const b = () => db.storage.from(BUCKET);
+  const ok = <T>(r: { data: T; error: { message: string } | null }, what: string) => {
+    if (r.error) throw new Error(`storage ${what}: ${r.error.message}`);
+    return r.data;
+  };
+  return {
+    async isPublic() {
+      const r = await db.storage.getBucket(BUCKET);
+      if (r.error) return null;
+      return !!r.data?.public;
+    },
+    async createPrivate() {
+      const r = await db.storage.createBucket(BUCKET, { public: false, fileSizeLimit: 200 * 1024 * 1024, allowedMimeTypes: ["application/gzip"] });
+      if (r.error && !/exist/i.test(r.error.message)) throw new Error(`storage bucket: ${r.error.message}`);
+    },
+    async put(path, bytes) {
+      ok(await b().upload(path, bytes, { contentType: "application/gzip", upsert: true }), "upload");
+    },
+    async list(prefix) {
+      const out: string[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const rows = ok(await b().list(prefix, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } }), "list") as { name: string }[];
+        out.push(...rows.map((r) => `${prefix}/${r.name}`));
+        if (rows.length < 1000) break;
+      }
+      return out;
+    },
+    async remove(paths) {
+      if (paths.length) ok(await b().remove(paths), "remove");
+    },
+    async signedUrl(path, seconds) {
+      return (ok(await b().createSignedUrl(path, seconds, { download: path.split("/").pop() }), "signed url") as { signedUrl: string }).signedUrl;
+    },
+  };
+}
+
+export function makeBackupFn(db: Client, source: string, opts: BackupOpts) {
+  const rt = createRuntime(source, deps);
+  const now = opts.now ?? (() => new Date());
+  const log = opts.log ?? console.error;
+  const json = (o: unknown, status = 200, origin: string | null = null) =>
+    new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...corsHeaders(origin, !!opts.devOrigins) } });
+
+  async function config(): Promise<Record<string, string>> {
+    const { data, error } = await db.from("app_config").select("key,value");
+    if (error) throw new Error(`app_config: ${error.message}`);
+    return Object.fromEntries(((data ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+  }
+  async function setConfig(key: string, value: string) {
+    const { error } = await db.from("app_config").upsert({ key, value }, { onConflict: "key" });
+    if (error) throw new Error(`app_config: ${error.message}`);
+  }
+  /** כל השורות של טבלה, בעמודים לפי המפתח */
+  async function all(table: string, key: string): Promise<Row[]> {
+    const out: Row[] = [];
+    for (let last: string | null = null; ; ) {
+      let q = db.from(table).select("*").order(key, { ascending: true }).limit(PAGE);
+      if (last !== null) q = q.gt(key, last);
+      const { data, error } = await q;
+      if (error) throw new Error(`${table}: ${error.message}`);
+      const rows = (data ?? []) as Row[];
+      out.push(...rows);
+      if (rows.length < PAGE) break;
+      last = String(rows[rows.length - 1][key]);
+    }
+    return out;
+  }
+  async function admin(token: unknown) {
+    const { data, error } = await db.from("members").select(rt.columns("members").join(","));
+    if (error) throw new Error(`members: ${error.message}`);
+    const store: Store = { tables: rt.normalize({ members: data ?? [] }), config: await config() };
+    try {
+      const me = rt.invoke(store, "auth_", [token]).result as Row;
+      if (me.role !== "admin" || me.ai) return { error: "רק מנהלים" };
+      return { me };
+    } catch (e) {
+      return { error: (e as { message: string }).message, code: (e as { code?: string }).code ?? "auth" };
+    }
+  }
+  const status = (cfg: Record<string, string>) => {
+    try {
+      return cfg.backup_last ? JSON.parse(cfg.backup_last) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /** גיבוי אחד: קורא הכל, שומר קובץ אחד ליום (ריצה שנייה באותו יום מחליפה), מנקה ישנים, ורושם ב-backup_last */
+  async function run(trigger: "cron" | "manual", by = "") {
+    if (!(await db.rpc("rever_try_lock", { p_key: LOCK, p_seconds: 600 })).data) return { busy: true };
+    const t0 = Date.now();
+    try {
+      const pub = await opts.store.isPublic();
+      if (pub === null) await opts.store.createPrivate();
+      else if (pub) throw new Error(`ה-bucket ${BUCKET} ציבורי. הגיבוי לא נשמר: צריך להפוך אותו לפרטי ב-Supabase → Storage`);
+      const at = now();
+      const tables: Record<string, Row[]> = {};
+      for (const [t, key] of TABLES) tables[t] = await all(t, key);
+      const backup = makeBackup(tables, at.toISOString());
+      const gz = await gzipJson(backup);
+      const { day, hm } = israel(at);
+      const path = fileOf(day);
+      await opts.store.put(path, gz);
+      // שמירה לאורך זמן: 30 יום + ה-1 בכל חודש לשנה
+      const old = retention(await opts.store.list("daily"), day);
+      await opts.store.remove(old);
+      const rows = Object.values(backup.counts).reduce((a, b) => a + b, 0);
+      const last = { at: at.toISOString(), day, hm, path, bytes: gz.length, rows, counts: backup.counts, skipped: SKIPPED, removed: old.length, trigger, by, ms: Date.now() - t0 };
+      await setConfig("backup_last", JSON.stringify(last));
+      await db.from("app_config").delete().eq("key", "backup_error");
+      return { ok: true, ...last };
+    } catch (e) {
+      log(e);
+      const msg = e instanceof Error && /bucket .* ציבורי/.test(e.message) ? e.message : "הגיבוי נכשל. ננסה שוב בלילה הבא (או 'גיבוי עכשיו' בהגדרות)";
+      await setConfig("backup_error", JSON.stringify({ at: now().toISOString(), error: msg })).catch(log);
+      return { error: msg };
+    } finally {
+      await db.rpc("rever_unlock", { p_key: LOCK });
+    }
+  }
+
+  async function handle(req: Request): Promise<Response> {
+    const origin = req.headers.get("origin");
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin, !!opts.devOrigins) });
+    if (req.method !== "POST") return json({ error: "בקשה לא תקינה" }, 405, origin);
+    const url = new URL(req.url);
+    try {
+      if (url.pathname.endsWith("/cron")) {
+        const s = req.headers.get("x-cron-secret") ?? "";
+        if (!opts.cronSecret || s !== opts.cronSecret) return json({ error: "אין הרשאה" }, 401);
+        const il = israel(now());
+        if (!opts.anyHour && il.hour !== 3) return json({ ok: true, skipped: `לא 03 בישראל (${il.hm})` });
+        if (status(await config())?.day === il.day) return json({ ok: true, skipped: "כבר גובה היום" });
+        return json(await run("cron"));
+      }
+      const body = (await req.json().catch(() => ({}))) as Row;
+      const a = await admin(body.token);
+      if ("error" in a) return json(a, 200, origin);
+      const cfg = await config();
+      if (body.action === "backup_status") {
+        let err: { at?: string; error?: string } | null = null;
+        try {
+          err = cfg.backup_error ? JSON.parse(cfg.backup_error) : null;
+        } catch {
+          err = null;
+        }
+        return json({ ok: true, last: status(cfg), failure: err }, 200, origin);
+      }
+      if (body.action === "backup_run") {
+        const r = await run("manual", String(a.me.name ?? ""));
+        return json("busy" in r ? { error: "גיבוי אחר רץ עכשיו. נסו שוב בעוד דקה" } : r, 200, origin);
+      }
+      if (body.action === "backup_download") {
+        const last = status(cfg);
+        if (!last?.path) return json({ error: "אין עדיין גיבוי" }, 200, origin);
+        return json({ ok: true, url: await opts.store.signedUrl(last.path, 120), day: last.day }, 200, origin);
+      }
+      return json({ error: "בקשה לא תקינה" }, 400, origin);
+    } catch (e) {
+      log(e);
+      return json({ error: "תקלה זמנית. נסו שוב בעוד רגע" }, 500, origin);
+    }
+  }
+  return { handle, run };
+}

@@ -140,6 +140,7 @@ export default function Team() {
                   <td>
                     <select
                       className={"tag " + (admin ? "t-gold" : "t-gray")}
+                      aria-label={`הרשאה של ${m.name}`}
                       style={{ border: "none", cursor: "pointer" }}
                       value={m.role}
                       onChange={(e) => update(m, { role: e.target.value as Role })}
@@ -151,14 +152,14 @@ export default function Team() {
                   {PERMS.map((p) => (
                     <td key={p.id}>
                       <label className="switch" title={admin ? "למאסטר יש הכל" : p.hint}>
-                        <input type="checkbox" disabled={admin} checked={admin || isOn(m, p.id)} onChange={(e) => update(m, flagsOf(p.id, e.target.checked))} />
+                        <input type="checkbox" aria-label={`${p.label}: ${m.name}`} disabled={admin} checked={admin || isOn(m, p.id)} onChange={(e) => update(m, flagsOf(p.id, e.target.checked))} />
                         <span />
                       </label>
                     </td>
                   ))}
                   <td>
                     <label className="switch">
-                      <input type="checkbox" checked={m.active} disabled={m.id === me?.id} onChange={(e) => update(m, { active: e.target.checked })} />
+                      <input type="checkbox" aria-label={`${m.name} פעיל`} checked={m.active} disabled={m.id === me?.id} onChange={(e) => update(m, { active: e.target.checked })} />
                       <span />
                     </label>
                   </td>
@@ -315,7 +316,7 @@ function AddMember({ onClose, onCreate }: { onClose: () => void; onCreate: (m: M
                 <b>{p.label}</b> <span className="muted" style={{ fontSize: 13.5 }}>· {p.hint}</span>
               </span>
               <span className="switch">
-                <input type="checkbox" checked={isOn(f, p.id)} onChange={(e) => setF({ ...f, ...flagsOf(p.id, e.target.checked) })} />
+                <input type="checkbox" aria-label={p.label} checked={isOn(f, p.id)} onChange={(e) => setF({ ...f, ...flagsOf(p.id, e.target.checked) })} />
                 <span />
               </span>
             </label>

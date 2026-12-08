@@ -1,6 +1,6 @@
 // הרצה: scripts/build-demo.sh /demo/rever && node <serve out-demo on :4555 under /demo/rever> && node tests/e2e/calendar.e2e.cjs
 // יומן חדש: יום עם 8 פריטים חופפים (כל הכותרות נראות), רשימה, חודש עם "+N עוד", סינון קטגוריות. 1280 ו-390. נתונים סינתטיים.
-process.env.TZ = 'Asia/Jerusalem'; // "מחר" כמו בדפדפן (בלי זה, בין 22:00 ל-24:00 UTC התאריך יוצא יום אחד מוקדם)
+process.env.TZ = 'Asia/Jerusalem'; // "היום" / "מחר" כמו בדף (timezoneId), גם סביב חצות כשהמכונה ב-UTC
 const { chromium } = require('playwright');
 const B = 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
