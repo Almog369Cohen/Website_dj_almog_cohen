@@ -117,7 +117,7 @@ const seed = async (db: R) => {
     assert.deepEqual([s.files, s.linked, s.created, s.templateB], [4, 3, 1, 1]);
     assert.deepEqual([s.money, s.suppliers, s.tasks, s.guests, s.catalog], [3 + 1, 2 + 1 + 1, 0, 2 + 1, 1]); // קובץ 2: כסף דולג (כבר יש) אבל הספק נכנס לספקי האירוע (הרשימה ריקה); מוזמנים של קובץ 2 דולגו
     // הגאנט של קובץ 1 (2025) ושל קובץ 3 (06/2026) לא נכנס: אירועים שעברו (משימות היסטוריות לא ממלאות את היומן)
-    assert.deepEqual(s.skipped, { money: 1, suppliers: 0, checklist: 0, guests: 1, pastTasks: 2 });
+    assert.deepEqual(s.skipped, { money: 1, suppliers: 0, checklist: 0, guests: 1, pastTasks: 2, contacts: 0 });
     const nl = plan.ops.newLeads[0];
     assert.deepEqual([nl.name, nl.status, nl.event_date, nl.source], ["נועה וגיא", "won", "2026-06-12", "תיק אירוע"]);
     assert.deepEqual(nl.dup_suspect.map((d: R) => d.id), ["L5"]);

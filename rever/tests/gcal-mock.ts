@@ -16,6 +16,8 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
   const sheets = new Map<string, Map<string, string[][]>>();
   const sheetLog: { method: string; path: string }[] = [];
   let sheetsDenied = false;
+  const titles = new Map<string, string>();
+  let rate429 = 0;
   let clock = Date.parse("2026-12-01T08:00:00Z");
   let seq = 0, ver = 0, accessN = 0;
   type Cal = { id: string; summary: string; color: string; access: string; events: Map<string, MockEvent> };
@@ -78,6 +80,17 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
       if (!accessValid || auth !== `Bearer ${access}`) return json({ error: { code: 401, message: "Invalid Credentials" } }, 401);
       if (sheetsDenied) return json({ error: { code: 403, message: "Request had insufficient authentication scopes." } }, 403);
       if (method !== "GET") return json({ error: { code: 403, message: "read only in test" } }, 403);
+      if (rate429 > 0) {
+        rate429--;
+        return json({ error: { code: 429, message: "Quota exceeded" } }, 429);
+      }
+      // פרטי הקובץ: הכותרת ושמות הלשוניות (?fields=properties.title,sheets.properties.title)
+      const meta = /^\/spreadsheets\/([^/:]+)$/.exec(path);
+      if (meta) {
+        const b = sheets.get(decodeURIComponent(meta[1]));
+        if (!b) return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
+        return json({ properties: { title: titles.get(decodeURIComponent(meta[1])) ?? "" }, sheets: [...b.keys()].map((t) => ({ properties: { title: t } })) });
+      }
       const m = /^\/spreadsheets\/([^/]+)\/values:batchGet$/.exec(path);
       const book = m ? sheets.get(decodeURIComponent(m[1])) : undefined;
       if (!book) return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
@@ -200,8 +213,13 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
       accessValid = false;
     },
     /** גיליון: מזהה → לשוניות (השורה הראשונה = כותרות). setSheet מחליף לגמרי (למשל: מיון מחדש) */
-    setSheet(id: string, tabs: Record<string, string[][]>) {
+    setSheet(id: string, tabs: Record<string, string[][]>, title?: string) {
       sheets.set(id, new Map(Object.entries(tabs).map(([k, v]) => [k, v.map((r) => [...r])])));
+      if (title !== undefined) titles.set(id, title);
+    },
+    /** הבקשות הבאות ל-Sheets מקבלות 429 (מכסה) */
+    rateLimit(n: number) {
+      rate429 = n;
     },
     sheetLog,
     denySheets(v: boolean) {

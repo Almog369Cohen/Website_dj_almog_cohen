@@ -4,6 +4,7 @@ import { onServer, sheetsToken, sheetsUrl, fetchWithTimeout } from "@/lib/repo";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
 import { calendarCats } from "@/lib/agenda";
+import { EventFilesImport, type EventsImportStatus } from "./EventFilesImport";
 
 /** הכתובת של rever-gcal: לצד rever-api באותו פרויקט */
 const gcalUrl = () => sheetsUrl()?.replace(/\/rever-api\/?$/, "/rever-gcal") ?? null;
@@ -25,6 +26,7 @@ interface GcalStatus {
   max_deletes?: number;
   last_dry?: (NonNullable<GcalStatus["last_result"]> & { at: string; plan: string[] }) | null;
   intake?: IntakeStatus;
+  events_import?: EventsImportStatus;
 }
 interface IntakeStatus {
   sheet_id: string | null;
@@ -116,6 +118,7 @@ export function GcalSettings() {
           {st.connected && <GcalCalendars onSaved={load} />}
           {st.connected && <GcalSafety st={st} busy={busy} run={run} />}
           {st.connected && st.intake && <SheetIntake s={st.intake} busy={busy} run={run} />}
+          {st.connected && st.events_import && <EventFilesImport s={st.events_import} busy={busy} run={run} />}
           <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
             {!st.connected ? (
               <button
