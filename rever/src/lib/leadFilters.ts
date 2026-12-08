@@ -5,7 +5,7 @@
  */
 import type { Lead, Member } from "./types";
 import { STATUSES } from "./types";
-import { GUEST_RANGES, LEAD_SOURCES, REGIONS, handlingOf, listOf } from "./leadSheet";
+import { GUEST_RANGES, LEAD_SOURCES, REGIONS, handlingOf, listOf, stageOf } from "./leadSheet";
 import { looseDate } from "./leadsGrid";
 import type { FilterDef, FilterState } from "./filters";
 import { sanitizeFilters } from "./filters";
@@ -33,7 +33,7 @@ export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "act
   const now = ctx.now ?? new Date();
   return [
     // השלב בצנרת (הסטאטוס הפנימי, נגזר מסטאטוס הטיפול): כרטיסי הצנרת במסך הבית מקשרים לכאן (?pipe=new)
-    { key: "pipe", label: "שלב", kind: "multi", get: (l) => l.status, options: STATUSES.map((s) => ({ value: s.id, label: ctx.stageLabel?.(s.id) ?? s.label })) },
+    { key: "pipe", label: "שלב", kind: "multi", get: (l) => stageOf(l), options: STATUSES.map((s) => ({ value: s.id, label: ctx.stageLabel?.(s.id) ?? s.label })) },
     { key: "status", label: "סטאטוס טיפול", kind: "multi", get: (l) => handlingOf(l) || NONE, options: [{ value: NONE, label: "חדש" }, ...ctx.statuses.map((s) => ({ value: s, label: s }))] },
     { key: "owner", label: "בטיפול של", kind: "multi", get: (l) => l.assigned_to || NONE, options: [{ value: NONE, label: "בלי מטפל" }, ...ctx.members.filter((m) => m.active !== false).map((m) => ({ value: m.id, label: m.name }))] },
     { key: "source", label: "מקור", kind: "multi", get: (l) => (l.source || "").trim() || NONE, options: LEAD_SOURCES.map((s) => ({ value: s, label: s })) },

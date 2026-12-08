@@ -43,8 +43,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const checkStaff = useCallback(async () => {
     if (demo) {
       let id: string | null = null;
+      // דמו: נזכר במכשיר (כמו "זכור" במערכת האמיתית), כדי שלשונית חדשה / אפליקציה מהמסך הבית לא יבקשו קוד שוב
       try {
-        id = sessionStorage.getItem(DEMO_KEY);
+        id = localStorage.getItem(DEMO_KEY) ?? sessionStorage.getItem(DEMO_KEY);
       } catch {}
       const ok = id && demoMembers().some((m) => m.id === id && m.active);
       setStaffId(ok ? id : null);
@@ -103,6 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (demo) {
       try {
         sessionStorage.removeItem(DEMO_KEY);
+        localStorage.removeItem(DEMO_KEY);
       } catch {}
     } else if (sheets) {
       sheetsToken.set(null);
@@ -124,7 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         onDone={(id) => {
           if (demo) {
             try {
-              sessionStorage.setItem(DEMO_KEY, id);
+              localStorage.setItem(DEMO_KEY, id);
             } catch {}
           }
           setStaffId(id);

@@ -94,7 +94,7 @@ async function drag(p, cardSel, colSel, touch) {
     await homeLink.click(); await p.waitForURL(/\/tasks/); await p.waitForSelector('.tb-views');
     check(/\/tasks/.test(p.url()), `${tag} בית → /tasks`);
     // תפריט
-    check(await p.locator('a.nav', { hasText: 'משימות שוטפות' }).count() === 1, `${tag} פריט בתפריט: משימות שוטפות`);
+    check(await p.locator('a.nav', { hasText: /^\s*✅\s*משימות\s*$/ }).count() === 1, `${tag} פריט בתפריט: משימות`);
 
     // ── ברירת מחדל: היום שלי בטלפון, לפי זמן במחשב ──
     const sel = (await p.locator('.tb-views [aria-selected=true]').innerText()).trim();

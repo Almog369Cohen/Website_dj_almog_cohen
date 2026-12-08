@@ -375,8 +375,14 @@ function Cards({ rows, onWon, onLost, empty }: { rows: Lead[]; onWon(l: Lead): v
             {sub && <div className="muted" style={{ fontSize: 14 }}>{sub}</div>}
             {openFollowup(l)}
             <div className="row lc-edit" onClick={(e) => e.stopPropagation()}>
-              <HandlingSelect l={l} onWon={() => onWon(l)} onLost={() => onLost(l)} className="inline-select" />
-              <OwnerSelect l={l} className="inline-select" />
+              <label className="lc-fu">
+                <span>סטאטוס</span>
+                <HandlingSelect l={l} onWon={() => onWon(l)} onLost={() => onLost(l)} className="inline-select" />
+              </label>
+              <label className="lc-fu">
+                <span>מטפל</span>
+                <OwnerSelect l={l} className="inline-select" />
+              </label>
               <label className="lc-fu">
                 <span>פולואפ</span>
                 <FollowupInput l={l} />

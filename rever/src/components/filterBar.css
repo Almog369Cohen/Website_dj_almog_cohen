@@ -55,3 +55,8 @@
 .lv-name{display:grid;gap:6px;font-size:13.5px;font-weight:600;color:var(--muted)}
 .lv-name input{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font:inherit;font-size:16px}
 .lv-share{gap:8px;font-size:14px;min-height:36px}
+/* כרטיס ליד בטלפון: תוויות מעל הבחירות (סטאטוס ברוחב מלא, מטפל + פולואפ זה לצד זה) */
+.lc-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lc-edit .lc-fu{display:grid;gap:2px;min-width:0}
+.lc-edit .lc-fu:first-child{grid-column:1/-1}
+.lc-edit .lc-fu select,.lc-edit .lc-fu .inline-date{width:100%;min-width:0;height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 8px}

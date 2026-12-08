@@ -27,7 +27,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
       source: "פייסבוק",
       status: "new",
       created_at: new Date().toISOString(),
-      next_followup: new Date().toISOString(),
+      next_followup: (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 10, 0, 0).toISOString(); })(), // מחר ב-10:00
       followup_note: "לשלוח הודעת היכרות",
       assigned_to: me?.id, // מי מטפל: מי שפתח את הליד (אפשר לשנות)
     },
@@ -63,7 +63,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
           <LiveText {...lt("name")} required value={f.name} onChange={(v) => set({ name: v })} placeholder="למשל: דנה ויובל" />
         </Field>
         <Field label="טלפון *">
-          <LiveText {...lt("phone")} required value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" inputMode="tel" />
+          <LiveText {...lt("phone")} value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" inputMode="tel" />
         </Field>
         <Field label="אימייל">
           <LiveText {...lt("email")} type="email" value={f.email ?? ""} onChange={(v) => set({ email: v || undefined })} dir="ltr" />

@@ -1,4 +1,6 @@
 "use client";
+import { useWide } from "@/components/LeadsGrid";
+import { QuickLead } from "@/components/QuickAdd";
 import { onServer } from "@/lib/repo";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,14 +10,14 @@ import { STATUSES } from "@/lib/types";
 import type { Lead } from "@/lib/types";
 import { DAYS, MONTHS, endOfDay, initials, isDueToday, isOverdue, relDay, shortDate, startOfDay, time } from "@/lib/format";
 import { Avatar, Owner, StatusTag } from "@/components/ui";
-import { FollowupModal, LeadModal } from "@/components/forms";
+import { FollowupModal } from "@/components/forms";
 import { stuckLeads } from "@/lib/leads";
 import { usePullSheet } from "@/components/ImportSheet";
 import { agendaItems } from "@/lib/agenda";
 import { daysUntil, eventTodos } from "@/lib/events";
 import { DemoGuide } from "@/components/DemoGuide";
 import { TeamTasks } from "@/components/TeamTasks";
-import { INTAKE_BY } from "@/lib/leadSheet";
+import { INTAKE_BY, stageOf } from "@/lib/leadSheet";
 
 export default function TodayPage() {
   const { db, settings, me, can } = useStore();
@@ -46,7 +48,10 @@ export default function TodayPage() {
     const c: Record<string, number> = {};
     for (const s of STATUSES) c[s.id] = 0;
     // אותו מספר כמו ברשימה שנפתחת בלחיצה (/leads?pipe=…): כל הלידים בשלב, לפי הסטאטוס הפנימי
-    for (const l of db.leads) if (l.status in c) c[l.status]++;
+    for (const l of db.leads) {
+      const st = stageOf(l);
+      if (st in c) c[st]++;
+    }
     return c;
   }, [db.leads, monthStart]);
 
@@ -54,10 +59,6 @@ export default function TodayPage() {
   // משימות הצוות מופיעות למטה ברשימה משלהן: לא פעמיים
   const agenda = agendaItems(db).filter((a) => !a.task_id && new Date(a.start) >= startOfDay() && new Date(a.start) <= tomorrowEnd);
   const meetingsToday = agenda.filter((a) => a.kind === "meeting" && new Date(a.start) <= endOfDay()).length;
-  const upcoming = db.leads.filter((l) => {
-    const d = l.status === "won" ? daysUntil(l.event_date) : null;
-    return d !== null && d >= 0 && d <= 30;
-  }).length;
   const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date).length;
   const myOpen = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id).length;
   const weekAgo = now.getTime() - 7 * 86400000;
@@ -72,6 +73,7 @@ export default function TodayPage() {
     ...todayAgenda.filter((a) => !(a.kind === "followup" && a.lead_id && due.some((l) => l.id === a.lead_id))).map((a) => ({ key: "a" + a.key, at: a.allDay ? 0 : +new Date(a.start), icon: a.kind === "event" ? "💍" : a.kind === "meeting" ? "📅" : "⏰", title: a.title, sub: (a.allDay ? "כל היום" : time(a.start)) + (a.sub ? " · " + a.sub : ""), late: false, href: a.lead_id ? (a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`) : "/calendar", tel: undefined as string | undefined })),
     ...myTasksDue.map((t) => ({ key: "t" + t.id, at: t.due! < todayIso ? -1 : Infinity, icon: "✅", title: t.title, sub: (t.due! < todayIso ? "באיחור · " : "היום · ") + (nameOf(t.assignee) ?? "בלי אחראי"), late: t.due! < todayIso, href: "/tasks", tel: undefined })),
   ].sort((a, b) => a.at - b.at);
+  const wide = useWide(); // "הבא בתור" רק בטלפון (במחשב: שתי העמודות)
   const hour = now.getHours();
   const hello = hour < 12 ? "בוקר טוב" : hour < 17 ? "צהריים טובים" : "ערב טוב";
 
@@ -97,27 +99,9 @@ export default function TodayPage() {
         </button>
       </div>
 
-      <div className="today-kpis" role="list">
-        <a href="#callbacks" role="listitem" className={"tk" + (lateCount ? " late" : "")}>
-          <b>{due.length}</b>
-          <span>לחזור היום{lateCount ? ` · ${lateCount} באיחור` : ""}</span>
-        </a>
-        <Link href="/calendar" role="listitem" className="tk">
-          <b>{meetingsToday}</b>
-          <span>פגישות היום</span>
-        </Link>
-        <Link href="/tasks" role="listitem" className="tk">
-          <b>{myOpen}</b>
-          <span>משימות פתוחות שלי</span>
-        </Link>
-        <Link href="/leads" role="listitem" className="tk">
-          <b>{newThisWeek}</b>
-          <span>לידים חדשים השבוע</span>
-        </Link>
-      </div>
-
       <div id="callbacks" />
       {/* טלפון: הכל ברשימה אחת לפי שעה */}
+      {!wide && (
       <div className="card next-up">
         <h2>
           ⏭️ הבא בתור <span className="tag s-new">{nextUp.length}</span>
@@ -152,6 +136,26 @@ export default function TodayPage() {
           </div>
         ))}
       </div>
+      )}
+      <div className="today-kpis" role="list">
+        <a href="#callbacks" role="listitem" className={"tk" + (lateCount ? " late" : "")}>
+          <b>{due.length}</b>
+          <span>לחזור היום{lateCount ? ` · ${lateCount} באיחור` : ""}</span>
+        </a>
+        <Link href="/calendar" role="listitem" className="tk">
+          <b>{meetingsToday}</b>
+          <span>פגישות היום</span>
+        </Link>
+        <Link href="/tasks" role="listitem" className="tk">
+          <b>{myOpen}</b>
+          <span>משימות פתוחות שלי</span>
+        </Link>
+        <Link href="/leads" role="listitem" className="tk">
+          <b>{newThisWeek}</b>
+          <span>לידים חדשים השבוע</span>
+        </Link>
+      </div>
+
       <div className="grid2 today-cols">
         <div className="card">
           <h2>
@@ -220,33 +224,6 @@ export default function TodayPage() {
           ⏳ <b>{noDate === 1 ? "אירוע אחד בלי תאריך" : `${noDate} אירועים בלי תאריך`}</b> · לקביעת תאריך ←
         </Link>
       )}
-      <nav className="hub" aria-label="קיצורים">
-        <Link href="/leads">
-          <span className="e">👥</span>
-          <b>{open.length}</b>
-          <small>לידים פתוחים · {due.length} לטפל היום</small>
-        </Link>
-        <Link href="/calendar">
-          <span className="e">📅</span>
-          <b>{agenda.filter((a) => new Date(a.start) <= endOfDay()).length}</b>
-          <small>ביומן היום</small>
-        </Link>
-        <Link href="/events">
-          <span className="e">📋</span>
-          <b>{upcoming}</b>
-          <small>אירועים ב-30 הימים הקרובים</small>
-        </Link>
-        <a href="#team-tasks">
-          <span className="e">✅</span>
-          <b>{myOpen}</b>
-          <small>משימות פתוחות שלי</small>
-        </a>
-        <Link href="/suppliers">
-          <span className="e">🤝</span>
-          <b>{db.suppliers.filter((x) => x.active).length}</b>
-          <small>ספקים בקטלוג</small>
-        </Link>
-      </nav>
       <div id="team-tasks" style={{ marginBottom: 20 }}>
         <TeamTasks home />
       </div>
@@ -332,7 +309,7 @@ export default function TodayPage() {
           ))}
         </div>
       )}
-      {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
+      {adding && <QuickLead onClose={() => setAdding(false)} />}
     </>
   );
 }

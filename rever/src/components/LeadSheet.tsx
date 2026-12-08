@@ -4,6 +4,7 @@ import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
 import { DEFAULT_LEAD_STATUSES, FB_FIELDS, H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFromHandling, type SheetField } from "@/lib/leadSheet";
 import { CommitArea, CommitInput } from "@/components/ui";
+import { STATUSES } from "@/lib/types";
 
 /**
  * סטאטוס טיפול (כמו בגיליון). "אירוע נסגר" / "לא רלוונטי" פותחים את החלון הקיים (תאריך + מטפל / סיבה);
@@ -28,12 +29,30 @@ export function HandlingSelect({ l, onWon, onLost, className, style }: { l: Lead
         await log(l.id, "status", h ? `סטאטוס טיפול: "${h}"` : "סטאטוס הטיפול נוקה");
       }}
     >
-      <option value="">—</option>
-      {[...list, ...(cur && !list.includes(cur) ? [cur] : [])].map((s) => (
-        <option key={s} value={s}>
-          {s}
-        </option>
-      ))}
+      {/* רשימה אחת: סטאטוסי הטיפול מקובצים לפי השלב בצנרת (מה שכרטיסי מסך הבית סופרים). ריק = "חדש" */}
+      {STATUSES.map((st) => {
+        const items = [...list, ...(cur && !list.includes(cur) ? [cur] : [])].filter((s) => statusFromHandling(s) === st.id);
+        if (st.id === "new")
+          return (
+            <optgroup key={st.id} label={st.label}>
+              <option value="">{st.label}</option>
+              {items.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </optgroup>
+          );
+        return items.length ? (
+          <optgroup key={st.id} label={st.label}>
+            {items.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </optgroup>
+        ) : null;
+      })}
     </select>
   );
 }

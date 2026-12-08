@@ -149,7 +149,7 @@ export async function preview(token: string): Promise<ClientView | null> {
     const lead = plan && db!.leads.find((l) => l.id === plan.id && l.status === "won");
     let staffId: string | null = null;
     try {
-      staffId = sessionStorage.getItem("rever-demo-staff");
+      staffId = localStorage.getItem("rever-demo-staff") ?? sessionStorage.getItem("rever-demo-staff");
     } catch {}
     const me = db?.members.find((m) => m.id === staffId && m.active);
     if (!me) return null; // תצוגה מקדימה רק לעובד מחובר

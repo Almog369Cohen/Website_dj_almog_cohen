@@ -13,8 +13,8 @@
 
 export const DEFAULT_LABELS = {
   // תפריט
-  "nav.today": "בית",
-  "nav.tasks": "משימות שוטפות",
+  "nav.today": "היום",
+  "nav.tasks": "משימות",
   "nav.leads": "לידים",
   "nav.calendar": "יומן",
   "nav.events": "אירועים",

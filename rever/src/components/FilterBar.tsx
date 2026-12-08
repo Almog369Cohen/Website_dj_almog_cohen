@@ -167,7 +167,10 @@ function Field<T>({ d, base, defs, state, setState, focused }: { d: FilterDef<T>
       <legend>{d.label}</legend>
       {d.kind === "multi" && (
         <div className="fb-opts">
-          {(d.options ?? [...(counts?.keys() ?? [])].map((v) => ({ value: v, label: v }))).map((o) => {
+          {(d.options ?? [...(counts?.keys() ?? [])].map((v) => ({ value: v, label: v })))
+            // בלי אפשרויות של 0 (חוץ ממה שכבר נבחר)
+            .filter((o) => (counts?.get(o.value) ?? 0) > 0 || (Array.isArray(state[d.key]) && (state[d.key] as string[]).includes(o.value)))
+            .map((o) => {
             const on = Array.isArray(state[d.key]) && (state[d.key] as string[]).includes(o.value);
             return (
               <button key={o.value} className={"fl" + (on ? " on" : "")} aria-pressed={on} onClick={() => setState(toggleValue(state, d.key, o.value))}>

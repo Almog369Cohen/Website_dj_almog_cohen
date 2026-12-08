@@ -98,6 +98,14 @@ export function statusFromHandling(h?: string): LeadStatus {
   return "talk";
 }
 
+/**
+ * השלב בצנרת (6 כרטיסי מסך הבית) של ליד: נגזר מסטאטוס הטיפול (הרשימה האחת שרואים בכל מקום), כדי שהכרטיס, הסינון "שלב"
+ * והטבלה יראו אותו דבר גם בליד מיובא שהסטאטוס הפנימי שלו לא עודכן. בלי סטאטוס טיפול: הסטאטוס הפנימי
+ */
+export function stageOf(l: { handling_status?: string; status?: string }): LeadStatus {
+  return l.handling_status ? statusFromHandling(l.handling_status) : ((l.status as LeadStatus) || "new");
+}
+
 /** סטאטוס הטיפול שמוצג. ליד ישן בלי סטאטוס טיפול: לפי הסטאטוס הפנימי */
 export function handlingOf(l: { handling_status?: string; status?: string }): string {
   if (l.handling_status) return l.handling_status;

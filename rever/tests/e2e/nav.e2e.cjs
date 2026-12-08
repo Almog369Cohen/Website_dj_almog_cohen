@@ -23,8 +23,8 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   await login(p);
   await p.goto(B + '/today'); await p.waitForSelector('.tabbar');
   const tabs = await p.locator('.tabbar .tab-i').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.innerText.replace(/\s+/g, ' ').trim(), l: r.left, r: r.right, h: r.height, w: r.width }; }));
-  check(tabs.length === 5 && tabs.every((t) => t.l >= 0 && t.r <= 390 && t.h >= 44 && t.w >= 44), `סרגל תחתון: ${tabs.map((t) => t.t).join(' | ')}`);
-  check(/היום/.test(tabs[0].t) && /לידים/.test(tabs[1].t) && /יומן/.test(tabs[2].t) && /משימות/.test(tabs[3].t) && /עוד/.test(tabs[4].t), 'הסדר: היום · לידים · יומן · משימות · עוד');
+  check(tabs.length === 6 && tabs.every((t) => t.l >= 0 && t.r <= 390 && t.h >= 44 && t.w >= 44), `סרגל תחתון: ${tabs.map((t) => t.t).join(' | ')}`);
+  check(/היום/.test(tabs[0].t) && /לידים/.test(tabs[1].t) && /אירועים/.test(tabs[2].t) && /יומן/.test(tabs[3].t) && /משימות/.test(tabs[4].t) && /עוד/.test(tabs[5].t), 'הסדר: היום · לידים · אירועים · יומן · משימות · עוד (אותם שמות כמו בתפריט הצד)');
   check(!(await p.locator('.side').isVisible()), 'בטלפון אין תפריט צד');
   // "היום": 4 מדדים + "הבא בתור" (ולא שתי העמודות)
   check(await p.locator('.today-kpis .tk').count() === 4, '"היום": 4 מדדים');
@@ -33,9 +33,9 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   // עוד
   await p.locator('.tabbar .tab-i', { hasText: 'עוד' }).click();
   const more = await p.locator('.more-sheet').innerText();
-  check(['אירועים', 'ספקים', 'הודעות', 'כספת', 'הגדרות', 'החלפת עובד'].every((x) => more.includes(x)), '"עוד": אירועים, ספקים, הודעות, כספת, הגדרות, החלפת עובד');
+  check(['ספקים', 'הודעות', 'כספת', 'הגדרות', 'החלפת עובד'].every((x) => more.includes(x)) && !more.includes('אירועים'), '"עוד": ספקים, הודעות, כספת, הגדרות, החלפת עובד');
   if (OUT) await p.screenshot({ path: `${OUT}/more-390.png` });
-  await p.locator('.more-sheet a', { hasText: 'אירועים' }).click(); await p.waitForURL(/events/);
+  await p.locator('.more-sheet a', { hasText: 'ספקים' }).click(); await p.waitForURL(/suppliers/);
   check((await p.locator('.tabbar .tab-i', { hasText: 'עוד' }).getAttribute('class')).includes('on'), 'במסך מ"עוד": "עוד" מסומן');
   // מקלדת: הסרגל מתחבא
   await p.goto(B + '/leads'); await p.waitForSelector('.tabbar');

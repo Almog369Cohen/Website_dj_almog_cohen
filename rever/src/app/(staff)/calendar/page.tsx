@@ -60,6 +60,7 @@ export default function CalendarPage() {
   const [showDone, setShowDone] = useState(true);
   const toggleDone = useToggleDone();
   const narrow = useNarrow();
+  const [legendOpen, setLegendOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -164,7 +165,13 @@ export default function CalendarPage() {
         </button>
       </div>
 
-      <div className="legend cal-legend">
+      {/* טלפון: הקטגוריות והסינון מאחורי כפתור אחד (לא 400px לפני הלוח) */}
+      {narrow && (
+        <button type="button" className={"fl cal-legend-btn" + (hidden.size ? " on" : "")} aria-expanded={legendOpen} onClick={() => setLegendOpen(!legendOpen)}>
+          🎨 קטגוריות וסינון{hidden.size ? <i>{hidden.size} מוסתרות</i> : null}
+        </button>
+      )}
+      <div className={"legend cal-legend" + (narrow && !legendOpen ? " cal-legend-closed" : "")}>
         {cats.map((c) => (
           <button
             key={c.id}
@@ -219,13 +226,22 @@ export default function CalendarPage() {
                 <button className="num" onClick={(e) => (e.stopPropagation(), setCursor(d), pickView("day"))} aria-label={`תצוגת יום: ${d.getDate()}`}>
                   {d.getDate()}
                 </button>
-                {list.slice(0, extra ? MONTH_MAX - 1 : MONTH_MAX).map((a) => (
+                {/* טלפון: נקודה צבעונית לכל פריט (שעה וכותרת לא נכנסות ב-50px); לחיצה על היום = רשימת היום */}
+                {narrow && list.length > 0 && (
+                  <button className="cal-dots" onClick={(e) => (e.stopPropagation(), openList(d))} aria-label={`${list.length} ביום ${d.getDate()}: פתיחה ברשימה`}>
+                    {list.slice(0, 4).map((a) => (
+                      <i key={a.key} className={"ev-dot " + color(a)} />
+                    ))}
+                    {list.length > 4 && <small>+{list.length - 4}</small>}
+                  </button>
+                )}
+                {!narrow && list.slice(0, extra ? MONTH_MAX - 1 : MONTH_MAX).map((a) => (
                   <button key={a.key} className={"ev " + color(a)} onClick={(e) => onItem(e, a)} title={tip(a)}>
-                    {a.allDay ? "" : time(a.start) + " "}
+                    {a.allDay ? "" : <bdi className="ev-tm">{time(a.start)} </bdi>}
                     {label(a)}
                   </button>
                 ))}
-                {extra > 0 && (
+                {!narrow && extra > 0 && (
                   <button className="cal-moreday" onClick={(e) => (e.stopPropagation(), openList(d))} aria-label={`עוד ${extra} ביום ${d.getDate()}: פתיחה ברשימה`}>
                     +{extra} עוד
                   </button>
@@ -420,8 +436,9 @@ function TimeGrid(p: {
   const earliest = Math.min(8, ...timed.map((a) => new Date(a.start).getHours()));
   const from = Math.max(0, earliest);
   const hours = Array.from({ length: 24 - from }, (_, i) => from + i);
-  const cols = `52px repeat(${p.days.length}, minmax(0, 1fr))`;
-  const maxLanes = single ? MAX_LANES : 2; // בשבוע העמודה צרה: שני מסלולים + "+N"
+  // שבוע: כל יום לפחות 220px (שני מסלולים של ~108px, בלי אירוע חתוך); במסך צר יותר הלוח גולל לרוחב בתוך הכרטיס
+  const cols = single ? `52px repeat(${p.days.length}, minmax(0, 1fr))` : `52px repeat(${p.days.length}, minmax(220px, 1fr))`;
+  const maxLanes = single ? MAX_LANES : 2; // בשבוע: שני מסלולים + "+N". עמודת יום ברוחב מינימלי (CSS: .tg-week), כך שמסלול לא נמחץ ל-70px
   // גוללים ישר לפריט הראשון (או לשעה הנוכחית אם היום מוצג), כדי שלא יצטרכו לחפש
   const body = useRef<HTMLDivElement>(null);
   const showsToday = p.days.some((d) => sameDay(d, p.now));
@@ -435,7 +452,7 @@ function TimeGrid(p: {
   const y = (min: number) => ((min - from * 60) / 60) * HOUR_PX;
 
   return (
-    <div className={"tg" + (single ? " single" : "")}>
+    <div className={"tg" + (single ? " single" : " tg-week")} style={single ? undefined : { ["--tg-min" as string]: `${52 + p.days.length * 220}px` }}>
       <div className="tg-head" style={{ gridTemplateColumns: cols }}>
         <div />
         {p.days.map((d) => (

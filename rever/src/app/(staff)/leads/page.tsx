@@ -1,4 +1,5 @@
 "use client";
+import { QuickLead } from "@/components/QuickAdd";
 import { RecycleBin, useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,7 +15,7 @@ import type { Lead } from "@/lib/types";
 import { H_LOST, handlingOf, leadStatuses } from "@/lib/leadSheet";
 import { nis, shortDate } from "@/lib/format";
 import { pipeline } from "@/lib/leads";
-import { LeadModal, LostModal, WonModal } from "@/components/forms";
+import { LostModal, WonModal } from "@/components/forms";
 import ImportSheet, { usePullSheet } from "@/components/ImportSheet";
 import { dupList } from "@/lib/dupes";
 
@@ -188,7 +189,7 @@ function Leads() {
           filter={{ onFilter: (k) => (setFocusKey(k), setAdvanced(true)), active: Object.keys(filters).filter((k) => isActive(filters[k])) }}
         />
       )}
-      {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
+      {adding && <QuickLead onClose={() => setAdding(false)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
       {flow?.kind === "won" && <WonModal lead={flow.l} onClose={() => setFlow(null)} />}
       {flow?.kind === "lost" && <LostModal lead={flow.l} onClose={() => setFlow(null)} />}
