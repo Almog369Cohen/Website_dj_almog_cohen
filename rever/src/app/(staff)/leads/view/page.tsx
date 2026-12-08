@@ -15,6 +15,9 @@ import { fromLocalInput, isOverdue, nis, relDay, toLocalInput, uid } from "@/lib
 import { fillTemplate, sendWhatsApp, waLink } from "@/lib/whatsapp";
 import { CalendarModal, FollowupModal, LeadModal, LostModal, WonModal } from "@/components/forms";
 import { moneyOf } from "@/lib/money";
+import { Acc, useAccordion, useNarrow } from "@/components/Accordion";
+import { moneyLine } from "@/lib/cardSummary";
+import { handlingOf } from "@/lib/leadSheet";
 
 const DOT: Record<ActivityKind, string> = {
   created: "var(--blue)",
@@ -64,6 +67,16 @@ function LeadView({ l }: { l: Lead }) {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const waRef = useRef<HTMLDivElement>(null);
+  // "אקורדיון ולא קיר": הפרטים פתוחים, השאר מקופלים עם שורת סיכום. המכשיר זוכר מה פתחת
+  const acc = useAccordion("lead", { details: true });
+  const narrow = useNarrow();
+  // פס הפעולות בטלפון יושב מעל התפריט התחתון: לפי הגובה שלו בפועל
+  useEffect(() => {
+    if (!narrow) return;
+    const side = document.querySelector<HTMLElement>(".side");
+    if (side) document.documentElement.style.setProperty("--navh", side.offsetHeight + "px");
+  }, [narrow]);
+  const call = () => log(l.id, "call", "שיחת טלפון").then(() => updateLead(l, { last_contact: new Date().toISOString() }));
 
   const templates = [...db.templates].sort((a, b) => a.sort - b.sort);
   const acts = db.activities.filter((a) => a.lead_id === l.id && (a.kind !== "payment" || can("prices"))).sort((a, b) => +new Date(b.at) - +new Date(a.at));
@@ -145,6 +158,7 @@ function LeadView({ l }: { l: Lead }) {
 
   return (
     <LiveCard leadId={l.id} by={l.updated_by}>
+      <div className="lead-page">
       {l.archived_at && (
         <div className="banner" role="status" style={{ marginBottom: 12 }}>
           🗄️ הליד הזה בארכיון: הוא לא מופיע באף רשימה, והקישור של הזוג לא פעיל. <Link className="link" href="/leads?view=archive">לארכיון</Link>
@@ -163,7 +177,7 @@ function LeadView({ l }: { l: Lead }) {
             <HandlingSelect l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} className={"tag s-" + l.status} style={{ border: "none", fontSize: 15, cursor: "pointer", outline: "none" }} />
           </h1>
         </div>
-        <a className="btn ml" href={`tel:${l.phone}`} onClick={() => log(l.id, "call", "שיחת טלפון").then(() => updateLead(l, { last_contact: new Date().toISOString() }))}>
+        <a className="btn ml" href={`tel:${l.phone}`} onClick={call}>
           📞 להתקשר
         </a>
         <button className="btn" onClick={() => setModal("meeting")}>
@@ -180,9 +194,12 @@ function LeadView({ l }: { l: Lead }) {
       </div>
 
       <div className="leadgrid">
-        {/* ---- פרטים ---- */}
-        <div className="card">
-          <h2>פרטי הליד</h2>
+        {/* ---- פרטים: חלקים מקופלים ---- */}
+        <div className="lead-acc">
+          {acc.ready && (
+          <>
+          <Acc id="details" title="📋 פרטי הליד" summary={[handlingOf(l) || l.status, l.event_date ? `📅 ${l.event_date.split("-").reverse().join(".")}` : "", l.next_followup ? `פולואפ ${relDay(l.next_followup)}` : "בלי פולואפ"].filter(Boolean).join(" · ")} open={acc.isOpen("details")} onToggle={() => acc.toggle("details")}>
+          <div className="card">
           <LeadSheetFields l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} />
           <div className="field">
             <span>סוג אירוע</span>
@@ -217,14 +234,21 @@ function LeadView({ l }: { l: Lead }) {
               )}
             </button>
           </div>
-          {l.followup_note && l.next_followup && <div className="muted" style={{ fontSize: 13.5, marginTop: -4 }}>{l.followup_note}</div>}
-
-          <Contacts l={l} />
+          {l.followup_note && l.next_followup && <div className="muted" style={{ fontSize: 14, marginTop: -4 }}>{l.followup_note}</div>}
           <ProductionFee l={l} />
+          </div>
+          </Acc>
+
+          <Acc id="contacts" title="👥 אנשי קשר" summary={(() => { const n = parseContacts(l.contacts).length; return n ? `${n} אנשי קשר` : "עוד אין"; })()} open={acc.isOpen("contacts")} onToggle={() => acc.toggle("contacts")}>
+            <div className="card">
+              <Contacts l={l} />
+            </div>
+          </Acc>
 
           {can("prices") && (l.status === "won" || l.money_items || l.money_plan) && (
-            <>
-              <h2 style={{ marginTop: 20 }}>
+            <Acc id="money" title="💳 כספים" summary={moneyLine(l)} open={acc.isOpen("money")} onToggle={() => acc.toggle("money")}>
+            <div className="card">
+              <h2>
                 💳 כספים
                 <Link className="r link" href={`/events/view?id=${l.id}#payments`}>
                   פירוט ותשלומים ←
@@ -249,10 +273,12 @@ function LeadView({ l }: { l: Lead }) {
                   </div>
                 </>
               )}
-            </>
+            </div>
+            </Acc>
           )}
 
-          <h2 style={{ marginTop: 20 }}>היסטוריה</h2>
+          <Acc id="history" title="🕘 היסטוריה" summary={acts.length ? `${acts.length} · אחרונה ${relDay(acts[0].at)}` : "עוד אין"} open={acc.isOpen("history")} onToggle={() => acc.toggle("history")}>
+          <div className="card">
           <form
             className="row"
             style={{ marginBottom: 6 }}
@@ -263,7 +289,7 @@ function LeadView({ l }: { l: Lead }) {
               setNote("");
             }}
           >
-            <input className="search" style={{ minWidth: 0, flex: 1, height: 38 }} placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
+            <input className="search" style={{ minWidth: 0, flex: 1, height: 44, fontSize: 15 }} enterKeyHint="send" placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
             <button className="btn sm">הוסף</button>
           </form>
           {acts.map((a) => (
@@ -279,6 +305,10 @@ function LeadView({ l }: { l: Lead }) {
             </div>
           ))}
           {!l.archived_at && <ArchiveActions l={l} />}
+          </div>
+          </Acc>
+          </>
+          )}
         </div>
 
         {/* ---- וואטסאפ ---- */}
@@ -342,11 +372,29 @@ function LeadView({ l }: { l: Lead }) {
         </div>
       </div>
 
+      {narrow && (
+        <div className="lead-bar" role="toolbar" aria-label="פעולות מהירות">
+          <a href={`tel:${l.phone}`} onClick={call}>
+            <span className="e" aria-hidden>📞</span>שיחה
+          </a>
+          <button type="button" className="wa" onClick={() => waRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+            <span className="e" aria-hidden>💬</span>וואטסאפ
+          </button>
+          <button type="button" onClick={() => setModal("followup")}>
+            <span className="e" aria-hidden>📌</span>פולואפ
+          </button>
+          <label>
+            <span className="e" aria-hidden>🏷</span>
+            <HandlingSelect l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} />
+          </label>
+        </div>
+      )}
       {modal === "edit" && <LeadModal lead={l} onClose={() => setModal(null)} />}
       {modal === "won" && <WonModal lead={l} onClose={() => setModal(null)} />}
       {modal === "lost" && <LostModal lead={l} onClose={() => setModal(null)} />}
       {modal === "followup" && <FollowupModal lead={l} onClose={() => setModal(null)} />}
       {modal === "meeting" && <CalendarModal leadId={l.id} onClose={() => setModal(null)} />}
+      </div>
     </LiveCard>
   );
 }

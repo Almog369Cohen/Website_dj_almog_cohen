@@ -1,0 +1,67 @@
+/* כרטיס אירוע / ליד: אקורדיון, "מה הלאה", תצוגה מקדימה דביקה, פס פעולות. משתמש בצבעים של globals.css */
+
+/* ── אקורדיון ── */
+.acc-sec{border:1px solid var(--line);border-radius:16px;background:var(--card);margin-bottom:12px;scroll-margin-top:72px}
+.acc-sec.open{background:transparent;border-color:transparent}
+.acc-h{display:flex;align-items:center;gap:8px}
+.acc-btn{flex:1;min-width:0;min-height:52px;display:flex;align-items:center;gap:10px;padding:10px 16px;background:none;border:0;text-align:right;font:inherit;color:inherit;cursor:pointer;border-radius:16px}
+.acc-sec.open .acc-btn{background:var(--card);border:1px solid var(--line);margin-bottom:10px}
+.acc-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.acc-title{font-size:16.5px;font-weight:700;white-space:nowrap}
+.acc-sum{flex:1;min-width:0;color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-caret{color:var(--muted);flex:none;font-size:14px}
+.acc-b{min-width:0}
+.acc-stack{display:flex;flex-direction:column;gap:20px}
+
+/* ── קיצורים דביקים ── */
+.acc-jump{position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 0;margin-bottom:10px;background:var(--bg)}
+.acc-jump::-webkit-scrollbar{display:none}
+.acc-jump-b{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:#fff;font:inherit;font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;cursor:pointer}
+.acc-jump-b.on{border-color:var(--text)}
+
+/* ── מה הלאה ── */
+.nextup{display:flex;align-items:center;gap:12px;background:var(--goldbg);border:1px solid #f0e2c4;border-radius:14px;padding:10px 14px;margin:4px 0 12px;font-size:20px;flex-wrap:wrap}
+.nextup.late{background:var(--redbg);border-color:#f5caca}
+.nextup.empty-next{background:var(--greenbg);border-color:#cdeedd}
+.nextup .nx-t{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;text-align:right;background:none;border:0;font:inherit;color:inherit;cursor:pointer;padding:2px 0;min-height:44px;justify-content:center}
+.nextup .nx-t b{font-size:15.5px;overflow-wrap:anywhere}
+.nextup .nx-t small{font-size:14px;color:var(--muted)}
+.nextup.late .nx-t small{color:var(--red);font-weight:600}
+.nextup .btn.sm{min-height:44px;font-size:14px}
+.nx-done{background:var(--green);color:#fff;border-color:var(--green)}
+.nx-all{font-size:14px}
+
+/* ── תצוגה מקדימה: מחשב (דביק ליד ההגדרות) ── */
+.pv-desk{position:sticky;top:72px}
+@media (min-width:901px) and (max-width:1200px){
+  .portalgrid{grid-template-columns:minmax(0,1fr) 300px}
+  .portalgrid .pv-desk{grid-column:2;grid-row:1 / span 2;position:sticky;top:72px}
+  .portalgrid .pv-desk .phone{width:270px;height:560px}
+  .portalgrid .pv-desk .phone iframe{transform:scale(.64)}
+}
+/* ── תצוגה מקדימה: טלפון (קטנה, דביקה למעלה) ── */
+.pv-mini{position:sticky;top:60px;z-index:15;display:flex;align-items:center;gap:12px;width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 6px 16px rgba(20,23,31,.08);text-align:right;font:inherit;color:inherit;cursor:zoom-in}
+.pv-mini-phone{position:relative;flex:none;height:calc(36vh - 16px);aspect-ratio:390/844;border:5px solid #14171f;border-radius:16px;overflow:hidden;background:#faf6ef;display:grid;place-items:center;font-size:13px;color:var(--muted)}
+.pv-mini-phone iframe{position:absolute;top:0;right:0;width:390px;height:844px;border:0;transform-origin:top right;pointer-events:none}
+.pv-mini-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pv-mini-t b{font-size:15px}
+.pv-mini-t small{font-size:14px;color:var(--muted)}
+.pv-full{position:fixed;inset:0;z-index:300;background:rgba(20,23,31,.82);display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px}
+.pv-close{min-height:44px;align-self:flex-end}
+.pv-full-frame{flex:1;width:min(100%,430px);border:0;border-radius:18px;background:#fff}
+
+/* ── כרטיס ליד: פס פעולות בהישג האגודל (טלפון) ── */
+.lead-bar{display:none}
+@media (max-width:900px){
+  .lead-bar{position:fixed;inset-inline:0;bottom:var(--navh,64px);z-index:35;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(20,23,31,.06)}
+  .lead-bar>*{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;font-size:13px;font-weight:600;color:var(--text);text-decoration:none;min-width:0;padding:2px 4px;cursor:pointer}
+  .lead-bar>* .e{font-size:18px;line-height:1.1}
+  .lead-bar .wa{background:var(--wa);border-color:var(--wa);color:#fff}
+  .lead-bar select{appearance:none;-webkit-appearance:none;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:inherit;text-align:center;text-align-last:center;width:100%;padding:0}
+  .lead-page{padding-bottom:84px}
+  .acc-title{font-size:15.5px}
+  .acc-btn{padding:10px 12px}
+}
+/* כרטיס ליד: עמודת הפרטים (עכשיו חלקים מקופלים) תופסת שתי שורות כמו קודם */
+@media (min-width:1201px) and (max-width:1700px){.leadgrid>.lead-acc{grid-row:span 2}}
+.lead-acc{min-width:0}
