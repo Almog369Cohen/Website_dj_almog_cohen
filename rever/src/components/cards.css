@@ -1,16 +1,7 @@
-/* כרטיס אירוע / ליד: אקורדיון, "מה הלאה", תצוגה מקדימה דביקה, פס פעולות. משתמש בצבעים של globals.css */
+/* כרטיס אירוע / ליד: חלקים מקופלים (Fold, העיצוב ב-mobile.css), קיצורים דביקים, "מה הלאה", תצוגה מקדימה דביקה, פס פעולות. צבעים מ-globals.css */
+.main .fold{scroll-margin-top:72px}
+.fold-sum{font-size:14px}
 
-/* ── אקורדיון ── */
-.acc-sec{border:1px solid var(--line);border-radius:16px;background:var(--card);margin-bottom:12px;scroll-margin-top:72px}
-.acc-sec.open{background:transparent;border-color:transparent}
-.acc-h{display:flex;align-items:center;gap:8px}
-.acc-btn{flex:1;min-width:0;min-height:52px;display:flex;align-items:center;gap:10px;padding:10px 16px;background:none;border:0;text-align:right;font:inherit;color:inherit;cursor:pointer;border-radius:16px}
-.acc-sec.open .acc-btn{background:var(--card);border:1px solid var(--line);margin-bottom:10px}
-.acc-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-.acc-title{font-size:16.5px;font-weight:700;white-space:nowrap}
-.acc-sum{flex:1;min-width:0;color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.acc-caret{color:var(--muted);flex:none;font-size:14px}
-.acc-b{min-width:0}
 .acc-stack{display:flex;flex-direction:column;gap:20px}
 
 /* ── קיצורים דביקים ── */
@@ -31,25 +22,6 @@
 .nx-done{background:var(--green);color:#fff;border-color:var(--green)}
 .nx-all{font-size:14px}
 
-/* ── תצוגה מקדימה: מחשב (דביק ליד ההגדרות) ── */
-.pv-desk{position:sticky;top:72px}
-@media (min-width:901px) and (max-width:1200px){
-  .portalgrid{grid-template-columns:minmax(0,1fr) 300px}
-  .portalgrid .pv-desk{grid-column:2;grid-row:1 / span 2;position:sticky;top:72px}
-  .portalgrid .pv-desk .phone{width:270px;height:560px}
-  .portalgrid .pv-desk .phone iframe{transform:scale(.64)}
-}
-/* ── תצוגה מקדימה: טלפון (קטנה, דביקה למעלה) ── */
-.pv-mini{position:sticky;top:60px;z-index:15;display:flex;align-items:center;gap:12px;width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 6px 16px rgba(20,23,31,.08);text-align:right;font:inherit;color:inherit;cursor:zoom-in}
-.pv-mini-phone{position:relative;flex:none;height:calc(36vh - 16px);aspect-ratio:390/844;border:5px solid #14171f;border-radius:16px;overflow:hidden;background:#faf6ef;display:grid;place-items:center;font-size:13px;color:var(--muted)}
-.pv-mini-phone iframe{position:absolute;top:0;right:0;width:390px;height:844px;border:0;transform-origin:top right;pointer-events:none}
-.pv-mini-t{display:flex;flex-direction:column;gap:2px;min-width:0}
-.pv-mini-t b{font-size:15px}
-.pv-mini-t small{font-size:14px;color:var(--muted)}
-.pv-full{position:fixed;inset:0;z-index:300;background:rgba(20,23,31,.82);display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px}
-.pv-close{min-height:44px;align-self:flex-end}
-.pv-full-frame{flex:1;width:min(100%,430px);border:0;border-radius:18px;background:#fff}
-
 /* ── כרטיס ליד: פס פעולות בהישג האגודל (טלפון) ── */
 .lead-bar{display:none}
 @media (max-width:900px){
@@ -59,9 +31,15 @@
   .lead-bar .wa{background:var(--wa);border-color:var(--wa);color:#fff}
   .lead-bar select{appearance:none;-webkit-appearance:none;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:inherit;text-align:center;text-align-last:center;width:100%;padding:0}
   .lead-page{padding-bottom:84px}
-  .acc-title{font-size:15.5px}
-  .acc-btn{padding:10px 12px}
 }
 /* כרטיס ליד: עמודת הפרטים (עכשיו חלקים מקופלים) תופסת שתי שורות כמו קודם */
 @media (min-width:1201px) and (max-width:1700px){.leadgrid>.lead-acc{grid-row:span 2}}
 .lead-acc{min-width:0}
+
+/* ── התצוגה המקדימה (אחת, ב-mobile.css): מתחת לשורת הקיצורים הדביקה ── */
+@media (min-width:901px){.main .portalgrid>.phone-wrap{top:64px}} /* שורת הקיצורים: 60px */
+@media (max-width:900px){
+  .main .portalgrid>.phone-wrap{top:60px}
+  .main .portalgrid>.phone-wrap .phone{cursor:zoom-in}
+  .main .portalgrid>.phone-wrap .phone iframe{pointer-events:none} /* נגיעה בטלפון המוקטן = מסך מלא */
+}

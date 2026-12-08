@@ -1,4 +1,5 @@
 "use client";
+import { Fold } from "@/components/Fold";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
@@ -120,6 +121,7 @@ function FinancePageInner() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          <Fold id="fin-due" title="💳 תשלומים שמגיעים" summary={due.length ? `${due.length} בשבועיים הקרובים ובאיחור` : "אין"} defaultOpen>
           <div className="card">
             <h2>
               💳 תשלומים שמגיעים
@@ -152,7 +154,9 @@ function FinancePageInner() {
               </div>
             ))}
           </div>
+          </Fold>
 
+          <Fold id="fin-months" title="📅 לפי חודש האירוע">
           <div className="card">
             <h2>📅 לפי חודש האירוע</h2>
             {months.length === 0 && <div className="muted" style={{ fontSize: 14 }}>אין אירועים עם תאריך.</div>}
@@ -173,7 +177,9 @@ function FinancePageInner() {
               </div>
             ))}
           </div>
+          </Fold>
 
+          <Fold id="fin-quotes" title="📄 הצעות מחיר פתוחות" summary={`${pipe.count} · ${nis(pipe.total)}`}>
           <div className="card">
             <h2>
               📄 הצעות מחיר פתוחות
@@ -195,6 +201,7 @@ function FinancePageInner() {
               </div>
             ))}
           </div>
+          </Fold>
         </div>
       </div>
     </>
