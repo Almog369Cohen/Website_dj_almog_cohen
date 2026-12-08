@@ -11,7 +11,7 @@ import type { Lead, Member, Settings, TaskStage, TaskView, TeamTask } from "./ty
 /** חייב להתאים ל-TASK_VIEWS ב-Code.gs ולמיגרציה 025 */
 export const TASK_VIEWS: { id: TaskView; label: string; short: string; icon: string }[] = [
   { id: "list", label: "רשימה לפי זמן", short: "לפי זמן", icon: "🕒" },
-  { id: "kanban", label: "קנבן", short: "קנבן", icon: "🗂️" },
+  { id: "kanban", label: "לוח לפי שלב", short: "לפי שלב", icon: "🗂️" },
   { id: "event", label: "לפי אירוע", short: "לפי אירוע", icon: "💍" },
   { id: "person", label: "לפי אדם", short: "לפי אדם", icon: "👥" },
   { id: "day", label: "היום שלי", short: "היום שלי", icon: "☀️" },
