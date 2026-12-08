@@ -419,7 +419,7 @@ async function main() {
     tables.event_plans[0].suggested_suppliers = JSON.stringify(["spA"]);
     const sv = (await portalView(session))!;
     const photo = sv.suppliers!.find((g) => g.category === "צילום")!;
-    assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", closed: false, instagram: "studio.test" }]);
+    assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", cat: "photo", closed: false, instagram: "studio.test" }]);
     assert.ok(!JSON.stringify(sv).includes("054-7654321") && !JSON.stringify(sv).includes("סוד-קטלוג"));
     tables.suppliers = keepCat; tables.event_plans[0].suggested_suppliers = keepSug;
     assert.equal(await portalView("tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), null); // הקישור הסודי לא מספיק

@@ -61,7 +61,7 @@ ok("לו\"ז: רק שורות שמוצגות ללקוח, ממוין, בלי 'מ�
   assert.deepEqual(view.timeline, [{ time: "19:30", title: "קבלת פנים" }, { time: "21:00", title: "חופה" }]);
 });
 ok("ספקים: רק מי שסומן להציג, בלי מחיר ובלי טלפון; מסומן מאושר = סגור", () => {
-  assert.deepEqual(view.suppliers, [{ category: "DJ", icon: "🎧", closed: true, items: [{ name: "די ג'יי", closed: true }] }]);
+  assert.deepEqual(view.suppliers, [{ category: "DJ", icon: "🎧", closed: true, items: [{ name: "די ג'יי", cat: "dj", closed: true }] }]);
   assert.ok(!JSON.stringify(view.suppliers).includes("phone"));
 });
 ok("ספקים מוצעים מהקטלוג: באקורדיון לפי קטגוריה, שם + אינסטגרם בלבד, סגור, בלי דליפה; זהה בשני השרתים", () => {
@@ -89,10 +89,10 @@ ok("ספקים מוצעים מהקטלוג: באקורדיון לפי קטגור
   const J = (x: unknown) => JSON.parse(JSON.stringify(x));
   assert.deepEqual(J(gs), J(ts));
   assert.deepEqual(ts.suppliers, [
-    { category: "עיצוב ופרחים", icon: "💐", closed: false, items: [{ name: "פרחי בר", closed: false }] }, // אינסטגרם לא תקין לא נשלח
-    { category: "צילום", icon: "📸", closed: true, items: [{ name: "סטודיו אור", closed: true, instagram: "studio.or" }, { name: "רגעים", closed: false, instagram: "regaim.il" }] },
-    { category: "DJ", icon: "🎧", closed: false, items: [{ name: "די ג'יי", closed: false }] },
-    { category: "אחר", icon: "🤝", closed: false, items: [{ name: "בלי קטגוריה", closed: false }] },
+    { category: "עיצוב ופרחים", icon: "💐", closed: false, items: [{ name: "פרחי בר", cat: "design", closed: false }] }, // אינסטגרם לא תקין לא נשלח
+    { category: "צילום", icon: "📸", closed: true, items: [{ name: "סטודיו אור", cat: "photo", closed: true, instagram: "studio.or" }, { name: "רגעים", cat: "photo", closed: false, instagram: "regaim.il" }] },
+    { category: "DJ", icon: "🎧", closed: false, items: [{ name: "די ג'יי", cat: "dj", closed: false }] },
+    { category: "אחר", icon: "🤝", closed: false, items: [{ name: "בלי קטגוריה", cat: "other", closed: false }] },
   ]);
   const f = JSON.stringify(ts);
   for (const secret of ["054-", "סוד-ספק", "6000", "8000", "javascript", "igsh", "לא הוצע", "ספק פנימי"]) assert.ok(!f.includes(secret), "דלף: " + secret);
@@ -176,8 +176,8 @@ ok("ספק בדף הזוג: תג מחיר רק אם הוזן לאירוע, 'מה
   const catalog = [{ id: "c1", category: "photo", name: "סטודיו אור", instagram: "studio.or", includes: "6 שעות צילום, אלבום" }, { id: "c2", category: "dj", name: "די ג'יי רון", includes: "ישן" }];
   const v = clientView({ lead, plan: { ...plan, suppliers: sp, portal_sections: JSON.stringify({ ...OLD_ON, suppliers: true }) }, db: { ...db, suppliers: catalog as never } });
   const items = v.suppliers!.flatMap((g) => g.items);
-  assert.deepEqual(items.find((i) => i.name === "סטודיו אור"), { name: "סטודיו אור", closed: false, instagram: "studio.or", price: "₪8,000", includes: "6 שעות צילום, אלבום" });
-  assert.deepEqual(items.find((i) => i.name === "די ג'יי רון"), { name: "די ג'יי רון", closed: false, includes: "5 שעות + תאורה" }); // דריסה לאירוע, בלי תג = בלי מחיר
+  assert.deepEqual(items.find((i) => i.name === "סטודיו אור"), { name: "סטודיו אור", cat: "photo", closed: false, instagram: "studio.or", price: "₪8,000", includes: "6 שעות צילום, אלבום" });
+  assert.deepEqual(items.find((i) => i.name === "די ג'יי רון"), { name: "די ג'יי רון", cat: "dj", closed: false, includes: "5 שעות + תאורה" }); // דריסה לאירוע, בלי תג = בלי מחיר
   assert.ok(!items.some((i) => i.name === "גן") && !JSON.stringify(v).includes("₪99"));
   // Code.gs (Supabase / Apps Script) מחזיר בדיוק אותו דבר
   const ctx: Record<string, unknown> = {};

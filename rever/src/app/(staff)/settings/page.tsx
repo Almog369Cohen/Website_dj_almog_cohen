@@ -1,4 +1,5 @@
 "use client";
+import { SupplierLayoutDefault } from "@/components/SupplierLayoutPicker";
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Settings } from "@/lib/types";
@@ -38,6 +39,7 @@ export default function SettingsPage() {
       {me?.role === "admin" && <LabelsSettings />}
       {me?.role === "admin" && <LeadStatusesSettings />}
       {me?.role === "admin" && <TaskTemplateSettings />}
+      {me?.role === "admin" && <SupplierLayoutDefault />}
       {/* חיבור ChatGPT מוסתר עד שאלמוג יחבר את רבר (הקוד נשאר: AiKeys.tsx). להחזרה: NEXT_PUBLIC_REVER_AI=1 */}
       {process.env.NEXT_PUBLIC_REVER_AI === "1" && <AiKeysSettings />}
       <GcalSettings />

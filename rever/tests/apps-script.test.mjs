@@ -311,7 +311,7 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   ctx.writeRow_("event_plans", { ...pS, suggested_suppliers: JSON.stringify(["spA"]) });
   const sv = call({ action: "portal_view", session }).view;
   const photo = sv.suppliers.find((g) => g.category === "צילום");
-  assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", closed: false, instagram: "studio.test" }]);
+  assert.deepEqual(photo.items, [{ name: "סטודיו בדיקה", cat: "photo", closed: false, instagram: "studio.test" }]);
   assert.ok(!JSON.stringify(sv).includes("054-7654321") && !JSON.stringify(sv).includes("סוד-קטלוג"));
   ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], suggested_suppliers: keepSug });
   assert.equal(call({ action: "portal_view", portal_token: TOK }).code, "auth"); // הקישור הסודי לא מספיק לכניסה

@@ -19,6 +19,7 @@ import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } fro
 import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
 import { GuestList } from "@/components/GuestList";
+import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
 import { CommitArea, CommitInput } from "@/components/ui";
 import { AdminFrame, AdminModeButton, useAdminModeScope } from "@/components/AdminMode";
@@ -590,6 +591,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
             </label>
           </div>
         ))}
+        <SupplierLayoutPicker plan={v.plan} savePlan={savePlan} onSaved={refresh} />
       </div>
 
       <div className="card">

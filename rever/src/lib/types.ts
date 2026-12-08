@@ -199,6 +199,8 @@ export interface Settings {
   gcal_read_only?: boolean;
   task_template?: string; // JSON: TaskTemplateItem[] (ריק = ברירת המחדל ב-src/lib/taskTemplate.ts)
   lead_statuses?: string; // JSON: string[] "סטאטוס טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
+  /** תצוגת ספקים לזוג – ברירת מחדל (src/lib/supplierView.ts). מנהלים בלבד */
+  supplier_layout?: string;
 }
 
 export type Role = "admin" | "team";
@@ -253,6 +255,8 @@ export function memberCan(m: Member | undefined, perm: Perm): boolean {
 /** כרטיס אירוע (לליד שנסגר). id = מזהה הליד. רשימות נשמרות כ-JSON כדי שיעבדו גם בגוגל שיטס */
 export interface EventPlan {
   id: string;
+  /** תצוגת ספקים לזוג לאירוע הזה (cards / list / timeline / domains). ריק = ברירת המחדל בהגדרות. רק מנהל משנה */
+  supplier_layout?: string;
   updated_by?: string; // מי שמר אחרון (להודעה "X עדכן את זה עכשיו")
   row_rev?: number;
   timeline?: string; // JSON: TimelineItem[]
@@ -299,6 +303,9 @@ export interface Supplier {
   client_price?: string;
   /** "מה השירות כולל" לאירוע הזה (בלי = מהקטלוג) */
   includes?: string;
+  /** ביום האירוע: שעת הגעה ("16:30") ומיקום / הערה. מוצג לזוג בתצוגת "ציר זמן" (כשהספק מוצג לזוג) */
+  arrival_time?: string;
+  arrival_note?: string;
 }
 export interface PlanPayment { id: string; name: string; amount: number; due?: string }
 export type PortalSection = "status" | "tasks" | "guests" | "timeline" | "payments" | "suppliers" | "details";
