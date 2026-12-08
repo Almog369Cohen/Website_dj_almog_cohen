@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FN = join(ROOT, "supabase/functions");
-export const FUNCTIONS = ["rever-api", "rever-mcp", "rever-gcal"];
+export const FUNCTIONS = ["rever-api", "rever-mcp", "rever-gcal", "rever-backup"];
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 
 /** Code.gs בלי הערות שורה מלאה ובלי שורות ריקות (מחרוזות / קוד לא משתנים) */
