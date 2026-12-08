@@ -223,12 +223,23 @@ export function CalendarModal({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // יום חתונה שנרשם ידנית ב"רבר הפקה" ("אירוע …"): עורכים בגוגל, המערכת לא דורסת
-  const locked = !!item && isManualWedding(item);
+  const wedding = !!item && isManualWedding(item);
+  // ⓖ כשהסנכרון בקריאה בלבד (ברירת המחדל): עורכים בגוגל. השרת אוכף גם הוא
+  const fromGoogleRO = !!item && item.source === "google" && db.settings[0]?.gcal_read_only !== false;
+  const locked = wedding || fromGoogleRO;
   return (
-    <Modal title={item ? (locked ? "יום חתונה מיומן Google" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
+    <Modal title={item ? (wedding ? "יום חתונה מיומן Google" : fromGoogleRO ? "מיומן Google" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
       {item && (
         <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
-          {locked ? "ⓖ נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו ב-Google; המערכת לא משנה אותו" : item.source === "google" ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google" : "מהמערכת"}
+          {wedding
+            ? "ⓖ נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו ב-Google; המערכת לא משנה אותו"
+            : fromGoogleRO
+              ? "ⓖ מגיע מיומן Google – עורכים שם"
+              : item.source === "google"
+                ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google"
+                : db.settings[0]?.gcal_read_only !== false
+                  ? "רק במערכת (לא נשלח ליומן Google)"
+                  : "מהמערכת"}
         </div>
       )}
       <form

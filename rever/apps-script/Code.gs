@@ -457,6 +457,7 @@ function loadAll_(me) {
     if (t === "activities" && !finance) rows = rows.filter(function (r) { return r.kind !== "payment"; });
     if (t === "activities" && !prices) rows = rows.map(function (r) { r.text = String(r.text).replace(/₪\s?[\d,.]+/g, "₪•••"); return r; });
     if (t === "settings" && me.role !== "admin") rows.forEach(function (r) { delete r.make_webhook_url; });
+    if (t === "settings") rows.forEach(function (r) { r.gcal_read_only = gcalReadOnly_(); }); // לא עמודה: מצב הסנכרון עם גוגל, למסכים
     if (t === "event_plans" && !costs) rows.forEach(function (r) { r.suppliers = stripCosts_(r.suppliers); });
     if (t === "suppliers" && !prices) rows.forEach(function (r) { CATALOG_PRIVATE.forEach(function (k) { delete r[k]; }); });
     if (t === "event_plans" && !(prices && finance)) rows.forEach(function (r) { delete r.payment_plan; }); // תוכנית בלי תשלומים = "באיחור" מזויף
@@ -537,6 +538,11 @@ function merge3_(base, mine, theirs) {
   if (ok(B, isObj) && ok(M, isObj) && ok(T, isObj) && (isObj(M) || isObj(T))) return out(objMerge(B || {}, M || {}, T || {}, true));
   return { value: mine, clash: true };
 }
+/* ───── יומן Google, קריאה בלבד (gcal_read_only ב-app_config; חייב להתאים ל-readOnly ב-rever-gcal/gcal.ts) ───── */
+var GCAL_LOCKED_MSG = "מגיע מיומן Google – עורכים שם";
+function gcalReadOnly_() { return PropertiesService.getScriptProperties().getProperty("gcal_read_only") !== "0"; }
+/** פריט שהגיע מגוגל (ⓖ) נעול כל עוד הסנכרון בקריאה בלבד: עריכה כאן הייתה נדרסת בסנכרון הבא */
+function gcalLocked_(row) { return !!row && row.source === "google" && gcalReadOnly_(); }
 function changedKeys_(row, base) { return Object.keys(row).filter(function (k) { return k !== "id" && normVal_(row[k]) !== normVal_(base[k]); }); }
 
 function upsert_(me, table, input, base) {
@@ -552,6 +558,7 @@ function upsert_(me, table, input, base) {
   var row = {};
   TABLES[table][1].forEach(function (c) { var k = c[0]; if (!PRIVATE_MEMBER[k]) row[k] = input[k] === undefined ? "" : input[k]; });
   var prev = findRow_(table, input.id), clashed = false;
+  if (table === "calendar_items" && gcalLocked_(prev)) throw err_(GCAL_LOCKED_MSG); // ⓖ בקריאה בלבד: עורכים בגוגל
   // נמחק (אולי במכשיר אחר) ועכשיו מגיעה שמירה ישנה מהתור: לא יוצרים אותו מחדש
   if (!prev && TOMB[table] && findRow_("tombstones", table + ":" + input.id)) throw err_("הפריט נמחק (אולי במכשיר אחר). השינוי לא נשמר", "gone");
   // ליד / אירוע בלי בסיס (גרסה ישנה של המסך): כאילו בסיס ריק = מיזוג, לא דריסה של מה שמישהו אחר שמר (חייב להתאים ל-access.ts)
@@ -655,6 +662,7 @@ function remove_(me, table, id) {
     tombstone_("guests", id, me);
     return;
   }
+  if (table === "calendar_items" && gcalLocked_(findRow_("calendar_items", id))) throw err_(GCAL_LOCKED_MSG);
   if (table === "files" && !fileAllowed_(me, (findRow_("files", id) || {}).kind)) throw err_("אין הרשאה למחוק");
   if (table === "files" && !can_(me, "delete")) {
     var f0 = findRow_("files", id);

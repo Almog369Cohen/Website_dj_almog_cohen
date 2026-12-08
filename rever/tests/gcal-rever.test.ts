@@ -43,6 +43,7 @@ const FAMILY = "family@group.calendar.google.com", HOLI = "holidays@group.v.cale
 
   const pg = await freshPg();
   await pg.exec("update settings set task_template = '[]'"); // בלי משימות אוטומטיות לאירועים (023): הבדיקות כאן סופרות אירועים ביומן
+  await pg.exec("insert into app_config (key, value) values ('gcal_read_only', '0')"); // סנכרון בשני הכיוונים (ברירת המחדל: קריאה בלבד, ב-gcal-readonly.test.ts)
   const G = makeGoogleMock("https://google.test", "rever");
   const errors: unknown[] = [];
   const api = makeHandler(pgSupabase(pg), CODE, (e) => errors.push(e), {});

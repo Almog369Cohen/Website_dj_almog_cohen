@@ -195,6 +195,8 @@ export interface Settings {
   contact_phone?: string; // טלפון לפניות לקוחות (בקישור ללקוח)
   calendar_cats?: string; // JSON: CalendarCat[] (src/lib/agenda.ts). קטגוריות צבע ביומן
   labels?: string; // JSON: טקסטים ערוכים (src/lib/labels.ts). רק מנהל עורך
+  /** לא עמודה: השרת מוסיף בטעינה. הסנכרון עם Google בקריאה בלבד (ברירת מחדל). ⓖ נעולים, ומה שנוצר כאן נשאר רק במערכת */
+  gcal_read_only?: boolean;
   task_template?: string; // JSON: TaskTemplateItem[] (ריק = ברירת המחדל ב-src/lib/taskTemplate.ts)
   lead_statuses?: string; // JSON: string[] "סטאטוס טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
 }

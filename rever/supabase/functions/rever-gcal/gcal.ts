@@ -68,6 +68,10 @@ export interface GcalOpts {
 export const GOOGLE = { auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", api: "https://www.googleapis.com/calendar/v3", revoke: "https://oauth2.googleapis.com/revoke", sheets: "https://sheets.googleapis.com/v4" };
 
 class GcalAuthError extends Error {}
+/** קריאה בלבד: ניסיון לכתוב לגוגל (insert / patch / update / delete / move) */
+export class ReadOnlyError extends Error {}
+/** gcal_read_only ב-app_config: דלוק כברירת מחדל וגם כשחסר. רק "0" מכבה (מנהל, עם אישור מפורש) */
+export const readOnly = (cfg: Record<string, string | undefined>) => cfg.gcal_read_only !== "0";
 class GoogleError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -235,6 +239,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   }
   const g = (cfg: Record<string, string>, method: string, path: string, body?: unknown) => gcall(cfg, G.api, method, path, body);
   async function gcall(cfg: Record<string, string>, base: string, method: string, path: string, body?: unknown): Promise<{ status: number; json: Row }> {
+    // קריאה בלבד (ברירת המחדל): שכבה אחת לכל הקריאות לגוגל. כל מה שאינו GET נחסם, מכל מסלול
+    if (method !== "GET" && readOnly(cfg)) throw new ReadOnlyError(`gcal: read-only (${method})`);
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!access || access.exp < Date.now()) await refreshAccess(cfg);
       const r = await f(base + path, { method, headers: { Authorization: `Bearer ${access!.token}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -372,6 +378,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       relinked: 0,
       guard: [] as string[],
       plan: [] as string[],
+      read_only: false,
+      not_sent: 0, // קריאה בלבד: כמה פריטים לא נשלחו לגוגל (מספר בלבד)
     };
     let cfg: Record<string, string> = {};
     // המנעול מתארך כל 30 שניות; אם אבד (פג ומישהו אחר לקח) עוצרים, לא רצים במקביל
@@ -388,6 +396,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       if (!cfg.SECRET) throw new GcalAuthError("לא מחובר ליומן Google");
       const dry = !!o.dry || cfg.gcal_dry_run === "1";
       stats.dry = dry;
+      const ro = readOnly(cfg);
+      stats.read_only = ro;
       const plan = (x: string) => void (dry && stats.plan.length < 200 && stats.plan.push(x));
       /** כתיבה לגוגל: במצב ניסיון לא נשלחת (תשובה מדומה) */
       const gw = async (method: "POST" | "PATCH" | "DELETE", path: string, body?: Row) => {
@@ -617,7 +627,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
             }
             const localEdited = bodyHash(itemBody(it)) !== m.local_hash && !lockedIn(cal, it);
             if (localEdited) {
-              const googleLater = Date.parse(String(e.updated ?? 0)) > Date.parse(String(it.updated_at ?? 0));
+              // קריאה בלבד: אין כתיבה לגוגל, אז גוגל תמיד גובר
+              const googleLater = ro || Date.parse(String(e.updated ?? 0)) > Date.parse(String(it.updated_at ?? 0));
               await conflict(it, `"${it.title}" השתנה גם ביומן Google וגם במערכת. נשמרה הגרסה ${googleLater ? "של Google" : "של המערכת"} (המאוחרת)`);
               if (!googleLater) {
                 await mapPut({ ...m, etag: String(e.etag ?? "") }); // המערכת גוברת: נכתב לגוגל בשלב הבא
@@ -753,8 +764,19 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       const holdCreates = !o.allowDeletes && creates.length > MAX_CREATES;
       if (holdCreates) stats.held.creates = creates.length;
       const movesHeld = new Set(holdGoogle || holdCreates ? moves.map(([k]) => k) : []);
+      if (ro) {
+        // קריאה בלבד: שום יצירה / עדכון / מחיקה / העברה בגוגל. רק סופרים מה לא נשלח
+        for (const [key, w] of wanted) {
+          if (w.keep || heldKeys.has(key) || !usable.has(w.cal)) continue;
+          const m = map.get(key);
+          if (!m || m.cal !== w.cal || m.local_hash !== bodyHash(w.body)) stats.not_sent++;
+        }
+        stats.not_sent += gDel.length;
+        stats.held.google = 0;
+        stats.held.creates = 0;
+      }
 
-      for (const [key, w] of wanted) {
+      for (const [key, w] of ro ? [] : wanted) {
         if (heldKeys.has(key) || movesHeld.has(key)) continue;
         if (!usable.has(w.cal)) continue; // יומן מחוץ לרשימה: לא כותבים
         let m = map.get(key);
@@ -798,7 +820,9 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         }
         await mapPut({ key, cal: w.cal, gcal_id: String(res.id), etag: String(res.etag ?? ""), local_hash: h });
       }
-      if (gDel.length && sourceEmpty) stats.guard.push(`המערכת חזרה ריקה: ${gDel.length} אירועים בגוגל לא נמחקו`);
+      if (ro) {
+        /* קריאה בלבד: לא מוחקים בגוגל */
+      } else if (gDel.length && sourceEmpty) stats.guard.push(`המערכת חזרה ריקה: ${gDel.length} אירועים בגוגל לא נמחקו`);
       else if (!holdGoogle)
         for (const m of gDel) {
           await gDelete(m);
@@ -927,6 +951,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       last_result: last,
       error: cfg.gcal_error ?? null,
       dry_run: cfg.gcal_dry_run === "1",
+      read_only: readOnly(cfg),
       test_cal: cfg.gcal_test_cal ?? null,
       held: Number(cfg.gcal_held) || 0,
       last_dry: dry,
@@ -1003,6 +1028,15 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           if (test && !(await calendarList(a.cfg)).some((c) => c.id === test && c.access === "owner")) return json({ error: "יומן הניסיון לא נמצא בחשבון (או שהוא לא בבעלות החשבון)" });
           await setConfig({ gcal_dry_run: body.dry_run === true ? "1" : null, gcal_test_cal: test || null });
           return json({ ok: true });
+        }
+        if (action === "gcal_read_only_save") {
+          // קריאה בלבד מגוגל: הדלקה תמיד מותרת; כיבוי (המערכת תכתוב ותמחק ביומני Google) רק עם אישור מפורש
+          if (body.read_only === false && body.confirm !== true) return json({ error: "כיבוי 'קריאה בלבד' דורש אישור מפורש" });
+          await setConfig({ gcal_read_only: body.read_only === false ? "0" : "1" });
+          // הדגל עובר למסכים דרך שורת ההגדרות (Code.gs מוסיף אותו בטעינה): נוגעים בה כדי שהרענון המצטבר יביא אותה
+          await db.from("settings").update({ id: "main" }).eq("id", "main");
+          if (opts.realtime && a.cfg.SECRET) opts.realtime.broadcast(officeTopicOf(a.cfg.SECRET), "changed", { tables: ["settings"] }).catch(log);
+          return json({ ok: true, read_only: body.read_only !== false });
         }
         if (action === "gcal_intake_save") {
           // מזהה הגיליון (או הכתובת שלו) ושמות הלשוניות. מצב ניסיון דלוק עד שמכבים במפורש
