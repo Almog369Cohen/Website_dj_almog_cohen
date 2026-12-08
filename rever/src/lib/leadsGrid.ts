@@ -127,7 +127,7 @@ export function inDateRange(l: Lead, df: DateFilter | null): boolean {
 }
 
 /* ───── חיפוש מהיר: טקסט אחד לכל ליד, מחושב פעם אחת לכל גרסה של הרשימה ───── */
-const norm = (s: string) => s.toLowerCase().replace(/[֑-ׇ]/g, "").replace(/[-\s]+/g, " ");
+export const norm = (s: string) => s.toLowerCase().replace(/[֑-ׇ]/g, "").replace(/[-\s]+/g, " ");
 const SEARCH_KEYS = ["name", "phone", "email", "event_type", "venue", "call_notes", "notes", "preferred_date", "regions", "liked_locations", "handling_status"] as const;
 export function searchIndex(leads: Lead[]): Map<string, string> {
   return new Map(leads.map((l) => {

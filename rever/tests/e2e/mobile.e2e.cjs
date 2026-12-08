@@ -16,25 +16,15 @@ const login = async (p) => {
   const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'he-IL', isMobile: true, hasTouch: true });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await login(p);
-  await p.goto(B + '/today');
-  const nav = p.locator('.side');
-  const items = await nav.locator('.nav').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const r = e.getBoundingClientRect(); return { t: e.innerText.trim(), l: r.left, r: r.right, h: r.height }; }));
-  check(items.length === 6 && items.every((i) => i.l >= 0 && i.r <= 390 && i.h >= 44), `סרגל תחתון: 6 פריטים בתוך המסך, גובה ≥44 (${items.map((i) => i.t.replace(/\s+/g, ' ')).join(' | ')})`);
-  await p.locator('.nav-more').click();
-  const sheet = p.locator('.more-sheet');
-  check(await sheet.isVisible() && (await sheet.innerText()).includes('הגדרות'), '"עוד" פותח חלונית עם הגדרות, ספקים, הודעות, כספת');
-  if (OUT) await p.screenshot({ path: `${OUT}/more-390.png` });
-  await sheet.getByRole('link', { name: /הגדרות/ }).click();
-  await p.waitForURL(/settings/);
-  check(await p.locator('.more-sheet').count() === 0 && (await p.locator('.nav-more').getAttribute('class')).includes('on'), 'מעבר להגדרות: החלונית נסגרת, "עוד" מסומן');
-
+  // הסרגל התחתון, "עוד", הכפתור הצף והמקלדת: tests/e2e/nav.e2e.cjs
+  const nav = p.locator('.tabbar');
   // קישור ללקוח: טלפון מוקטן דביק למעלה (תמיד על המסך בזמן העריכה) + "מסך מלא"
   await p.goto(B + '/events/view?id=l3#portal');
   const pv = p.locator('.pv-open');
   await pv.waitFor();
   const tab = await p.locator('.ev-tabs .tab.on').boundingBox();
   check(tab && tab.x >= 0 && tab.x + tab.width <= 390, 'הלשונית הפעילה ("קישור ללקוח") נראית בסרגל הלשוניות');
-  await p.mouse.wheel(0, 1600); await p.waitForTimeout(400);
+  await p.evaluate(() => window.scrollBy(0, 1600)); await p.waitForTimeout(400);
   const mini = await p.locator('.phone-wrap .phone').boundingBox();
   check(mini && mini.y >= 0 && mini.y < 60 && mini.height <= 844 * 0.42 && mini.height > 200, `תצוגה מקדימה מוקטנת דביקה למעלה גם אחרי גלילה (y=${Math.round(mini?.y)}, גובה ${Math.round(mini?.height)})`);
   // מתג → התצוגה מתרעננת (ה-iframe נטען מחדש)
