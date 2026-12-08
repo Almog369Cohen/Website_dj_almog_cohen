@@ -4,7 +4,8 @@
 :HL["/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/css/2d28585a386774c5.css","style"]
 :HL["/_next/static/css/cb29b83362c85a4e.css","style"]
+:HL["/_next/static/css/eb513642df14f369.css","style"]
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":"events","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
-0:{"b":"ifpFfobU9o0Xnd9neU-Ii","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"pouGCH8ONXnZv0wqTbrGy","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
