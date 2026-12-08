@@ -953,7 +953,7 @@ function keepCosts_(next, prev) {
 // חייב להתאים ל-src/lib/portal.ts (הבדיקות משוות בין השניים)
 var CHECK_IDS = ["contract", "deposit", "meeting", "suppliers", "timeline", "venue", "invoice", "final_payment"];
 var CLIENT_STEP_LABELS = { contract: "החוזה נחתם", deposit: "מקדמה התקבלה", meeting: "פגישת תיאום", suppliers: "הספקים נסגרו", timeline: "לו״ז סופי", venue: "תיאום עם המקום", invoice: "חשבונית", final_payment: "תשלום אחרון" };
-var DEFAULT_CLIENT_STEPS = ["contract", "deposit", "meeting", "suppliers", "timeline"];
+var DEFAULT_CLIENT_STEPS = []; // כבויים עד שהצוות בוחר (חייב להתאים ל-portal.ts)
 var DOC_LABELS = { quote: "הצעת מחיר", invoice: "חשבונית מס", receipt: "קבלה" };
 var SUP_CATS = { venue: ["אולם / מקום", "🏛️"], catering: ["קייטרינג", "🍽️"], design: ["עיצוב ופרחים", "💐"], photo: ["צילום", "📸"], dj: ["DJ", "🎧"], light: ["תאורה והגברה", "💡"], attraction: ["אטרקציות", "🎉"], other: ["אחר", "🤝"] };
 
@@ -1147,7 +1147,7 @@ function viewGuest_(g) {
   o.added_by = !g.added_by || g.added_by === "couple" ? "couple" : "staff";
   return o;
 }
-function guestsSectionOn_(plan) { var s = parse_(plan.portal_sections, {}) || {}; return s.guests !== false; }
+function guestsSectionOn_(plan) { var s = parse_(plan.portal_sections, {}) || {}; return s.guests === true; }
 /** הזוג: רק המוזמנים של האירוע שלהם */
 function portalGuests_(session) {
   var d = planBySession_(session);
@@ -1257,7 +1257,7 @@ function describeChange_(prev, next) {
 }
 function saveTasks_(plan, req, client) {
   var s = parse_(plan.portal_sections, {}) || {};
-  if (client && s.tasks === false) throw err_("המשימות לא פתוחות לעריכה");
+  if (client && s.tasks !== true) throw err_("המשימות לא פתוחות לעריכה");
   var cur = Number(plan.client_tasks_rev) || 0;
   if (Number(req.rev) !== cur) throw err_("הרשימה עודכנה בינתיים. טוענים מחדש", "conflict");
   var tasks = sanitizeTasks_(req.tasks), prev = parse_(plan.client_tasks, []);
@@ -1402,16 +1402,17 @@ function payOf_(i, o) {
 }
 
 function clientView_(lead, plan, payments, docs, settingsRows, members, catalog) {
-  var sections = { status: true, tasks: true, guests: true, timeline: true, payments: false, suppliers: true, details: true }; // תשלומים: כבוי עד שהצוות מדליק
+  // הכל כבוי עד שהצוות מדליק במפורש: רק true שנשמר מוצג (חייב להתאים ל-sectionsOf ב-src/lib/portal.ts)
+  var sections = { status: false, tasks: false, guests: false, timeline: false, payments: false, suppliers: false, details: false };
   var s = parse_(plan.portal_sections, {}) || {};
-  Object.keys(s).forEach(function (k) { sections[k] = s[k]; });
+  Object.keys(sections).forEach(function (k) { sections[k] = s[k] === true; });
   var checklist = parse_(plan.checklist, {}), extra = parse_(plan.extra_checks, []);
   var ids = CHECK_IDS.concat(extra.map(function (x) { return "x:" + x; }));
   var settings = settingsRows[0] || {};
   var owner = members.filter(function (m) { return m.id === lead.assigned_to; })[0];
   var view = {
     business: settings.business_name || "",
-    event: { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests },
+    event: sections.details ? { name: lead.name, type: lead.event_type, date: lead.event_date, venue: lead.venue, guests: lead.guests } : { name: lead.name, type: lead.event_type, date: lead.event_date }, // מקום / מוזמנים רק עם "פרטי האירוע" (חייב להתאים ל-portal.ts)
     sections: sections,
     // מי מלווה: המטפל בליד. אין מטפל = שם העסק (לא שם של עובד אחר)
     contact: { name: String(settings.business_name || ""), phone: settings.contact_phone || undefined }, // העסק (לא העובד המטפל). חייב להתאים ל-portal.ts

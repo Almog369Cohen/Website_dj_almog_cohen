@@ -570,7 +570,7 @@ async function guestsPlan(session: unknown) {
   try {
     sec = JSON.parse(String(plan.portal_sections || "{}")) ?? {};
   } catch {}
-  if (sec.guests === false) throw new Forbidden("רשימת המוזמנים לא פתוחה");
+  if (sec.guests !== true) throw new Forbidden("רשימת המוזמנים לא פתוחה"); // כבוי עד שהצוות מדליק במפורש
   return plan;
 }
 export async function portalGuests(session: unknown) {
