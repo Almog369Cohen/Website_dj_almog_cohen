@@ -4,7 +4,7 @@
  * גם שרת HTTP אמיתי (serve) ל-E2E, כולל מסך "הסכמה" שמחזיר מיד ל-redirect_uri.
  */
 type Row = Record<string, unknown>;
-export interface MockEvent { id: string; etag: string; updated: string; status: string; summary?: string; location?: string; colorId?: string; description?: string; start: Row; end: Row; extendedProperties?: Row; recurringEventId?: string; seq: number }
+export interface MockEvent { id: string; etag: string; updated: string; status: string; summary?: string; location?: string; colorId?: string; description?: string; start: Row; end: Row; extendedProperties?: Row; recurringEventId?: string; creator?: Row; organizer?: Row; htmlLink?: string; seq: number }
 
 /**
  * layout "generic": יומן אישי ראשי + יומן נפרד בשם "רבר הפקה".

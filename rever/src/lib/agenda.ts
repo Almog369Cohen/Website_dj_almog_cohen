@@ -1,4 +1,5 @@
 import type { CalendarKind, DB, Settings } from "./types";
+import { firstLine } from "./gcalDetails";
 import { DEFAULT_EXTRA_CATS, isEventTitle, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT, titleStatus } from "../../supabase/functions/_shared/calCats";
 export { TASKS_CAT, taskCalTitle, taskOnCalendar };
 
@@ -22,6 +23,8 @@ export interface AgendaItem {
   task_id?: string;
   /** אפשר לסמן "✓ הושלם" מהיומן: משימת צוות, או פריט בקטגוריית משימות / תזכורת (גם מגוגל: נשמר רק במערכת) */
   checkable?: boolean;
+  /** שורה ראשונה מהתיאור ביומן Google (לרשימה) */
+  desc?: string;
 }
 
 
@@ -299,6 +302,7 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
       lead_id: c.lead_id || linked,
       ...(linked ? {} : { item_id: c.id }), // מקושר לליד: לחיצה פותחת את כרטיס האירוע
       src: c.source === "google" ? "google" : "system",
+      ...(c.description ? { desc: firstLine(c.description).slice(0, 200) } : {}),
     });
   }
   for (const l of db.leads) {
