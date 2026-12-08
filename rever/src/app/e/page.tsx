@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ClientView } from "@/lib/portal";
 import { cleanPhone } from "@/lib/format";
@@ -11,6 +11,8 @@ import type { ClientTask } from "@/lib/tasks";
 import type { Guest } from "@/lib/types";
 import { GuestList } from "@/components/GuestList";
 import { clientText } from "@/lib/labels";
+import { VAT_NOTE } from "@/lib/money";
+import { PAY_METHODS, type PayMethod } from "@/lib/types";
 import { ClientSuppliers } from "./Suppliers";
 
 /** דף הלקוח: "האירוע שלכם". כניסה מהקישור האישי + קוד מרבר. הזוג עורך רק את המשימות שלו. */
@@ -26,6 +28,16 @@ const KICKER: Record<string, string> = { חתונה: "החתונה של", "בר 
 const nis = (n: number) => "₪" + Math.round(n).toLocaleString("he-IL");
 const dm = (d?: string) => (d ? `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}` : "");
 const KEY = /חופה|כניסה|טקס|הדלקת|ריקוד ראשון/;
+/** פרטי תשלום לשורה (רק כשהצוות סימן "ללקוח: פרטי התשלום"): "מקדמה ₪X · נותר ₪Y · עד DD.MM · העברה" */
+function payLine(it: { deposit?: number; remaining?: number; due?: string; method?: string }) {
+  if (it.deposit === undefined) return "";
+  const parts = [`מקדמה ${nis(it.deposit)}`];
+  if (it.remaining !== undefined) parts.push(it.remaining <= 0 ? "שולם ✓" : `נותר ${nis(it.remaining)}`);
+  if (it.due && (it.remaining ?? 1) > 0) parts.push(`עד ${dm(it.due)}`);
+  const m = it.method && Object.prototype.hasOwnProperty.call(PAY_METHODS, it.method) ? PAY_METHODS[it.method as PayMethod] : "";
+  if (m) parts.push(m);
+  return parts.join(" · ");
+}
 /** "9:00" → "09:00", כדי שהשוואה ובניית תאריך יעבדו גם בלי אפס בהתחלה */
 const hhmm = (t?: string) => (t && /^\d{1,2}:\d{2}$/.test(t.trim()) ? t.trim().padStart(5, "0") : undefined);
 
@@ -129,7 +141,8 @@ function Portal() {
   const phone = v.contact.phone ? cleanPhone(v.contact.phone) : "";
   const p = v.payments;
   const tx = (k: Parameters<typeof clientText>[1]) => clientText(v.labels, k); // טקסטים שגל וליאל ערכו (src/lib/labels.ts)
-  const who = v.contact.name || v.business; // אם עוד לא שויך מלווה: שם העסק
+  const who = v.contact.name || v.business; // איש הקשר הוא העסק
+  const nothing = !Object.values(v.sections ?? {}).some(Boolean); // הצוות עוד לא פתח אף חלק
   const d = v.details;
   const hasDetails = !!d && !!(d.venue || d.arrival || d.guests || d.day_contact || d.requests);
   const fresh = !!v.steps && (v.readiness ?? 0) === 0 && v.steps.every((s) => !s.done); // יום ראשון: עוד כלום לא סומן
@@ -163,6 +176,12 @@ function Portal() {
         </header>
 
         <div className="colA">
+          {nothing && (
+            <section className="sec soon">
+              <h2 className="serif"><span className="ic" aria-hidden="true">✨</span>הדף שלכם בהכנה</h2>
+              <p>אנחנו מכינים את כל הפרטים. בקרוב תראו כאן את ההכנות, הלו״ז, הספקים ועוד.</p>
+            </section>
+          )}
           {v.steps && (
             <section className="sec">
               <h2 className="serif"><span className="ic" aria-hidden="true">✨</span>{tx("client.status")}</h2>
@@ -232,14 +251,14 @@ function Portal() {
               {p.pending ? (
                 <>
                   <div className="pay3">
-                    <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
+                    <div><small>סה״כ</small><b>{nis(p.total)}</b>{p.vat_included && <small className="vat">{VAT_NOTE}</small>}</div>
                   </div>
                   <p className="pay-note">{tx("client.payments_pending")}</p>
                 </>
               ) : (
                 <>
                   <div className="pay3">
-                    <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
+                    <div><small>סה״כ</small><b>{nis(p.total)}</b>{p.vat_included && <small className="vat">{VAT_NOTE}</small>}</div>
                     <div><small>שולם</small><b style={{ color: "var(--green)" }}>{nis(p.paid ?? 0)}</b></div>
                     <div><small>נותר לתשלום</small><b>{nis(p.balance ?? 0)}</b></div>
                   </div>
@@ -270,13 +289,23 @@ function Portal() {
                     </tr>
                   </thead>
                   <tbody>
-                    {p.items.map((it, i) => (
-                      <tr key={i}>
-                        <td>{it.service}</td>
-                        <td>{it.supplier ?? ""}</td>
-                        <td>{nis(it.price)}</td>
-                      </tr>
-                    ))}
+                    {p.items.map((it, i) => {
+                      const line = payLine(it);
+                      return (
+                        <Fragment key={i}>
+                          <tr className={line ? "has-sub" : undefined}>
+                            <td>{it.service}</td>
+                            <td>{it.supplier ?? ""}</td>
+                            <td>{nis(it.price)}</td>
+                          </tr>
+                          {line && (
+                            <tr className="paysub">
+                              <td colSpan={3}>{line}</td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                   <tfoot>
                     <tr>
@@ -322,11 +351,11 @@ function Portal() {
             <h2 className="serif"><span className="ic" aria-hidden="true">💬</span>{tx("client.contact")}</h2>
             <div className="person">
               <div className="av" aria-hidden="true">{(who || "ר").trim()[0]}</div>
-              <div><b>{who}</b><span>{v.contact.name ? `מלווה את האירוע שלכם ב${v.business}` : "אנחנו כאן לכל שאלה"}</span></div>
+              <div><b>{who}</b><span>אנחנו כאן לכל שאלה</span></div>
             </div>
             {phone && (
               <div className="cbtns">
-                <a className="w" href={`https://wa.me/${phone}?text=${encodeURIComponent(`היי${v.contact.name ? " " + v.contact.name : ""}, לגבי האירוע של ${v.event.name}: `)}`} target="_blank" rel="noreferrer"><span aria-hidden="true">💬 </span>וואטסאפ</a>
+                <a className="w" href={`https://wa.me/${phone}?text=${encodeURIComponent(`היי, לגבי האירוע של ${v.event.name}: `)}`} target="_blank" rel="noreferrer"><span aria-hidden="true">💬 </span>וואטסאפ</a>
                 <a className="c" href={`tel:${v.contact.phone}`}><span aria-hidden="true">📞 </span>שיחה</a>
               </div>
             )}
@@ -472,6 +501,14 @@ function GuestsSection({ view, preview, onReload, sessionKey }: { view: ClientVi
   useEffect(() => {
     if (!preview) fetchList();
   }, [preview, fetchList]);
+  // קישור ישיר מהצוות (/e?k=…#guests): הרשימה נטענת אחרי הכניסה, אז גוללים אליה כשהיא מוכנה (פעם אחת)
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!data || scrolled.current || window.location.hash !== "#guests") return;
+    scrolled.current = true;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("guests")?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  }, [data]);
   return (
     <section className="sec" id="guests">
       <h2 className="serif">
