@@ -38,7 +38,8 @@ export default function SettingsPage() {
       {me?.role === "admin" && <LabelsSettings />}
       {me?.role === "admin" && <LeadStatusesSettings />}
       {me?.role === "admin" && <TaskTemplateSettings />}
-      <AiKeysSettings />
+      {/* חיבור ChatGPT מוסתר עד שאלמוג יחבר את רבר (הקוד נשאר: AiKeys.tsx). להחזרה: NEXT_PUBLIC_REVER_AI=1 */}
+      {process.env.NEXT_PUBLIC_REVER_AI === "1" && <AiKeysSettings />}
       <GcalSettings />
       <LogoutAll />
       <div className="grid2" style={{ alignItems: "start" }}>
