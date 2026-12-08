@@ -129,6 +129,7 @@ export default function Team() {
                           className="titleinput"
                           dir="ltr"
                           type="email"
+                          autoComplete="email"
                           style={{ textAlign: "right" }}
                           value={m.google_email ?? ""}
                           placeholder="מייל Google (ל'נוצר ע״י' ביומן)"
@@ -294,7 +295,7 @@ function AddMember({ onClose, onCreate }: { onClose: () => void; onCreate: (m: M
         }}
       >
         <Field label="שם *">
-          <input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <input required autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
         <Field label="תפקיד">
           <input value={f.title ?? ""} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="מזכירה / תפעול / שירות לקוחות" />

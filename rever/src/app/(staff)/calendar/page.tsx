@@ -311,30 +311,28 @@ function AgRow({ a, cats, label, color, onItem, onCheck }: { a: AgendaItem; cats
   const cat = catOf(cats, a.cat, a.kind);
   const href = a.lead_id ? (a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`) : null;
   return (
-    <div className={"ag cal-ag " + color(a)} role="button" tabIndex={0} onClick={(e) => onItem(e, a)} onKeyDown={(e) => e.key === "Enter" && onItem(e as unknown as React.MouseEvent, a)}>
+    // השורה עצמה לא "כפתור" (נגישות: בלי פקדים זה בתוך זה): כפתור ראשי לפריט, ולצדו תיבת הסימון והקישור. לחיצה בעכבר בכל השורה עדיין פותחת
+    <div className={"ag cal-ag " + color(a)} onClick={(e) => onItem(e, a)}>
       {a.checkable && onCheck ? (
-        <input
-          type="checkbox"
-          className="cal-chk"
-          checked={a.status === "done"}
-          aria-label={`הושלם: ${a.title}`}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => onCheck(e, a)}
-        />
+        <label className="cal-chk-hit" onClick={(e) => e.stopPropagation()}>
+          <input type="checkbox" className="cal-chk" checked={a.status === "done"} aria-label={`הושלם: ${a.title}`} onChange={(e) => onCheck(e, a)} />
+        </label>
       ) : (
         <span className="cal-chk-space" />
       )}
-      <div className="tm">{a.allDay ? <small>כל היום</small> : time(a.start)}</div>
-      <div className="bar" />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <b>{label(a)}</b>
-        <span>
-          {cat.label}
-          {a.src === "google" ? " · ⓖ Google" : ""}
-          {a.sub && a.sub !== cat.label ? ` · ${a.sub}` : ""}
+      <button type="button" className="cal-ag-main" onClick={(e) => (e.stopPropagation(), onItem(e, a))}>
+        <span className="tm">{a.allDay ? <small>כל היום</small> : time(a.start)}</span>
+        <span className="bar" />
+        <span className="cal-ag-txt">
+          <b>{label(a)}</b>
+          <span>
+            {cat.label}
+            {a.src === "google" ? " · ⓖ Google" : ""}
+            {a.sub && a.sub !== cat.label ? ` · ${a.sub}` : ""}
+          </span>
+          {a.desc && <span className="cal-desc">{a.desc}</span>}
         </span>
-        {a.desc && <span className="cal-desc">{a.desc}</span>}
-      </div>
+      </button>
       {href && (
         <Link className="link cal-aglink" href={href} onClick={(e) => e.stopPropagation()}>
           {a.kind === "event" ? "לכרטיס האירוע" : "לליד"}

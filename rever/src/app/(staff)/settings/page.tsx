@@ -14,6 +14,7 @@ import { TaskTemplateSettings } from "@/components/TaskTemplate";
 import { TaskViewSettings } from "@/components/TaskBoard";
 import { AiKeysSettings } from "@/components/AiKeys";
 import { LogoutAll } from "@/components/LogoutAll";
+import { ClientErrorsSettings } from "@/components/ClientErrors";
 import { GcalSettings } from "@/components/Gcal";
 import { BackupSettings } from "@/components/BackupSettings";
 import ImportSheet from "@/components/ImportSheet";
@@ -69,6 +70,7 @@ export default function SettingsPage() {
       <GcalSettings />
       <BackupSettings />
       <LogoutAll />
+      {me?.role === "admin" && <ClientErrorsSettings />}
       <div className="grid2" style={{ alignItems: "start" }}>
         <form
           className="card form"
@@ -83,7 +85,7 @@ export default function SettingsPage() {
             <input value={f.business_name} onChange={(e) => set({ business_name: e.target.value })} />
           </Field>
           <Field label="טלפון לפניות לקוחות (בקישור ללקוח)">
-            <input dir="ltr" type="tel" inputMode="tel" value={f.contact_phone ?? ""} placeholder="050-0000000" onChange={(e) => set({ contact_phone: e.target.value })} />
+            <input dir="ltr" type="tel" inputMode="tel" autoComplete="tel" value={f.contact_phone ?? ""} placeholder="050-0000000" onChange={(e) => set({ contact_phone: e.target.value })} />
           </Field>
           <Field label='מע"מ (%)'>
             <input type="number" value={f.vat_rate} onChange={(e) => set({ vat_rate: Number(e.target.value) })} />
@@ -173,7 +175,7 @@ export default function SettingsPage() {
               <FieldLabel>כתובת</FieldLabel>
               <input readOnly dir="ltr" value={`${origin}/api/leads`} onFocus={(e) => e.target.select()} />
             </div>
-            <pre dir="ltr" style={{ background: "#f5f6f8", borderRadius: 10, padding: 12, fontSize: 12.5, marginTop: 10, overflowX: "auto" }}>
+            <pre dir="ltr" tabIndex={0} role="region" aria-label="פרטי החיבור (טקסט להעתקה)" style={{ background: "#f5f6f8", borderRadius: 10, padding: 12, fontSize: 12.5, marginTop: 10, overflowX: "auto" }}>
 {`POST /api/leads
 Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
 { "name": "דנה ויובל", "phone": "050-0000000",
