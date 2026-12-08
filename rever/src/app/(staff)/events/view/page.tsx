@@ -187,9 +187,9 @@ function EventCard({ l }: { l: Lead }) {
           </button>
         </form>
       )}
-      <div className="tabs ev-tabs">
+      <div className="tabs ev-tabs" role="tablist" ref={(el) => showActiveTab(el)}>
         {TABS.filter((t) => t.show).map((t) => (
-          <button key={t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => (setTab(t.id), history.replaceState(null, "", "#" + t.id))}>
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={"tab" + (tab === t.id ? " on" : "")} onClick={() => (setTab(t.id), history.replaceState(null, "", "#" + t.id))}>
             <T k={`tab.${t.id}` as LabelKey} />
           </button>
         ))}
@@ -470,6 +470,15 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
   );
 }
 
+/** טלפון: הלשוניות גוללות לרוחב; הלשונית הפעילה תמיד נראית (רק כשהסרגל עצמו על המסך, כדי לא להקפיץ את הדף) */
+function showActiveTab(el: HTMLDivElement | null) {
+  const on = el?.querySelector<HTMLElement>(".tab.on");
+  if (!el || !on || el.scrollWidth <= el.clientWidth) return;
+  const r = el.getBoundingClientRect();
+  if (r.top < 0 || r.bottom > window.innerHeight) return;
+  on.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 /* ---------------- קישור ללקוח ---------------- */
 function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void> }) {
   const { settings, toast, can, reload } = useStore();
@@ -498,6 +507,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם ואנשי הקשר.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
   const [frame, setFrame] = useState(0);
   const refresh = () => setTimeout(() => setFrame((x) => x + 1), 600);
+  const [pv, setPv] = useState(false); // טלפון: התצוגה המקדימה במסך מלא (במחשב היא דביקה ליד ההגדרות)
 
   if (l.status !== "won") return <div className="card empty">הקישור ללקוח זמין לאירוע שנסגר.</div>;
 
@@ -616,6 +626,25 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
         </div>
       </div>
 
+      {enabled && base && (
+        <button type="button" className="btn pri pv-open" onClick={() => (setFrame((x) => x + 1), setPv(true))}>
+          👁 תצוגה מקדימה
+        </button>
+      )}
+      {pv && (
+        <div className="pv-sheet" role="dialog" aria-modal="true" aria-label="תצוגה מקדימה: כך הלקוח רואה את הדף">
+          <div className="pv-bar">
+            <b>👁 כך הלקוח רואה</b>
+            <button type="button" className="btn sm" onClick={() => setFrame((x) => x + 1)}>
+              ↻ רענון
+            </button>
+            <button type="button" className="btn sm" onClick={() => setPv(false)} aria-label="סגירת התצוגה המקדימה">
+              ✕ סגירה
+            </button>
+          </div>
+          <iframe key={frame} src={url} title="תצוגה מקדימה" />
+        </div>
+      )}
       <div className="phone-wrap">
         <div className="muted" style={{ fontSize: 13.5, fontWeight: 600 }}>תצוגה מקדימה · כך זה נראה אצל הלקוח</div>
         {enabled ? (

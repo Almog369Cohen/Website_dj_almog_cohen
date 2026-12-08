@@ -3,7 +3,8 @@ import { useOfficeLive } from "@/lib/live";
 import { SaveStatus } from "./SaveStatus";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import "./mobile.css";
 import { usePullSheet } from "./ImportSheet";
 import { useStore } from "@/lib/store";
 import { onServer, sheetsUrl } from "@/lib/repo";
@@ -29,6 +30,8 @@ const NAV: { href: string; e: string; label: LabelKey; perm?: Perm; match?: stri
   { href: "/finance", e: "🔒", label: "nav.finance", perm: "vault", match: ["/balance"] },
   { href: "/settings", e: "⚙️", label: "nav.settings", perm: "settings" },
 ];
+/** בטלפון: 5 הראשונים בסרגל התחתון, והשאר מאחורי "עוד" (9 פריטים לא נכנסים ב-390px) */
+const MOBILE_PRIMARY = 5;
 const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? [])].some((h) => path.startsWith(h));
 
 export default function Shell({ children }: { children: React.ReactNode }) {
@@ -45,6 +48,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     pull(true);
   }, [ready, me, db.settings, pull]);
   const { lock } = useAuth();
+  const [more, setMore] = useState(false);
+  useEffect(() => setMore(false), [path]);
   const onSupabase = /\/functions\/v1\/rever-api/.test(sheetsUrl() ?? ""); // שרת ה-Edge (rever-api) מדבר כמו הגיליון, אבל הנתונים ב-Supabase
 
   if (!ready) return <div className="empty">טוען…</div>;
@@ -91,13 +96,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <small>מערכת ניהול</small>
             </div>
           </div>
-          {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => (
-            <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "")}>
+          {NAV.filter((n) => !n.perm || can(n.perm)).map((n, i) => (
+            <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "") + (i >= MOBILE_PRIMARY ? " nav-extra" : "")}>
               <span className="e">{n.e}</span>
               <T k={n.label} />
               {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
             </Link>
           ))}
+          {/* טלפון בלבד: שאר המסכים בחלונית מלמטה */}
+          <button type="button" className={"nav nav-more" + (NAV.filter((n) => !n.perm || can(n.perm)).slice(MOBILE_PRIMARY).some((n) => isOn(path, n)) ? " on" : "")} aria-expanded={more} onClick={() => setMore((x) => !x)}>
+            <span className="e">☰</span>
+            עוד
+          </button>
           <div className="foot">
             {mode === "demo" && <span className="mode">מצב דמו · הנתונים נשמרים בדפדפן</span>}
             {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגוגל שיטס"}</span>}
@@ -136,8 +146,26 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           )}
         </main>
       </div>
+      {more && (
+        <div className="more-back" onClick={() => setMore(false)}>
+          <nav className="more-sheet" aria-label="עוד מסכים" onClick={(e) => e.stopPropagation()}>
+            {NAV.filter((n) => !n.perm || can(n.perm))
+              .slice(MOBILE_PRIMARY)
+              .map((n) => (
+                <Link key={n.href} href={n.href} className={"more-item" + (isOn(path, n) ? " on" : "")} onClick={() => setMore(false)}>
+                  <span className="e">{n.e}</span>
+                  <T k={n.label} />
+                </Link>
+              ))}
+            <button type="button" className="more-item" onClick={() => (setMore(false), lock())}>
+              <span className="e">⇄</span>
+              {mode === "demo" ? "החלפת עובד" : "התנתקות"}
+            </button>
+          </nav>
+        </div>
+      )}
       <SaveStatus />
-      {toastMsg && <div className="toast">{toastMsg}</div>}
+      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
       <EditBar />
     </LabelsProvider>
   );

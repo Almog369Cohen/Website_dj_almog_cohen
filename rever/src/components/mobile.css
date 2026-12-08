@@ -1,0 +1,65 @@
+/* מעבר מובייל ("פסיכולוגיית אגודל"): סרגל תחתון עם "עוד", מטרות מגע של 44px, הודעות מעל הסרגל,
+   כפתור שמירה דביק בחלונות, לשוניות שגוללות לרוחב, ותצוגה מקדימה של דף הלקוח במסך מלא בטלפון.
+   נבדק ב-tests/e2e/mobile-audit.cjs (AUDIT_STRICT=1). */
+
+.nav-more{display:none;background:none;border:none;font:inherit;cursor:pointer}
+.pv-open{display:none}
+.pv-sheet{position:fixed;inset:0;z-index:70;background:#faf6ef;display:flex;flex-direction:column}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px);background:#14171f;color:#e2bd72}
+.pv-bar b{flex:1;font-size:15px}
+.pv-sheet iframe{flex:1;width:100%;border:0;background:#faf6ef}
+.more-back{position:fixed;inset:0;z-index:45;background:rgba(15,17,22,.45);display:flex;align-items:flex-end}
+.more-sheet{width:100%;background:#fff;border-radius:20px 20px 0 0;padding:10px 12px calc(84px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:8px;box-shadow:0 -10px 40px rgba(0,0,0,.2)}
+.more-item{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border-radius:14px;background:#f5f6f8;font-size:16px;font-weight:600;color:var(--text);border:none;font-family:inherit;cursor:pointer;text-align:right}
+.more-item.on{background:#262b36;color:#fff}
+.more-item .e{font-size:20px}
+
+/* 901–1200: התצוגה המקדימה דביקה ליד ההגדרות (רואים כל מתג משנה) */
+@media (min-width:901px) and (max-width:1200px){
+  .portalgrid{grid-template-columns:minmax(0,1fr) 320px}
+  .portalgrid>.card{grid-column:1}
+  .portalgrid>.phone-wrap{grid-column:2;grid-row:1/span 2;position:sticky;top:20px}
+}
+
+@media (max-width:900px){
+  /* סרגל תחתון: 5 מסכים + "עוד" */
+  .nav-extra{display:none}
+  .nav-more{display:flex}
+  .side .nav{flex:1;min-width:0;min-height:56px;justify-content:center;padding:6px 2px;text-align:center;line-height:1.15}
+  .side{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  .main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+
+  /* הודעה קופצת: מעל הסרגל התחתון, לא מסתירה כפתורים */
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom));max-width:calc(100% - 32px);text-align:center}
+
+  /* מטרות מגע: לפחות 44px */
+  .main .btn,.main .btn.sm,.mobilebar .btn,.top .btn{height:auto;min-height:44px}
+  .main .tab,.main .seg button,.main .fl,.main .chip,.main .cal-views button,.main [role=tab]{min-height:44px}
+  .main select,.main input:not([type=checkbox]):not([type=radio]):not([type=range]),.main .cell{min-height:44px;font-size:16px}
+  .main input[type=checkbox],.main input[type=radio]{width:22px;height:22px}
+  .main button.link,.main a.link:only-child,.crumb a{display:inline-flex;align-items:center;min-height:44px}
+  .main :is(summary,select,label.radio,label.row,.cal-chip,.chip,.tk-chk,.tk-plus,.ck-label,.file-name,.sup-row,.gl-btn,.tt-title,.cal-lhead,.cal-done-toggle,button.r,a.r,button.link,button.muted,a.ib,.seg button,.tabs button){min-height:44px!important}
+  .main :is(a.ib,button.muted,.tk-chk,.tk-plus,.btn){min-width:44px!important;justify-content:center}
+  .main :is(.tk-chk,.tk-plus,a.ib,button.muted){display:inline-flex;align-items:center}
+  .main :is(label.radio,label.row,.cal-done-toggle,.cal-chip,.ck-label,.file-name,.tt-title,button.r,a.r){display:inline-flex;align-items:center}
+  .main .sup-row{display:flex;align-items:center}
+  /* כל כפתור (חוץ מתאי לוח השנה הצפוף) וקישור שעומד לבד */
+  .main button:not(.num):not(.ev):not(.tg-ev){min-height:44px;min-width:44px}
+  .main :is(a.link,a.cat-link,a.muted){display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+  .switch{width:46px;height:44px}
+  .switch span{inset:9px 0}
+  .switch input:checked+span::after{right:27px}
+
+  /* חלון עריכה: כפתור השמירה דביק בתחתית, תמיד בהישג האגודל */
+  .modal .mfoot{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:12px 24px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);z-index:2}
+
+  /* לשוניות כרטיס האירוע: שורה אחת שגוללת לרוחב */
+  .main .ev-tabs{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-padding:0 16px}
+  .main .ev-tabs::-webkit-scrollbar{display:none}
+  .main .ev-tabs .tab{flex:none}
+
+  /* קישור ללקוח: בטלפון התצוגה המקדימה נפתחת במסך מלא מכפתור דביק */
+  .portalgrid>.phone-wrap{display:none}
+  .pv-open{display:inline-flex;position:fixed;left:16px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:35;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.25);min-height:48px;padding:0 20px}
+  .pv-bar{padding-top:calc(10px + env(safe-area-inset-top))}
+}
