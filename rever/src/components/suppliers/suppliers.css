@@ -1,5 +1,6 @@
 /* קטלוג הספקים (/suppliers): סינון, כרטיסים, טבלה, עריכה מהירה. בסגנון הקיים (globals.css), זהב של רבר */
 .sp-page{min-width:0}
+.sp-page>.top>div:first-child{margin-inline-end:auto}
 .sp-page .top h1{margin:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
@@ -39,9 +40,12 @@
 .sc-ig{color:var(--blue);align-self:flex-start;max-width:100%}
 .sc-price{font-weight:700;color:#7a5a1f}
 .sc-notes{color:var(--muted)}
-.sc-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:4px;border-top:1px solid var(--line2)}
-.sc-act .ib{width:44px;height:44px}
-.sc-act .btn.sm{height:40px}
+/* פעולות: 📞 💬 + לאירוע + כרטיס ספק בשורה אחת (בלי שבירה לשורה שנייה בטלפון). בלי טלפון: שני הכפתורים בלבד */
+.sc-act{display:grid;grid-template-columns:44px 44px 1fr 1fr;align-items:center;gap:8px;margin-top:auto;padding-top:4px;border-top:1px solid var(--line2)}
+.sc-act.nophone{grid-template-columns:1fr 1fr}
+.sc-act>*{min-width:0}
+.sc-act .ib{width:44px}
+.sc-act .btn{padding-inline:6px;overflow:hidden;text-overflow:ellipsis}
 
 /* ── טבלה (על בסיס leadsGrid.css) ── */
 .sp-table{height:auto;max-height:calc(100vh - 220px);min-height:0;contain:none}
@@ -93,7 +97,10 @@
   .sd-form{grid-template-columns:1fr}
   .sc-grid{grid-template-columns:1fr}
   .main .sc-ig{display:inline-flex;align-items:center;min-height:44px}
-  .sp-new{order:-1}
+  /* שורת הכותרת: הכותרת, "⋯" ו"＋ ספק" באותה שורה */
+  .sp-page>.top{flex-wrap:nowrap;align-items:flex-start}
+  .sp-page>.top>div:first-child{flex:1;min-width:0}
+  .sp-page>.top .mact,.sp-new{flex:none}
   .as-types{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 /* טקסט בכרטיס: 14px ומעלה (גם תגיות) */

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
 import { Fold } from "@/components/Fold";
+import { MoreActions } from "@/components/MoreActions";
 import { FilterBar } from "@/components/FilterBar";
 import { activeCount, applyFilters, type FilterState } from "@/lib/filters";
 import { AddSupplier, AddToEvent, MergeSuppliers, SupplierCard, SupplierDrawer, SuppliersTable } from "@/components/suppliers/SupplierParts";
@@ -134,15 +135,18 @@ export default function SuppliersPage() {
             {liveCount.toLocaleString("he-IL")} ספקים · מכאן מוסיפים ספק לאירוע ומציעים לזוג
           </div>
         </div>
-        <button className="btn ml" onClick={() => setImporting(true)}>
-          ⬇️ {onServer() ? "ייבוא מקובץ" : "ייבוא מגיליון"}
-        </button>
-        {admin && supplierMerge && (
-          <button className="btn" onClick={() => setMerging(true)}>
-            🔗 איחוד ספקים
-          </button>
-        )}
-        <button className="btn pri sp-new" onClick={() => setAdding({ type: onlyType?.id })}>
+        {/* בטלפון: "＋ ספק" בשורת הכותרת, ייבוא ואיחוד מאחורי "⋯" */}
+        <MoreActions>
+            <button className="btn" onClick={() => setImporting(true)}>
+              ⬇️ {onServer() ? "ייבוא מקובץ" : "ייבוא מגיליון"}
+            </button>
+            {admin && supplierMerge && (
+              <button className="btn" onClick={() => setMerging(true)}>
+                🔗 איחוד ספקים
+              </button>
+            )}
+          </MoreActions>
+        <button className={"btn pri sp-new" + (wide ? "" : " sm")} onClick={() => setAdding({ type: onlyType?.id })}>
           ＋ ספק
         </button>
       </div>
