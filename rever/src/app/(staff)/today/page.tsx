@@ -63,6 +63,18 @@ export default function TodayPage() {
   }).length;
   const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date).length;
   const myOpen = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id).length;
+  const weekAgo = now.getTime() - 7 * 86400000;
+  const newThisWeek = db.leads.filter((l) => +new Date(l.created_at) >= weekAgo).length;
+  const lateCount = due.filter((l) => isOverdue(l.next_followup)).length;
+  const todayAgenda = agenda.filter((a) => new Date(a.start) <= endOfDay());
+  const todayIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const myTasksDue = db.tasks.filter((t) => t.status !== "done" && t.who !== "couple" && t.due && t.due <= todayIso && (scope === "all" || t.assignee === me?.id));
+  // "הבא בתור" (טלפון): פגישות, משימות ופולואפים של היום ברשימה אחת לפי שעה. באיחור קודם; בלי שעה בסוף
+  const nextUp = [
+    ...due.map((l) => ({ key: "f" + l.id, at: isOverdue(l.next_followup) ? -1 : +new Date(l.next_followup!), icon: "📞", title: l.name, sub: (isOverdue(l.next_followup) ? "באיחור · " : "לחזור · ") + (l.followup_note || "לחזור ללקוח"), late: isOverdue(l.next_followup), href: `/leads/view?id=${l.id}`, tel: l.phone })),
+    ...todayAgenda.filter((a) => !(a.kind === "followup" && a.lead_id && due.some((l) => l.id === a.lead_id))).map((a) => ({ key: "a" + a.key, at: a.allDay ? 0 : +new Date(a.start), icon: a.kind === "event" ? "💍" : a.kind === "meeting" ? "📅" : "⏰", title: a.title, sub: (a.allDay ? "כל היום" : time(a.start)) + (a.sub ? " · " + a.sub : ""), late: false, href: a.lead_id ? (a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`) : "/calendar", tel: undefined as string | undefined })),
+    ...myTasksDue.map((t) => ({ key: "t" + t.id, at: t.due! < todayIso ? -1 : Infinity, icon: "✅", title: t.title, sub: (t.due! < todayIso ? "באיחור · " : "היום · ") + (nameOf(t.assignee) ?? "בלי אחראי"), late: t.due! < todayIso, href: "/tasks", tel: undefined })),
+  ].sort((a, b) => a.at - b.at);
   const hour = now.getHours();
   const hello = hour < 12 ? "בוקר טוב" : hour < 17 ? "צהריים טובים" : "ערב טוב";
 
@@ -88,6 +100,124 @@ export default function TodayPage() {
         </button>
       </div>
 
+      <div className="today-kpis" role="list">
+        <a href="#callbacks" role="listitem" className={"tk" + (lateCount ? " late" : "")}>
+          <b>{due.length}</b>
+          <span>לחזור היום{lateCount ? ` · ${lateCount} באיחור` : ""}</span>
+        </a>
+        <Link href="/calendar" role="listitem" className="tk">
+          <b>{meetingsToday}</b>
+          <span>פגישות היום</span>
+        </Link>
+        <Link href="/tasks" role="listitem" className="tk">
+          <b>{myOpen}</b>
+          <span>משימות פתוחות שלי</span>
+        </Link>
+        <Link href="/leads" role="listitem" className="tk">
+          <b>{newThisWeek}</b>
+          <span>לידים חדשים השבוע</span>
+        </Link>
+      </div>
+
+      <div id="callbacks" />
+      {/* טלפון: הכל ברשימה אחת לפי שעה */}
+      <div className="card next-up">
+        <h2>
+          ⏭️ הבא בתור <span className="tag s-new">{nextUp.length}</span>
+          <span className="seg">
+            <button className={scope === "mine" ? "on" : ""} onClick={() => setScope("mine")}>
+              שלי
+            </button>
+            <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>
+              כולם
+            </button>
+          </span>
+        </h2>
+        {nextUp.length === 0 && (
+          <div className="empty">
+            היום פנוי 🎉 <Link className="link" href="/leads">לעבור על הלידים ←</Link>
+          </div>
+        )}
+        {nextUp.map((x) => (
+          <div key={x.key} className={"nu" + (x.late ? " late" : "")}>
+            <button className="nu-b" onClick={() => router.push(x.href)}>
+              <span className="e" aria-hidden="true">{x.icon}</span>
+              <span className="nu-t">
+                <b>{x.title}</b>
+                <small>{x.sub}</small>
+              </span>
+            </button>
+            {x.tel && (
+              <a className="ib" href={`tel:${x.tel}`} aria-label={`שיחה: ${x.title}`}>
+                📞
+              </a>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="grid2 today-cols">
+        <div className="card">
+          <h2>
+            📞 לחזור היום <span className="tag s-lost">{due.length}</span>
+            <span className="seg">
+              <button className={scope === "mine" ? "on" : ""} onClick={() => setScope("mine")}>
+                שלי
+              </button>
+              <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>
+                כולם
+              </button>
+            </span>
+            <Link href="/leads" className="r link">
+              לכל הלידים ←
+            </Link>
+          </h2>
+          {due.length === 0 && (
+            <div className="empty">
+              אין למי לחזור היום 🎉 <Link className="link" href="/leads">ללידים ←</Link>
+            </div>
+          )}
+          {due.map((l) => (
+            <FollowupRow key={l.id} l={l} owner={nameOf(l.assigned_to)} mine={l.assigned_to === me?.id} onOpen={() => router.push(`/leads/view?id=${l.id}`)} />
+          ))}
+        </div>
+        <div className="card">
+          <h2>
+            📅 היום ביומן
+            <Link href="/calendar" className="r link">
+              ליומן ←
+            </Link>
+          </h2>
+          {agenda.length === 0 && (
+            <div className="empty">
+              אין כלום ביומן להיום ומחר · <Link className="link" href="/calendar">לקבוע פגישה ←</Link>
+            </div>
+          )}
+          {agenda.map((a) => (
+            <div
+              className="ag"
+              key={a.key}
+              style={{ cursor: a.lead_id ? "pointer" : undefined }}
+              onClick={() => a.lead_id && router.push(a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`)}
+            >
+              <div className="tm">
+                {a.allDay ? "—" : time(a.start)}
+                <small>{new Date(a.start) <= endOfDay() ? "היום" : "מחר"}</small>
+              </div>
+              <div className="bar" style={{ background: a.kind === "event" ? "var(--green)" : a.kind === "meeting" ? "var(--violet)" : "var(--orange)" }} />
+              <div>
+                <b style={a.status === "cancelled" ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+                  {a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : ""}
+                  {a.title}
+                </b>
+                <span>
+                  {a.status ? (a.status === "done" ? "בוצע · " : "בוטל · ") : ""}
+                  {a.sub}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
       {noDate > 0 && (
         <Link href="/events" className="banner nodate-alert" role="status">
           ⏳ <b>{noDate === 1 ? "אירוע אחד בלי תאריך" : `${noDate} אירועים בלי תאריך`}</b> · לקביעת תאריך ←
@@ -151,61 +281,6 @@ export default function TodayPage() {
           {fromSheet.length > 8 && <small className="muted">ועוד {fromSheet.length - 8} ברשימת הלידים</small>}
         </div>
       )}
-      <div className="grid2">
-        <div className="card">
-          <h2>
-            📌 פולואפים להיום <span className="tag s-lost">{due.length}</span>
-            <span className="seg">
-              <button className={scope === "mine" ? "on" : ""} onClick={() => setScope("mine")}>
-                שלי
-              </button>
-              <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>
-                כולם
-              </button>
-            </span>
-            <Link href="/leads" className="r link">
-              לכל הלידים ←
-            </Link>
-          </h2>
-          {due.length === 0 && <div className="empty">אין פולואפים להיום 🎉</div>}
-          {due.map((l) => (
-            <FollowupRow key={l.id} l={l} owner={nameOf(l.assigned_to)} mine={l.assigned_to === me?.id} onOpen={() => router.push(`/leads/view?id=${l.id}`)} />
-          ))}
-        </div>
-        <div className="card">
-          <h2>
-            📅 היום ומחר
-            <Link href="/calendar" className="r link">
-              ליומן ←
-            </Link>
-          </h2>
-          {agenda.length === 0 && <div className="empty">אין כלום ביומן להיום ומחר</div>}
-          {agenda.map((a) => (
-            <div
-              className="ag"
-              key={a.key}
-              style={{ cursor: a.lead_id ? "pointer" : undefined }}
-              onClick={() => a.lead_id && router.push(a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`)}
-            >
-              <div className="tm">
-                {a.allDay ? "—" : time(a.start)}
-                <small>{new Date(a.start) <= endOfDay() ? "היום" : "מחר"}</small>
-              </div>
-              <div className="bar" style={{ background: a.kind === "event" ? "var(--green)" : a.kind === "meeting" ? "var(--violet)" : "var(--orange)" }} />
-              <div>
-                <b style={a.status === "cancelled" ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
-                  {a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : ""}
-                  {a.title}
-                </b>
-                <span>
-                  {a.status ? (a.status === "done" ? "בוצע · " : "בוטל · ") : ""}
-                  {a.sub}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
       {stuck.length > 0 && (
         <div className="card">
           <h2>
