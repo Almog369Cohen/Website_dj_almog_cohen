@@ -21,6 +21,7 @@ interface GcalStatus {
   read_only?: boolean;
   test_cal?: string | null;
   held?: number;
+  held_detail?: { cal: string; name: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[];
   max_deletes?: number;
   last_dry?: (NonNullable<GcalStatus["last_result"]> & { at: string; plan: string[] }) | null;
   intake?: IntakeStatus;
@@ -317,6 +318,16 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
       <p className="muted" style={{ fontSize: 13 }}>
         יותר מ-{st.max_deletes ?? 25} מחיקות, או יותר מ-50 אירועים חדשים בגוגל, בבת אחת, נעצרים עד שמנהל מאשר (בסנכרון האמיתי הראשון זה צפוי). מערכת או יומן שחזרו ריקים לא גורמים למחיקה.
       </p>
+      {!!st.held_detail?.length && (
+        <ul className="muted" style={{ fontSize: 13, margin: "4px 0 6px", paddingInlineStart: 18 }}>
+          {st.held_detail.map((h) => (
+            <li key={h.cal + h.reason}>
+              {h.n} מחיקות ממתינות מיומן &quot;{h.name}&quot;
+              {h.reason === "unmapped" ? " (היומן כבר לא ממופה בהגדרות: כל מה שנמשך ממנו ייצא מהמערכת)" : " (לא נמצאו בגוגל)"}
+            </li>
+          ))}
+        </ul>
+      )}
       {!!st.held && (
         <button
           className="btn danger sm"

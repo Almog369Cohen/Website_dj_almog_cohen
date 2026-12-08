@@ -373,7 +373,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       skipped: [] as string[],
       trigger,
       dry: false,
-      held: { local: 0, google: 0, creates: 0 },
+      held: { local: 0, google: 0, creates: 0, by_cal: [] as { cal: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[] },
       mode: "full" as "full" | "changes",
       relinked: 0,
       guard: [] as string[],
@@ -539,14 +539,14 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       };
       let localChanged = false;
       /** מחיקות במערכת (מה שנמחק בגוגל): נאספות, ומבוצעות בסוף רק אם הן לא "יותר מדי בבת אחת" */
-      const localDel: { id: string; key: string; note?: { lead_id: string; text: string } }[] = [];
+      const localDel: { id: string; key: string; cal?: string; reason?: "gone" | "unmapped"; note?: { lead_id: string; text: string } }[] = [];
       const tokens: Record<string, string> = {};
 
       // יומן שהפסיקו לסנכרן: מה שנמשך ממנו יוצא מהמערכת, והמיפוי נמחק. ביומן עצמו בגוגל לא נוגעים (רק בריצה מלאה: שינוי הגדרות = מלאה)
       for (const m of fullRun ? [...map.values()] : []) {
         if (synced.has(String(m.cal))) continue;
         const it = String(m.key).startsWith("item:") ? items.get(String(m.key).slice(5)) : undefined;
-        if (it && it.source === "google") localDel.push({ id: it.id, key: String(m.key) });
+        if (it && it.source === "google") localDel.push({ id: it.id, key: String(m.key), cal: String(m.cal), reason: "unmapped" });
         else await mapDel(String(m.key));
       }
 
@@ -622,7 +622,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
             const it = items.get(id);
             if (!it) continue; // נמחק במערכת: יימחק בגוגל בשלב הבא
             if (cancelled) {
-              localDel.push({ id, key: String(m.key), ...(it.lead_id ? { note: { lead_id: String(it.lead_id), text: `📅 "${it.title}" נמחק ביומן Google` } } : {}) });
+              localDel.push({ id, key: String(m.key), cal, reason: "gone", ...(it.lead_id ? { note: { lead_id: String(it.lead_id), text: `📅 "${it.title}" נמחק ביומן Google` } } : {}) });
               continue;
             }
             const localEdited = bodyHash(itemBody(it)) !== m.local_hash && !lockedIn(cal, it);
@@ -680,7 +680,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           });
           // גוגל החזיר יומן ריק לגמרי אבל אצלנו יש ממנו אירועים: לא מוחקים (תקלה / הרשאה, לא מחיקה של הכל)
           if (gone.length && !events.length) stats.guard.push(`היומן ${cal} חזר ריק מגוגל: ${gone.length} אירועים לא נמחקו`);
-          else for (const m of gone) localDel.push({ id: String(m.key).slice(5), key: String(m.key) });
+          else for (const m of gone) localDel.push({ id: String(m.key).slice(5), key: String(m.key), cal, reason: "gone" });
         }
         if (next) tokens[tk] = next;
       }
@@ -689,6 +689,16 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       const holdLocal = localDel.length > MAX_DELETES && !o.allowDeletes;
       if (holdLocal) {
         stats.held.local = localDel.length;
+        // אבחון: כמה מכל יומן ולמה, ודוגמה של עד 5 מזהים (בלי כותרות)
+        const by = new Map<string, { cal: string; n: number; reason: "gone" | "unmapped"; sample: string[] }>();
+        for (const d of localDel) {
+          const k = `${d.cal ?? ""}|${d.reason ?? "gone"}`;
+          const b = by.get(k) ?? { cal: d.cal ?? "", n: 0, reason: d.reason ?? "gone", sample: [] };
+          b.n++;
+          if (b.sample.length < 5) b.sample.push(d.id);
+          by.set(k, b);
+        }
+        stats.held.by_cal = [...by.values()].sort((a, b) => b.n - a.n);
         for (const d of localDel) items.delete(d.id); // לא נכתבים חזרה לגוגל בריצה הזו
       } else {
         for (const d of localDel) {
@@ -941,7 +951,22 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     } catch {
       /* */
     }
+    // "X מחיקות ממתינות מיומן Y": שם היומן מההגדרות (בלי פנייה לגוגל)
+    const byCal = (((last as Row | null)?.held as Row | undefined)?.by_cal as Row[] | undefined) ?? [];
+    let names: Record<string, string> = {};
+    if (byCal.length && Number(cfg.gcal_held)) {
+      const st = (await all("settings", "id,calendar_cats"))[0] ?? {};
+      try {
+        for (const c of JSON.parse(String(st.calendar_cats || "[]")) as Row[]) if (c.gcal_calendar_id) names[String(c.gcal_calendar_id)] = String(c.gcal_calendar_name || c.label || "");
+      } catch {
+        names = {};
+      }
+    }
+    const held_detail = Number(cfg.gcal_held)
+      ? byCal.map((b) => ({ cal: String(b.cal), name: names[String(b.cal)] || String(b.cal), n: Number(b.n) || 0, reason: b.reason === "unmapped" ? "unmapped" : "gone", sample: ((b.sample as unknown[]) ?? []).map(String).slice(0, 5) }))
+      : [];
     return {
+      held_detail,
       ok: true,
       configured: !!(opts.clientId && opts.clientSecret),
       connected,
