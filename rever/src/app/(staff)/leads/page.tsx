@@ -53,8 +53,10 @@ function Leads() {
   const fkey = `rever-lead-filters:${me?.id ?? "anon"}`;
   const [filters, setFiltersState] = useState<FilterState>(() => {
     // קישור עם ?status / ?owner (מסך הבית, גרסאות קודמות) גובר על מה שנשמר
-    const st = params.get("status"), ow = params.get("owner");
-    if (st || ow) return st === "dup" ? { dup: true } : { ...(st && st !== "all" ? { status: [st] } : {}), ...(ow ? { owner: [ow] } : {}) };
+    // ?pipe = שלב בצנרת (כרטיסי מסך הבית), ?status = סטאטוס טיפול, ?owner = מטפל. אפשר לשתף את הכתובת
+    const st = params.get("status"), ow = params.get("owner"), pp = params.get("pipe");
+    if (st || ow || pp)
+      return sanitizeLeadFilters(st === "dup" ? { dup: true } : { ...(pp ? { pipe: pp.split(",") } : {}), ...(st && st !== "all" ? { status: st.split(",") } : {}), ...(ow ? { owner: ow.split(",") } : {}) });
     try {
       return sanitizeLeadFilters(JSON.parse(localStorage.getItem(fkey) || "{}"));
     } catch {
@@ -68,12 +70,18 @@ function Leads() {
     } catch {
       /* חסום */
     }
-    if (params.get("status") || params.get("owner")) router.replace(inArchive ? "/leads?view=archive" : "/leads");
+    // הכתובת משקפת את השלב / הסטאטוס / המטפל (לשיתוף). שאר הסינון נזכר במכשיר
+    const u = new URLSearchParams();
+    if (inArchive) u.set("view", "archive");
+    for (const k of ["pipe", "status", "owner"] as const) if (Array.isArray(f[k]) && (f[k] as string[]).length) u.set(k, (f[k] as string[]).join(","));
+    const next = "/leads" + (u.size ? "?" + u : "");
+    if (next !== location.pathname.replace(/^.*\/leads/, "/leads") + location.search) router.replace(next);
   };
 
   const active = db.leads.filter((l) => !["won", "lost"].includes(l.status)).length;
-  // בלי סינון סטאטוס: הכל חוץ מ"לא רלוונטי" (כמו בגיליון)
-  const base = useMemo(() => (Array.isArray(filters.status) && filters.status.length ? db.leads : db.leads.filter((l) => handlingOf(l) !== H_LOST)), [db.leads, filters.status]);
+  // בלי סינון סטאטוס / שלב: הכל חוץ מ"לא רלוונטי" (כמו בגיליון)
+  const picked = (Array.isArray(filters.status) && filters.status.length > 0) || (Array.isArray(filters.pipe) && filters.pipe.length > 0);
+  const base = useMemo(() => (picked ? db.leads : db.leads.filter((l) => handlingOf(l) !== H_LOST)), [db.leads, picked]);
   const rows = useMemo(
     () =>
       applyFilters(base, defs, filters)
@@ -131,7 +139,7 @@ function Leads() {
             ⬇ ייבוא מגוגל שיטס
           </button>
         )}
-        <button className={"btn pri" + (onServer() ? " ml" : "")} onClick={() => setAdding(true)}>
+        <button className={"btn pri dup-fab" + (onServer() ? " ml" : "")} onClick={() => setAdding(true)}>
           + ליד חדש
         </button>
       </div>

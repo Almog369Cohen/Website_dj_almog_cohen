@@ -1,4 +1,5 @@
 "use client";
+import { MoreActions } from "@/components/MoreActions";
 import { DupPanel } from "@/components/Dupes";
 import { LiveCard, LivePeers } from "@/components/LiveCard";
 import { HandlingSelect, LeadSheetFields } from "@/components/LeadSheet";
@@ -184,17 +185,20 @@ function LeadView({ l }: { l: Lead }) {
         <a className="btn ml" href={`tel:${l.phone}`} onClick={call}>
           📞 להתקשר
         </a>
-        <button className="btn" onClick={() => setModal("meeting")}>
-          📅 לקבוע פגישה
-        </button>
         {l.status === "won" && (
           <Link className="btn pri" href={`/events/view?id=${l.id}`}>
             📋 כרטיס אירוע
           </Link>
         )}
-        <button className="btn" onClick={() => setModal("edit")}>
-          ✏️ עריכה
-        </button>
+        {/* בטלפון: "⋯" (חוסך שורה של כפתורים) */}
+        <MoreActions>
+          <button className="btn" onClick={() => setModal("meeting")}>
+            📅 לקבוע פגישה
+          </button>
+          <button className="btn" onClick={() => setModal("edit")}>
+            ✏️ עריכה
+          </button>
+        </MoreActions>
       </div>
 
       <div className="leadgrid">
