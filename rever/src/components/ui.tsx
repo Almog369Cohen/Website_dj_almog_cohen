@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { lockHolder, useLive } from "@/lib/live";
 import type { LeadStatus } from "@/lib/types";
@@ -11,9 +11,9 @@ export function StatusTag({ s }: { s: LeadStatus }) {
 
 const AV: Record<LeadStatus, [string, string]> = {
   new: ["var(--bluebg)", "var(--blue)"],
-  talk: ["var(--orangebg)", "var(--orange)"],
-  meeting: ["var(--violetbg)", "var(--violet)"],
-  quote: ["var(--goldbg)", "var(--gold)"],
+  talk: ["var(--orangebg)", "var(--orangetx)"],
+  meeting: ["var(--violetbg)", "var(--violettx)"],
+  quote: ["var(--goldbg)", "var(--goldtx)"],
   won: ["var(--greenbg)", "var(--green)"],
   lost: ["#f0f1f3", "var(--muted)"],
 };
@@ -26,33 +26,106 @@ export function Avatar({ text, s, late }: { text: string; s: LeadStatus; late?: 
   );
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+/**
+ * שכבת חלון (מודאל אמיתי, נגישות): מרונדרת ב-body (portal), כל השאר inert (מקלדת וקורא מסך לא מגיעים לרקע),
+ * פוקוס לשדה הראשון, Tab נשאר בתוך החלון, Esc סוגר (רק את העליון כשיש כמה), ובסגירה הפוקוס חוזר למי שפתח.
+ * משמש את Modal ואת החיפוש (⌘K).
+ */
+const layers: HTMLElement[] = [];
+const FIELDS = "[autofocus],input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled])";
+const FOCUSABLE = "a[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
+export function Layer({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  // השכבה נוצרת מיד ומחוברת לדף לפני הציור (useLayoutEffect): החלון מופיע באותו רינדור שבו נפתח
+  const [host] = useState<HTMLElement | null>(() => (typeof document === "undefined" ? null : Object.assign(document.createElement("div"), { className: "layer-host" })));
+  const close = useRef(onClose);
+  close.current = onClose;
+  useLayoutEffect(() => {
+    const h = host;
+    if (!h) return;
+    document.body.appendChild(h);
+    const opener = document.activeElement as HTMLElement | null;
+    layers.push(h);
+    const inerted = [...document.body.children].filter((e) => e !== h && !e.hasAttribute("inert"));
+    inerted.forEach((e) => e.setAttribute("inert", ""));
+    const key = (e: KeyboardEvent) => {
+      if (layers[layers.length - 1] !== h) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const all = [...h.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null || x === document.activeElement);
+      if (!all.length) return;
+      const first = all[0], last = all[all.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !h.contains(document.activeElement))) (e.preventDefault(), last.focus());
+      else if (!e.shiftKey && (document.activeElement === last || !h.contains(document.activeElement))) (e.preventDefault(), first.focus());
+    };
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      layers.splice(layers.indexOf(h), 1);
+      inerted.forEach((e) => e.removeAttribute("inert"));
+      h.remove();
+      if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
+    };
+  }, [host]);
+  // פוקוס לשדה הראשון: אחרי שהתוכן כבר בתוך השכבה (הרינדור הראשון שלה)
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+    if (!host || host.contains(document.activeElement)) return; // autoFocus כבר עשה את שלו
+    (host.querySelector<HTMLElement>(FIELDS) ?? host.querySelector<HTMLElement>(FOCUSABLE))?.focus();
+  }, [host]);
+  return host ? createPortal(children, host) : null;
+}
+
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const tid = useId();
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-label={title}>
-        <div className="row">
-          <h3>{title}</h3>
-          <button className="ib ml" onClick={onClose} aria-label="סגירה">
-            ✕
-          </button>
+    <Layer onClose={onClose}>
+      <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby={tid}>
+          <div className="row">
+            <h3 id={tid}>{title}</h3>
+            <button className="ib ml" onClick={onClose} aria-label="סגירה">
+              ✕
+            </button>
+          </div>
+          {children}
         </div>
-        {children}
       </div>
-    </div>
+    </Layer>
   );
 }
 
 export function Field({ label, full, children }: { label: string; full?: boolean; children: React.ReactNode }) {
   return (
     <div className={"f" + (full ? " full" : "")}>
-      <label>{label}</label>
+      <FieldLabel>{label}</FieldLabel>
       {children}
     </div>
+  );
+}
+
+/**
+ * תווית של שדה בטופס (.f): מחוברת לשדה שאחריה (htmlFor + id), כדי שקורא מסך יקריא אותה ושלחיצה עליה תתמקד בשדה.
+ * השדה = האח הבא, או השדה הראשון בתוכו (input / select / textarea). id שכבר קיים נשמר
+ */
+export function FieldLabel({ children, className }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLLabelElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const l = ref.current;
+    const n = l?.nextElementSibling;
+    if (!l || !n) return;
+    const ctl = n.matches("input:not([type=hidden]),select,textarea") ? n : n.querySelector("input:not([type=hidden]),select,textarea");
+    if (!ctl) return;
+    if (!ctl.id) ctl.id = "f" + id.replace(/[^a-zA-Z0-9_-]/g, "");
+    l.htmlFor = ctl.id;
+  });
+  return (
+    <label ref={ref} className={className}>
+      {children}
+    </label>
   );
 }
 

@@ -1517,7 +1517,7 @@ function sanitizeLabels_(raw) {
   return JSON.stringify(out);
 }
 /* ───── תצוגות לידים משותפות (חייב להתאים ל-sanitizeLeadViews ב-src/lib/leadFilters.ts) ───── */
-var LEAD_FILTER_SHAPE = { status: "multi", owner: "multi", source: "multi", inquiry: "date", preferred: "date", region: "multi", guests: "multi", followup: "multi", file: "bool", dup: "bool" };
+var LEAD_FILTER_SHAPE = { pipe: "multi", status: "multi", owner: "multi", source: "multi", inquiry: "date", preferred: "date", region: "multi", guests: "multi", followup: "multi", file: "bool", dup: "bool" };
 function sanitizeLeadFilters_(raw) {
   var o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}, out = {};
   var iso = function (x) { return typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : undefined; };

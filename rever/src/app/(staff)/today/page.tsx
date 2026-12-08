@@ -45,11 +45,8 @@ export default function TodayPage() {
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
     for (const s of STATUSES) c[s.id] = 0;
-    for (const l of db.leads) {
-      // נסגר / לא רלוונטי: רק מהחודש
-      if (["won", "lost"].includes(l.status) && new Date(l.last_contact ?? l.created_at) < monthStart) continue;
-      c[l.status]++;
-    }
+    // אותו מספר כמו ברשימה שנפתחת בלחיצה (/leads?pipe=…): כל הלידים בשלב, לפי הסטאטוס הפנימי
+    for (const l of db.leads) if (l.status in c) c[l.status]++;
     return c;
   }, [db.leads, monthStart]);
 
@@ -95,7 +92,7 @@ export default function TodayPage() {
             {pulling ? "מושך…" : "🔄 משוך לידים מהגיליון"}
           </button>
         )}
-        <button className={"btn pri" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setAdding(true)}>
+        <button className={"btn pri dup-fab" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setAdding(true)}>
           + ליד חדש
         </button>
       </div>
@@ -257,10 +254,10 @@ export default function TodayPage() {
 
       <div className="statuses">
         {STATUSES.map((s) => (
-          <Link key={s.id} href={`/leads?status=${s.id}`} className="st" style={{ borderTopColor: s.color }}>
+          <Link key={s.id} href={`/leads?pipe=${s.id}`} className="st" data-pipe={s.id} style={{ borderTopColor: s.color }}>
             <div className="l">{s.label}</div>
             <div className="n">{counts[s.id]}</div>
-            <small>{["won", "lost"].includes(s.id) ? "החודש" : s.hint}</small>
+            <small>{s.hint}</small>
           </Link>
         ))}
       </div>

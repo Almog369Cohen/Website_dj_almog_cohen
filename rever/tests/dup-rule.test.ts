@@ -22,22 +22,36 @@ const D = "2027-06-10";
     assert.equal(maybeSameWedding({ name: "נועה", inquiry_at: "2026-11-01 10:00" }, { name: "נועה", inquiry_at: "2026-11-08 10:00" }), false);
     assert.equal(maybeSameWedding({ name: "נועה כהן" }, { name: "נועה לוי" }), false, "מילה אחת משותפת");
   });
-  await ok("הכלל: רק שם פרטי של הכלה / החתן משותף = שני אירועים שונים (גם שני שמות פרטיים), אלא אם אותו תאריך / מייל", () => {
+  await ok("הכלל: רק שם פרטי של הכלה / החתן משותף = שני אירועים שונים (גם שני שמות פרטיים, גם באותו תאריך), אלא אם אותו מייל", () => {
     // אותו מבנה כמו הדוגמה של אלמוג: "X Y ו-Z W" מול "X Q ו-R S", טלפונים שונים, פניות קרובות
     const a = { name: "שחר ברקאי ועומר דגן", inquiry_at: "2026-11-01 10:00" };
     const b = { name: "שחר טל ואלון פרץ", inquiry_at: "2026-11-02 10:00" };
     assert.equal(sameWeddingReason(a, b), null);
     assert.equal(sameWeddingReason({ name: "שחר ברקאי ויובל דגן" }, { name: "שחר טל ויובל פרץ" }), null, "שני שמות פרטיים משותפים");
     assert.equal(sameWeddingReason({ name: "שחר וי-יובל" }, { name: "שחר & יובל" }), null, "לא ברור מי שם משפחה = לא סיבה");
-    assert.equal(sameWeddingReason({ ...a, event_date: D }, { ...b, event_date: D }), "אותו תאריך חתונה, טלפון אחר");
+    assert.equal(sameWeddingReason({ ...a, event_date: D }, { ...b, event_date: D }), null, "אותו תאריך + שם פרטי אחד = לא");
+    assert.equal(sameWeddingReason({ name: "שחר ברקאי ועומר דגן", event_date: D }, { name: "שחר ועומר", event_date: D }), "אותו תאריך ואותם שמות, טלפון אחר");
     assert.equal(sameWeddingReason({ ...a, email: "x@example.com" }, { ...b, email: "x@example.com" }), "אותו מייל, טלפון אחר");
   });
-  await ok("הכלל: כלה בפייסבוק + חתן בשאלון באותו תאריך (מילה משותפת) = חשד; אותו מייל = חשד; שתי מילים משותפות = חשד", () => {
-    assert.equal(sameWeddingReason({ name: "נועה ועידו", event_date: D }, { name: "עידו לוי", event_date: D }), "אותו תאריך חתונה, טלפון אחר");
+  await ok("הכלל (אלמוג 08.12: שם אחד לא מעיד על כלום): אותו מייל / אדם שלם זהה / תאריך + שני השמות = חשד; שם משפחה לבד או מילה אחת + תאריך = לא", () => {
+    assert.equal(sameWeddingReason({ name: "נועה ועידו", event_date: D }, { name: "עידו לוי", event_date: D }), null, "מילה אחת + תאריך = לא");
+    assert.equal(sameWeddingReason({ name: "נועה ועידו", event_date: D }, { name: "עידו לוי ונועה", event_date: D }), "אותו תאריך ואותם שמות, טלפון אחר");
     assert.equal(sameWeddingReason({ name: "מאיה", email: "Couple@Example.com " }, { name: "רון", email: "couple@example.com" }), "אותו מייל, טלפון אחר");
-    assert.equal(sameWeddingReason({ name: "נועה כהן" }, { name: "כהן נועה" }), "שם דומה, טלפון אחר");
-    assert.equal(sameWeddingReason({ name: "נועה לוי ועידו כהן" }, { name: "עידו כהן" }), "שם דומה, טלפון אחר", "שם משפחה משותף");
-    assert.equal(sameWeddingReason({ name: "משפחת ברקאי" }, { name: "שחר ברקאי ועומר דגן" }), "שם דומה, טלפון אחר");
+    assert.equal(sameWeddingReason({ name: "נועה כהן" }, { name: "כהן נועה" }), "אותו שם מלא, טלפון אחר");
+    assert.equal(sameWeddingReason({ name: "אופיר חדד ובר סויסה" }, { name: "אופיר ניסים ובר פרץ" }), null, "הדוגמה של אלמוג: שני שמות פרטיים זהים, משפחות שונות");
+    assert.equal(sameWeddingReason({ name: "אופיר חדד ובר סויסה" }, { name: "בר סויסה" }), "אותו שם מלא, טלפון אחר");
+    assert.equal(sameWeddingReason({ name: "נועה לוי ועידו כהן" }, { name: "עידו כהן" }), "אותו שם מלא, טלפון אחר");
+    assert.equal(sameWeddingReason({ name: "נועה לוי ועידו כהן" }, { name: "דנה כהן ויוסי מזרחי" }), null, "שם משפחה משותף לבד = לא");
+    assert.equal(sameWeddingReason({ name: "משפחת ברקאי" }, { name: "שחר ברקאי ועומר דגן" }), null, "שם משפחה לבד = לא");
+    // הדוגמה השנייה של אלמוג: "דניאל" משותף, אבל חתן / כלה אחרים = לא
+    assert.equal(sameWeddingReason({ name: "דניאל סדון ואמיר חוסרבי" }, { name: "שיר ודניאל אברהמוב" }), null);
+    assert.equal(sameWeddingReason({ name: "בר סויסה ואופיר חדד" }, { name: "בר סויסה ויוסי לוי" }), null, "אותה כלה, חתן אחר = לא");
+    assert.equal(sameWeddingReason({ name: "בר סויסה ואופיר חדד" }, { name: "בר סויסה ואופיר" }), "אותו שם מלא, טלפון אחר", "בן הזוג מתאים");
+    // פרטים סותרים בליד = לא, גם עם אדם שלם זהה
+    assert.equal(sameWeddingReason({ name: "נועה כהן", venue: "אחוזת שרונה" }, { name: "נועה כהן", venue: "גן אירועים הדקל" }), null, "אולם אחר");
+    assert.equal(sameWeddingReason({ name: "נועה כהן", venue: "שרונה" }, { name: "נועה כהן", venue: "אחוזת שרונה" }), "אותו שם מלא, טלפון אחר", "אותו אולם בכתיב אחר");
+    assert.equal(sameWeddingReason({ name: "נועה כהן", guests_text: "בין 100-200", regions: '["צפון"]' }, { name: "נועה כהן", guests_text: "בין 500-600", regions: '["דרום"]' }), null, "כמות ואזור שונים");
+    assert.equal(sameWeddingReason({ name: "נועה כהן", guests_text: "בין 100-200", regions: '["צפון"]' }, { name: "נועה כהן", guests_text: "בין 300-400", regions: '["צפון","מרכז"]' }), "אותו שם מלא, טלפון אחר", "רק כמות שונה = עדיין חשד");
     // תאריכים סותרים = לא, גם עם אותו שם
     assert.equal(maybeSameWedding({ name: "נועה כהן", event_date: D }, { name: "נועה כהן", event_date: "2027-07-01" }), false);
     // אותו תאריך בלי שום מילה משותפת: רק עם dateAlone (לספירה)
@@ -64,7 +78,7 @@ const D = "2027-06-10";
   await L("N1", "נועה", "0501111111", { sus: sus(["N2", "שם דומה, טלפון אחר"]) });
   await L("N2", "נועה", "0502222222", { sus: sus(["N1", "שם דומה, טלפון אחר"]) });
   await L("B1", "נועה ועידו", "0503333333", { date: D, sus: sus(["G1", "שם דומה, טלפון אחר"]) });
-  await L("G1", "עידו לוי", "0504444444", { date: D, sus: sus(["B1", "שם דומה, טלפון אחר"]) });
+  await L("G1", "עידו לוי ונועה", "0504444444", { date: D, sus: sus(["B1", "שם דומה, טלפון אחר"]) });
   await L("P1", "רון", "0505555555", { sus: sus(["P2", "אותו טלפון, שם אחר"]) });
   await L("P2", "דנה", "050-5555555", { sus: sus(["P1", "אותו טלפון, שם אחר"]) });
   await L("K1", "שירה", "0506666666", { sus: sus(["K2", "שם דומה, טלפון אחר"]), ok: JSON.stringify(["K9"]) });

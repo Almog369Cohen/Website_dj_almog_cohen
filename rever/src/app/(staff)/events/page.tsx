@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -57,7 +58,16 @@ export default function EventsPage() {
           ))}
         </div>
       )}
-      {events.length === 0 && <div className="card empty">{past ? "אין אירועים שעברו" : "אין אירועים קרובים. ליד שמסומן \"נסגר\" עם תאריך יופיע כאן."}</div>}
+      {events.length === 0 && (
+        <div className="card empty">
+          {past ? "אין אירועים שעברו" : "אין אירועים קרובים. ליד שמסומן \"נסגר\" עם תאריך יופיע כאן."}{" "}
+          {!past && (
+            <Link className="link" href="/leads?pipe=quote">
+              ללידים בהצעת מחיר ←
+            </Link>
+          )}
+        </div>
+      )}
       <div className="evlist">
         {events.map(({ l, v, r, days }) => {
           const missing = checkItems(v).filter((c) => !c.done).slice(0, 3); // לפי הסדר שנקבע בכרטיס

@@ -161,3 +161,27 @@
   .next-up{display:block;margin-bottom:16px}
   .today-cols{display:none}
 }
+
+/* ראש כרטיס: "⋯" לפעולות המשניות בטלפון (MoreActions.tsx) */
+.mact{display:contents}
+.mact-t{display:none}
+.mact-m{display:contents}
+@media (max-width:900px){
+  .mact{display:inline-flex;position:relative}
+  .mact-t{display:inline-flex;font-size:20px;letter-spacing:1px;min-width:48px}
+  .mact-m{display:none}
+  .mact.open .mact-m{display:flex;flex-direction:column;gap:6px;position:absolute;top:calc(100% + 6px);left:0;z-index:30;min-width:220px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 14px 40px rgba(0,0,0,.18)}
+  .mact.open .mact-m>*{width:100%;justify-content:flex-start}
+  /* "+ ליד חדש" למעלה: בטלפון יש את הכפתור הצף ＋ */
+  .top .dup-fab{display:none}
+}
+
+/* מסכים רחבים (1700px+, למשל 1920 / 2400): הדף נשאר ברוחב מלא, אבל בתוך כרטיס שורות וטקסט לא נמתחים על 2,000px.
+   רוחב קריאה לטקסט, ולשורות "שם ... ערך" (פרטי ליד, ספקי אירוע, טבלת הצוות) רוחב מקסימלי בתוך הכרטיס */
+@media (min-width:1700px){
+  .main .card p,.main .card li,.main .banner,.main .guide ol{max-width:95ch}
+  .main .fold-body{max-width:1360px}
+  .main .fold-sub .fold-body{max-width:none}
+  .main .field{max-width:1100px}
+  .leadgrid{grid-template-columns:minmax(0,1100px) minmax(380px,1fr) minmax(300px,440px)}
+}

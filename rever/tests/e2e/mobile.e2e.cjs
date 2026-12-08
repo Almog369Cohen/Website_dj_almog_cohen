@@ -49,6 +49,15 @@ const login = async (p) => {
   await p.locator('.pv-bar button', { hasText: 'סגירה' }).click();
   check(await p.locator('.pv-sheet').count() === 0, 'סגירת התצוגה המקדימה');
 
+  // ראש כרטיס האירוע בטלפון: הכפתור הראשי בחוץ, השאר מאחורי "⋯"
+  await p.goto(B + '/events/view?id=l3#timeline'); await p.locator('.mact-t').first().waitFor();
+  const hdrHidden = !(await p.locator('.top a.btn', { hasText: 'PDF' }).isVisible());
+  await p.locator('.mact-t').first().click();
+  const menuOk = await p.locator('.mact.open .mact-m').isVisible() && await p.locator('.mact.open a', { hasText: 'PDF' }).isVisible();
+  check(hdrHidden && menuOk, 'כרטיס אירוע בטלפון: "PDF ללקוח" ו"כרטיס לקוח" מאחורי "⋯"');
+  if (OUT) await p.screenshot({ path: `${OUT}/event-header-390.png` });
+  await p.keyboard.press('Escape');
+
   // אקורדיון: נסגר / נפתח ונזכר אחרי רענון
   await p.goto(B + '/events/view?id=l3#suppliers');
   const fold = p.locator('details[data-fold=ev-suppliers]');

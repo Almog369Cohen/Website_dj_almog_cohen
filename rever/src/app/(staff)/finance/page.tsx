@@ -129,7 +129,11 @@ function FinancePageInner() {
                 שבועיים קרובים ובאיחור
               </span>
             </h2>
-            {due.length === 0 && <div className="muted" style={{ fontSize: 14 }}>אין תשלומים שמגיעים בשבועיים הקרובים.</div>}
+            {due.length === 0 && (
+              <div className="muted" style={{ fontSize: 14 }}>
+                אין תשלומים שמגיעים בשבועיים הקרובים. <Link className="link" href="/events">לבדוק תוכניות תשלום באירועים ←</Link>
+              </div>
+            )}
             {due.map(({ lead, pay, days, late }) => (
               <div key={lead.id + pay.id} className="trow">
                 <span>
@@ -187,7 +191,11 @@ function FinancePageInner() {
                 {nis(pipe.total)} · {pipe.count}
               </span>
             </h2>
-            {quotes.length === 0 && <div className="muted" style={{ fontSize: 14 }}>אין הצעות מחיר פתוחות.</div>}
+            {quotes.length === 0 && (
+              <div className="muted" style={{ fontSize: 14 }}>
+                אין הצעות מחיר פתוחות. <Link className="link" href="/leads?pipe=meeting">ללידים אחרי פגישה ←</Link>
+              </div>
+            )}
             {quotes.map((l) => (
               <div key={l.id} className="trow">
                 <Link className="link" href={`/leads/view?id=${l.id}`}>
