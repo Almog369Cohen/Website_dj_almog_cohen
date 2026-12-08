@@ -99,7 +99,12 @@ const last = ok("כרטיס הליד: 20 העמודות של הגיליון בס
   const sheet = src.find((x) => x.f === "components/LeadSheet.tsx")!.s;
   assert.match(sheet, /const live = `lead:\$\{l\.id\}:\$\{f\.key\}`/);
   assert.match(src.find((x) => x.f === "app/(staff)/leads/view/page.tsx")!.s, /<LeadSheetFields l=\{l\}/);
-  assert.match(src.find((x) => x.f === "app/(staff)/leads/page.tsx")!.s, /<SheetTable rows=\{rows\}/);
+  // רשימת הלידים: הטבלה (LeadsGrid) בנויה מעמודות הגיליון, ועורכת סטאטוס ומטפל בתוך הטבלה
+  assert.match(src.find((x) => x.f === "app/(staff)/leads/page.tsx")!.s, /<LeadsGrid\s+rows=\{rows\}/);
+  const grid = src.find((x) => x.f === "components/LeadsGrid.tsx")!.s;
+  assert.match(grid, /visibleColumns\(prefs, SHEET_FIELDS\)/);
+  assert.match(grid, /<HandlingSelect /);
+  assert.match(grid, /<OwnerSelect /);
 });
 
 last.then(

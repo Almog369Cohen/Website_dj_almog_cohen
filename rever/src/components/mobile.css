@@ -85,3 +85,12 @@
 .fold-sub>.fold-h .fold-t{font-size:16px}
 @media (prefers-reduced-motion:reduce){.fold-chev{transition:none}}
 .fold[data-fold=templates] .fold-body{display:flex;flex-direction:column;gap:10px}
+
+/* לידים בטלפון: שורת הסינון בשורה אחת שגוללת לרוחב (במקום מסך שלם של צ'יפים לפני הכרטיס הראשון) */
+@media (max-width:900px){
+  .main .filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px;-webkit-overflow-scrolling:touch}
+  .main .filters::-webkit-scrollbar{display:none}
+  .main .filters>*{flex:none}
+  .lg-bar{flex-wrap:nowrap}
+  .lg-bar select.fl{flex:1;min-width:0}
+}

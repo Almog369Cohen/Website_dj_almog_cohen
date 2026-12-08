@@ -1,0 +1,152 @@
+/**
+ * טבלת הלידים ("כמו בשיטס", ל-1,100+ לידים): העדפות עמודות לכל עובד, מיון, סינון לפי תאריך, חיפוש מהיר וחלון גלילה.
+ * פונקציות טהורות: הטבלה (src/components/LeadsGrid.tsx) והבדיקות (tests/leads-grid.test.ts) משתמשות באותו קוד.
+ */
+import type { Lead } from "./types";
+/** עמודה: מפתח בליד + סוג (מ-SHEET_FIELDS) */
+export interface Col { key: string; kind: string }
+
+export type Density = "comfortable" | "compact";
+export interface GridSort { key: string; dir: 1 | -1 }
+export interface DateFilter { key: string; from?: string; to?: string }
+export interface GridPrefs {
+  /** סדר העמודות (מפתחות). עמודת השם תמיד ראשונה וקבועה */
+  order: string[];
+  hidden: string[];
+  widths: Record<string, number>;
+  density: Density;
+  sort: GridSort | null;
+  date: DateFilter | null;
+}
+
+export const NAME_KEY = "name";
+export const ROW_H: Record<Density, number> = { comfortable: 48, compact: 36 };
+export const MIN_W = 70, MAX_W = 600;
+const KIND_W: Record<string, number> = { status: 190, member: 150, long: 240, phone: 130, email: 200, url: 100, date: 120, multi: 200, choice: 160, text: 140 };
+export const defaultWidth = (f: Col) => (f.key === NAME_KEY ? 200 : KIND_W[f.kind] ?? 140);
+
+export const defaultPrefs = (fields: { key: string }[]): GridPrefs => ({ order: fields.map((f) => f.key), hidden: [], widths: {}, density: "comfortable", sort: null, date: null });
+
+/** העדפות שמורות (localStorage) → ערכים תקינים בלבד. עמודה חדשה במערכת נכנסת בסוף; עמודה שנעלמה יוצאת */
+export function sanitizePrefs(raw: unknown, fields: { key: string }[]): GridPrefs {
+  const keys = fields.map((f) => f.key);
+  const d = defaultPrefs(fields);
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const order = Array.isArray(o.order) ? [...new Set(o.order.filter((k): k is string => typeof k === "string" && keys.includes(k)))] : [];
+  for (const k of keys) if (!order.includes(k)) order.push(k);
+  const hidden = Array.isArray(o.hidden) ? [...new Set(o.hidden.filter((k): k is string => typeof k === "string" && keys.includes(k) && k !== NAME_KEY))] : [];
+  const widths: Record<string, number> = {};
+  if (o.widths && typeof o.widths === "object")
+    for (const [k, v] of Object.entries(o.widths as Record<string, unknown>)) if (keys.includes(k) && Number.isFinite(Number(v))) widths[k] = clampW(Number(v));
+  const s = o.sort as Partial<GridSort> | null | undefined;
+  const sort = s && typeof s.key === "string" && keys.includes(s.key) && (s.dir === 1 || s.dir === -1) ? { key: s.key, dir: s.dir } : null;
+  const df = o.date as Partial<DateFilter> | null | undefined;
+  const iso = (x: unknown) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : undefined);
+  const date = df && typeof df.key === "string" && keys.includes(df.key) && (iso(df.from) || iso(df.to)) ? { key: df.key, from: iso(df.from), to: iso(df.to) } : null;
+  return { ...d, order, hidden, widths, density: o.density === "compact" ? "compact" : "comfortable", sort, date };
+}
+export const clampW = (w: number) => Math.round(Math.min(MAX_W, Math.max(MIN_W, w)));
+
+/** העמודות שמוצגות, בסדר: השם ראשון (קבוע), אחר כך לפי הסדר השמור, בלי המוסתרות */
+export function visibleColumns<F extends { key: string }>(prefs: GridPrefs, fields: F[]): F[] {
+  const by = new Map(fields.map((f) => [f.key, f]));
+  const rest = prefs.order.filter((k) => k !== NAME_KEY && !prefs.hidden.includes(k) && by.has(k)).map((k) => by.get(k)!);
+  return by.has(NAME_KEY) ? [by.get(NAME_KEY)!, ...rest] : rest;
+}
+
+/** גרירת עמודה: from עובר למקום של to (השם לא זז) */
+export function moveColumn(order: string[], from: string, to: string): string[] {
+  if (from === to || from === NAME_KEY || to === NAME_KEY) return order;
+  const next = order.filter((k) => k !== from);
+  const i = next.indexOf(to);
+  if (i < 0) return order;
+  const forward = order.indexOf(from) < order.indexOf(to);
+  next.splice(forward ? i + 1 : i, 0, from);
+  return next;
+}
+
+/* ───── תאריכים: בגיליון יש "1/5/2026", "1.5.26", "2026-05-01", "05/2026", "מאי 2026" ───── */
+const HE_MONTHS = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
+/** תאריך חופשי → מילישניות (UTC), או NaN */
+export function looseDate(raw: unknown): number {
+  const s = String(raw ?? "").trim();
+  if (!s) return NaN;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  const yr = (y: string) => (y.length === 2 ? 2000 + +y : +y);
+  m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})\b/);
+  if (m) return Date.UTC(yr(m[3]), +m[2] - 1, +m[1]);
+  m = s.match(/^(\d{1,2})[./-](\d{4})$/);
+  if (m) return Date.UTC(+m[2], +m[1] - 1, 1);
+  const mi = HE_MONTHS.findIndex((x) => s.includes(x));
+  m = s.match(/(\d{4})/);
+  if (mi >= 0 && m) return Date.UTC(+m[1], mi, 1);
+  return NaN;
+}
+const DATE_KEYS = new Set(["inquiry_at", "preferred_date", "event_date", "created_at", "next_followup"]);
+export const isDateColumn = (f: Col) => f.kind === "date" || DATE_KEYS.has(f.key);
+
+/** ערך למיון: תאריך = מספר, השאר = טקסט (מטפל = שם העובד) */
+export function sortValue(l: Lead, f: Col, nameOf: (id?: string) => string | undefined): string | number {
+  const v = (l as unknown as Record<string, unknown>)[f.key];
+  if (f.kind === "member") return (nameOf(v as string) ?? "").toString();
+  if (isDateColumn(f)) {
+    const t = looseDate(v);
+    return Number.isNaN(t) ? NaN : t;
+  }
+  return String(v ?? "").trim();
+}
+
+const collator = new Intl.Collator("he", { numeric: true, sensitivity: "base" });
+/** מיון יציב. ריקים תמיד בסוף (בשני הכיוונים) */
+export function sortRows<T extends Lead>(rows: T[], sort: GridSort | null, fields: Col[], nameOf: (id?: string) => string | undefined): T[] {
+  if (!sort) return rows;
+  const f = fields.find((x) => x.key === sort.key);
+  if (!f) return rows;
+  const vals = new Map(rows.map((r) => [r, sortValue(r, f, nameOf)]));
+  const empty = (v: string | number) => v === "" || (typeof v === "number" && Number.isNaN(v));
+  return rows
+    .map((r, i) => ({ r, i, v: vals.get(r)! }))
+    .sort((a, b) => {
+      const ea = empty(a.v), eb = empty(b.v);
+      if (ea || eb) return ea === eb ? a.i - b.i : ea ? 1 : -1;
+      const c = typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v : collator.compare(String(a.v), String(b.v));
+      return c * sort.dir || a.i - b.i;
+    })
+    .map((x) => x.r);
+}
+
+/** סינון לפי טווח תאריכים בעמודה (כולל הקצוות). ליד בלי תאריך קריא יוצא */
+export function inDateRange(l: Lead, df: DateFilter | null): boolean {
+  if (!df) return true;
+  const t = looseDate((l as unknown as Record<string, unknown>)[df.key]);
+  if (Number.isNaN(t)) return false;
+  if (df.from && t < looseDate(df.from)) return false;
+  if (df.to && t > looseDate(df.to)) return false;
+  return true;
+}
+
+/* ───── חיפוש מהיר: טקסט אחד לכל ליד, מחושב פעם אחת לכל גרסה של הרשימה ───── */
+const norm = (s: string) => s.toLowerCase().replace(/[֑-ׇ]/g, "").replace(/[-\s]+/g, " ");
+const SEARCH_KEYS = ["name", "phone", "email", "event_type", "venue", "call_notes", "notes", "preferred_date", "regions", "liked_locations", "handling_status"] as const;
+export function searchIndex(leads: Lead[]): Map<string, string> {
+  return new Map(leads.map((l) => {
+    const r = l as unknown as Record<string, unknown>;
+    const phone = String(l.phone ?? "").replace(/\D/g, "");
+    return [l.id, norm(SEARCH_KEYS.map((k) => String(r[k] ?? "")).join(" ") + " " + phone)];
+  }));
+}
+/** כל המילים צריכות להופיע (בכל סדר). טלפון: גם בלי מקפים */
+export function matches(index: Map<string, string>, id: string, q: string): boolean {
+  const words = norm(q).trim().split(" ").filter(Boolean);
+  if (!words.length) return true;
+  const hay = index.get(id) ?? "";
+  return words.every((w) => hay.includes(w) || (/^\d+$/.test(w.replace(/\D/g, "")) && hay.includes(w.replace(/\D/g, ""))));
+}
+
+/** חלון גלילה: אילו שורות לצייר (עם עודף למעלה ולמטה) */
+export function windowRange(scrollTop: number, viewport: number, rowH: number, total: number, overscan = 10) {
+  const start = Math.max(0, Math.floor(scrollTop / rowH) - overscan);
+  const end = Math.min(total, Math.ceil((scrollTop + viewport) / rowH) + overscan);
+  return { start, end, top: start * rowH, bottom: Math.max(0, (total - end) * rowH) };
+}
