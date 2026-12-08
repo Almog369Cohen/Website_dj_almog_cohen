@@ -398,6 +398,24 @@ pre{max-width:100%;overflow-x:auto}
 .c-teal{--c:#0f8a8a;--cb:#e2f4f4}.c-pink{--c:#c2417f;--cb:#fbe8f1}.c-gray{--c:#5b6270;--cb:#eceef1}
 .ev[class*=" c-"]{background:var(--cb);color:var(--c)}
 .legend i[class^="c-"]{background:var(--c)}
+.cal-chip{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid transparent;border-radius:999px;padding:3px 8px;font:inherit;font-size:14px;color:var(--muted);cursor:pointer}
+.cal-chip:hover{border-color:var(--line)}
+.cal-chip.off{opacity:.45;text-decoration:line-through}
+.cal-chip.off i{background:transparent!important;border:2px solid var(--c)}
+.cal-moreday{background:none;border:0;padding:1px 4px;font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer;text-align:right;border-radius:6px}
+.cal-moreday:hover{background:#eef0f3;color:var(--text)}
+/* תצוגת רשימה (בסגנון "אירועים שדורשים טיפול") */
+.cal-agenda{padding:6px 18px 10px}
+.cal-prev{margin:8px 0 4px}
+.cal-aday h3{font-size:14px;font-weight:700;color:var(--muted);margin:16px 0 2px;position:sticky;top:0;background:#fff;padding:6px 0;z-index:1}
+.cal-aday.today h3{color:var(--text)}
+.cal-ag{cursor:pointer;padding:10px 4px;border-radius:8px}
+.cal-ag:hover{background:#fafbfc}
+.cal-ag .bar{background:var(--c)}
+.cal-ag b{overflow-wrap:anywhere}
+.cal-aglink{flex:none;font-size:13.5px;white-space:nowrap}
+.cal-end{text-align:center;padding:14px 0 6px;font-size:13px}
+@media (max-width:600px){.cal-agenda{padding:4px 10px 8px}.cal-ag{gap:10px}.cal-ag .tm{width:46px;font-size:14px}.cal-aglink{font-size:12.5px}}
 .cal-legend{flex-wrap:wrap;gap:10px 18px;margin:-6px 0 14px}
 .cal-top{flex-wrap:wrap}
 .cal-views{margin-inline-start:auto}
@@ -420,10 +438,18 @@ pre{max-width:100%;overflow-x:auto}
 .tg-col{position:relative;border-inline-start:1px solid var(--line2);min-width:0}
 .tg-slot{display:block;width:100%;background:none;border:0;border-top:1px solid var(--line2);cursor:pointer}
 .tg-slot:hover{background:#fafbfc}
-.tg-ev{position:absolute;border:0;border-inline-start:3px solid var(--c);background:var(--cb);color:var(--c);border-radius:8px;padding:3px 6px;font:inherit;font-size:12.5px;line-height:1.3;text-align:right;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:1px}
-.tg-ev b{font-weight:700;font-variant-numeric:tabular-nums}
-.tg-ev small{opacity:.8;font-size:12px}
-.tg.single .tg-ev{font-size:14px;padding:6px 10px}
+/* פריט בתצוגת שעות: שעה + כותרת באותה שורה; הכותרת ממשיכה לשורות הבאות לפי הגובה. צר = רק כותרת, עם "…" */
+.tg-ev{position:absolute;border:0;border-inline-start:3px solid var(--c);background:var(--cb);color:var(--c);border-radius:7px;padding:3px 6px;font:inherit;font-size:12.5px;line-height:1.3;text-align:right;overflow:hidden;cursor:pointer;display:block;white-space:normal;overflow-wrap:anywhere;container-type:inline-size;box-shadow:0 0 0 1px #fff}
+.tg-ev .tx{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.tg-ev .tm{font-weight:700;font-variant-numeric:tabular-nums;margin-inline-end:4px}
+.tg-ev .tt{font-weight:600;color:var(--text)}
+.tg-ev small{opacity:.8;font-size:12px;color:var(--muted)}
+.tg-ev.short{padding-block:2px}
+@container (max-width:84px){.tg-ev .tm{display:none}}
+.tg.single .tg-ev{font-size:14px;padding:5px 10px}
+.tg.single .tg-ev.short{padding-block:2px}
+.tg-more{position:absolute;height:22px;border:1px dashed var(--line);background:#fff;color:var(--text);border-radius:7px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;padding:0 6px}
+.tg-more:hover{background:#f4f5f7}
 .tg-now{position:absolute;inset-inline:0;height:2px;background:var(--red);pointer-events:none}
 .tg-now::before{content:"";position:absolute;inset-inline-start:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--red)}
 /* שבוע בטלפון: רשימה */

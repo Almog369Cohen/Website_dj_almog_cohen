@@ -1,6 +1,6 @@
 // יומן: קטגוריות צבע, תצוגות יום/שבוע/חודש, ופריסת פריטים חופפים
 import assert from "node:assert/strict";
-import { BUILTIN_CATS, MAX_CATS, agendaItems, isManualWedding, calendarCats, catOf, endOf, layoutDay, sanitizeCats, stepCursor, viewDays, weekStart } from "../src/lib/agenda";
+import { BUILTIN_CATS, MAX_CATS, MAX_LANES, agendaItems, isManualWedding, calendarCats, catOf, dayKeyOf, daysInRange, endOf, groupByDay, layoutDay, layoutLanes, sanitizeCats, stepCursor, viewDays, weekStart } from "../src/lib/agenda";
 import type { DB } from "../src/lib/types";
 
 let n = 0;
@@ -114,6 +114,83 @@ ok("גוגל: ✅/❌ = סטטוס לתצוגה (הכותרת בלי הסימן)
   assert.deepEqual([g2.title, g2.status, g2.locked], ["שיחה עם הצלם", "cancelled", undefined]);
   assert.deepEqual([a.find((x) => x.key === "cc1")!.title, a.find((x) => x.key === "cc1")!.status], ["פגישה ✅ באמצע", undefined]);
   assert.ok(isManualWedding({ source: "google", kind: "event", title: "אירוע א" }) && !isManualWedding({ source: "system", kind: "event", title: "אירוע א" }));
+});
+
+ok("מסלולים (כמו ב-Google): 8 פריטים בין 13:00 ל-18:00 = עד 3 זה לצד זה; פריט קצר לא מצר את כולם; כל אחד מתרחב למסלולים פנויים", () => {
+  const day = new Date(2026, 11, 8);
+  const T = (h: string) => at(`2026-12-08T${h}`);
+  const eight = [
+    { key: "a", start: T("13:00"), end: T("14:00") },
+    { key: "b", start: T("13:00"), end: T("13:30") },
+    { key: "c", start: T("13:30"), end: T("14:30") },
+    { key: "d", start: T("14:00"), end: T("15:00") },
+    { key: "e", start: T("15:00"), end: T("16:00") },
+    { key: "f", start: T("15:15"), end: T("16:15") },
+    { key: "g", start: T("16:30"), end: T("17:00") },
+    { key: "h", start: T("17:00"), end: T("18:00") },
+  ];
+  const { placed, more } = layoutLanes(eight, day);
+  assert.equal(placed.length, 8);
+  assert.equal(more.length, 0);
+  const g = Object.fromEntries(placed.map((x) => [x.it.key, x]));
+  // אין חפיפה בין פריטים באותו מסלול
+  for (const x of placed) for (const y of placed) if (x !== y && x.top < y.bottom && y.top < x.bottom) assert.ok(x.col + x.span <= y.col || y.col + y.span <= x.col, `${x.it.key}/${y.it.key} חופפים`);
+  assert.ok(placed.every((x) => x.cols <= MAX_LANES));
+  // פריטים לבד: כל הרוחב
+  assert.deepEqual([g.g.cols, g.g.span, g.h.cols, g.h.span], [1, 1, 1, 1]);
+  // 15:00 ו-15:15: חצי-חצי
+  assert.deepEqual([g.e.cols, g.f.cols, g.e.col !== g.f.col], [2, 2, true]);
+  assert.ok(placed.every((x) => x.col + x.span <= x.cols));
+  // התרחבות: פריט ארוך + שני קצרים פותחים 3 מסלולים; פריט מאוחר יותר במסלול 2 מתרחב על מסלול 3 שהתפנה
+  const x = layoutLanes(
+    [
+      { key: "long", start: T("10:00"), end: T("12:00") },
+      { key: "s1", start: T("10:00"), end: T("10:30") },
+      { key: "s2", start: T("10:00"), end: T("10:30") },
+      { key: "late", start: T("11:00"), end: T("12:00") },
+    ],
+    day,
+  ).placed;
+  const k = Object.fromEntries(x.map((p) => [p.it.key, p]));
+  assert.deepEqual([k.long.cols, k.late.col, k.late.span, k.s1.span], [3, 1, 2, 1]);
+});
+
+ok("מסלולים: יותר מ-3 חופפים = 2 מוצגים + '+N' במסלול השלישי עם הנסתרים; בשבוע (2 מסלולים) = 1 + '+N'", () => {
+  const day = new Date(2026, 11, 8);
+  const five = ["a", "b", "c", "d", "e"].map((k, i) => ({ key: k, start: at(`2026-12-08T10:0${i}`), end: at("2026-12-08T11:00") }));
+  const r = layoutLanes(five, day);
+  assert.equal(r.placed.length, 2);
+  assert.deepEqual(r.more.map((m) => [m.items.length, m.col, m.cols]), [[3, 2, 3]]);
+  assert.deepEqual([...r.placed.map((p) => p.it.key), ...r.more[0].items.map((i) => i.key)].sort(), ["a", "b", "c", "d", "e"], "אף פריט לא אבד");
+  const w = layoutLanes(five, day, 2);
+  assert.deepEqual([w.placed.length, w.more[0].items.length, w.more[0].col], [1, 4, 1]);
+  // רצפים נפרדים של נסתרים = "+N" נפרד לכל אחד
+  const two = [...five, ...five.map((x) => ({ key: x.key + "2", start: x.start.replace("T10", "T15"), end: x.end.replace("T11", "T16") }))];
+  assert.equal(layoutLanes(two, day).more.length, 2);
+  // 3 חופפים בדיוק: אין "+N"
+  assert.equal(layoutLanes(five.slice(0, 3), day).more.length, 0);
+});
+
+ok("קיבוץ לפי יום: מפתח מקומי, כל-היום קודם ואז לפי שעה; טווח = רק ימים שיש בהם משהו; 20,000 פריטים מהר", () => {
+  const its = [
+    { key: "1", title: "ב", start: at("2026-12-08T15:00"), allDay: false },
+    { key: "2", title: "א", start: at("2026-12-08T09:00"), allDay: false },
+    { key: "3", title: "יום שלם", start: at("2026-12-08T00:00"), allDay: true },
+    { key: "4", title: "מחר", start: at("2026-12-09T23:30"), allDay: false },
+    { key: "5", title: "בעוד שבוע", start: at("2026-12-15T10:00"), allDay: false },
+  ];
+  const idx = groupByDay(its);
+  assert.deepEqual(idx.get("2026-12-08")!.map((x) => x.key), ["3", "2", "1"]);
+  assert.deepEqual(idx.get("2026-12-09")!.map((x) => x.key), ["4"]);
+  assert.equal(dayKeyOf(at("2026-12-09T23:30")), "2026-12-09");
+  assert.deepEqual(daysInRange(idx, new Date(2026, 11, 8), 7), ["2026-12-08", "2026-12-09"]);
+  assert.deepEqual(daysInRange(idx, new Date(2026, 11, 8), 8), ["2026-12-08", "2026-12-09", "2026-12-15"]);
+  const big = Array.from({ length: 20000 }, (_, i) => ({ key: "k" + i, title: "x" + i, start: new Date(2026, 0, 1 + (i % 700), i % 24, 0).toISOString(), allDay: i % 50 === 0 }));
+  const t0 = Date.now();
+  const bi = groupByDay(big);
+  const t1 = Date.now() - t0;
+  assert.equal([...bi.values()].reduce((n, l) => n + l.length, 0), 20000);
+  assert.ok(t1 < 1500, `קיבוץ של 20,000 לקח ${t1}ms`);
 });
 
 console.log(`כל ${n} בדיקות היומן עברו`);

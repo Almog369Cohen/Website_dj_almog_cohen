@@ -80,7 +80,7 @@ export function sanitizeCats(raw: unknown): CalendarCat[] {
 export const catOf = (cats: CalendarCat[], id: string, kind: string = "meeting") => cats.find((c) => c.id === id) ?? cats.find((c) => c.id === kind) ?? cats[1];
 
 /* ───────── תצוגות ───────── */
-export type CalView = "day" | "week" | "month";
+export type CalView = "day" | "week" | "month" | "list";
 /** תחילת השבוע (יום ראשון) */
 export function weekStart(d: Date) {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -90,6 +90,7 @@ export function weekStart(d: Date) {
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 /** הימים שמוצגים בכל תצוגה */
 export function viewDays(view: CalView, cursor: Date): Date[] {
+  if (view === "list") return Array.from({ length: 30 }, (_, i) => addDays(cursor, i));
   if (view === "day") return [new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate())];
   if (view === "week") return Array.from({ length: 7 }, (_, i) => addDays(weekStart(cursor), i));
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
@@ -100,6 +101,7 @@ export function viewDays(view: CalView, cursor: Date): Date[] {
 /** קדימה/אחורה: יום, שבוע או חודש */
 export function stepCursor(view: CalView, cursor: Date, n: number) {
   if (view === "day") return addDays(cursor, n);
+  if (view === "list") return addDays(cursor, 30 * n);
   if (view === "week") return addDays(cursor, 7 * n);
   return new Date(cursor.getFullYear(), cursor.getMonth() + n, 1);
 }
@@ -139,6 +141,103 @@ export function layoutDay<T extends Pick<AgendaItem, "key" | "start" | "end">>(i
   }
   if (group.length) close();
   return rows;
+}
+
+/** בכמה "מסלולים" לכל היותר מוצגים פריטים חופפים זה לצד זה; מעבר לזה "+N" שנפתח לרשימה */
+export const MAX_LANES = 3;
+export interface Placed<T> { it: T; top: number; bottom: number; col: number; cols: number; span: number }
+export interface More<T> { top: number; bottom: number; col: number; cols: number; items: T[] }
+
+/**
+ * פריסת יום כמו ב-Google: קבוצה של פריטים חופפים מתחלקת למסלולים (עמודות). פריט מתרחב ימינה
+ * על פני מסלולים שאין בהם פריט חופף, כך שפריט קצר לא מצר את כולם.
+ * יותר מ-maxLanes מסלולים: maxLanes − 1 מסלולים מוצגים, והשאר נאספים ל-"+N" (לפי זמן) במסלול האחרון.
+ * top / bottom בדקות מתחילת היום.
+ */
+export function layoutLanes<T extends Pick<AgendaItem, "key" | "start" | "end">>(items: T[], day: Date, maxLanes = MAX_LANES): { placed: Placed<T>[]; more: More<T>[] } {
+  const d0 = +new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const rows = items
+    .map((it) => {
+      const top = Math.max(0, (+new Date(it.start) - d0) / 60000);
+      const bottom = Math.min(24 * 60, (+endOf(it) - d0) / 60000);
+      return { it, top, bottom: Math.max(bottom, top + 20), col: 0, cols: 1, span: 1 };
+    })
+    .sort((a, b) => a.top - b.top || b.bottom - a.bottom || String(a.it.key).localeCompare(String(b.it.key)));
+  const placed: Placed<T>[] = [];
+  const more: More<T>[] = [];
+  const overlap = (a: { top: number; bottom: number }, b: { top: number; bottom: number }) => a.top < b.bottom && b.top < a.bottom;
+  const flush = (group: typeof rows) => {
+    if (!group.length) return;
+    const cols = Math.max(...group.map((g) => g.col + 1));
+    const shown = cols > maxLanes ? maxLanes - 1 : cols;
+    const lanes = cols > maxLanes ? maxLanes : cols;
+    const hidden: typeof rows = [];
+    for (const g of group) {
+      if (g.col >= shown) {
+        hidden.push(g);
+        continue;
+      }
+      g.cols = lanes;
+      // מתרחב ימינה עד מסלול שיש בו פריט חופף (או עד ה-"+N")
+      let span = 1;
+      while (g.col + span < shown && !group.some((o) => o !== g && o.col === g.col + span && overlap(o, g))) span++;
+      g.span = span;
+      placed.push(g);
+    }
+    // הנסתרים: "+N" לכל רצף חופף שלהם
+    hidden.sort((a, b) => a.top - b.top);
+    let cur: More<T> | null = null;
+    for (const h of hidden) {
+      if (cur && h.top < cur.bottom) {
+        cur.items.push(h.it);
+        cur.bottom = Math.max(cur.bottom, h.bottom);
+      } else {
+        cur = { top: h.top, bottom: h.bottom, col: maxLanes - 1, cols: maxLanes, items: [h.it] };
+        more.push(cur);
+      }
+    }
+  };
+  let group: typeof rows = [];
+  let groupEnd = -1;
+  for (const r of rows) {
+    if (r.top >= groupEnd && group.length) {
+      flush(group);
+      group = [];
+    }
+    const used = new Set(group.filter((g) => g.bottom > r.top).map((g) => g.col));
+    while (used.has(r.col)) r.col++;
+    group.push(r);
+    groupEnd = Math.max(groupEnd, r.bottom);
+  }
+  flush(group);
+  return { placed, more };
+}
+
+/** מפתח יום מקומי (YYYY-MM-DD) */
+export const dayKeyOf = (v: string | Date) => {
+  const d = new Date(v);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/** פריטים לפי יום (מפתח מקומי), כל יום ממוין: כל-היום קודם, ואז לפי שעה. פעם אחת לכל הנתונים, לא בכל ציור */
+export function groupByDay<T extends Pick<AgendaItem, "start" | "allDay" | "title">>(items: T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const it of items) {
+    const k = dayKeyOf(it.start);
+    const list = out.get(k);
+    if (list) list.push(it);
+    else out.set(k, [it]);
+  }
+  for (const list of out.values()) list.sort((a, b) => Number(b.allDay) - Number(a.allDay) || +new Date(a.start) - +new Date(b.start) || a.title.localeCompare(b.title));
+  return out;
+}
+/** הימים (מפתחות) שיש בהם פריטים בטווח [from, from + days), ממוינים */
+export function daysInRange(index: Map<string, unknown[]>, from: Date, days: number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < days; i++) {
+    const k = dayKeyOf(addDays(from, i));
+    if (index.has(k)) out.push(k);
+  }
+  return out;
 }
 
 /** כל מה שמופיע ביומן: פריטים ידניים + אירועים של לקוחות סגורים + פולואפים של לידים פתוחים */
