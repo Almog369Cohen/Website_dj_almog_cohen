@@ -1,4 +1,5 @@
 "use client";
+import { Fold } from "@/components/Fold";
 import { DupPanel } from "@/components/Dupes";
 import { LiveCard, LivePeers } from "@/components/LiveCard";
 import { HandlingSelect, LeadSheetFields } from "@/components/LeadSheet";
@@ -219,17 +220,16 @@ function LeadView({ l }: { l: Lead }) {
           </div>
           {l.followup_note && l.next_followup && <div className="muted" style={{ fontSize: 13.5, marginTop: -4 }}>{l.followup_note}</div>}
 
-          <Contacts l={l} />
+          <Fold sub id="contacts" title="👥 אנשי קשר" summary={contactsSummary(l)}>
+            <Contacts l={l} />
+          </Fold>
           <ProductionFee l={l} />
 
           {can("prices") && (l.status === "won" || l.money_items || l.money_plan) && (
-            <>
-              <h2 style={{ marginTop: 20 }}>
-                💳 כספים
-                <Link className="r link" href={`/events/view?id=${l.id}#payments`}>
-                  פירוט ותשלומים ←
-                </Link>
-              </h2>
+            <Fold sub id="money" title="💳 כספים" summary={`סה״כ ${nis(money.total)} · נותר ${nis(money.remaining)}`}>
+              <Link className="link" href={`/events/view?id=${l.id}#payments`}>
+                פירוט ותשלומים ←
+              </Link>
               <div className="field">
                 <span>סה״כ ללקוח</span>
                 <b>{nis(money.total)}</b>
@@ -249,10 +249,10 @@ function LeadView({ l }: { l: Lead }) {
                   </div>
                 </>
               )}
-            </>
+            </Fold>
           )}
 
-          <h2 style={{ marginTop: 20 }}>היסטוריה</h2>
+          <Fold sub id="history" title="🕓 היסטוריה" summary={acts.length ? `${acts.length} · אחרון ${new Date(acts[0].at).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" })}` : "עוד אין"}>
           <form
             className="row"
             style={{ marginBottom: 6 }}
@@ -278,6 +278,7 @@ function LeadView({ l }: { l: Lead }) {
               </div>
             </div>
           ))}
+          </Fold>
           {!l.archived_at && <ArchiveActions l={l} />}
         </div>
 
@@ -324,22 +325,19 @@ function LeadView({ l }: { l: Lead }) {
         </div>
 
         {/* ---- תבניות ---- */}
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <h2>
-            תבניות הודעה
-            {can("templates") && (
-              <Link href="/messages" className="r link">
-                עריכה
-              </Link>
-            )}
-          </h2>
+        <Fold id="templates" title="תבניות הודעה" summary={`${templates.length} תבניות · לחיצה ממלאת את ההודעה`}>
+          {can("templates") && (
+            <Link href="/messages" className="link">
+              עריכת התבניות
+            </Link>
+          )}
           {templates.map((t) => (
             <button key={t.id} className={"tpl" + (tplId === t.id ? " on" : "")} onClick={() => pick(t.id)}>
               <b>{t.name}</b>
               <span>{t.description}</span>
             </button>
           ))}
-        </div>
+        </Fold>
       </div>
 
       {modal === "edit" && <LeadModal lead={l} onClose={() => setModal(null)} />}
@@ -350,6 +348,11 @@ function LeadView({ l }: { l: Lead }) {
     </LiveCard>
   );
 }
+
+const contactsSummary = (l: Lead) => {
+  const n = parseContacts(l.contacts).length;
+  return n ? `${n} נוספים` : "רק הטלפון הראשי";
+};
 
 /** אנשי קשר נוספים לאירוע (חתן, כלה, הורים…). הטלפון הראשי של הליד נשאר בשדה הטלפון. */
 function Contacts({ l }: { l: Lead }) {

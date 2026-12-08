@@ -1,4 +1,5 @@
 "use client";
+import { Fold } from "./Fold";
 import { CommitInput } from "./ui";
 import { useCardLabels } from "./cardTable";
 import { useState } from "react";
@@ -61,6 +62,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
         )}
       </div>
 
+      <Fold id="money-table" title="🧾 טבלת הכספים" summary={`${own.length} שורות · ${nis(m.total)}`} defaultOpen>
       <div className="card">
         <h2>
           🧾 טבלת הכספים
@@ -257,6 +259,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
         </button>
         {own.length === 0 && l.price ? <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>כרגע הסכום הוא מחיר הליד ({nis(l.price)}). אפשר לפרט אותו כאן לשורות.</div> : null}
       </div>
+      </Fold>
 
       {canMark && (
         <>
@@ -265,6 +268,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
           ⚠️ התוכנית לא תואמת לסכום שהזוג רואה (יש שורה מוסתרת). עד שתתאימו אותה, הזוג רואה רק את שמות התשלומים והתאריכים, עם "פרטי התשלום יעודכנו".
         </div>
       )}
+      <Fold id="money-plan" title="💳 תוכנית תשלומים ומה שולם" summary={m.plan.length ? `${m.plan.filter((p) => p.paid).length} מתוך ${m.plan.length} שולמו · נותר ${nis(m.remaining)}` : "עוד אין תוכנית"}>
       <div className="card">
         <h2>
           💳 תוכנית תשלומים ומה שולם
@@ -359,6 +363,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
           )}
         </div>
       </div>
+      </Fold>
 
         </>
       )}

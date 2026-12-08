@@ -116,6 +116,9 @@ export default function Team() {
                           live={`members:${m.id}:phone`}
                           className="titleinput"
                           dir="ltr"
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
                           style={{ textAlign: "right" }}
                           value={m.phone ?? ""}
                           placeholder="טלפון (מוצג ללקוחות שלו)"
@@ -286,7 +289,7 @@ function AddMember({ onClose, onCreate }: { onClose: () => void; onCreate: (m: M
           <input value={f.title ?? ""} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="מזכירה / תפעול / שירות לקוחות" />
         </Field>
         <Field label="טלפון (מוצג ללקוח בקישור לאירוע)">
-          <input dir="ltr" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="050-0000000" />
+          <input dir="ltr" type="tel" inputMode="tel" autoComplete="tel" value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="050-0000000" />
         </Field>
         <PinInput label="קוד אישי *" value={pin} onChange={setPin} />
         <Field label="הרשאה">

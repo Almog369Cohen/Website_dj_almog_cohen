@@ -19,6 +19,13 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
+    // מאז שדף הלקוח כבוי כברירת מחדל: מדליקים את חלק הספקים (ולו"ז) באירוע של הדמו
+    await p.evaluate(() => {
+      const K = 'rever-crm-demo-v13', db = JSON.parse(localStorage.getItem(K));
+      const pl = db.event_plans.find((x) => x.id === 'l3');
+      pl.portal_sections = JSON.stringify({ ...JSON.parse(pl.portal_sections || '{}'), suppliers: true, timeline: true });
+      localStorage.setItem(K, JSON.stringify(db));
+    });
     const staff = p; // הכניסה של העובד בדמו נשמרת בלשונית (sessionStorage)
     const couple = await ctx.newPage(); couple.on('pageerror', (e) => errs.push(e.message));
     let logged = false;
