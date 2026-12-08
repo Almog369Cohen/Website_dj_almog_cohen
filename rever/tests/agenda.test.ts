@@ -1,6 +1,6 @@
 // יומן: קטגוריות צבע, תצוגות יום/שבוע/חודש, ופריסת פריטים חופפים
 import assert from "node:assert/strict";
-import { BUILTIN_CATS, MAX_CATS, MAX_LANES, planCatDelete, agendaItems, isManualWedding, calendarCats, catOf, dayKeyOf, daysInRange, endOf, groupByDay, layoutDay, layoutLanes, sanitizeCats, stepCursor, viewDays, weekStart } from "../src/lib/agenda";
+import { BUILTIN_CATS, MAX_CATS, MAX_LANES, planCatDelete, isTaskItem, agendaItems, isManualWedding, calendarCats, catOf, dayKeyOf, daysInRange, endOf, groupByDay, layoutDay, layoutLanes, sanitizeCats, stepCursor, viewDays, weekStart } from "../src/lib/agenda";
 import type { DB } from "../src/lib/types";
 
 let n = 0;
@@ -214,6 +214,26 @@ ok("קטגוריות: 'משימות' ו'אירוע' קבועות (נשארות �
   // יעד שכבר מחובר ליומן אחר לא מקבל חיבור שני
   const two = sanitizeCats([{ id: "a1", label: "א", color: "red", gcal_calendar_id: "c1" }, { id: "a2", label: "ב", color: "red", gcal_calendar_id: "c2" }]);
   assert.equal(planCatDelete(two, "a1", "a2", "move").list.find((c) => c.id === "a2")!.gcal_calendar_id, "c2");
+});
+
+ok("'✓ הושלם' ביומן: משימות ופריטי משימה / תזכורת ניתנים לסימון, פגישות לא; מה שהושלם מחוק או מוסתר לפי 'להציג מה שהושלם'", () => {
+  const d = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  const db = {
+    leads: [], members: [], settings: [],
+    tasks: [{ id: "t1", title: "לשלוח חוזה", status: "open", due: d }, { id: "t2", title: "בוצעה", status: "done", due: d }],
+    calendar_items: [
+      { id: "c1", kind: "meeting", title: "פגישה", start: at(d + "T10:00"), cat: "new_client" },
+      { id: "c2", kind: "meeting", title: "משימה מגוגל", start: at(d + "T11:00"), cat: "tasks", source: "google", done_at: "2026-12-08T10:00:00Z" },
+      { id: "c3", kind: "followup", title: "תזכורת", start: at(d + "T12:00") },
+    ],
+  } as unknown as DB;
+  const a = agendaItems(db);
+  const by = (k: string) => a.find((x) => x.key === k)!;
+  assert.deepEqual([by("tt1").checkable, by("tt2").checkable, by("cc1").checkable, by("cc2").checkable, by("cc3").checkable], [true, true, undefined, true, true]);
+  assert.deepEqual([by("tt1").status, by("tt2").status, by("cc2").status], [undefined, "done", "done"]);
+  const hidden = agendaItems(db, { showDone: false }).map((x) => x.key);
+  assert.deepEqual(hidden.sort(), ["cc1", "cc3", "tt1"]);
+  assert.ok(isTaskItem({ cat: "tasks" }) && isTaskItem({ kind: "followup" }) && !isTaskItem({ cat: "new_client", kind: "meeting" }));
 });
 
 console.log(`כל ${n} בדיקות היומן עברו`);

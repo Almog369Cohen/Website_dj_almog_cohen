@@ -731,6 +731,24 @@ a.sup-row{text-decoration:none}
 
 /* יומן: ✅ / ❌ בסוף הכותרת בגוגל */
 .ev.st-done,.tg-ev.st-done{opacity:.72}
+.ev.st-done,.tg-ev.st-done .tt,.cal-ag.st-done b{text-decoration:line-through}
+.cal-ag.st-done{opacity:.6}
+/* "✓ הושלם" מהיומן */
+.cal-chk{width:20px;height:20px;flex:none;accent-color:var(--green);cursor:pointer;margin:0}
+.cal-chk-space{width:20px;flex:none}
+.tg-chk{position:absolute;width:15px;height:15px;border:1.5px solid var(--c,#8a909c);border-radius:4px;background:#fff;color:var(--green);font-size:11px;line-height:12px;padding:0;cursor:pointer;z-index:2;font-weight:800}
+.tg-chk.on{background:var(--greenbg);border-color:var(--green)}
+.tg-chk.inline{position:static;flex:none;margin-top:3px}
+.tg-allrow{display:flex;gap:4px;align-items:flex-start;min-width:0}
+.tg-allrow .ev{flex:1;min-width:0}
+.cal-done-toggle{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer}
+/* חלון משימה */
+.tsheet-title{font-size:18px;margin:4px 0 8px;overflow-wrap:anywhere}
+.tsheet.done .tsheet-title{text-decoration:line-through;opacity:.7}
+.tsheet-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--muted);align-items:center}
+.tsheet-note{font-size:13px;margin:10px 0 0}
+.tsheet-actions{margin-top:16px;gap:8px;flex-wrap:wrap;align-items:center}
+.btn.big{padding:10px 22px;font-size:15.5px}
 .ev.st-cancelled,.tg-ev.st-cancelled{opacity:.55;text-decoration:line-through}
 /* "⚠️ אולי כפול" */
 .dup-tag{background:rgba(245,158,11,.16);color:#b45309;font-size:12px;font-weight:600;vertical-align:middle}

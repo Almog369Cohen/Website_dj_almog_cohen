@@ -115,8 +115,10 @@ const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sli
   await ok("ו. משימה עם תאריך יעד: ביומן במערכת (קטגוריה 'משימות') ובגוגל ביומן הראשי (אין יומן משימות); שבוצעה = יורדת משניהם", async () => {
     assert.ok((await post({ action: "upsert", token: gal, table: "tasks", row: { id: "tk1", title: "להזמין במה", due: day(5), status: "open", created_by: "x" } })).ok);
     assert.ok((await post({ action: "upsert", token: gal, table: "tasks", row: { id: "tk2", title: "בלי תאריך", status: "open" } })).ok);
-    const ag = agendaItems({ calendar_items: [], leads: [], members: [], tasks: [{ id: "tk1", title: "להזמין במה", due: day(5), status: "open" }, { id: "tk3", title: "בוצעה", due: day(5), status: "done" }, { id: "tk2", title: "בלי", status: "open" }] } as unknown as DB);
-    assert.deepEqual(ag.map((a) => [a.key, a.cat, a.allDay, a.title]), [["ttk1", "tasks", true, "משימה: להזמין במה"]]);
+    const tdb = { calendar_items: [], leads: [], members: [], tasks: [{ id: "tk1", title: "להזמין במה", due: day(5), status: "open" }, { id: "tk3", title: "בוצעה", due: day(5), status: "done" }, { id: "tk2", title: "בלי", status: "open" }] } as unknown as DB;
+    // במערכת: מה שבוצע מוצג מחוק (או מוסתר כש"להציג מה שהושלם" כבוי); בלי תאריך יעד = לא ביומן. בגוגל: רק הפתוחה (למטה)
+    assert.deepEqual(agendaItems(tdb).map((a) => [a.key, a.cat, a.allDay, a.title, a.status ?? ""]), [["ttk1", "tasks", true, "משימה: להזמין במה", ""], ["ttk3", "tasks", true, "משימה: בוצעה", "done"]]);
+    assert.deepEqual(agendaItems(tdb, { showDone: false }).map((a) => a.key), ["ttk1"]);
     await sync();
     const ev = G.events(PROD).find((e) => e.summary === "משימה: להזמין במה");
     assert.ok(ev && (ev.start as R).date === day(5), JSON.stringify(ev));

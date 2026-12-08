@@ -27,7 +27,7 @@ var PIN_ITER = 120000; // PBKDF2-SHA256
 var TABLES = {
   leads: ["לידים", [["id", "מזהה"], ["name", "שם"], ["phone", "טלפון"], ["email", "אימייל"], ["event_type", "סוג אירוע"], ["event_date", "תאריך אירוע"], ["guests", "מוזמנים"], ["venue", "מקום"], ["source", "מקור"], ["status", "סטטוס"], ["price", "מחיר"], ["next_followup", "פולואפ הבא"], ["followup_note", "מה לעשות בפולואפ"], ["pending_message", "הודעה מתוזמנת"], ["last_contact", "קשר אחרון"], ["notes", "הערות"], ["assigned_to", "מטפל"], ["lost_reason", "סיבה שלא נסגר"], ["contacts", "אנשי קשר נוספים"], ["money_items", "סכומים ללקוח"], ["money_plan", "תוכנית תשלומים"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["archived_at", "בארכיון"], ["inquiry_at", "תאריך פניה"], ["handling_status", "סטאטוס טיפול"], ["call_notes", "הערות שיחה"], ["event_file_url", "לינק לתיק אירוע"], ["preferred_date", "תאריך מועדף"], ["guests_text", "כמות מוזמנים"], ["regions", "איזורים מועדפים לאולם"], ["location_types", "סוג לוקיישן מועדף"], ["guest_list_status", "עשו רשימת מוזמנים?"], ["liked_locations", "לוקיישנים ספציפיים שראיתי ואהבתי"], ["attractions", "אטרקציות שאני רוצה"], ["venue_closed", "סגרתם אולם"], ["venue_min", "מינימום אולם"], ["fb_status", "סטאטוס פייסבוק"], ["questionnaire_status", "שאלון"], ["khalif_notes", "הערות כליף"], ["rever_pct", "אחוז רבר"], ["fee_type", "שכר הפקה: סוג"], ["fee_value", "שכר הפקה: ערך"], ["fee_vat", "שכר הפקה: מעמ"], ["exp_fee_type", "שכר הפקה צפוי: סוג"], ["exp_fee_value", "שכר הפקה צפוי: ערך"], ["exp_fee_vat", "שכר הפקה צפוי: מעמ"], ["dup_suspect", "אולי כפול"], ["dup_ok", "סומנו כחתונות שונות"], ["deleted_at", "נמחק (סל מחזור)"], ["deleted_by", "נמחק על ידי"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"], ["fee_show_client", "שכר הפקה: להציג ללקוח"]]],
   activities: ["היסטוריה", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["text", "תיאור"], ["at", "מתי"], ["by", "מי"]]],
-  calendar_items: ["יומן", [["id", "מזהה"], ["kind", "סוג"], ["title", "כותרת"], ["start", "מתי"], ["location", "מקום"], ["lead_id", "ליד"], ["ends_at", "עד"], ["cat", "קטגוריה"], ["gcal_id", "מזהה ביומן גוגל"], ["row_rev", "גרסת שורה"], ["source", "מקור"], ["all_day", "כל היום"], ["updated_at", "עודכן"]]],
+  calendar_items: ["יומן", [["id", "מזהה"], ["kind", "סוג"], ["title", "כותרת"], ["start", "מתי"], ["location", "מקום"], ["lead_id", "ליד"], ["ends_at", "עד"], ["cat", "קטגוריה"], ["gcal_id", "מזהה ביומן גוגל"], ["row_rev", "גרסת שורה"], ["source", "מקור"], ["all_day", "כל היום"], ["updated_at", "עודכן"], ["done_at", "הושלם"]]],
   templates: ["תבניות", [["id", "מזהה"], ["name", "שם"], ["description", "מתי משתמשים"], ["body", "הודעה"], ["sort", "סדר"]]],
   payments: ["תשלומים", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["amount", "סכום"], ["date", "תאריך"], ["method", "אמצעי"], ["note", "הערה"], ["row_rev", "גרסת שורה"]]],
   expenses: ["הוצאות", [["id", "מזהה"], ["date", "תאריך"], ["amount", "סכום"], ["category", "קטגוריה"], ["supplier", "ספק"], ["note", "הערה"], ["lead_id", "אירוע"]]],
@@ -174,6 +174,7 @@ function handle_(req) {
   if (a === "portal_preview") { var pv = portalPreview_(req.portal_token); if (!can_(me, "prices")) { delete pv.view.payments; pv.view.sections.payments = false; } return pv; } // תצוגה מקדימה: רק עובד מחובר
   if (a === "guests_save") return staffGuestsSave_(me, req);
   if (a === "tasks_save") return withLock_(function () { if (leadGone_(req.id)) throw err_("הליד נמחק", "gone"); return saveTasks_(findRow_("event_plans", req.id) || { id: req.id }, req, false); });
+  if (a === "cal_done") return withLock_(function () { return calDone_(me, String(req.id || ""), req.done === true); });
   if (a === "cal_recat") return withLock_(function () { return calRecat_(me, String(req.from || ""), String(req.to || "")); });
   if (a === "lead_dup_dismiss") return withLock_(function () { return dupDismiss_(me, String(req.a || ""), String(req.b || "")); });
   if (a === "lead_merge") return withLock_(function () { return mergeLeads_(me, String(req.keep || ""), String(req.other || ""), req.role); });
@@ -620,6 +621,7 @@ function upsert_(me, table, input, base) {
     // סנכרון עם Google (rever-gcal): המקור ומזהה האירוע בגוגל נקבעים בשרת בלבד; זמן העריכה = להתנגשות (המאוחר גובר)
     row.source = prev && prev.source ? prev.source : "system";
     row.gcal_id = prev ? prev.gcal_id || "" : "";
+    row.done_at = prev ? prev.done_at || "" : ""; // "הושלם": רק דרך cal_done
     row.updated_at = new Date().toISOString();
   }
   if (table === "tasks") {
@@ -828,6 +830,18 @@ function mergeLeadRows_(keep, other, role, newId) {
   if (ok.indexOf("=" + other.id) < 0) ok.push("=" + other.id); // "=" = אוחד לכאן (ייבוא חוזר ממלא את הכרטיס הזה, לא יוצר את השני מחדש)
   out.dup_ok = ok.length ? JSON.stringify(ok) : "";
   return out;
+}
+/**
+ * "✓ הושלם" לפריט ביומן (כל עובד): נשמר רק במערכת, גם לפריט שהגיע מגוגל בקריאה בלבד (לא נכתב לגוגל, לא נדרס בסנכרון).
+ * לא עובר דרך upsert_: שם פריט ⓖ נעול לעריכה
+ */
+function calDone_(me, id, done) {
+  var r = findRow_("calendar_items", id);
+  if (!r) throw err_("הפריט לא נמצא");
+  if (leadGone_(r.lead_id)) throw err_("הליד נמחק", "gone");
+  var at = done ? new Date().toISOString() : "";
+  writeRow_("calendar_items", { id: id, done_at: at, row_rev: (Number(r.row_rev) || 0) + 1 });
+  return { ok: true, done_at: at || null };
 }
 /** מחיקת קטגוריה ביומן: כל הפריטים שלה עוברים לקטגוריה אחרת (גם פריטים מגוגל: הקטגוריה היא שלנו, לא של גוגל). מנהל בלבד */
 function calRecat_(me, from, to) {

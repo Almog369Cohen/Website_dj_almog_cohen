@@ -34,6 +34,8 @@ export interface Repo {
   leadDup?(op: "merge" | "dismiss", input: { keep: string; other: string; role?: string }, me: { id: string; name: string }): Promise<void>;
   /** כל פריטי היומן בקטגוריה from עוברים ל-to (מחיקת קטגוריה). בשרת: מנהל בלבד, גם פריטים מגוגל */
   recatCal?(from: string, to: string): Promise<{ moved: number }>;
+  /** "✓ הושלם" לפריט ביומן (נשמר רק במערכת) */
+  calDone?(id: string, done: boolean): Promise<void>;
   /** סל מחזור (מנהלים, רק בשרת): לידים שנמחקו / אוחדו, 30 יום */
   recycle?: {
     list(): Promise<{ items: RecycleItem[]; days: number }>;
@@ -154,6 +156,12 @@ class LocalRepo implements Repo {
     db.guests = all.filter((g) => !r.deletes.includes(g.id));
     this.write(db);
     return { ok: true };
+  }
+  async calDone(id: string, done: boolean) {
+    const db = this.read();
+    const c = db.calendar_items.find((x) => x.id === id);
+    if (c) c.done_at = done ? new Date().toISOString() : undefined;
+    this.write(db);
   }
   async recatCal(from: string, to: string) {
     const db = this.read();
@@ -456,6 +464,9 @@ class SheetsRepo implements Repo {
     restore: async (id: string) => void (await sheetsCall("lead_restore", { id })),
     purge: async (id: string) => void (await sheetsCall("lead_purge", { id })),
   };
+  async calDone(id: string, done: boolean) {
+    await sheetsCall("cal_done", { id, done });
+  }
   async recatCal(from: string, to: string) {
     return sheetsCall<{ moved: number }>("cal_recat", { from, to });
   }

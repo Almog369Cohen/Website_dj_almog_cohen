@@ -120,6 +120,8 @@ export interface Activity {
 export type CalendarKind = "event" | "meeting" | "followup";
 export interface CalendarItem {
   id: string;
+  /** "✓ הושלם" (רק במערכת, גם לפריט מגוגל). נקבע בשרת דרך cal_done */
+  done_at?: string;
   kind: CalendarKind;
   title: string;
   start: string; // ISO datetime

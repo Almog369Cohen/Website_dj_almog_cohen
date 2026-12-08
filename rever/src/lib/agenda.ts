@@ -18,8 +18,10 @@ export interface AgendaItem {
   status?: "done" | "cancelled";
   /** יום חתונה שנרשם ידנית ביומן Google ("אירוע …"): לא נערך במערכת */
   locked?: boolean;
-  /** משימת צוות עם תאריך יעד (לחיצה: לרשימת המשימות) */
+  /** משימת צוות עם תאריך יעד */
   task_id?: string;
+  /** אפשר לסמן "✓ הושלם" מהיומן: משימת צוות, או פריט בקטגוריית משימות / תזכורת (גם מגוגל: נשמר רק במערכת) */
+  checkable?: boolean;
 }
 
 
@@ -259,7 +261,11 @@ export function daysInRange(index: Map<string, unknown[]>, from: Date, days: num
 }
 
 /** כל מה שמופיע ביומן: פריטים ידניים + אירועים של לקוחות סגורים + פולואפים של לידים פתוחים */
-export function agendaItems(db: DB): AgendaItem[] {
+/** פריט ביומן שהוא משימה (נסגר ב"✓ הושלם"): קטגוריית משימות או תזכורת. פגישה / אירוע = לא */
+export const isTaskItem = (c: { cat?: string; kind?: string }) => c.cat === TASKS_CAT || c.kind === "followup";
+
+export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaItem[] {
+  const showDone = opts.showDone !== false; // ברירת מחדל: מה שהושלם מוצג מחוק
   const out: AgendaItem[] = [];
   // יום שלם מגוגל נשמר כחצות בשעון ישראל: משווים לפי היום בישראל (לא לפי אזור הזמן של הדפדפן)
   const localDay = (v: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(v));
@@ -276,12 +282,15 @@ export function agendaItems(db: DB): AgendaItem[] {
     const l = db.leads.find((x) => x.id === (c.lead_id || linked));
     const ts = titleStatus(c.title);
     const locked = isManualWedding(c);
+    const done = !!c.done_at || ts.status === "done";
+    if (done && !showDone) continue;
     out.push({
       key: "c" + c.id,
       kind: c.kind,
       title: ts.title,
-      ...(ts.status ? { status: ts.status } : {}),
+      ...(c.done_at ? { status: "done" as const } : ts.status ? { status: ts.status } : {}),
       ...(locked ? { locked: true } : {}),
+      ...(!linked && isTaskItem({ cat: c.cat || c.kind, kind: c.kind }) ? { checkable: true } : {}),
       sub: [c.kind === "meeting" ? "פגישה" : c.kind === "event" ? "אירוע" : "תזכורת", c.location, l?.event_type].filter(Boolean).join(" · "),
       start: c.start,
       end: c.ends_at,
@@ -325,7 +334,9 @@ export function agendaItems(db: DB): AgendaItem[] {
     }
   }
   for (const t of db.tasks ?? []) {
-    if (!taskOnCalendar(t)) continue;
+    // משימה שבוצעה: מחוקה ביומן (או מוסתרת, לפי "להציג מה שהושלם"); בגוגל היא יורדת (taskOnCalendar)
+    const done = t.status === "done";
+    if (done ? !showDone || !taskOnCalendar({ ...t, status: "open" }) : !taskOnCalendar(t)) continue;
     const who = db.members.find((m) => m.id === t.assignee)?.name;
     out.push({
       key: "t" + t.id,
@@ -337,6 +348,8 @@ export function agendaItems(db: DB): AgendaItem[] {
       cat: TASKS_CAT,
       lead_id: t.lead_id || undefined,
       task_id: t.id,
+      checkable: true,
+      ...(done ? { status: "done" as const } : {}),
       src: "system",
     });
   }
