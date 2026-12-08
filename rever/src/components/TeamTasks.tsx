@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { Modal } from "./ui";
+import { Modal, FieldLabel } from "./ui";
 import { scopeTasks, sortTasks, taskLate } from "@/lib/teamTasks";
 import { shortDate, todayYmd, uid } from "@/lib/format";
 import type { TeamTask } from "@/lib/types";
@@ -118,11 +118,11 @@ function TaskModal({ t, withLead, onClose }: { t: TeamTask; withLead: boolean; o
       >
         <div className="form">
           <div className="f full">
-            <label>משימה</label>
+            <FieldLabel>משימה</FieldLabel>
             <input required maxLength={200} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
           </div>
           <div className="f">
-            <label>אחראי</label>
+            <FieldLabel>אחראי</FieldLabel>
             <select value={f.assignee ?? ""} onChange={(e) => setF({ ...f, assignee: e.target.value || undefined })}>
               <option value="">ללא</option>
               {db.members.filter((m) => m.active || m.id === f.assignee).map((m) => (
@@ -133,12 +133,12 @@ function TaskModal({ t, withLead, onClose }: { t: TeamTask; withLead: boolean; o
             </select>
           </div>
           <div className="f">
-            <label>עד מתי</label>
+            <FieldLabel>עד מתי</FieldLabel>
             <input type="date" value={f.due ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
           </div>
           {withLead && (
             <div className="f full">
-              <label>ליד / אירוע (לא חובה)</label>
+              <FieldLabel>ליד / אירוע (לא חובה)</FieldLabel>
               <select value={f.lead_id ?? ""} onChange={(e) => setF({ ...f, lead_id: e.target.value || undefined })}>
                 <option value="">—</option>
                 {db.leads.map((l) => (
@@ -150,7 +150,7 @@ function TaskModal({ t, withLead, onClose }: { t: TeamTask; withLead: boolean; o
             </div>
           )}
           <div className="f full">
-            <label>הערות</label>
+            <FieldLabel>הערות</FieldLabel>
             <textarea rows={3} maxLength={1000} value={f.notes ?? ""} onChange={(e) => setF({ ...f, notes: e.target.value })} />
           </div>
           <label className="f full row" style={{ gap: 8 }}>

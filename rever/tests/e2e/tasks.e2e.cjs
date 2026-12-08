@@ -109,7 +109,7 @@ async function drag(p, cardSel, colSel, touch) {
     await p.getByRole('button', { name: /👰 זוג/ }).click();
     // באיחור באדום
     const lateColor = await p.locator('.tb-sec.overdue .tb-row', { hasText: 'ליין אפ ספקים' }).locator('.tb-title').evaluate((e) => getComputedStyle(e).color);
-    check(lateColor === 'rgb(214, 69, 69)', `${tag} באיחור באדום (${lateColor})`);
+    check(lateColor === 'rgb(192, 54, 54)' /* --red אחרי תיקון הניגודיות (WCAG AA) */, `${tag} באיחור באדום (${lateColor})`);
 
     // ── הוספה מהירה: משימה כללית ──
     const title = 'להזמין קפה למשרד ' + dev;

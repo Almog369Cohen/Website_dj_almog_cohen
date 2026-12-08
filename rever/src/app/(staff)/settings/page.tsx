@@ -5,7 +5,7 @@ import { SUPPLIER_LAYOUTS, resolveLayout } from "@/lib/supplierView";
 import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Settings } from "@/lib/types";
-import { Field } from "@/components/ui";
+import { Field, FieldLabel } from "@/components/ui";
 import { onServer, sheetsUrl, supabase } from "@/lib/repo";
 import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
@@ -168,7 +168,7 @@ export default function SettingsPage() {
               ב-Make: תרחיש שמקבל ליד מ-Meta Lead Ads / ManyChat / טופס באתר, ושולח בקשת POST לכתובת הזו. הליד נכנס למערכת עם פולואפ להיום.
             </p>
             <div className="f" style={{ marginTop: 10 }}>
-              <label>כתובת</label>
+              <FieldLabel>כתובת</FieldLabel>
               <input readOnly dir="ltr" value={`${origin}/api/leads`} onFocus={(e) => e.target.select()} />
             </div>
             <pre dir="ltr" style={{ background: "#f5f6f8", borderRadius: 10, padding: 12, fontSize: 12.5, marginTop: 10, overflowX: "auto" }}>

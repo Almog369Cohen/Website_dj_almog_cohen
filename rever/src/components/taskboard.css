@@ -44,7 +44,7 @@
 .tb-due.late{color:var(--red);background:var(--redbg)}
 .tb-st{font-size:12px;font-weight:600;border-radius:20px;padding:2px 8px}
 .tb-st.doing{background:var(--bluebg);color:var(--blue)}
-.tb-st.waiting{background:var(--orangebg);color:var(--orange)}
+.tb-st.waiting{background:var(--orangebg);color:var(--orangetx)}
 .tb-more{display:block;margin-top:8px;font-size:13.5px}
 .tb-empty{padding:12px 2px;font-size:14px}
 .tb-note{font-size:12.5px;margin-top:8px}
@@ -55,7 +55,7 @@
 .tb-col{background:#eef0f3;border-radius:14px;padding:10px;min-height:160px;display:flex;flex-direction:column;gap:8px;scroll-snap-align:start;border:2px dashed transparent;transition:border-color .12s,background .12s}
 .tb-col.over{border-color:var(--blue);background:var(--bluebg)}
 .tb-col h3{padding:2px 4px}
-.tb-col.c-doing h3{color:var(--blue)}.tb-col.c-waiting h3{color:var(--orange)}.tb-col.c-done h3{color:var(--green)}
+.tb-col.c-doing h3{color:var(--blue)}.tb-col.c-waiting h3{color:var(--orangetx)}.tb-col.c-done h3{color:var(--green)}
 .tb-drop-hint{color:var(--dim);font-size:13px;text-align:center;padding:14px 0}
 .tb-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;user-select:none;box-shadow:0 1px 2px rgba(20,23,31,.04)}
 .tb-card.late{border-color:#f5caca}
