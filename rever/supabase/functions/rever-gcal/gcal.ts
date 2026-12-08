@@ -1135,7 +1135,17 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
             }
             const leads = (await all("leads", "id,name,phone,email,event_date,dup_suspect,dup_ok,row_rev,deleted_at")).filter((l) => !l.deleted_at) as unknown as Parameters<typeof recheckDups>[0];
             const r = recheckDups(leads);
-            if (body.confirm !== true) return json({ ok: true, dry: true, ...r.stats }); // ספירות בלבד, בלי שמות ובלי מזהים
+            if (body.confirm !== true) {
+              // ספירות בלבד, בלי שמות ובלי מזהים; + האם יש מה לבטל (מתי, מי, כמה לידים)
+              let undo: { at: string; by: string; n: number } | null = null;
+              try {
+                const u = JSON.parse(a.cfg.dup_recheck_undo || "null");
+                if (u?.items?.length) undo = { at: String(u.at ?? ""), by: String(u.by ?? ""), n: u.items.length };
+              } catch {
+                undo = null;
+              }
+              return json({ ok: true, dry: true, ...r.stats, undo });
+            }
             const rev = new Map((leads as unknown as Row[]).map((l) => [String(l.id), Number(l.row_rev) || 0]));
             const changes: Row[] = [];
             for (const c of r.changes) {

@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
 import { calendarCats } from "@/lib/agenda";
 import { EventFilesImport, type EventsImportStatus } from "./EventFilesImport";
+import { DupRecheck } from "./DupRecheck";
 
 /** הכתובת של rever-gcal: לצד rever-api באותו פרויקט */
 const gcalUrl = () => sheetsUrl()?.replace(/\/rever-api\/?$/, "/rever-gcal") ?? null;
@@ -119,6 +120,7 @@ export function GcalSettings() {
           {st.connected && <GcalSafety st={st} busy={busy} run={run} />}
           {st.connected && st.intake && <SheetIntake s={st.intake} busy={busy} run={run} />}
           {st.connected && st.events_import && <EventFilesImport s={st.events_import} busy={busy} run={run} />}
+          <DupRecheck busy={busy} run={run} />
           <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
             {!st.connected ? (
               <button

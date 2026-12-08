@@ -81,6 +81,7 @@ const D = "2027-06-10";
     const acts = (await q("select count(*)::int c from activities"))[0].c;
     const r = await gpost({ action: "dup_recheck", token: gal });
     assert.equal(r.dry, true);
+    assert.equal(r.undo, null);
     assert.deepEqual([r.flagged_leads, r.removed, r.kept, r.leads_changed, r.fresh], [8, 5, 4, 4, 1], JSON.stringify(r));
     assert.ok(!/נועה|שירה|N1|K2/.test(JSON.stringify(r)), "בלי שמות ומזהים");
     assert.equal(await snap(), before);
@@ -103,6 +104,8 @@ const D = "2027-06-10";
     // הרצה חוזרת: אין מה לשנות
     const again = await gpost({ action: "dup_recheck", token: gal });
     assert.deepEqual([again.removed, again.leads_changed], [0, 0]);
+    assert.equal(again.undo.n, 4, "הבדיקה מראה שיש מה לבטל");
+    assert.equal(again.undo.by, "גל");
   });
 
   await ok("ביטול: מחזיר את הסימונים הקודמים בדיוק, עם היסטוריה; ביטול שני = 'אין מה לבטל'", async () => {
