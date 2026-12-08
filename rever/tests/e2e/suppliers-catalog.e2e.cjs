@@ -53,45 +53,66 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
     check(await noHScroll(p), `${tag} בלי גלילה לרוחב (קטלוג)`);
     await shot(p, `catalog-${dev}`);
 
-    // צ'יפ סוג: הספירה בצ'יפ = מה שמוצג, וכל הכרטיסים מהסוג הזה
-    const chip = p.locator('.sf-chips .fl[data-type=photo]');
+    // "נקה הכל": בשורה (מחשב), ובטלפון בתחתית הסינון המתקדם (FilterBar)
+    const clearAll = async () => {
+      if (!mobile) await p.locator('.fb-clear').click();
+      else { await p.locator('.fb-adv').click(); await p.locator('.fb-foot .btn', { hasText: 'נקה הכל' }).click(); await p.locator('.fb-foot .btn.pri').click(); }
+      await p.waitForTimeout(150);
+    };
+
+    // צ'יפ סוג (FilterBar): הספירה בצ'יפ = מה שמוצג, וכל הכרטיסים מהסוג הזה
+    const chip = p.locator('.fb-chips .fl', { hasText: 'צילום' });
     const chipN = Number((await chip.locator('i').innerText()).replace(/[^\d]/g, ''));
     await chip.click(); await p.waitForTimeout(150);
     const shown = await count();
     const labels = await p.locator('.sc .sc-id small').allInnerTexts();
     check(shown === chipN && labels.length === shown && labels.every((t) => t.startsWith('צילום')), `${tag} סינון לפי סוג: צילום (${chipN}) = ${shown} כרטיסים, כולם צילום`);
     check(await p.locator('.fold[data-fold="type-photo"]').count() === 1, `${tag} קיבוץ לפי סוג: כותרת "צילום" מתקפלת`);
-    await p.locator('.sf-chips .fl', { hasText: 'הכל' }).click();
+    check((await p.locator('.fb-adv i').innerText()) === '1' && (await p.locator('.fb-tag').innerText()).includes('צילום'), `${tag} מונה סינונים פעילים (1) ותגית "סוג: צילום"`);
+    // שני סוגים = או
+    const dj = p.locator('.fb-chips .fl', { hasText: 'DJ' });
+    const djN = Number((await dj.locator('i').innerText()).replace(/[^\d]/g, ''));
+    await dj.click(); await p.waitForTimeout(150);
+    check(await count() === chipN + djN, `${tag} צילום או DJ: ${await count()} = ${chipN} + ${djN}`);
+    await clearAll();
+    check(await count() === all, `${tag} "נקה הכל" אחרי סינון סוג`);
 
     // חיפוש: שם, טלפון בלי מקפים, אינסטגרם, הערות
-    const search = p.locator('.sf-q');
+    const search = p.locator('.fb-search');
     // "123" הוא גם חלק ממספר טלפון של ספק אחר: התוצאה הרצויה ברשימה, והרשימה קצרה
     for (const [q, name, max] of [['ספק בדיקה 123', 'ספק בדיקה 123', 2], ['0541001599', 'ספק בדיקה 123', 1], ['@syn_42', 'ספק בדיקה 42', 1], ['הערה מיוחדת 70', 'ספק בדיקה 70', 1]]) {
       await search.fill(q); await p.waitForTimeout(150);
       const got = await p.locator('.sc .sc-name').allInnerTexts();
       check(got.includes(name) && got.length <= max, `${tag} חיפוש "${q}": ${got.length} תוצאות, כולל "${name}"`);
     }
-    check((await p.locator('.sf-active').innerText()).includes('1 סינונים פעילים'), `${tag} מונה סינונים פעילים`);
-    await p.locator('.sf-clear').click(); await p.waitForTimeout(150);
+    await clearAll();
     check(await count() === all && (await search.inputValue()) === '', `${tag} "נקה הכל" מחזיר את כל הקטלוג`);
 
-    // פנוי בתאריך (חלונית סינון; בטלפון מלמטה): syn1 משובץ ל"שירן ועומר"
-    const evDate = (await db(p)).leads.find((l) => l.id === 'l3').event_date;
-    await p.locator('.sf-open').click();
-    const sheet = p.locator('.sf-sheet');
-    await sheet.waitFor();
+    // סינון מתקדם (בטלפון מלמטה): "עבדנו איתו השנה", רצועת מחיר, אזור
+    await p.locator('.fb-adv').click();
+    const panel = p.locator('.fb-panel');
+    await panel.waitFor();
     if (mobile) {
-      const bb = await sheet.boundingBox();
-      check(bb && Math.abs(bb.y + bb.height - vp.height) < 3 && bb.width >= vp.width - 1, `${tag} חלונית הסינון נפתחת מלמטה`);
+      const bb = await panel.boundingBox();
+      check(bb && Math.abs(bb.y + bb.height - vp.height) < 3 && bb.width >= vp.width - 1, `${tag} הסינון המתקדם נפתח מלמטה`);
     }
-    await sheet.locator('input[type=date]').fill(evDate);
-    await sheet.locator('.sf-check', { hasText: 'עבדנו איתו השנה' }).count();
+    check(await panel.locator('[data-fkey=price]').count() === 1 && await panel.locator('[data-fkey=region] .fl').count() >= 5, `${tag} בסינון המתקדם: טווח מחיר ואזורים`);
+    await panel.locator('[data-fkey=region] .fl', { hasText: 'צפון' }).click();
     await shot(p, `filter-sheet-${dev}`);
-    await sheet.locator('.sf-foot .btn.pri').click();
+    await panel.locator('.fb-foot .btn.pri').click(); await p.waitForTimeout(150);
+    const regs = await p.locator('.sc .sc-id small').allInnerTexts();
+    check(regs.length > 0 && regs.every((t) => t.includes('צפון')), `${tag} סינון לפי אזור: ${regs.length} ספקים, כולם בצפון`);
+    await clearAll();
+
+    // פנוי בתאריך (בשורת הסינון): syn1 משובץ ל"שירן ועומר"
+    const evDate = (await db(p)).leads.find((l) => l.id === 'l3').event_date;
+    await p.locator('.sp-avail input').fill(evDate); await p.waitForTimeout(150);
+    check((await p.locator('.fb-adv i').innerText()) === '1' && await p.locator('.fb-chips .fl', { hasText: 'פנוי ב-' }).count() === 1, `${tag} "פנוי בתאריך" נספר בסינונים ומוצג כצ'יפ`);
     await search.fill('ספק בדיקה 1'); await p.waitForTimeout(150);
     const names = await p.locator('.sc .sc-name').allInnerTexts();
     check(!names.includes('ספק בדיקה 1') && names.includes('ספק בדיקה 10'), `${tag} פנוי ב-${evDate}: "ספק בדיקה 1" (משובץ) לא מופיע`);
-    await p.locator('.sf-clear').click(); await p.waitForTimeout(150);
+    await clearAll();
+    check(await count() === all && (await p.locator('.sp-avail input').inputValue()) === '', `${tag} "נקה הכל" מנקה גם את התאריך`);
 
     // עריכה מהירה: חלונית, שדה נשמר ביציאה ממנו, "✓ נשמר"
     await search.fill('ספק בדיקה 3'); await p.waitForTimeout(150);
@@ -121,7 +142,7 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
     check(await modal.locator('.ae-row .tag', { hasText: 'כבר באירוע' }).count() === 1, `${tag} באירוע שכבר יש בו את הספק: "כבר באירוע"`);
     await shot(p, `add-to-event-${dev}`);
     await modal.locator('button[aria-label=סגירה]').click();
-    await p.locator('.sf-clear').click();
+    await clearAll();
 
     // ＋ ספק: סוג קודם, אחר כך שם וטלפון; טלפון קיים = "קיים כבר"
     await p.locator('.sp-new').click();

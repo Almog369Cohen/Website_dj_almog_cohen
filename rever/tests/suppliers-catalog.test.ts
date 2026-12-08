@@ -8,14 +8,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeHandler } from "../supabase/functions/rever-api/handler.ts";
 import {
-  activeFilterCount,
   addToEventSuppliers,
   applyMergeChanges,
   availableOn,
   cleanSupplier,
   countByType,
   duplicatePairs,
-  EMPTY_FILTER,
   eventStats,
   filterSuppliers,
   findDuplicates,
@@ -30,8 +28,12 @@ import {
   sortSuppliers,
   statsOf,
   unmergeSuppliers,
-  type CatalogFilter,
+  AVAIL_KEY,
+  catalogBase,
+  priceBands,
+  supplierFilterDefs,
 } from "../src/lib/suppliersCatalog";
+import { activeCount, applyFilters, countBy, type FilterState } from "../src/lib/filters";
 import type { CatalogSupplier, DB, EventPlan, FileDoc, Lead } from "../src/lib/types";
 import { freshPg } from "./pg";
 import { pgSupabase } from "./pg-supabase";
@@ -62,7 +64,8 @@ const PLANS: EventPlan[] = [
 const FILES: FileDoc[] = [{ id: "f1", supplier_id: "B", kind: "other", name: "מחירון", url: "https://example.com/price.pdf" }];
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const mkDb = () => ({ suppliers: clone(SUP), leads: clone(LEADS), event_plans: clone(PLANS), files: clone(FILES) }) as unknown as DB;
-const F = (p: Partial<CatalogFilter> = {}): CatalogFilter => ({ ...EMPTY_FILTER, ...p });
+/** חיפוש + מצב FilterBar → מזהים (ממוינים) */
+const run = (q: string, s: FilterState, prices = true) => filterSuppliers(SUP, q, s, eventStats(mkDb(), SUP, TODAY), { prices }).map((x) => x.id).sort();
 
 (async () => {
   const stats = eventStats(mkDb(), SUP, TODAY);
@@ -79,33 +82,34 @@ const F = (p: Partial<CatalogFilter> = {}): CatalogFilter => ({ ...EMPTY_FILTER,
     assert.equal(availableOn(stats, "B", "2026-06-10"), false);
     assert.equal(availableOn(stats, "C", "2026-06-10"), true);
     assert.equal(availableOn(stats, "A", "2027-01-15"), true);
-    const free = filterSuppliers(SUP, F({ date: "2026-06-10" }), stats, { prices: true }).map((s) => s.id);
-    assert.deepEqual(free, ["C", "D"]); // E לא פעיל
+    assert.deepEqual(run("", { [AVAIL_KEY]: { from: "2026-06-10" } }), ["C", "D"]); // E לא פעיל
+    assert.deepEqual(run("", { [AVAIL_KEY]: { from: "2026-06-10" }, off: true }), ["C", "D", "E"]);
   });
 
   await ok("סינון: סוג, אזור, טווח מחיר (רק עם הרשאת מחירים), עבדנו השנה, לא פעילים; חיפוש בשם / טלפון בכל צורה / אינסטגרם / הערות", () => {
-    const ids = (f: Partial<CatalogFilter>, prices = true) => filterSuppliers(SUP, F(f), stats, { prices }).map((s) => s.id).sort();
-    assert.deepEqual(ids({}), ["A", "B", "C", "D"]);
-    assert.deepEqual(ids({ showOff: true }), ["A", "B", "C", "D", "E"]);
-    assert.deepEqual(ids({ types: ["photo"] }), ["C", "D"]);
-    assert.deepEqual(ids({ regions: ["מרכז"] }), ["A", "C"]);
-    assert.deepEqual(ids({ priceFrom: 6000, priceTo: 8500 }), ["A"]); // A 5,000–8,000 נוגע בטווח; C מתחיל ב-9,000
-    assert.deepEqual(ids({ priceFrom: 6000, priceTo: 8500 }, false), ["A", "B", "C", "D"]); // בלי הרשאת מחירים הסינון לא פועל
-    assert.deepEqual(ids({ thisYear: true }), ["A", "B"]);
-    assert.deepEqual(ids({ q: "הגברה" }), ["A"]);
-    assert.deepEqual(ids({ q: "0501234567" }), ["A", "B"]);
-    assert.deepEqual(ids({ q: "050-123-4567" }), ["A", "B"]);
-    assert.deepEqual(ids({ q: "@studio_g" }), ["C", "D"]);
-    assert.deepEqual(ids({ q: "רון" }), ["B"]);
-    assert.deepEqual(ids({ q: "סטודיו דלת" }), ["D"]);
+    assert.deepEqual(run("", {}), ["A", "B", "C", "D"]);
+    assert.deepEqual(run("", { off: true }), ["A", "B", "C", "D", "E"]);
+    assert.deepEqual(run("", { type: ["photo"] }), ["C", "D"]);
+    assert.deepEqual(run("", { type: ["photo", "video"], off: true }), ["C", "D", "E"]); // באותו שדה: או
+    assert.deepEqual(run("", { region: ["מרכז"] }), ["A", "C"]);
+    assert.deepEqual(run("", { type: ["dj"], region: ["מרכז"] }), ["A"]); // בין שדות: וגם
+    assert.deepEqual(run("", { price: ["p6"] }), ["A", "C"]); // A 5,000–8,000 נוגע ב-6,000–10,000; C מ-9,000
+    assert.deepEqual(run("", { price: ["p6"] }, false), ["A", "B", "C", "D"]); // בלי הרשאת מחירים: אין שדה מחיר
+    assert.deepEqual(run("", { year: true }), ["A", "B"]);
+    assert.deepEqual(run("הגברה", {}), ["A"]);
+    assert.deepEqual(run("0501234567", {}), ["A", "B"]);
+    assert.deepEqual(run("050-123-4567", {}), ["A", "B"]);
+    assert.deepEqual(run("@studio_g", {}), ["C", "D"]);
+    assert.deepEqual(run("רון", {}), ["B"]);
+    assert.deepEqual(run("סטודיו דלת", {}), ["D"]);
     assert.equal(matchesQuery(SUP[0], "ג׳יי אלף"), true);
   });
 
-  await ok("טווח מחיר: חפיפה בין הטווחים; ספק בלי מחיר לא עובר כשיש סינון מחיר", () => {
-    const ids = (f: Partial<CatalogFilter>) => filterSuppliers(SUP, F(f), stats, { prices: true }).map((s) => s.id).sort();
-    assert.deepEqual(ids({ priceFrom: 8500 }), ["C"]);
-    assert.deepEqual(ids({ priceTo: 5000 }), ["A"]);
-    assert.deepEqual(ids({ priceTo: 5000, showOff: true }), ["A", "E"]);
+  await ok("טווח מחיר (רצועות): ספק עובר בכל רצועה שהטווח שלו נוגע בה; בלי מחיר לא עובר", () => {
+    assert.deepEqual([priceBands({ price_min: 5000, price_max: 8000 }), priceBands({ price_min: 9000 }), priceBands({ price_max: 3000 }), priceBands({})], [["p3", "p6"], ["p6"], ["p3"], []]);
+    assert.deepEqual(run("", { price: ["p3"] }), ["A"]);
+    assert.deepEqual(run("", { price: ["p3"], off: true }), ["A", "E"]);
+    assert.deepEqual(run("", { price: ["p0", "p10"] }), []);
   });
 
   await ok("מיון: שם (א–ת), הכי הרבה אירועים, מחיר (בלי מחיר בסוף), נוספו לאחרונה (בלי תאריך בסוף); מחיר בלי הרשאה = לפי שם", () => {
@@ -124,8 +128,15 @@ const F = (p: Partial<CatalogFilter> = {}): CatalogFilter => ({ ...EMPTY_FILTER,
     assert.deepEqual(regionsOf(SUP), ["מרכז", "צפון"]);
     assert.deepEqual(groupByType(SUP).map((g) => [g.id, g.items.length]), [["dj", 2], ["photo", 2], ["video", 1]]);
     assert.deepEqual(groupByType([{ ...SUP[0], category: "ישן" }]).map((g) => g.id), ["other"]);
-    assert.equal(activeFilterCount(F()), 0);
-    assert.equal(activeFilterCount(F({ q: "x", types: ["dj"], date: "2026-01-01", priceTo: 5, thisYear: true })), 5);
+    // FilterBar: מונה כולל "פנוי בתאריך"; ספירה לצ'יפ סוג לפי שאר הסינונים
+    assert.equal(activeCount({}), 0);
+    assert.equal(activeCount({ type: ["dj"], [AVAIL_KEY]: { from: "2026-01-01" }, price: ["p0"], year: true }), 4);
+    const defs = supplierFilterDefs(stats, { prices: true, regions: regionsOf(SUP) });
+    const s: FilterState = { region: ["מרכז"], type: ["dj"] };
+    assert.deepEqual(Object.fromEntries(countBy(catalogBase(SUP, "", s, stats), defs, s, "type")), { dj: 1, photo: 1 });
+    assert.deepEqual(applyFilters(catalogBase(SUP, "", {}, stats), defs, {}).length, 4);
+    assert.deepEqual(defs.map((d) => d.key), ["type", "region", "price", "year", "off"]);
+    assert.ok(!supplierFilterDefs(stats, { prices: false, regions: [] }).some((d) => d.key === "price"));
   });
 
   await ok("כפולים: אותו טלפון (בכל צורה) או אותו אינסטגרם (בלי רישיות); לא הספק עצמו ולא מאוחדים", () => {
