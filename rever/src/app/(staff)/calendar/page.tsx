@@ -101,7 +101,9 @@ export default function CalendarPage() {
             {c.label}
           </span>
         ))}
-        {items.some((a) => a.src === "google") && <span className="muted">ⓖ = מיומן Google</span>}
+        {items.some((a) => a.src === "google") && (
+          <span className="muted">{db.settings[0]?.gcal_read_only !== false ? "ⓖ = מיומן Google (עורכים שם) · השאר רק במערכת" : "ⓖ = מיומן Google"}</span>
+        )}
         {can("settings") && (
           <button className="link" onClick={() => setCatsOpen(true)}>
             🎨 עריכת קטגוריות

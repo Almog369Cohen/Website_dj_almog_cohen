@@ -21,6 +21,7 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
 (async () => {
   const pg = await freshPg();
   await pg.exec("update settings set task_template = '[]'"); // בלי משימות אוטומטיות לאירועים (023): הבדיקות כאן סופרות אירועים ביומן
+  await pg.exec("insert into app_config (key, value) values ('gcal_read_only', '0')"); // סנכרון בשני הכיוונים (ברירת המחדל: קריאה בלבד, ב-gcal-readonly.test.ts)
   const G = makeGoogleMock();
   const pings: { topic: string; payload: R }[] = [];
   const realtime = { url: "https://rt.test", anonKey: "anon", broadcast: async (topic: string, _e: string, payload: R) => void pings.push({ topic, payload }) };

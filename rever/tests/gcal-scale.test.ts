@@ -21,6 +21,7 @@ const NEWC = "newc@group.calendar.google.com", PROD = "prod@group.calendar.googl
 (async () => {
   const pg = await freshPg();
   await pg.exec("update settings set task_template = '[]'"); // בלי משימות אוטומטיות לאירועים (023): הבדיקות כאן סופרות אירועים ביומן
+  await pg.exec("insert into app_config (key, value) values ('gcal_read_only', '0')"); // סנכרון בשני הכיוונים (ברירת המחדל: קריאה בלבד, ב-gcal-readonly.test.ts)
   const q = async (sql: string, p: unknown[] = []) => (await pg.query<R>(sql, p)).rows;
   const count = async (sql: string) => Number((await q(sql))[0].c);
 

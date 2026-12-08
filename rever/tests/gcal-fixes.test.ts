@@ -27,6 +27,7 @@ const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sli
 
 (async () => {
   const pg = await freshPg();
+  await pg.exec("insert into app_config (key, value) values ('gcal_read_only', '0')"); // סנכרון בשני הכיוונים (ברירת המחדל: קריאה בלבד, ב-gcal-readonly.test.ts)
   const G = makeGoogleMock();
   const errors: unknown[] = [];
   const sb = pgSupabase(pg, { maxRows: 1000 }); // כמו PostgREST: לכל היותר 1,000 שורות לבקשה

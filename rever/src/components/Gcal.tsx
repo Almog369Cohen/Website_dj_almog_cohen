@@ -14,10 +14,11 @@ interface GcalStatus {
   connected_by?: string | null;
   connected_at?: string | null;
   last_sync?: string | null;
-  last_result?: { pulled: Record<string, number>; pushed: Record<string, number>; conflicts: string[] } | null;
+  last_result?: { pulled: Record<string, number>; pushed: Record<string, number>; conflicts: string[]; read_only?: boolean; not_sent?: number } | null;
   error?: string | null;
   /** בטיחות: מצב ניסיון קבוע, יומן ניסיון, מחיקות שנעצרו, תוצאת הבדיקה האחרונה */
   dry_run?: boolean;
+  read_only?: boolean;
   test_cal?: string | null;
   held?: number;
   max_deletes?: number;
@@ -48,7 +49,7 @@ export async function gcalCall<T = Record<string, unknown>>(action: string, payl
 const summary = (r: GcalStatus["last_result"]) => {
   if (!r) return "";
   const n = (o: Record<string, number>) => (o.created ?? 0) + (o.updated ?? 0) + (o.deleted ?? 0);
-  return `מגוגל: ${n(r.pulled)} שינויים · לגוגל: ${n(r.pushed)} שינויים${r.conflicts?.length ? ` · ${r.conflicts.length} התנגשויות` : ""}`;
+  return `מגוגל: ${n(r.pulled)} שינויים · לגוגל: ${n(r.pushed)} שינויים${r.read_only ? ` · קריאה בלבד: ${r.not_sent ?? 0} פריטים לא נשלחו לגוגל` : ""}${r.conflicts?.length ? ` · ${r.conflicts.length} התנגשויות` : ""}`;
 };
 
 /** הגדרות → "🔗 חיבור יומן Google" (מנהלים, במערכת האמיתית): מצב, סנכרון אחרון, סנכרן עכשיו, ניתוק */
@@ -291,6 +292,28 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
   return (
     <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
       <b>🛡️ בטיחות</b>
+      <label className="row" style={{ gap: 6, marginTop: 6, fontSize: 14, fontWeight: 600 }}>
+        <input
+          type="checkbox"
+          checked={st.read_only !== false}
+          disabled={!!busy}
+          onChange={(e) => {
+            const on = e.target.checked;
+            if (!on && !confirm("לכבות 'קריאה בלבד'?\n\nמעכשיו המערכת תכתוב ותמחק ביומני Google של רבר.")) return;
+            run("ro", async () => {
+              await gcalCall("gcal_read_only_save", on ? { read_only: true } : { read_only: false, confirm: true });
+              await refreshAll();
+              toast(on ? "קריאה בלבד מגוגל: דלוק" : "המערכת תכתוב ליומני Google מהסנכרון הבא");
+            });
+          }}
+        />
+        קריאה בלבד מגוגל (מומלץ)
+      </label>
+      <p className="muted" style={{ fontSize: 13 }}>
+        {st.read_only !== false
+          ? "מגוגל למערכת בלבד: המערכת לא כותבת ולא מוחקת כלום ביומני Google. פריטים מגוגל (ⓖ) עורכים בגוגל; מה שנוצר כאן נשאר רק במערכת."
+          : "סנכרון בשני הכיוונים: המערכת כותבת ומוחקת ביומני Google."}
+      </p>
       <p className="muted" style={{ fontSize: 13 }}>
         יותר מ-{st.max_deletes ?? 25} מחיקות, או יותר מ-50 אירועים חדשים בגוגל, בבת אחת, נעצרים עד שמנהל מאשר (בסנכרון האמיתי הראשון זה צפוי). מערכת או יומן שחזרו ריקים לא גורמים למחיקה.
       </p>
