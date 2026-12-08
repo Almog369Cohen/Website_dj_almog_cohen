@@ -383,4 +383,21 @@ ok("ברירת מחדל: הכל כבוי. אירוע חדש = 0 סעיפים ל�
   assert.throws(() => applyClientTasks(fresh, { tasks: [], rev: 0 }), /לא פתוחות/);
 });
 
+ok("פרטי תשלום לזוג (show_pay): שיטה רק מפתח מוכר ותאריך רק YYYY-MM-DD, בשני השרתים", () => {
+  const items = [
+    { id: "a", service: "צילום", price: 8000, deposit: 2000, show_pay: true, method: "bit", due: "2027-01-05" },
+    { id: "b", service: "DJ", price: 6000, deposit: 0, show_pay: true, method: "<script>", due: "5 בינואר" },
+    { id: "c", service: "הפקה", price: 1000, show_pay: true, method: "constructor", due: "2027-1-5T00:00" },
+  ];
+  const l2 = { ...lead, money_items: JSON.stringify(items), money_plan: "[]" } as Lead;
+  const p2 = { ...plan, portal_sections: JSON.stringify({ payments: true }) };
+  const ctx2: Record<string, unknown> = {};
+  vm.createContext(ctx2);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx2);
+  const ts = clientView({ lead: l2, plan: p2, db }).payments!.items;
+  const gs = JSON.parse(JSON.stringify((ctx2.clientView_ as (...a: unknown[]) => { payments: { items: unknown } })(l2, p2, db.payments, db.docs, db.settings, db.members, []).payments.items));
+  assert.deepEqual(ts.map((i) => [i.method ?? "", i.due ?? ""]), [["bit", "2027-01-05"], ["", ""], ["", ""]]);
+  assert.deepEqual(gs, JSON.parse(JSON.stringify(ts)));
+});
+
 console.log(`\nכל ${n} בדיקות הקישור ללקוח עברו`);
