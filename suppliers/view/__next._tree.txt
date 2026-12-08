@@ -3,9 +3,9 @@
 :HL["/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/css/2d28585a386774c5.css","style"]
-:HL["/_next/static/css/c3cdff7673899951.css","style"]
+:HL["/_next/static/css/cb29b83362c85a4e.css","style"]
 4:[["children",{"s":"__PAGE__","h":160}]]
 3:[["children",{"s":"view","h":96,"c":"$Q4"}]]
 2:[["children",{"s":"suppliers","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
-0:{"b":"WkcqghyIbAOZ-ndQe1ghh","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"0dbIVXh7SzMRBF8NI0PHA","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
