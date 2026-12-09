@@ -19,6 +19,7 @@ import { pipeline } from "@/lib/leads";
 import { LeadModal, LostModal, WonModal } from "@/components/forms";
 import ImportSheet, { usePullSheet } from "@/components/ImportSheet";
 import { FollowPlanner, UndoBar, type UndoState } from "@/components/FollowPlanner";
+import { LeadBulkBar } from "@/components/LeadBulkBar";
 import { dupList } from "@/lib/dupes";
 
 export default function LeadsPage() {
@@ -33,6 +34,7 @@ function Leads() {
   const { db, me, can, archived, settings, leadsBulk } = useStore();
   const [planning, setPlanning] = useState(false);
   const [undo, setUndo] = useState<UndoState | null>(null);
+  const [sel, setSel] = useState<Set<string>>(() => new Set());
   const pipe = pipeline(db.leads);
   const router = useRouter();
   const params = useSearchParams();
@@ -92,6 +94,8 @@ function Leads() {
   const base = useMemo(() => baseLeads(db.leads, { searching, picked }), [db.leads, searching, picked]);
   const rows = useMemo(() => sortLeads(applyFilters(base, defs, filters).filter((l) => !searching || matches(index, l.id, dq))), [base, defs, filters, dq, index, searching]);
   const closedHits = searching ? rows.filter((l) => !isOpenLead(l)).length : 0;
+  // הבחירה: רק מה שמוצג עכשיו (סינון שמסתיר ליד מוציא אותו מהפעולה)
+  const chosen = useMemo(() => (sel.size ? rows.filter((l) => sel.has(l.id)) : []), [rows, sel]);
   const mine = Array.isArray(filters.owner) && filters.owner.length === 1 && filters.owner[0] === me?.id;
   const anything = activeCount(filters) > 0 || !!q.trim();
   const empty = anything ? (
@@ -201,10 +205,12 @@ function Leads() {
           setPrefs={setPrefs}
           empty={empty}
           filter={{ onFilter: (k) => (setFocusKey(k), setAdvanced(true)), active: Object.keys(filters).filter((k) => isActive(filters[k])) }}
+          selection={leadsBulk ? { sel, setSel } : undefined}
         />
       )}
       {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
+      {!inArchive && <LeadBulkBar selected={chosen} total={rows.length} onAll={() => setSel(new Set(rows.map((l) => l.id)))} onClear={() => setSel(new Set())} onDone={setUndo} />}
       {planning && <FollowPlanner onClose={() => setPlanning(false)} onDone={setUndo} />}
       <UndoBar undo={undo} onClose={() => setUndo(null)} />
       {flow?.kind === "won" && <WonModal lead={flow.l} onClose={() => setFlow(null)} />}
