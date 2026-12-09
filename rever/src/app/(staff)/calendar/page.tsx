@@ -25,6 +25,7 @@ import { CalendarModal } from "@/components/forms";
 import { CategoriesModal } from "@/components/CalendarCats";
 import { TaskSheet, useToggleDone } from "@/components/TaskSheet";
 import { QuickTask } from "@/components/QuickAdd";
+import { EditGoogleItem, useGcalWrite } from "@/components/GcalMeetingForms";
 import { creatorName, linkParts, recurrenceText } from "@/lib/gcalDetails";
 import { nameSuggestions } from "../../../../supabase/functions/_shared/meetingLink";
 import type { Member } from "@/lib/types";
@@ -513,6 +514,10 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
   const who = item ? creatorName(item, db.members) : "";
   const fromG = a.src === "google";
   const ro = fromG && db.settings[0]?.gcal_read_only !== false;
+  // כתיבה ליומן Google דלוקה (כבוי כברירת מחדל): פגישה מגוגל נערכת מכאן (כותרת / זמן / הערות), בלי מחיקה. ימי חתונה: לא
+  const gw = useGcalWrite();
+  const [gEdit, setGEdit] = useState(false);
+  const canGEdit = !!(gw && ro && item?.gcal_id && item.kind !== "event");
   const done = a.status === "done";
   const desc = item?.description;
   return (
@@ -604,8 +609,14 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
               ✏️ עריכה
             </button>
           )}
+          {canGEdit && (
+            <button className="btn" data-testid="gcal-edit" onClick={() => setGEdit(true)}>
+              ✏️ עריכה ביומן Google{gw === "dry" ? " (ניסיון)" : ""}
+            </button>
+          )}
         </div>
-        {fromG && ro && <p className="muted gc-gnote">העריכה של אירועים מגוגל נעשית ביומן גוגל{a.checkable ? ". הסימון ✓ נשמר רק במערכת" : ""}</p>}
+        {gEdit && item && gw && <EditGoogleItem item={item} mode={gw} onClose={() => (setGEdit(false), onClose())} />}
+        {fromG && ro && !canGEdit && <p className="muted gc-gnote">העריכה של אירועים מגוגל נעשית ביומן גוגל{a.checkable ? ". הסימון ✓ נשמר רק במערכת" : ""}</p>}
       </div>
     </EventSheetFrame>
   );

@@ -107,6 +107,20 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
     const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
     if (parts[0] === "users" && parts[2] === "calendarList" && method === "GET")
       return json({ items: [...cals.values()].map((c) => ({ id: c.id === "primary" ? "owner@example.com" : c.id, summary: c.summary, backgroundColor: c.color, accessRole: c.access, ...(c.id === "primary" ? { primary: true } : {}) })) });
+    if (parts[0] === "freeBusy" && method === "POST") {
+      // freeBusy.query: תפוס לכל יומן מבוקש (יומן לא מוכר = errors, כמו בגוגל)
+      const b = JSON.parse(body) as { timeMin: string; timeMax: string; items: { id: string }[] };
+      const out: Record<string, unknown> = {};
+      for (const { id } of b.items) {
+        const c = cal(id);
+        if (!c) {
+          out[id] = { errors: [{ domain: "global", reason: "notFound" }], busy: [] };
+          continue;
+        }
+        out[id] = { busy: [...c.events.values()].filter((e) => e.status !== "cancelled" && e.start.dateTime && String(e.end.dateTime) > b.timeMin && String(e.start.dateTime) < b.timeMax).map((e) => ({ start: e.start.dateTime, end: e.end.dateTime })) };
+      }
+      return json({ kind: "calendar#freeBusy", timeMin: b.timeMin, timeMax: b.timeMax, calendars: out });
+    }
     if (parts[0] === "calendars" && parts.length === 1) return json({ error: { code: 403, message: "not allowed in test" } }, 403);
     const c = cal(parts[1] ?? "");
     if (!c) return json({ error: { code: 404, message: "Not Found" } }, 404);

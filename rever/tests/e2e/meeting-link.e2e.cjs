@@ -38,6 +38,8 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     // פגישה הבאה + הצעת קישור
     await p.goto(B + '/leads/view?id=' + ids.b); await p.waitForSelector('.lead-hero');
     check(/📅 פגישה: (מחר|יום)/.test(await p.getByTestId('next-meeting').innerText()), `${tag} "${ids.bn}": ${await p.getByTestId('next-meeting').innerText()}`);
+    // כתיבה ליומן Google כבויה (ברירת המחדל): "📅 לקבוע פגישה" פותח את החלון הרגיל (רק במערכת), לא את הכתיבה לגוגל
+    check(await p.getByTestId('schedule-meeting-btn').count() === 0 && await p.getByTestId('schedule-meeting').count() === 0 && await p.getByText('ביומן Google').count() === 0, `${tag} כתיבה ליומן כבויה: אין כפתור / טופס של כתיבה ליומן Google בכרטיס`);
     const sg = p.getByTestId('link-suggest');
     check(await sg.count() === 1 && (await sg.innerText()).includes('פגישת היכרות'), `${tag} הצעת קישור לפי שם: "${(await sg.first().innerText()).trim()}"`);
     await sg.click(); await p.waitForTimeout(300);
@@ -50,6 +52,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     await p.locator('.sch-card', { hasText: 'פגישת היכרות' }).first().click(); await p.waitForSelector('.gc-esheet');
     const esg = p.locator('.gc-esheet').getByTestId('link-suggest');
     check(await esg.count() === 1 && (await esg.innerText()).includes(ids.bn), `${tag} חלון האירוע: "${(await esg.first().innerText()).trim()}"`);
+    check(await p.getByTestId('gcal-edit').count() === 0 && await p.locator('.gc-esheet').getByText('עריכה ביומן Google').count() === 0 && await p.locator('.gc-esheet .gc-gnote').isVisible(), `${tag} כתיבה ליומן כבויה: פגישה מגוגל בלי "עריכה ביומן Google", עם "העריכה … נעשית ביומן גוגל"`);
     check(errs.length === 0, `${tag} בלי שגיאות JS ${errs.join('|')}`);
     await ctx.close();
   }

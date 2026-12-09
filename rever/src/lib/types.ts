@@ -205,6 +205,8 @@ export interface Settings {
   labels?: string; // JSON: טקסטים ערוכים (src/lib/labels.ts). רק מנהל עורך
   /** לא עמודה: השרת מוסיף בטעינה. הסנכרון עם Google בקריאה בלבד (ברירת מחדל). ⓖ נעולים, ומה שנוצר כאן נשאר רק במערכת */
   gcal_read_only?: boolean;
+  /** לא עמודה: השרת מוסיף בטעינה. כתיבה ליומן Google: "off" (ברירת מחדל) | "dry" (מצב ניסיון, מנהלים בלבד) | "live". rever-gcal/write.ts */
+  gcal_write?: "off" | "dry" | "live";
   task_template?: string; // JSON: TaskTemplateItem[] (ריק = ברירת המחדל ב-src/lib/taskTemplate.ts)
   lead_statuses?: string; // JSON: string[] "מצב טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
   /** תצוגת ספקים לזוג – ברירת מחדל (src/lib/supplierView.ts). מנהלים בלבד */

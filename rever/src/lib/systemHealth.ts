@@ -19,6 +19,10 @@ export interface HealthServer {
 export interface HealthGcal {
   connected?: boolean;
   read_only?: boolean;
+  /** ההרשאה שאושרה בגוגל (gcal_scope) */
+  granted_scope?: string | null;
+  /** כתיבה ליומן (rever-gcal/write.ts): off | no_scope | dry | live */
+  write?: { state?: string } | null;
   last_sync?: string | null;
   error?: string | null;
   intake?: { sheet_id: string | null; last_run: string | null; error: string | null } | null;
@@ -47,6 +51,13 @@ export function dupPairs(leads: Pick<Lead, "id" | "dup_suspect">[]): number {
 }
 
 const CONN = "/settings#connections";
+/** ההרשאה שאושרה בגוגל, במילים */
+export function scopeLabel(granted: string): string {
+  const has = (x: string) => granted.split(/\s+/).includes("https://www.googleapis.com/auth/" + x);
+  if (has("calendar")) return "מלאה (קריאה, כתיבה ומחיקה)";
+  if (has("calendar.events") || has("calendar.events.owned")) return "קריאה + יצירה ועריכה של אירועים";
+  return "קריאה בלבד";
+}
 export function healthRows(x: HealthInput): HealthRow[] {
   const now = x.now ?? new Date();
   const rows: HealthRow[] = [];
@@ -60,7 +71,13 @@ export function healthRows(x: HealthInput): HealthRow[] {
   else if (m === null) rows.push({ id: "gcal", label: "יומן Google", state: "red", text: "עוד לא סונכרן", action: { label: "לסנכרון", href: CONN } });
   else rows.push({ id: "gcal", label: "יומן Google", state: m < 15 ? "green" : m <= 60 ? "amber" : "red", text: `סונכרן ${ago(m)}`, action: { label: "לפרטים", href: CONN } });
   // קריאה בלבד: המערכת לא כותבת ליומן Google
-  rows.push({ id: "readonly", label: "קריאה בלבד", state: g && g.read_only === false ? "amber" : "green", text: g && g.read_only === false ? "המערכת כותבת ליומן Google" : "המערכת רק קוראת מיומן Google, לא כותבת אליו" });
+  // + כתיבה ליומן (יצירה / עריכה, אף פעם לא מחיקה) כשהופעלה ב"מתקדם", וההרשאה שאושרה בגוגל
+  const ws = g?.write?.state;
+  const scope = g?.granted_scope ? ` · הרשאה בגוגל: ${scopeLabel(g.granted_scope)}` : "";
+  if (g && g.read_only === false) rows.push({ id: "readonly", label: "קריאה בלבד", state: "amber", text: "המערכת כותבת ליומן Google" + scope });
+  else if (ws === "live") rows.push({ id: "readonly", label: "קריאה בלבד", state: "amber", text: "המערכת יוצרת ועורכת פגישות ביומן Google (בלי מחיקה)" + scope, action: { label: "לפרטים", href: CONN } });
+  else if (ws === "dry" || ws === "no_scope") rows.push({ id: "readonly", label: "קריאה בלבד", state: "green", text: `קריאה בלבד · כתיבה ליומן ${ws === "dry" ? "במצב ניסיון" : "ממתינה להרשאה"}` + scope, action: { label: "לפרטים", href: CONN } });
+  else rows.push({ id: "readonly", label: "קריאה בלבד", state: "green", text: "המערכת רק קוראת מיומן Google, לא כותבת אליו" + scope });
   // לידים מהגיליון
   const it = g?.intake;
   const im = minsSince(it?.last_run, now);

@@ -26,6 +26,7 @@ import { recheckDups } from "../_shared/dupRecheck.ts";
 import { cleanDescription, personEmail, safeHtmlLink } from "../_shared/gcalText.ts";
 import { applyTokenSecret } from "../_shared/tokenSecret.ts";
 import { DEFAULT_EXTRA_CATS, defaultCalMapping, gcalCalMap, isEventTitle, nearestCalColor, sameWedding, TASKS_CAT } from "../_shared/calCats.ts";
+import { freeSlots, hasWriteScope, israelTime, LIVE_CONFIRM, meetingBody, overCap, parseLog, patchBody, previewLine, weddingPreview, WRITE_CONFIRM, WRITE_LOG_KEEP, WRITE_SCOPE, writeDry, writeGate, writeModeOf, writeState, type Busy, type WriteLogEntry } from "./write.ts";
 
 type Row = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -40,6 +41,9 @@ export const SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly h
 /** הרשאה שמאפשרת לכתוב (חיבור ישן): ההגדרות מציעות לחבר מחדש כדי לצמצם */
 export const wideScope = (granted: string | undefined | null) => !granted || granted.split(/\s+/).some((x) => x && !SCOPE.split(" ").includes(x) && !/^(openid|email|profile)$|userinfo\./.test(x));
 export const READ_ONLY_LOCKED = "המערכת מחוברת לקריאה בלבד";
+/** יכולת פנימית: רק נתיב הכתיבה (write.ts, מאחורי gcal_write_mode) מעביר אותה ל-gcall. בלעדיה כל מה שאינו GET נחסם */
+const WRITE_CAP: unique symbol = Symbol("gcal-write");
+const WRITE_OFF = "הכתיבה ליומן Google כבויה";
 const TZ = "Asia/Jerusalem";
 const FULL_DAYS_BACK = 90; // סנכרון מלא: מ-90 יום אחורה
 /** ...ועד 12 חודשים קדימה. אירוע חוזר בלי סוף: רק המופעים בטווח */
@@ -266,6 +270,20 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     if (me.role !== "admin" || me.ai) return { error: { error: "רק מנהלים" } };
     return { me, cfg };
   }
+  /** כל עובד מחובר (לא חיבור ה-AI): לכתיבה ליומן מכרטיס ליד / מהיומן, כשהיא דלוקה */
+  async function staff(token: unknown) {
+    const [members, cfg] = await Promise.all([all("members", rt.columns("members").join(",")), config()]);
+    const store: Store = { tables: rt.normalize({ members }), config: cfg };
+    let me: Row;
+    try {
+      me = rt.invoke(store, "auth_", [token]).result as Row;
+    } catch (e) {
+      const x = e as { message: string; code?: string };
+      return { error: { error: x.message, code: x.code ?? "auth" } };
+    }
+    if (me.ai) return { error: { error: "אין הרשאה" } };
+    return { me, cfg };
+  }
 
   /* ───────── Google ───────── */
   async function refreshAccess(cfg: Record<string, string>) {
@@ -281,9 +299,13 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     access = { token: String(j.access_token), exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 - 60000 };
   }
   const g = (cfg: Record<string, string>, method: string, path: string, body?: unknown) => gcall(cfg, G.api, method, path, body);
-  async function gcall(cfg: Record<string, string>, base: string, method: string, path: string, body?: unknown): Promise<{ status: number; json: Row }> {
-    // קריאה בלבד: שכבה אחת לכל הקריאות ל-API של גוגל (יומן וגיליונות). כל מה שאינו GET נחסם, מכל מסלול
-    if (method !== "GET" && roOf(cfg)) throw new ReadOnlyError(`gcal: read-only (${method})`);
+  async function gcall(cfg: Record<string, string>, base: string, method: string, path: string, body?: unknown, cap?: typeof WRITE_CAP): Promise<{ status: number; json: Row }> {
+    // קריאה בלבד: שכבה אחת לכל הקריאות ל-API של גוגל (יומן וגיליונות). כל מה שאינו GET נחסם, מכל מסלול.
+    // חריג אחד: נתיב הכתיבה (cap) — ורק מה ש-writeGate מתיר (יצירה / עריכה של אירוע, שאילתת פנוי/תפוס). DELETE אף פעם
+    if (method !== "GET" && roOf(cfg)) {
+      const why = cap === WRITE_CAP ? writeGate(cfg, method, path, base === G.api ? "calendar" : "sheets") : "read-only";
+      if (why) throw new ReadOnlyError(`gcal: read-only (${method}: ${why})`);
+    }
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!access || access.exp < Date.now()) await refreshAccess(cfg);
       const r = await f(base + path, { method, headers: { Authorization: `Bearer ${access!.token}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -956,11 +978,12 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   }
 
   /* ───────── חיבור ───────── */
-  function connectUrl(me: Row, cfg: Record<string, string>) {
+  function connectUrl(me: Row, cfg: Record<string, string>, write = false) {
     const payload = b64u(te.encode(JSON.stringify({ m: me.id, v: Number(me.pin_ver) || 0, exp: Date.now() + 10 * 60000, n: deps.uuid() })));
     const state = payload + "." + sign("gcal-state:" + payload, cfg.SECRET);
     // בלי include_granted_scopes: ההרשאה החדשה היא רק מה שב-SCOPE (לא מצטרפת להרשאת כתיבה ישנה)
-    const q = new URLSearchParams({ client_id: opts.clientId ?? "", redirect_uri: redirectUri, response_type: "code", scope: SCOPE, access_type: "offline", prompt: "consent", state });
+    // write: חיבור "שדרוג" (רק כשמנהל הפעיל כתיבה ב"מתקדם"): הרשאות הקריאה + אירועים + פנוי/תפוס. אף פעם לא calendar המלא
+    const q = new URLSearchParams({ client_id: opts.clientId ?? "", redirect_uri: redirectUri, response_type: "code", scope: write ? `${SCOPE} ${WRITE_SCOPE}` : SCOPE, access_type: "offline", prompt: "consent", state });
     return `${G.auth}?${q}`;
   }
   async function callback(url: URL): Promise<Response> {
@@ -1074,8 +1097,10 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       error: cfg.gcal_error ?? null,
       dry_run: cfg.gcal_dry_run === "1",
       read_only: roOf(cfg),
-      // חיבור ישן עם הרשאת כתיבה: ההגדרות מציעות לחבר מחדש (הכל ממילא קריאה בלבד)
-      wide_scope: connected ? wideScope(cfg.gcal_scope) : false,
+      // חיבור ישן עם הרשאת כתיבה: ההגדרות מציעות לחבר מחדש (הכל ממילא קריאה בלבד). כשהכתיבה הופעלה: ההרשאה צפויה
+      wide_scope: connected ? wideScope(cfg.gcal_scope) && !(writeModeOf(cfg) === "create_edit" && hasWriteScope(cfg.gcal_scope)) : false,
+      granted_scope: connected ? String(cfg.gcal_scope ?? "") : null,
+      write: writeStatus(cfg, connected),
       test_cal: cfg.gcal_test_cal ?? null,
       held: Number(cfg.gcal_held) || 0,
       last_dry: dry,
@@ -1083,6 +1108,168 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       intake: intake.status(cfg),
       events_import: events.status(cfg),
     };
+  }
+
+  /* ───────── כתיבה ליומן (write.ts): כבוי כברירת מחדל ───────── */
+  function writeStatus(cfg: Record<string, string>, connected: boolean) {
+    const log = parseLog(cfg.gcal_write_log);
+    return {
+      mode: writeModeOf(cfg),
+      state: connected ? writeState(cfg) : "off",
+      scope_ok: connected && hasWriteScope(cfg.gcal_scope),
+      dry: writeDry(cfg),
+      since: cfg.gcal_write_since ?? null,
+      live_at: cfg.gcal_write_live_at ?? null,
+      live_by: cfg.gcal_write_live_by ?? null,
+      preview: log.filter((e) => e.dry).slice(-30).reverse().map((e) => ({ at: e.at, by: e.by, op: e.op, line: previewLine(e) })),
+      written: log.filter((e) => !e.dry).length,
+    };
+  }
+  /** היומן בגוגל של קטגוריה (מההגדרות), רק אם הוא ממופה ובבעלות החשבון */
+  async function writableCal(cfg: Record<string, string>, cat: string) {
+    const st = (await all("settings", "id,calendar_cats"))[0] ?? {};
+    const cm = gcalCalMap(String(st.calendar_cats ?? ""));
+    const cal = cm.calendars.includes(cm.calOfCat(cat) ?? "") ? cm.calOfCat(cat) : undefined;
+    if (!cal) return null;
+    const meta = (await calendarList(cfg)).find((c) => c.id === cal);
+    return meta && meta.access === "owner" ? { cal, name: meta.summary, cm } : null;
+  }
+  /** כתיבה אחת, במנעול של הסנכרון (כדי שהסנכרון לא ייבא את האירוע באמצע) */
+  async function withLock<T>(fn: () => Promise<T>): Promise<T | { busy: true }> {
+    for (let i = 0; i < 6; i++) {
+      if ((await db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: LOCK_SECONDS })).data) {
+        try {
+          return await fn();
+        } finally {
+          await db.rpc("rever_unlock", { p_key: "gcal-sync" });
+        }
+      }
+      await (opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms))))(400);
+    }
+    return { busy: true };
+  }
+  async function logWrite(cfg: Record<string, string>, e: WriteLogEntry) {
+    const fresh = await config();
+    const log = [...parseLog(fresh.gcal_write_log), e].slice(-WRITE_LOG_KEEP);
+    await setConfig({ gcal_write_log: JSON.stringify(log) });
+    cfg.gcal_write_log = JSON.stringify(log);
+  }
+  /** האם מותר לעובד הזה לכתוב עכשיו: "" = כן. מצב ניסיון = מנהלים בלבד */
+  function canWrite(cfg: Record<string, string>, me: Row): string {
+    const ws = writeState(cfg);
+    if (ws === "off" || ws === "no_scope") return WRITE_OFF;
+    if (ws === "dry" && me.role !== "admin") return WRITE_OFF;
+    if (cfg.gcal_test_cal) return "יומן ניסיון פעיל בסנכרון: הכתיבה ליומן מושהית עד שמסירים אותו";
+    return overCap(parseLog(cfg.gcal_write_log), String(me.id), now());
+  }
+  async function eventCreate(a: { me: Row; cfg: Record<string, string> }, body: Row) {
+    const cfg = a.cfg;
+    const no = canWrite(cfg, a.me);
+    if (no) return { error: no };
+    if (!(await secretGet("gcal_refresh"))) return { error: "לא מחובר ליומן Google" };
+    const day = String(body.date ?? ""), time = String(body.time ?? "");
+    const minutes = Math.round(Number(body.minutes) || 60);
+    const start = israelTime(day, time);
+    if (!start || minutes < 15 || minutes > 480) return { error: "תאריך / שעה / משך לא תקינים" };
+    const end = new Date(Date.parse(start) + minutes * 60000).toISOString();
+    const { data: lead } = await db.from("leads").select("id,name,phone,deleted_at").eq("id", String(body.lead_id ?? "")).maybeSingle();
+    if (!lead || (lead as Row).deleted_at) return { error: "הליד לא נמצא" };
+    const L = lead as Row;
+    const cat = String(body.cat ?? "");
+    const wc = await writableCal(cfg, cat);
+    if (!wc) return { error: "לקטגוריה הזו אין יומן ב-Google שאפשר לכתוב אליו" };
+    const title = (typeof body.title === "string" && body.title.trim() ? body.title : `פגישה: ${L.name ?? ""}`).trim().slice(0, 300);
+    const cardUrl = `${opts.siteUrl.replace(/\/$/, "")}/leads/view?id=${enc(String(L.id))}`;
+    const gbody = meetingBody({ title, start, end, phone: L.phone ? String(L.phone) : null, cardUrl, notes: typeof body.notes === "string" ? body.notes : null });
+    const entry: WriteLogEntry = { at: now().toISOString(), by: String(a.me.name ?? ""), by_id: String(a.me.id), op: "create", dry: writeDry(cfg), cal: wc.cal, cal_name: wc.name, title, start, end, lead_id: String(L.id) };
+    const r = await withLock(async () => {
+      if (entry.dry) {
+        await logWrite(cfg, entry);
+        return { ok: true, dry: true, preview: previewLine(entry) };
+      }
+      const ev = ok(await gcall(cfg, G.api, "POST", `/calendars/${enc(wc.cal)}/events`, gbody, WRITE_CAP), "create event");
+      const gid = String(ev.id);
+      // כמו ייבוא מגוגל (אותו מזהה, אותו מיפוי): הסנכרון הבא רואה אותו כקיים, ומכאן גוגל קובע
+      const id = "g" + sha(wc.cal + "|" + gid).slice(0, 20);
+      const row = { id, kind: "meeting", ...fromEvent(ev, cat), lead_id: String(L.id), source: "google", gcal_id: gid, updated_at: String(ev.updated ?? now().toISOString()), row_rev: 1 };
+      const ins = await db.from("calendar_items").upsert(row, { onConflict: "gcal_id", ignoreDuplicates: true });
+      if (ins.error) log(ins.error);
+      else {
+        await db.from("gcal_map").upsert({ key: "item:" + id, cal: wc.cal, gcal_id: gid, etag: String(ev.etag ?? ""), local_hash: bodyHash(itemBody(row)), updated: now().toISOString() }, { onConflict: "key" });
+        await db.from("activities").insert({ id: deps.uuid(), lead_id: String(L.id), kind: "note", text: `📅 נקבעה פגישה ביומן Google: ${title} · ${previewLine(entry).split(" · ").slice(1).join(" · ")}`, at: now().toISOString(), by: String(a.me.name ?? "") });
+      }
+      await logWrite(cfg, { ...entry, item_id: id, gcal_id: gid });
+      if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: ["calendar_items", "activities"] }).catch(log);
+      return { ok: true, dry: false, id, html_link: safeHtmlLink(ev.htmlLink) || null };
+    });
+    return "busy" in r ? { error: "סנכרון רץ כרגע. נסו שוב בעוד דקה" } : r;
+  }
+  async function eventPatch(a: { me: Row; cfg: Record<string, string> }, body: Row) {
+    const cfg = a.cfg;
+    const no = canWrite(cfg, a.me);
+    if (no) return { error: no };
+    const id = String(body.id ?? "");
+    const { data: it0 } = await db.from("calendar_items").select("*").eq("id", id).maybeSingle();
+    const it = it0 as Row | null;
+    if (!it || it.source !== "google" || !it.gcal_id) return { error: "הפריט לא נמצא ביומן Google" };
+    const { data: m0 } = await db.from("gcal_map").select("key,cal,gcal_id,etag").eq("key", "item:" + id).maybeSingle();
+    const m = m0 as Row | null;
+    if (!m || String(m.gcal_id) !== String(it.gcal_id)) return { error: "הפריט עוד לא סונכרן. נסו שוב אחרי הסנכרון הבא" };
+    const cat = String(it.cat ?? "");
+    const wc = await writableCal(cfg, cat);
+    if (!wc || wc.cal !== String(m.cal)) return { error: "היומן של הפריט הזה לא פתוח לכתיבה מהמערכת" };
+    const allDay = it.all_day === true || it.all_day === "TRUE";
+    const p: { title?: string; start?: string; end?: string; notes?: string } = {};
+    if (typeof body.title === "string") {
+      if (!body.title.trim()) return { error: "חסרה כותרת" };
+      p.title = body.title;
+    }
+    if (typeof body.notes === "string") p.notes = body.notes;
+    if (body.date || body.time || body.minutes) {
+      if (allDay) return { error: "פריט של יום שלם: את הזמן משנים בגוגל" };
+      const start = israelTime(String(body.date ?? ""), String(body.time ?? ""));
+      const minutes = Math.round(Number(body.minutes) || 0);
+      if (!start || minutes < 15 || minutes > 480) return { error: "תאריך / שעה / משך לא תקינים" };
+      p.start = start;
+      p.end = new Date(Date.parse(start) + minutes * 60000).toISOString();
+    }
+    const gbody = patchBody(p);
+    if (!Object.keys(gbody).length) return { error: "אין מה לשמור" };
+    const start = p.start ?? iso(it.start), end = p.end ?? iso(it.ends_at);
+    const entry: WriteLogEntry = { at: now().toISOString(), by: String(a.me.name ?? ""), by_id: String(a.me.id), op: "edit", dry: writeDry(cfg), cal: wc.cal, cal_name: wc.name, title: String(p.title ?? it.title ?? "").trim(), start, end, lead_id: it.lead_id ? String(it.lead_id) : null, item_id: id, gcal_id: String(it.gcal_id) };
+    const r = await withLock(async () => {
+      if (entry.dry) {
+        await logWrite(cfg, entry);
+        return { ok: true, dry: true, preview: previewLine(entry) };
+      }
+      const ev = ok(await gcall(cfg, G.api, "PATCH", `/calendars/${enc(wc.cal)}/events/${enc(String(it.gcal_id))}`, gbody, WRITE_CAP), "patch event");
+      const values = { ...fromEvent(ev, cat), updated_at: String(ev.updated ?? now().toISOString()), row_rev: (Number(it.row_rev) || 0) + 1 };
+      const up = await db.from("calendar_items").update(values).eq("id", id);
+      if (up.error) log(up.error);
+      await db.from("gcal_map").update({ etag: String(ev.etag ?? ""), local_hash: bodyHash(itemBody({ ...it, ...values })), updated: now().toISOString() }).eq("key", "item:" + id);
+      if (it.lead_id) await db.from("activities").insert({ id: deps.uuid(), lead_id: String(it.lead_id), kind: "note", text: `📅 עודכן ביומן Google: ${entry.title}`, at: now().toISOString(), by: String(a.me.name ?? "") });
+      await logWrite(cfg, entry);
+      if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: ["calendar_items", "activities"] }).catch(log);
+      return { ok: true, dry: false };
+    });
+    return "busy" in r ? { error: "סנכרון רץ כרגע. נסו שוב בעוד דקה" } : r;
+  }
+  /** שלב 2 (לא במסך): שעות פנויות לכל היומנים שנבחרו (freeBusy.query: שאילתה, לא כותבת) */
+  async function suggestSlots(cfg: Record<string, string>, body: Row) {
+    if (writeModeOf(cfg) !== "create_edit") return { error: WRITE_OFF };
+    const cals = Array.isArray(body.calendars) ? (body.calendars as unknown[]).map(String).filter(Boolean).slice(0, 20) : [];
+    const days = Array.isArray(body.days) ? (body.days as unknown[]).map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 14) : [];
+    if (!cals.length || !days.length) return { error: "חסרים יומנים / ימים" };
+    const timeMin = israelTime(days[0], "00:00"), timeMax = new Date(Date.parse(israelTime(days[days.length - 1], "00:00")) + 86400000).toISOString();
+    const fb = ok(await gcall(cfg, G.api, "POST", "/freeBusy", { timeMin, timeMax, timeZone: TZ, items: cals.map((id) => ({ id })) }, WRITE_CAP), "freeBusy");
+    const busy: Busy[] = [];
+    const unknown: string[] = [];
+    for (const [id, c] of Object.entries((fb.calendars ?? {}) as Record<string, Row>)) {
+      if ((c.errors as unknown[] | undefined)?.length) unknown.push(id); // אין גישה ליומן הזה: לא מניחים שהוא פנוי
+      for (const b of (c.busy as Busy[] | undefined) ?? []) busy.push({ start: String(b.start), end: String(b.end) });
+    }
+    if (unknown.length) return { ok: true, slots: [], unknown };
+    return { ok: true, slots: freeSlots(busy, { days, minutes: Number(body.minutes) || 60, from: typeof body.from === "string" ? body.from : undefined, to: typeof body.to === "string" ? body.to : undefined, now: now() }), unknown };
   }
 
   /* ───────── HTTP ───────── */
@@ -1117,6 +1304,12 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           return json({ error: "בקשה לא תקינה" }, 400);
         }
         const action = url.pathname.endsWith("/auth/start") ? "gcal_connect" : String(body.action ?? "");
+        // כתיבה ליומן מכרטיס ליד / מהיומן: כל עובד, רק כשהכתיבה דלוקה (במצב ניסיון: מנהלים). eventCreate / eventPatch בודקים
+        if (action === "gcal_event_create" || action === "gcal_event_patch") {
+          const s = await staff(body.token);
+          if ("error" in s) return json(s.error);
+          return json(action === "gcal_event_create" ? await eventCreate(s, body) : await eventPatch(s, body));
+        }
         const a = await admin(body.token);
         if ("error" in a) return json(a.error);
         if (action === "gcal_status") return json(await status(a.cfg));
@@ -1161,6 +1354,50 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           if (!opts.clientId || !opts.clientSecret) return json({ error: "חסרים פרטי החיבור של Google (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET). ראו docs/GOOGLE-CALENDAR.md" });
           await disconnect(a.cfg);
           return json({ ok: true, url: connectUrl(a.me, a.cfg) });
+        }
+        if (action === "gcal_write_mode_save") {
+          // "מתקדם": off (ברירת מחדל) | create_edit. אין מצב מחיקה. הפעלה = הקלדת אישור, ומתחילה במצב ניסיון
+          const mode = String(body.mode ?? "");
+          if (mode === "off") {
+            await setConfig({ gcal_write_mode: "off", gcal_write_dry: null, gcal_write_live_at: null, gcal_write_live_by: null });
+          } else if (mode === "create_edit") {
+            if (String(body.confirm_text ?? "").trim() !== WRITE_CONFIRM) return json({ error: `כדי להפעיל צריך להקליד: ${WRITE_CONFIRM}` });
+            await setConfig({ gcal_write_mode: "create_edit", gcal_write_dry: "1", gcal_write_since: now().toISOString(), gcal_write_live_at: null, gcal_write_live_by: null });
+          } else return json({ error: "מצב לא מוכר. אפשר רק: כבוי / יצירה ועריכה" });
+          await db.from("settings").update({ id: "main" }).eq("id", "main"); // הדגל עובר למסכים דרך שורת ההגדרות
+          if (opts.realtime && a.cfg.SECRET) opts.realtime.broadcast(officeTopicOf(a.cfg.SECRET), "changed", { tables: ["settings"] }).catch(log);
+          return json({ ok: true, write: writeStatus(await config(), !!(await secretGet("gcal_refresh"))) });
+        }
+        if (action === "gcal_connect_write") {
+          // חיבור "שדרוג" עם הרשאת כתיבה: רק אחרי שהכתיבה הופעלה ב"מתקדם"
+          if (!opts.clientId || !opts.clientSecret) return json({ error: "חסרים פרטי החיבור של Google (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET). ראו docs/GOOGLE-CALENDAR.md" });
+          if (writeModeOf(a.cfg) !== "create_edit") return json({ error: "קודם מפעילים כתיבה ליומן ב'מתקדם'" });
+          return json({ ok: true, url: connectUrl(a.me, a.cfg, true) });
+        }
+        if (action === "gcal_write_go_live") {
+          // סוף מצב הניסיון: רק עם הרשאת כתיבה, ורק עם הקלדת אישור
+          const ws = writeState(a.cfg);
+          if (ws === "off") return json({ error: "קודם מפעילים כתיבה ליומן ב'מתקדם'" });
+          if (ws === "no_scope") return json({ error: "החיבור לגוגל עוד בלי הרשאת כתיבה. מתחברים קודם עם 'חיבור עם הרשאת כתיבה'" });
+          if (String(body.confirm_text ?? "").trim() !== LIVE_CONFIRM) return json({ error: `כדי להתחיל צריך להקליד: ${LIVE_CONFIRM}` });
+          await setConfig({ gcal_write_dry: "0", gcal_write_live_at: now().toISOString(), gcal_write_live_by: String(a.me.name ?? "") });
+          await db.from("settings").update({ id: "main" }).eq("id", "main");
+          if (opts.realtime && a.cfg.SECRET) opts.realtime.broadcast(officeTopicOf(a.cfg.SECRET), "changed", { tables: ["settings"] }).catch(log);
+          return json({ ok: true, write: writeStatus(await config(), true) });
+        }
+        if (action === "gcal_write_back_to_dry") {
+          if (writeModeOf(a.cfg) !== "create_edit") return json({ error: "הכתיבה ליומן כבויה" });
+          await setConfig({ gcal_write_dry: "1", gcal_write_live_at: null, gcal_write_live_by: null });
+          await db.from("settings").update({ id: "main" }).eq("id", "main");
+          return json({ ok: true });
+        }
+        if (action === "gcal_free_slots") return json(await suggestSlots(a.cfg, body)); // שלב 2: לא במסך עדיין
+        if (action === "gcal_wedding_preview") {
+          // שלב 2 (תצוגה בלבד, לא נכתב): איך ייראה יום החתונה של ליד שנסגר
+          const { data: l } = await db.from("leads").select("id,name,status,event_type,event_date,venue,deleted_at").eq("id", String(body.lead_id ?? "")).maybeSingle();
+          const pv = l ? weddingPreview(l as Parameters<typeof weddingPreview>[0], opts.siteUrl) : null;
+          const wc = await writableCal(a.cfg, "event").catch(() => null);
+          return json(pv ? { ok: true, preview: pv, cal: wc?.name ?? null } : { error: "רק לאירוע סגור עם תאריך" });
         }
         if (action === "gcal_read_only_save") {
           // קריאה בלבד מגוגל: נעול. אי אפשר לכבות (המערכת לא כותבת לגוגל); הדלקה = כבר דלוק

@@ -7,6 +7,7 @@ import { relDay } from "@/lib/format";
 import { calendarCats } from "@/lib/agenda";
 import { EventFilesImport, type EventsImportStatus } from "./EventFilesImport";
 import { DupRecheck } from "./DupRecheck";
+import { GcalWriteAdvanced, type GcalWriteStatus } from "./GcalWrite";
 
 /** הכתובת של rever-gcal: לצד rever-api באותו פרויקט */
 const gcalUrl = () => sheetsUrl()?.replace(/\/rever-api\/?$/, "/rever-gcal") ?? null;
@@ -24,6 +25,9 @@ interface GcalStatus {
   read_only?: boolean;
   /** חיבור ישן עם הרשאת כתיבה בגוגל: כדאי לחבר מחדש (הכל ממילא קריאה בלבד) */
   wide_scope?: boolean;
+  /** ההרשאה שאושרה בגוגל + כתיבה ליומן ("מתקדם", כבוי כברירת מחדל) */
+  granted_scope?: string | null;
+  write?: GcalWriteStatus;
   test_cal?: string | null;
   held?: number;
   held_detail?: { cal: string; name: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[];
@@ -143,6 +147,7 @@ export function GcalSettings() {
           {err && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
           {st.connected && <GcalCalendars onSaved={load} />}
           {st.connected && <GcalSafety st={st} busy={busy} run={run} />}
+          {st.connected && st.write && <GcalWriteAdvanced w={st.write} scope={st.granted_scope ?? null} busy={busy} run={run} call={gcalCall} />}
           <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
             {!st.connected ? (
               <button

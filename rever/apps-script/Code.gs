@@ -480,6 +480,7 @@ function loadAll_(me) {
     if (t === "activities" && !prices) rows = rows.map(function (r) { r.text = String(r.text).replace(/₪\s?[\d,.]+/g, "₪•••"); return r; });
     if (t === "settings" && me.role !== "admin") rows.forEach(function (r) { delete r.make_webhook_url; });
     if (t === "settings") rows.forEach(function (r) { r.gcal_read_only = gcalReadOnly_(); }); // לא עמודה: מצב הסנכרון עם גוגל, למסכים
+    if (t === "settings") rows.forEach(function (r) { r.gcal_write = gcalWrite_(me); }); // לא עמודה: כתיבה ליומן (כבוי כברירת מחדל)
     if (t === "event_plans" && !costs) rows.forEach(function (r) { r.suppliers = stripCosts_(r.suppliers); });
     if (t === "suppliers" && !prices) rows.forEach(function (r) { CATALOG_PRIVATE.forEach(function (k) { delete r[k]; }); });
     if (t === "suppliers") rows.forEach(function (r) { delete r.merge_moved; });
@@ -564,6 +565,19 @@ function merge3_(base, mine, theirs) {
 /* ───── יומן Google, קריאה בלבד (gcal_read_only ב-app_config; חייב להתאים ל-readOnly ב-rever-gcal/gcal.ts) ───── */
 var GCAL_LOCKED_MSG = "מגיע מיומן גוגל: עורכים אותו בגוגל";
 function gcalReadOnly_() { return PropertiesService.getScriptProperties().getProperty("gcal_read_only") !== "0"; }
+/**
+ * כתיבה ליומן Google (חייב להתאים ל-writeState ב-rever-gcal/write.ts): "off" | "dry" | "live".
+ * דלוק רק כש-gcal_write_mode = create_edit וגם החיבור אושר עם הרשאת כתיבה. מצב ניסיון: רק מנהלים רואים ("dry"); לשאר "off"
+ */
+function gcalWrite_(me) {
+  var P = PropertiesService.getScriptProperties();
+  if (P.getProperty("gcal_write_mode") !== "create_edit") return "off";
+  var A = "https://www.googleapis.com/auth/";
+  var ok = String(P.getProperty("gcal_scope") || "").split(/\s+/).some(function (s) { return s === A + "calendar.events" || s === A + "calendar.events.owned" || s === A + "calendar"; });
+  if (!ok || P.getProperty("gcal_test_cal")) return "off";
+  if (P.getProperty("gcal_write_dry") !== "0") return me && me.role === "admin" && !me.ai ? "dry" : "off";
+  return "live";
+}
 /** פריט שהגיע מגוגל (ⓖ) נעול כל עוד הסנכרון בקריאה בלבד: עריכה כאן הייתה נדרסת בסנכרון הבא */
 function gcalLocked_(row) { return !!row && row.source === "google" && gcalReadOnly_(); }
 function changedKeys_(row, base) { return Object.keys(row).filter(function (k) { return k !== "id" && normVal_(row[k]) !== normVal_(base[k]); }); }

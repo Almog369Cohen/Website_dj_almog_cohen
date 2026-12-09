@@ -24,6 +24,7 @@ import { Fold, useFolds } from "@/components/Fold";
 import { useNarrow } from "@/components/SectionJump";
 import { moneyLine } from "@/lib/cardSummary";
 import { handlingOf, stageOf } from "@/lib/leadSheet";
+import { ScheduleMeeting, useGcalWrite } from "@/components/GcalMeetingForms";
 
 const DOT: Record<ActivityKind, string> = {
   created: "var(--blue)",
@@ -65,6 +66,8 @@ function LeadView({ l }: { l: Lead }) {
   useAdminModeScope(); // מצב מנהל נסגר כשיוצאים מהכרטיס
   const router = useRouter();
   const [modal, setModal] = useState<null | "edit" | "followup" | "meeting" | "payment" | "doc" | "won" | "lost">(null);
+  // כתיבה ליומן Google דלוקה (כבוי כברירת מחדל): "לקבוע פגישה" נכתב ליומן בגוגל במקום רק במערכת
+  const gw = useGcalWrite();
   const [tplId, setTplId] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [when, setWhen] = useState<"now" | "later">("now");
@@ -219,8 +222,8 @@ function LeadView({ l }: { l: Lead }) {
         )}
         {/* בטלפון: "⋯" (חוסך שורה של כפתורים) */}
         <MoreActions>
-          <button className="btn" onClick={() => setModal("meeting")}>
-            📅 לקבוע פגישה
+          <button className="btn" data-testid={gw ? "schedule-meeting-btn" : undefined} onClick={() => setModal("meeting")}>
+            📅 לקבוע פגישה{gw === "dry" ? " (ניסיון)" : ""}
           </button>
           <button className="btn" onClick={() => setModal("edit")}>
             ✏️ עריכה
@@ -430,7 +433,7 @@ function LeadView({ l }: { l: Lead }) {
       {modal === "won" && <WonModal lead={l} onClose={() => setModal(null)} />}
       {modal === "lost" && <LostModal lead={l} onClose={() => setModal(null)} />}
       {modal === "followup" && <FollowupModal lead={l} onClose={() => setModal(null)} />}
-      {modal === "meeting" && <CalendarModal leadId={l.id} onClose={() => setModal(null)} />}
+      {modal === "meeting" && (gw ? <ScheduleMeeting l={l} mode={gw} onClose={() => setModal(null)} /> : <CalendarModal leadId={l.id} onClose={() => setModal(null)} />)}
       </div>
     </LiveCard>
   );
