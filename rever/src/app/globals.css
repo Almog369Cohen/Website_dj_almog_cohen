@@ -843,6 +843,7 @@ main:focus-visible,main:focus{outline:none} /* היעד של "דלג לתוכן"
   .tabbar{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
   input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}
 }
+.sp-all { display: block; padding: 6px 12px; text-align: start }
 
 /* ══ מערכת גדלים: בסיס לכל שדה (specificity 0 — כל כלל מקומי גובר, אבל אין יותר שדה "גולמי") ══ */
 :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=file]):not([type=color]),select,textarea){
@@ -965,3 +966,6 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .date-sugg{display:inline-flex;flex-wrap:wrap;gap:6px}
 .date-sugg-b{border-color:#e2c37d;background:#fff8e6;color:var(--goldtx);font-weight:600}
 .sp-all { display: block; padding: 6px 12px; text-align: start }
+/* טלפון / דסקטופ: מה מוצג איפה (גלובלי: גם FilterBar במסכים אחרים משתמש בזה) */
+.show-narrow,.show-narrow-flex{display:none!important}
+@media (max-width:900px){.hide-narrow,.hide-narrow-flex{display:none!important}.show-narrow{display:inline!important}.show-narrow-flex{display:inline-flex!important}}

@@ -124,8 +124,7 @@ const seed = (p) => p.evaluate((LS) => {
   // תא פולואפ = תג / "+ פולואפ" (לא שדה תאריך). לחיצה = חלון הפולואפ, בלי לעבור דף
   const firstName = await p.locator('.lg-tr').first().locator('.lg-name b').innerText();
   await p.locator('.lg-tr').first().locator('.fu-cell').click();
-  await p.locator('.modal .btn', { hasText: 'בעוד שבוע' }).click();
-  await p.locator('.modal .btn.pri').click(); await p.waitForTimeout(400);
+  await p.locator('.modal .fu-quick').getByRole('button', { name: 'שבוע', exact: true }).click(); await p.waitForTimeout(400); // נשמר מיד
   const fuSet = await p.evaluate(({ LS, n }) => !!JSON.parse(localStorage.getItem(LS)).leads.find((l) => l.name === n)?.next_followup, { LS, n: firstName });
   check(p.url().endsWith('/leads') && fuSet, 'פולואפ מתוך הטבלה (חלון, בלי לעבור דף)');
   // סינון: סטאטוס טיפול מהסינון המתקדם (עם מספר), ושני ערכים באותו שדה = או

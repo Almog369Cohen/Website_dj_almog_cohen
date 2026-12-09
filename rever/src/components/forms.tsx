@@ -165,20 +165,36 @@ export function followupLabel(iso: string, now = new Date()) {
   return `${when} ${hm}`;
 }
 
-/** פולואפ: צ'יפ אחד = נשמר מיד (10:00) עם "ביטול"; תאריך אחר / הערה = למטה. בטלפון גיליון מלמטה */
+/** מה קרה בשיחה (לא חובה): נרשם בהיסטוריה כשיחה וקובע "קשר אחרון". "לא ענו" מסמן גם "עוד יומיים" */
+export const FOLLOW_OUTCOMES = [
+  { id: "answered", label: "📞 ענו", log: "שיחה: ענו" },
+  { id: "no_answer", label: "📵 לא ענו", log: "שיחה: לא ענו", days: 2 },
+  { id: "call_back", label: "🔁 ביקשו לחזור", log: "שיחה: ביקשו לחזור" },
+  { id: "lost", label: "✕ לא רלוונטי", log: "שיחה: לא רלוונטי" },
+] as const;
+
+/** פולואפ: צ'יפ אחד = נשמר מיד (10:00) עם "ביטול"; תאריך אחר / הערה = למטה. בטלפון גיליון מלמטה. למעלה: מה קרה בשיחה */
 export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { updateLead, toast } = useStore();
+  const { updateLead, toast, log } = useStore();
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(10, 0, 0, 0);
   const [when, setWhen] = useState(toLocalInput(lead.next_followup ?? tomorrow.toISOString()));
   const [note, setNote] = useState(lead.followup_note ?? "");
-  const prev = { next_followup: lead.next_followup, followup_note: lead.followup_note };
+  const [outcome, setOutcome] = useState<(typeof FOLLOW_OUTCOMES)[number]["id"] | "">("");
+  const [lost, setLost] = useState(false);
+  const prev = { next_followup: lead.next_followup, followup_note: lead.followup_note, last_contact: lead.last_contact };
+  /** תוצאת השיחה: נרשמת מיד ("שיחה" בהיסטוריה) וקובעת "קשר אחרון" */
+  const logOutcome = async (o: (typeof FOLLOW_OUTCOMES)[number]) => {
+    setOutcome(o.id);
+    await log(lead.id, "call", o.log);
+    await updateLead(lead, { last_contact: new Date().toISOString() });
+  };
   const commit = async (iso: string, n = note) => {
-    const next = { ...lead, next_followup: iso, followup_note: n || undefined };
-    await updateLead(lead, { next_followup: iso, followup_note: n || undefined });
+    const patch = { next_followup: iso, followup_note: n || undefined };
+    await updateLead(lead, patch);
     onClose();
-    toast(`נקבע ל${followupLabel(iso)}`, { undo: () => void updateLead(next, prev) });
+    toast(`נקבע ל${followupLabel(iso)}`, { undo: () => void updateLead({ ...lead, ...patch }, prev) });
   };
   const quick = (days: number) => {
     const d = new Date();
@@ -187,8 +203,30 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
     return d.toISOString();
   };
   const cur = lead.next_followup ? new Date(lead.next_followup).getTime() : 0;
+  if (lost) return <LostModal lead={lead} onClose={onClose} />;
   return (
     <Modal title={`פולואפ: ${lead.name}`} onClose={onClose} sheet>
+      <div className="row fu-outcome" style={{ flexWrap: "wrap", gap: 6, marginBottom: 8 }} role="group" aria-label="מה קרה בשיחה">
+        <span className="muted">מה קרה?</span>
+        {FOLLOW_OUTCOMES.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            className={"chip" + (outcome === o.id ? " on" : "")}
+            aria-pressed={outcome === o.id}
+            disabled={!!outcome && outcome !== o.id}
+            onClick={async () => {
+              if (outcome === o.id) return; // נרשם כבר
+              await logOutcome(o);
+              if (o.id === "lost") return setLost(true); // הסיבה
+              if ("days" in o) return void commit(quick(o.days), note || "לא ענו, לנסות שוב"); // נשמר מיד, עם ביטול
+              if (o.id === "call_back" && !note) setNote("ביקשו שנחזור אליהם");
+            }}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
       <div className="fu-quick" role="group" aria-label="מתי (נשמר מיד)">
         {(
           [
@@ -220,10 +258,10 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
         <button
           className="btn"
           onClick={async () => {
-            const cleared = { ...lead, next_followup: undefined, followup_note: undefined, pending_message: undefined };
-            await updateLead(lead, { next_followup: undefined, followup_note: undefined, pending_message: undefined });
+            const patch = { next_followup: undefined, followup_note: undefined, pending_message: undefined };
+            await updateLead(lead, patch);
             onClose();
-            toast("בלי פולואפ", { undo: () => void updateLead(cleared, { ...prev, pending_message: lead.pending_message }) });
+            toast("בלי פולואפ", { undo: () => void updateLead({ ...lead, ...patch }, { ...prev, pending_message: lead.pending_message }) });
           }}
         >
           ללא פולואפ
