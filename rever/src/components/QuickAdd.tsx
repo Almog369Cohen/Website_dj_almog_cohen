@@ -126,7 +126,7 @@ function LeadPicker({ value, onChange }: { value: string; onChange(id: string): 
   );
 }
 
-function QuickTask({ onClose }: { onClose(): void }) {
+export function QuickTask({ onClose }: { onClose(): void }) {
   const { db, save, me, toast } = useStore();
   const [title, setTitle] = useState("");
   const [due, setDue] = useState("");

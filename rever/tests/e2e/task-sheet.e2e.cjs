@@ -31,6 +31,8 @@ const D = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
     const mob = dev === '390';
     const url0 = p.url();
     const card = (t) => p.locator('.sch-card', { hasText: t }).first();
+    // מה שבוצע מתקפל ל"N בוצעו ▾" (כשיש 2+ ביום): פותחים
+    const openDone = async () => { const b = p.locator('.sch-done-btn').first(); if ((await b.count()) && (await b.getAttribute('aria-expanded')) !== 'true') await b.click(); };
     // משימת צוות: לחיצה = חלון המשימה (עריכה במקום), בלי ניווט
     await card('לשלוח לזוג את הלו״ז הסופי').scrollIntoViewIfNeeded();
     await card('לשלוח לזוג את הלו״ז הסופי').click();
@@ -48,7 +50,7 @@ const D = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
     check(gt.includes('נשמר רק במערכת') && (await p.locator('.gc-esheet').getByRole('button', { name: '✏️ עריכה' }).count()) === 0 && (await p.locator('.gc-esheet').getByRole('button', { name: '✓ סמן כבוצע' }).count()) === 1, `${tag} מגוגל: "✓ סמן כבוצע", נשמר רק במערכת, בלי עריכה`);
     await p.screenshot({ path: `ts-google-${dev}.png` });
     await p.locator('.gc-esheet').getByRole('button', { name: '✓ סמן כבוצע' }).click(); await p.waitForTimeout(400);
-    await p.reload(); await p.waitForSelector('.cal-aday');
+    await p.reload(); await p.waitForSelector('.cal-aday'); await openDone();
     check((await card('להזמין תאורה').getAttribute('class')).includes('st-done'), `${tag} מגוגל: מסומן אחרי רענון`);
     await card('להזמין תאורה').click(); await p.waitForSelector('.gc-esheet');
     check((await p.locator('.gc-esheet').getByRole('button', { name: '↺ בטל סימון' }).count()) === 1, `${tag} מגוגל: "↺ בטל סימון" בחלון`);

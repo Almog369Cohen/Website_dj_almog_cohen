@@ -270,7 +270,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </button>
       </nav>
       {/* בכרטיס ליד / אירוע אין ＋ צף: הוא הסתיר את כפתור השליחה ושורות בלו"ז (יש פעולות בכרטיס עצמו) */}
-      <QuickAddFab hidden={kb || more || /^\/(leads|events)\/view/.test(path ?? "")} />
+      <QuickAddFab hidden={kb || more || /^\/(leads|events)\/view|^\/calendar/.test(path ?? "")} />
       {searching && <SearchPalette onClose={() => setSearching(false)} />}
       {more && (
         <div className="more-back" onClick={() => setMore(false)}>

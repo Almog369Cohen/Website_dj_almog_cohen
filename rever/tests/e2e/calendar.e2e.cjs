@@ -50,7 +50,7 @@ const EIGHT = [
     const menu = async () => { if (mob && !(await p.locator('.gc-drawer').count())) await p.locator('.gc-menu-btn').click(); };
     const closeMenu = async () => { if (await p.locator('.gc-drawer').count()) await p.locator('.gc-drawer [aria-label=סגירה]').click(); };
     // הבא: במחשב חץ, בטלפון החלקה (אין חצים)
-    const nextBtn = async () => { if (!mob) return p.getByRole('button', { name: 'הבא', exact: true }).click(); await p.locator('.gc-body').evaluate((el) => { const mk = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 }); el.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(100)], changedTouches: [mk(100)], bubbles: true })); el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(300)], bubbles: true })); }); };
+    const nextBtn = async () => { if (!mob) return p.getByRole('button', { name: 'הבא', exact: true }).click(); await p.locator('.gc-body').evaluate((el) => { const mk = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 }); el.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(100)], changedTouches: [mk(100)], bubbles: true })); el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(300)], bubbles: true })); }); await p.waitForTimeout(300); };
     const pick = async (name) => { await menu(); await p.getByRole('tab', { name, exact: true }).click(); await p.waitForTimeout(150); };
     // ברירת מחדל: בטלפון לו״ז, במחשב חודש
     const sel = await curView();
@@ -144,8 +144,8 @@ const EIGHT = [
         el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(100 + dx)], bubbles: true }));
       }, dx);
       await pick('חודש'); const m0 = await p.locator('.gc-title').first().innerText();
-      await sw(200); await p.waitForTimeout(150); const m1 = await p.locator('.gc-title').first().innerText();
-      await sw(-200); await p.waitForTimeout(150); const m2 = await p.locator('.gc-title').first().innerText();
+      await sw(200); await p.waitForTimeout(400); const m1 = await p.locator('.gc-title').first().innerText();
+      await sw(-200); await p.waitForTimeout(400); const m2 = await p.locator('.gc-title').first().innerText();
       check(m1 !== m0 && m2 === m0 && before === 1 && h0.length > 0, `${tag} החלקה: ${m0} → ${m1} → ${m2}`);
       // מיני-חודש מתחת לשם החודש
       await p.locator('.gc-title').click();

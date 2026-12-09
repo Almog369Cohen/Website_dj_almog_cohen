@@ -188,3 +188,14 @@ button.gc-title h1{overflow:hidden;text-overflow:ellipsis}
 }
 @keyframes gc-up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.gc-esheet{animation:none}.gc-mini-drop{transition:none}}
+
+/* ראשי תיבות של היוצר (עיגול 16px) */
+.gc-ini{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.92);color:#3c4043;font-style:normal;font-size:10px;font-weight:700;line-height:1;margin-inline-end:5px;vertical-align:1px;flex:none}
+/* לו״ז: "N בוצעו ▾" */
+.sch-done-btn{align-self:flex-start;min-height:36px;padding:0 10px;border:1px solid var(--gline);border-radius:18px;background:#fff;color:#3c4043;font:inherit;font-size:13px;cursor:pointer}
+.gc-swipe{will-change:transform}
+/* ＋ של היומן בטלפון: ריבוע מעוגל 56px, תפריט פגישה / משימה */
+.gc-fab{position:fixed;left:16px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:42;width:56px;height:56px;border-radius:16px;border:0;background:#fff;color:var(--gblue,#1a73e8);font-size:30px;line-height:1;display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15)}
+.gc-fab-back{position:fixed;inset:0;z-index:41;background:rgba(255,255,255,.6)}
+.gc-fab-menu{position:fixed;left:16px;bottom:calc(148px + env(safe-area-inset-bottom));z-index:42;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.gc-fab-menu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border:0;border-radius:22px;background:#fff;font:inherit;font-size:15px;font-weight:500;color:#3c4043;cursor:pointer;box-shadow:0 1px 3px rgba(60,64,67,.3),0 2px 6px rgba(60,64,67,.15)}

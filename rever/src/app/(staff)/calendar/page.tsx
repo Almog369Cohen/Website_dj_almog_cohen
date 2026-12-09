@@ -24,6 +24,7 @@ import { DAYS, MONTHS, sameDay, time, ymd } from "@/lib/format";
 import { CalendarModal } from "@/components/forms";
 import { CategoriesModal } from "@/components/CalendarCats";
 import { TaskSheet, useToggleDone } from "@/components/TaskSheet";
+import { QuickTask } from "@/components/QuickAdd";
 import { creatorName, linkParts, recurrenceText } from "@/lib/gcalDetails";
 import type { Member } from "@/lib/types";
 import "./gcal.css";
@@ -79,6 +80,8 @@ export default function CalendarPage() {
   const narrow = useMedia("(max-width: 720px)");
   const wide = useMedia("(min-width: 1100px)");
   const [drawer, setDrawer] = useState(false);
+  const [fab, setFab] = useState(false); // טלפון: ＋ של היומן (פגישה / משימה)
+  const [quickTask, setQuickTask] = useState(false);
   const [miniOpen, setMiniOpen] = useState(false);
   const focus = view === "list" ? listFrom : cursor;
   const [miniMonth, setMiniMonth] = useState(() => new Date(focus.getFullYear(), focus.getMonth(), 1));
@@ -143,6 +146,17 @@ export default function CalendarPage() {
   const byDay = (d: Date) => index.get(dayKeyOf(d)) ?? [];
   const days = view === "list" ? [] : viewDays(view, cursor);
 
+  // ראשי תיבות של מי שיצר (מגוגל, לפי מייל העובד): עיגול קטן על הכרטיס
+  const initials = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const c of db.calendar_items) {
+      if (!c.creator_email && !c.organizer_email) continue;
+      const n = creatorName(c, db.members);
+      if (n && db.members.some((x) => x.name === n)) m.set(c.id, n.slice(0, 1));
+    }
+    return m;
+  }, [db.calendar_items, db.members]);
+  const ini = (a: AgendaItem) => (a.item_id ? initials.get(a.item_id) : undefined);
   const color = (a: AgendaItem) => "c-" + catOf(cats, a.cat, a.kind).color + (a.status ? " st-" + a.status : "");
   const onItem = (e: React.MouseEvent, a: AgendaItem) => {
     e.stopPropagation();
@@ -180,10 +194,27 @@ export default function CalendarPage() {
   const goToday = () => (view === "list" ? setListFrom(today0()) : setCursor(today0()));
 
   // החלקה הצידה (כמו בגוגל). RTL: אצבע ימינה = הבא
-  const touch = useRef<{ x: number; y: number; t: number } | null>(null);
+  // התוכן זז עם האצבע; עוברים תקופה ב-30% מהרוחב או בהחלקה מהירה (0.3px/ms), אחרת חוזר למקום
+  const touch = useRef<{ x: number; y: number; t: number; horiz: boolean | null } | null>(null);
+  const swipeEl = useRef<HTMLDivElement>(null);
+  const setX = (x: number, anim: boolean) => {
+    const el = swipeEl.current;
+    if (!el) return;
+    el.style.transition = anim ? "transform .18s ease-out" : "none";
+    el.style.transform = x ? `translateX(${x}px)` : "";
+  };
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
-    touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+    touch.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: Date.now(), horiz: null } : null;
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    const s = touch.current;
+    if (!s || view === "list" || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - s.x,
+      dy = t.clientY - s.y;
+    if (s.horiz === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) s.horiz = Math.abs(dx) > Math.abs(dy) * 1.3;
+    if (s.horiz) setX(dx, false);
   };
   const onTouchEnd = (e: React.TouchEvent) => {
     const s = touch.current;
@@ -193,7 +224,13 @@ export default function CalendarPage() {
     const dx = t.clientX - s.x,
       dy = t.clientY - s.y;
     const w = window.innerWidth;
-    if (Math.abs(dx) > Math.abs(dy) * 1.6 && (Math.abs(dx) > w * 0.3 || (Math.abs(dx) > 40 && Math.abs(dx) / Math.max(1, Date.now() - s.t) > 0.3))) step(dx > 0 ? 1 : -1);
+    const go = Math.abs(dx) > Math.abs(dy) * 1.3 && (Math.abs(dx) > w * 0.3 || (Math.abs(dx) > 40 && Math.abs(dx) / Math.max(1, Date.now() - s.t) > 0.3));
+    if (!go) return setX(0, true);
+    setX(dx > 0 ? w : -w, true);
+    window.setTimeout(() => {
+      step(dx > 0 ? 1 : -1);
+      setX(0, false);
+    }, 170);
   };
 
   const hasItems = (d: Date) => byDay(d).length > 0;
@@ -329,8 +366,9 @@ export default function CalendarPage() {
           {narrow && miniOpen && mini}
         </div>
 
-        <div className="gc-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-          {view === "list" && <ScheduleView index={index} from={listFrom} now={now} label={label} color={color} onItem={onItem} />}
+        <div className="gc-body" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+          <div className="gc-swipe" ref={swipeEl}>
+          {view === "list" && <ScheduleView index={index} from={listFrom} now={now} label={label} color={color} onItem={onItem} ini={ini} />}
           {view === "month" && (
             <MonthGrid
               days={days}
@@ -361,10 +399,31 @@ export default function CalendarPage() {
               onMore={showSlot}
               onSlot={(d, h) => setModal({ date: ymd(d), hour: h })}
               onDay={openDay}
+              ini={view === "day" ? ini : undefined}
             />
           )}
+          </div>
         </div>
       </div>
+      {narrow && (
+        <>
+          {fab && <div className="gc-fab-back" onClick={() => setFab(false)} />}
+          {fab && (
+            <div className="gc-fab-menu" role="menu">
+              <button role="menuitem" onClick={() => (setFab(false), setModal({ date: createDate }))}>
+                <span aria-hidden>📅</span> פגישה
+              </button>
+              <button role="menuitem" onClick={() => (setFab(false), setQuickTask(true))}>
+                <span aria-hidden>✅</span> משימה
+              </button>
+            </div>
+          )}
+          <button className="gc-fab" aria-label="הוספה ליומן" aria-expanded={fab} onClick={() => setFab(!fab)}>
+            {fab ? "✕" : "＋"}
+          </button>
+        </>
+      )}
+      {quickTask && <QuickTask onClose={() => setQuickTask(false)} />}
 
       {drawer && (
         <div className="gc-drawer-bg" onClick={() => setDrawer(false)}>
@@ -535,18 +594,27 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
 }
 
 /** כרטיס בלו״ז: צבע היומן, כותרת בשורה אחת, ותמיד שעות (או "כל היום") בשורה השנייה */
-function SchCard({ a, label, color, onItem }: { a: AgendaItem; label(a: AgendaItem): string; color(a: AgendaItem): string; onItem(e: React.MouseEvent, a: AgendaItem): void }) {
+function SchCard({ a, label, color, onItem, ini }: { a: AgendaItem; label(a: AgendaItem): string; color(a: AgendaItem): string; onItem(e: React.MouseEvent, a: AgendaItem): void; ini?(a: AgendaItem): string | undefined }) {
+  const who = ini?.(a);
   return (
     <button type="button" className={"sch-card " + color(a)} onClick={(e) => onItem(e, a)}>
-      <span className="sch-t">{label(a)}</span>
+      <span className="sch-t">
+        {who && (
+          <i className="gc-ini" aria-hidden="true">
+            {who}
+          </i>
+        )}
+        {label(a)}
+      </span>
       <span className="sch-tm">{a.allDay ? "כל היום" : <bdi dir="ltr">{`${time(a.start)}–${time(endOf(a).toISOString())}`}</bdi>}</span>
     </button>
   );
 }
 
 /** לו״ז: עמודת יום (יום בשבוע מעל מספר; היום בעיגול כחול) + כרטיסים. ימים ריקים לא מוצגים. היום: קו אדום בין מה שעבר למה שבא */
-function ScheduleView(p: { index: Map<string, AgendaItem[]>; from: Date; now: Date; label(a: AgendaItem): string; color(a: AgendaItem): string; onItem(e: React.MouseEvent, a: AgendaItem): void }) {
+function ScheduleView(p: { index: Map<string, AgendaItem[]>; from: Date; now: Date; label(a: AgendaItem): string; color(a: AgendaItem): string; onItem(e: React.MouseEvent, a: AgendaItem): void; ini?(a: AgendaItem): string | undefined }) {
   const [span, setSpan] = useState(LIST_CHUNK);
+  const [openDone, setOpenDone] = useState<Set<string>>(new Set()); // ימים שבהם "N בוצעו" פתוח
   const fromKey = dayKeyOf(p.from);
   useEffect(() => setSpan(LIST_CHUNK), [fromKey]);
   const lastKey = useMemo(() => [...p.index.keys()].sort().pop() ?? "", [p.index]);
@@ -568,7 +636,10 @@ function ScheduleView(p: { index: Map<string, AgendaItem[]>; from: Date; now: Da
       {keys.map((k, i) => {
         const d = new Date(k + "T00:00:00");
         const prev = i ? keys[i - 1].slice(0, 7) : "";
-        const list = p.index.get(k)!;
+        const all = p.index.get(k)!;
+        // מה שבוצע מתקפל ל"N בוצעו ▾" בסוף היום
+        const doneItems = all.filter((a) => a.status === "done");
+        const list = doneItems.length > 1 ? all.filter((a) => a.status !== "done") : all;
         const isToday = k === todayKey;
         const nowAt = isToday ? list.findIndex((a) => !a.allDay && +endOf(a) > +p.now) : -1;
         return (
@@ -591,10 +662,30 @@ function ScheduleView(p: { index: Map<string, AgendaItem[]>; from: Date; now: Da
                 {list.map((a, j) => (
                   <Fragment key={a.key}>
                     {j === nowAt && <div className="sch-now" aria-hidden="true" />}
-                    <SchCard a={a} label={p.label} color={p.color} onItem={p.onItem} />
+                    <SchCard a={a} label={p.label} color={p.color} onItem={p.onItem} ini={p.ini} />
                   </Fragment>
                 ))}
                 {isToday && nowAt === -1 && <div className="sch-now" aria-hidden="true" />}
+                {doneItems.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      className="sch-done-btn"
+                      aria-expanded={openDone.has(k)}
+                      onClick={() =>
+                        setOpenDone((s) => {
+                          const n = new Set(s);
+                          if (n.has(k)) n.delete(k);
+                          else n.add(k);
+                          return n;
+                        })
+                      }
+                    >
+                      {doneItems.length} בוצעו <span aria-hidden="true">{openDone.has(k) ? "▴" : "▾"}</span>
+                    </button>
+                    {openDone.has(k) && doneItems.map((a) => <SchCard key={a.key} a={a} label={p.label} color={p.color} onItem={p.onItem} ini={p.ini} />)}
+                  </>
+                )}
               </div>
             </section>
           </Fragment>
@@ -621,6 +712,8 @@ function TimeGrid(p: {
   onMore(d: Date, items: AgendaItem[]): void;
   onSlot(d: Date, hour: number): void;
   onDay(d: Date): void;
+  /** ראשי תיבות של היוצר (רק ביום) */
+  ini?(a: AgendaItem): string | undefined;
 }) {
   const single = p.days.length === 1;
   const perDay = p.days.map((d) => p.byDay(d));
@@ -719,7 +812,14 @@ function TimeGrid(p: {
                       </span>
                     ) : (
                       <>
-                        <span className="tt">{p.label(it)}</span>
+                        <span className="tt">
+                          {p.ini?.(it) && (
+                            <i className="gc-ini" aria-hidden="true">
+                              {p.ini(it)}
+                            </i>
+                          )}
+                          {p.label(it)}
+                        </span>
                         <bdi className="tm" dir="ltr">{`${time(it.start)}–${time(endOf(it).toISOString())}`}</bdi>
                       </>
                     )}

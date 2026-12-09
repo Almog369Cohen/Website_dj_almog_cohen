@@ -45,7 +45,7 @@ const diff = (a, b) => a.map(([s, v], i) => [s, v, b[i][1]]).filter(([s, v, w]) 
       const s0 = await snap(p, sels);
       const bad = []; const titles = new Set(); const cursors = new Set();
       for (let i = 0; i < 14; i++) {
-        await next(); await p.waitForTimeout(60);
+        await next(); await p.waitForTimeout(mob ? 300 : 60);
         titles.add(await p.locator('.gc-title').first().innerText()); cursors.add(await p.locator('.gc').getAttribute('data-cursor'));
         const d = diff(s0, await snap(p, sels));
         if (d.length) bad.push([i + 1, d]);

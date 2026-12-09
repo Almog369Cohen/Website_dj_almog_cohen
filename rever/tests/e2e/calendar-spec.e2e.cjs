@@ -111,7 +111,7 @@ const seed = ({ LS }) => {
     el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(x1)], bubbles: true }));
   }, [x0, x1]);
   const d0 = await dayNum();
-  await swipe(100, 300); await p.waitForTimeout(150);
+  await swipe(100, 300); await p.waitForTimeout(400);
   check(d0 === '8' && (await dayNum()) === '9', `12. החלקה מ-100 ל-300: ${d0} → ${await dayNum()}`);
 
   // ── 8: שבוע בטלפון = עמודה אחת ──
@@ -137,6 +137,36 @@ const seed = ({ LS }) => {
   await p.locator('.gc-drawer-bg').click({ position: { x: 20, y: 400 } });
   check(t0 > 0 && (await teal()) === 0, `10. כיבוי "משימות" מוריד את כל הבלוקים הירוקים (${t0} → ${await teal()})`);
 
+  // ── P1 ──
+  await view('list');
+  const hd = p.locator('.sch-card', { hasText: 'חד״כ' }).first();
+  check((await hd.locator('.gc-ini').innerText()).trim() === 'ל', 'P1. ראשי תיבות של היוצר על הכרטיס ("ל" = ליאל)');
+  const doneBtn = p.locator('.sch-done-btn').first();
+  const dn0 = await p.locator('.sch-card.st-done').count();
+  check(await doneBtn.count() === 1 || (await p.locator('.sch-done-btn').count()) > 0, `P1. לו״ז: "${(await doneBtn.innerText()).trim()}" מקפל את מה שבוצע`);
+  await doneBtn.click(); await p.waitForTimeout(100);
+  check((await p.locator('.sch-card.st-done').count()) > dn0, 'P1. לחיצה פותחת את מה שבוצע');
+  const fab = await p.locator('.gc-fab').evaluate((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(e).borderRadius]; });
+  check(fab[0] === 56 && fab[1] === 56 && fab[2] === '16px' && (await p.locator('.fab').count()) === 0, `P1. ＋ של היומן: ${fab.join(' / ')}, בלי הכפתור הכללי`);
+  await p.locator('.gc-fab').click();
+  const items = await p.locator('.gc-fab-menu [role=menuitem]').allInnerTexts();
+  check(items.length === 2 && items[0].includes('פגישה') && items[1].includes('משימה'), `P1. תפריט ＋: ${items.map((x) => x.trim()).join(' · ')}`);
+  await p.locator('.gc-fab').click();
+  await view('day');
+  // גרירה איטית של 60px (פחות מ-30%): התוכן זז עם האצבע, ובשחרור חוזר
+  const tx = await p.locator('.gc-body').evaluate((el) => {
+    const mk = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 });
+    el.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(100)], changedTouches: [mk(100)], bubbles: true }));
+    el.dispatchEvent(new TouchEvent('touchmove', { touches: [mk(160)], changedTouches: [mk(160)], bubbles: true }));
+    return document.querySelector('.gc-swipe').style.transform;
+  });
+  await p.waitForTimeout(500);
+  await p.locator('.gc-body').evaluate((el) => {
+    const mk = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 });
+    el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(160)], bubbles: true }));
+  });
+  await p.waitForTimeout(300);
+  check(tx === 'translateX(60px)' && (await p.locator('.gc-swipe').evaluate((e) => e.style.transform)) === '' && (await dayNum()) === '8', `P1. ההחלקה זזה עם האצבע (${tx}) וחוזרת כשלא עברה 30%`);
   check(errs.length === 0, `בלי שגיאות JS ${errs.join('|')}`);
   await br.close(); console.log(out.join('\n'));
   if (out.some((l) => l.startsWith('✗'))) process.exit(1);
