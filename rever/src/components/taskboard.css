@@ -8,14 +8,14 @@
 .tb-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .tb-views{max-width:100%;overflow-x:auto;scrollbar-width:none}
 .tb-views::-webkit-scrollbar{display:none}
-.tb-views button{display:inline-flex;align-items:center;gap:5px;min-height:38px}
+.tb-views button{display:inline-flex;align-items:center;gap:5px;flex:none}
 .tb-reset{font-size:13px}
-.tb .chip{cursor:pointer;min-height:32px;display:inline-flex;align-items:center;gap:4px;color:var(--text)}
+.tb .chip{color:var(--text)}
 .tb .chip.on{color:#fff}
 
 /* הוספה מהירה */
 .tb-add{display:flex;flex-direction:column;gap:10px;padding:14px}
-.tb-add-title{width:100%;height:44px;font-size:15px}
+.tb-add-title{width:100%}
 .tb-add-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .tb-add-chips .btn{margin-inline-start:auto}
 .tb-sel{position:relative;padding:0 4px 0 10px}
@@ -100,7 +100,7 @@
 .tb-dots i.late{background:var(--red)}
 .tb-dots em{font-style:normal;font-size:10px;color:var(--blue);line-height:1}
 .tb-filters{align-items:center}
-.tb-filters select.chip{font:inherit;font-size:13px}
+.tb-filters select.chip{font:inherit;font-size:var(--ctl-fs-sm);height:var(--ctl-h-sm);padding:0 10px}
 .tb-mine-h{margin-bottom:4px}
 
 @media (max-width:720px){

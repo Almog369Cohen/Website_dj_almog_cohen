@@ -267,16 +267,20 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
               )}
             </div>
             {mode === "demo" && cleanDemo && resetDemo && (
-              <div className="row" style={{ flexWrap: "wrap", marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--line2)" }}>
+              <div className="danger-zone" role="group" aria-labelledby="danger-zone-h">
+                <h3 id="danger-zone-h">⚠️ אזור מסוכן</h3>
+                <p className="muted">מוחק נתונים. אין ביטול.</p>
+                <div className="row" style={{ flexWrap: "wrap" }}>
                 <button
-                  className="btn sm pri"
+                  className="btn sm danger"
                   onClick={() => confirm("למחוק את כל נתוני הדוגמה (לידים, יומן, כספים) ולהתחיל לעבוד עם נתונים אמיתיים? הצוות, הקודים והתבניות נשארים.") && cleanDemo()}
                 >
                   🧹 התחלה נקייה לעבודה אמיתית
                 </button>
-                <button className="btn sm" onClick={() => confirm("להחזיר את נתוני הדוגמה? כל מה שהוזן יימחק.") && resetDemo()}>
+                <button className="btn sm danger" onClick={() => confirm("להחזיר את נתוני הדוגמה? כל מה שהוזן יימחק.") && resetDemo()}>
                   החזרת נתוני דוגמה
                 </button>
+                </div>
               </div>
             )}
           </div>
