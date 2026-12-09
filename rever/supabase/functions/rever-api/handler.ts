@@ -22,7 +22,7 @@ export const UPLOADS_PER_MIN = 20;
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
 /** פעולות שמירה של עובד (לנקישה בערוץ המשרד) */
-const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "cal_recat", "cal_done", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list", "supplier_merge", "supplier_unmerge"];
+const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "cal_recat", "cal_done", "leads_bulk", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list", "supplier_merge", "supplier_unmerge"];
 /** מה ששייך לליד (חוץ ממוזמנים והיסטוריה) ועובר איתו באיחוד / נמחק איתו */
 const MERGE_KIDS = ["calendar_items", "payments", "expenses", "docs", "files", "tasks"];
 
@@ -247,6 +247,11 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         const lead = uniq([p?.lead_id]);
         const upIds = uniq(((p?.upserts ?? []) as Row[]).map((g) => g?.id));
         return { preload: ["members", "tombstones"], partial: scope(lead, { guests: upIds }) };
+      }
+      case "leads_bulk": {
+        // רק הלידים שבבקשה (עד 600); ההיסטוריה רק מתווספת (לא צריך לטעון אותה)
+        const ids = uniq(((Array.isArray(p?.items) ? p.items : []) as Row[]).slice(0, 600).map((x) => x?.id));
+        return { preload: ["members"], partial: { leads: leadsIn(ids), guests: none, activities: none } };
       }
       case "cal_done":
         return { preload: ["members"], partial: { calendar_items: () => selectIn("calendar_items", "id", uniq([p?.id])) } };

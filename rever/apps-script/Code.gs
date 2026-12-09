@@ -175,6 +175,7 @@ function handle_(req) {
   if (a === "guests_save") return staffGuestsSave_(me, req);
   if (a === "tasks_save") return withLock_(function () { if (leadGone_(req.id)) throw err_("הליד נמחק", "gone"); return saveTasks_(findRow_("event_plans", req.id) || { id: req.id }, req, false); });
   if (a === "my_prefs") return withLock_(function () { return myPrefs_(me, req); });
+  if (a === "leads_bulk") return withLock_(function () { return leadsBulk_(me, req.items, req.note); });
   if (a === "cal_done") return withLock_(function () { return calDone_(me, String(req.id || ""), req.done === true); });
   if (a === "cal_recat") return withLock_(function () { return calRecat_(me, String(req.from || ""), String(req.to || "")); });
   if (a === "lead_dup_dismiss") return withLock_(function () { return dupDismiss_(me, String(req.a || ""), String(req.b || "")); });
@@ -874,6 +875,66 @@ function calDone_(me, id, done) {
   var at = done ? new Date().toISOString() : "";
   writeRow_("calendar_items", { id: id, done_at: at, row_rev: (Number(r.row_rev) || 0) + 1 });
   return { ok: true, done_at: at || null };
+}
+/**
+ * פעולה על כמה לידים בבת אחת (בחירה ברשימה / "🗓 לתכנן פולואפים"): כל עובד, אותן הרשאות כמו עריכה רגילה.
+ * רק שדות מהרשימה; "אירוע נסגר" לא (פותח כרטיס אירוע, דרך החלון הרגיל); ארכיון רק עם הרשאת מחיקה.
+ * מחזיר את הערכים הקודמים של מה שהשתנה (prev), כך שביטול = אותה פעולה עם prev. שורה אחת בהיסטוריה לכל ליד.
+ */
+var BULK_FIELDS = ["next_followup", "followup_note", "assigned_to", "handling_status", "lost_reason", "archived_at", "last_contact"];
+var BULK_MAX = 600;
+function statusOfHandling_(h) {
+  var s = String(h || "").trim();
+  if (!s) return "new";
+  if (s === "אירוע נסגר") return "won";
+  if (s === "לא רלוונטי") return "lost";
+  if (s.indexOf("נשלח תיק אירוע") === 0) return "quote";
+  if (s.indexOf("פגישה") >= 0) return "meeting";
+  return "talk";
+}
+function leadsBulk_(me, items, note) {
+  if (me.ai) throw err_("אין הרשאה");
+  if (!Array.isArray(items) || !items.length) return { ok: true, changed: 0, prev: [] };
+  if (items.length > BULK_MAX) throw err_("יותר מדי לידים בבת אחת (עד " + BULK_MAX + ")");
+  note = String(note || "").trim().slice(0, 300);
+  var now = new Date().toISOString(), prev = [], changed = 0, seen = {};
+  items.forEach(function (it) {
+    var id = String((it && it.id) || ""), set = (it && it.set) || {};
+    if (!id || seen[id]) return;
+    seen[id] = 1;
+    var r = findRow_("leads", id);
+    if (!r || r.deleted_at) return;
+    var out = { id: id }, before = {}, any = false;
+    BULK_FIELDS.forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(set, k)) return;
+      var v = set[k] === null || set[k] === undefined ? "" : String(set[k]).trim().slice(0, 500);
+      if (k === "archived_at" && !can_(me, "delete")) throw err_("אין הרשאה להעביר לארכיון");
+      if (k === "handling_status" && v === "אירוע נסגר") throw err_("סגירת אירוע: מהכרטיס של כל ליד");
+      if (k === "assigned_to" && v && !findRow_("members", v)) throw err_("עובד לא מוכר");
+      if ((k === "next_followup" || k === "archived_at" || k === "last_contact") && v && isNaN(new Date(v).getTime())) throw err_("תאריך לא תקין");
+      if (String(r[k] == null ? "" : r[k]) === v) return;
+      before[k] = r[k] == null ? "" : r[k];
+      out[k] = v;
+      any = true;
+    });
+    if (!any) return;
+    if (Object.prototype.hasOwnProperty.call(out, "handling_status")) {
+      var st = statusOfHandling_(out.handling_status);
+      if (r.status !== st) { before.status = r.status || ""; out.status = st; }
+    }
+    if (Object.prototype.hasOwnProperty.call(set, "status") && Object.prototype.hasOwnProperty.call(set, "handling_status")) {
+      // ביטול: הסטאטוס הפנימי חוזר בדיוק למה שהיה
+      var s0 = String(set.status || "");
+      if (["new", "talk", "meeting", "quote", "won", "lost"].indexOf(s0) >= 0 && s0 !== out.status) { if (!("status" in before)) before.status = r.status || ""; out.status = s0; }
+    }
+    out.row_rev = (Number(r.row_rev) || 0) + 1;
+    out.updated_by = me.id;
+    writeRow_("leads", out);
+    if (note) writeRow_("activities", { id: "bulk-" + Utilities.getUuid(), lead_id: id, kind: "note", text: note, at: now, by: me.id });
+    prev.push({ id: id, set: before });
+    changed++;
+  });
+  return { ok: true, changed: changed, prev: prev };
 }
 /** מחיקת קטגוריה ביומן: כל הפריטים שלה עוברים לקטגוריה אחרת (גם פריטים מגוגל: הקטגוריה היא שלנו, לא של גוגל). מנהל בלבד */
 function calRecat_(me, from, to) {
