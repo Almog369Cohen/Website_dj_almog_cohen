@@ -9,12 +9,15 @@ import { GUEST_RANGES, LEAD_SOURCES, REGIONS, handlingOf, listOf } from "./leadS
 import { looseDate } from "./leadsGrid";
 import { parsePreferred, preferredPast, rangeMs } from "./preferredDate";
 import { isOpenLead } from "./leadList";
+import { isDormant, needsFollow } from "./followPlan";
 import type { FilterDef, FilterState } from "./filters";
 import { sanitizeFilters } from "./filters";
 
 export const NONE = "-";
 export type FollowBucket = "late" | "today" | "week" | "later" | "none";
 export const FOLLOW_LABELS: Record<FollowBucket, string> = { late: "באיחור", today: "היום", week: "ב-7 הימים הקרובים", later: "מאוחר יותר", none: "בלי פולואפ" };
+/** נגזרים (תצוגה בלבד): פתוח בלי פולואפ, ורדום (חדש / שיחה, מעל 120 יום) */
+export const FOLLOW_DERIVED = { need: "צריך פולואפ", dormant: "רדומים (מעל 120 יום)" } as const;
 
 /** איפה הפולואפ של הליד ביחס לעכשיו. ליד שנסגר / לא רלוונטי = בלי פולואפ */
 export function followBucket(l: Pick<Lead, "status" | "next_followup">, now = new Date()): FollowBucket {
@@ -45,7 +48,13 @@ export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "act
     { key: "pref_past", label: "התאריך המועדף עבר (ועדיין פתוח)", kind: "bool", get: (l) => isOpenLead(l) && preferredPast(parsePreferred(l.preferred_date, l.inquiry_at || l.created_at), now) },
     { key: "region", label: "אזור", kind: "multi", get: (l) => listOf(l.regions), options: REGIONS.map((s) => ({ value: s, label: s })) },
     { key: "guests", label: "כמות מוזמנים", kind: "multi", get: (l) => (l.guests_text || "").trim() || NONE, options: GUEST_RANGES.map((s) => ({ value: s, label: s })) },
-    { key: "followup", label: "פולואפ", kind: "multi", get: (l) => followBucket(l, now), options: (["late", "today", "week", "none"] as FollowBucket[]).map((b) => ({ value: b, label: FOLLOW_LABELS[b] })) },
+    {
+      key: "followup",
+      label: "פולואפ",
+      kind: "multi",
+      get: (l) => [followBucket(l, now), ...(needsFollow(l, now) ? ["need"] : []), ...(isDormant(l, now) ? ["dormant"] : [])],
+      options: [...(["late", "today", "week", "none"] as FollowBucket[]).map((b) => ({ value: b, label: FOLLOW_LABELS[b] })), ...Object.entries(FOLLOW_DERIVED).map(([value, label]) => ({ value, label }))],
+    },
     { key: "file", label: "יש תיק אירוע", kind: "bool", get: (l) => !!l.event_file_url },
     { key: "dup", label: "⚠️ אולי כפול", kind: "bool", get: (l) => ctx.isDup(l) },
   ];

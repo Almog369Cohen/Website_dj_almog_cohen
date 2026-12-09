@@ -18,6 +18,7 @@ import { nis, shortDate } from "@/lib/format";
 import { pipeline } from "@/lib/leads";
 import { LeadModal, LostModal, WonModal } from "@/components/forms";
 import ImportSheet, { usePullSheet } from "@/components/ImportSheet";
+import { FollowPlanner, UndoBar, type UndoState } from "@/components/FollowPlanner";
 import { dupList } from "@/lib/dupes";
 
 export default function LeadsPage() {
@@ -29,7 +30,9 @@ export default function LeadsPage() {
 }
 
 function Leads() {
-  const { db, me, can, archived, settings } = useStore();
+  const { db, me, can, archived, settings, leadsBulk } = useStore();
+  const [planning, setPlanning] = useState(false);
+  const [undo, setUndo] = useState<UndoState | null>(null);
   const pipe = pipeline(db.leads);
   const router = useRouter();
   const params = useSearchParams();
@@ -141,7 +144,12 @@ function Leads() {
             ⬇ ייבוא מגוגל שיטס
           </button>
         )}
-        <button className={"btn pri dup-fab" + (onServer() ? " ml" : "")} onClick={() => setAdding(true)}>
+        {me?.role === "admin" && leadsBulk && (
+          <button className={"btn" + (onServer() ? " ml" : "")} onClick={() => setPlanning(true)}>
+            🗓 לתכנן פולואפים
+          </button>
+        )}
+        <button className={"btn pri dup-fab" + (onServer() && !(me?.role === "admin" && leadsBulk) ? " ml" : "")} onClick={() => setAdding(true)}>
           + ליד חדש
         </button>
       </div>
@@ -197,6 +205,8 @@ function Leads() {
       )}
       {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
+      {planning && <FollowPlanner onClose={() => setPlanning(false)} onDone={setUndo} />}
+      <UndoBar undo={undo} onClose={() => setUndo(null)} />
       {flow?.kind === "won" && <WonModal lead={flow.l} onClose={() => setFlow(null)} />}
       {flow?.kind === "lost" && <LostModal lead={flow.l} onClose={() => setFlow(null)} />}
     </>

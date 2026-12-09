@@ -1,4 +1,5 @@
 import type { Op, OpResult } from "../../supabase/functions/rever-api/patchOps";
+import { applyBulkLocal, chunks, type BulkItem, type BulkResult } from "./leadBulk";
 import { changedKeys } from "./merge";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { DB, EventPlan, Lead, Table } from "./types";
@@ -40,6 +41,8 @@ export interface Repo {
   setPrefs?(staffId: string, p: { task_view: string }): Promise<{ task_view: string }>;
   /** "✓ הושלם" לפריט ביומן (נשמר רק במערכת) */
   calDone?(id: string, done: boolean): Promise<void>;
+  /** פעולה על כמה לידים בבת אחת (src/lib/leadBulk.ts); מחזיר את הערכים הקודמים לביטול */
+  leadsBulk?(items: BulkItem[], note: string, me: { id: string; canDelete: boolean }): Promise<BulkResult>;
   /** סל מחזור (מנהלים, רק בשרת): לידים שנמחקו / אוחדו, 30 יום */
   recycle?: {
     list(): Promise<{ items: RecycleItem[]; days: number }>;
@@ -176,6 +179,12 @@ class LocalRepo implements Repo {
     m.task_view = (p.task_view || undefined) as never;
     this.write(db);
     return { task_view: p.task_view };
+  }
+  async leadsBulk(items: BulkItem[], note: string, me: { id: string; canDelete: boolean }) {
+    const db = this.read();
+    const r = applyBulkLocal(db, items, note, me, () => Math.random().toString(36).slice(2, 12));
+    this.write(db);
+    return r;
   }
   async calDone(id: string, done: boolean) {
     const db = this.read();
@@ -494,6 +503,16 @@ class SheetsRepo implements Repo {
   };
   async calDone(id: string, done: boolean) {
     await sheetsCall("cal_done", { id, done });
+  }
+  async leadsBulk(items: BulkItem[], note: string) {
+    // עד 300 לבקשה; הערכים הקודמים מכל הבקשות יחד (לביטול)
+    const out: BulkResult = { changed: 0, prev: [] };
+    for (const part of chunks(items)) {
+      const r = await sheetsCall<BulkResult>("leads_bulk", { items: part, note });
+      out.changed += r.changed;
+      out.prev.push(...r.prev);
+    }
+    return out;
   }
   async recatCal(from: string, to: string) {
     return sheetsCall<{ moved: number }>("cal_recat", { from, to });
