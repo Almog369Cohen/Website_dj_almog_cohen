@@ -1,6 +1,6 @@
 :HL["/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
-:HL["/_next/static/css/c0e88a6e60797ab2.css","style"]
+:HL["/_next/static/css/af78fd36553afb7e.css","style"]
 :HL["/_next/static/css/2bc6e2285c944531.css","style"]
 :HL["/_next/static/css/3230589d61ff2a75.css","style"]
 :HL["/_next/static/css/ee339bf7a8ce72ee.css","style"]
@@ -8,4 +8,4 @@
 3:[["children",{"s":"__PAGE__","h":160}]]
 2:[["children",{"s":"suppliers","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
-0:{"b":"i9JqhVK0doLb9AqUEimnI","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"VJkL7mW0sfUXMSFQE_hGu","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
