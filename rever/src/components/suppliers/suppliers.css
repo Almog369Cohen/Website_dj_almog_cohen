@@ -143,3 +143,6 @@
   .efs-row>select,.efs-row>.efs-match{grid-area:s;width:100%}
   .efs-row>.btn{grid-area:b;justify-self:start}
 }
+/* כותרת אקורדיון ארוכה ("N ספקים מתיקי האירוע…") במסך צר: נשברת בתוך הכותרת, לא גוללת את הדף */
+.sp-page .fold-h{min-width:0}
+.sp-page .fold-t{min-width:0;white-space:normal;overflow-wrap:anywhere}
