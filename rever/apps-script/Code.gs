@@ -36,7 +36,7 @@ var TABLES = {
   expenses: ["הוצאות", [["id", "מזהה"], ["date", "תאריך"], ["amount", "סכום"], ["category", "קטגוריה"], ["supplier", "ספק"], ["note", "הערה"], ["lead_id", "אירוע"]]],
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
   settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"], ["supplier_layout", "תצוגת ספקים לזוג – ברירת מחדל"], ["task_view", "תצוגת משימות לצוות"], ["lead_views", "תצוגות לידים משותפות"]]],
-  members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"], ["task_view", "תצוגת משימות"], ["google_email", "מייל Google"]]],
+  members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["can_rules", "חוקים אוטומטיים"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"], ["task_view", "תצוגת משימות"], ["google_email", "מייל Google"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"], ["cal_item_id", "מפריט ביומן"]]],
@@ -45,7 +45,7 @@ var TABLES = {
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
 };
 var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, tok_ver: 1, row_rev: 1, price_min: 1, price_max: 1 };
-var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1, fee_show_client: 1, due_manual: 1 };
+var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, can_rules: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1, fee_show_client: 1, due_manual: 1 };
 // טבלאות עם גרסת שורה: שמירה במקביל = התנגשות שנשלחת שוב וממוזגת, לא דריסה (חייב להתאים ל-CAS_FIELDS ב-runtime.ts ול-access.ts)
 var VERSIONED = { leads: 1, event_plans: 1, tasks: 1, calendar_items: 1, suppliers: 1, payments: 1 };
 var PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
@@ -443,6 +443,7 @@ function can_(m, perm) {
   if (perm === "delete") return !!m.can_delete;
   if (perm === "templates") return !!m.can_templates;
   if (perm === "portal") return !!m.can_portal;
+  if (perm === "rules") return !!m.can_rules;
   return false;
 }
 
@@ -707,7 +708,7 @@ function upsert_(me, table, input, base) {
   if (table === "members") {
     if (row.id === me.id && (row.role !== "admin" || !row.active)) throw err_("אי אפשר להוריד לעצמך הרשאת מנהל");
     if (row.role !== "admin" && row.role !== "team") row.role = "team";
-    ["can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "can_admin_mode", "can_vault", "active"].forEach(function (k) { row[k] = !!row[k]; });
+    ["can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "can_admin_mode", "can_vault", "can_rules", "active"].forEach(function (k) { row[k] = !!row[k]; });
     if (prev) Object.keys(PRIVATE_MEMBER).forEach(function (k) { row[k] = prev[k]; }); // הקוד לא משתנה מכאן
   }
   writeRow_(table, row);

@@ -22,6 +22,7 @@ import { corsHeaders, officeTopicOf, type RealtimeOpts } from "../rever-api/hand
 import { makeIntake } from "./intake.ts";
 import { linkByPhone, phoneIndex, LINK_CATS } from "../_shared/meetingLink.ts";
 import { makeEventImport } from "./eventImport.ts";
+import { canRules, makeRules, type Who } from "./rules.ts";
 import { recheckDups } from "../_shared/dupRecheck.ts";
 import { cleanDescription, personEmail, safeHtmlLink } from "../_shared/gcalText.ts";
 import { applyTokenSecret } from "../_shared/tokenSecret.ts";
@@ -332,6 +333,20 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     sheetsGet: (cfg, path) => gcall(cfg, G.sheets ?? GOOGLE.sheets, "GET", path),
     sha: (x) => sha(x).slice(0, 24),
     now,
+    log,
+    ping: (cfg, tables) => {
+      if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
+    },
+  });
+
+  /** 🤖 חוקים אוטומטיים (rules.ts): רק במערכת, בלי גוגל. רצים מה-cron גם בלי חיבור ליומן */
+  const rules = makeRules({
+    db,
+    all: (t, c, k, fl) => all(t, c, k, fl),
+    config: () => config(),
+    setConfig: (v) => setConfig(v),
+    now,
+    uid: () => crypto.randomUUID().replace(/-/g, "").slice(0, 16),
     log,
     ping: (cfg, tables) => {
       if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
@@ -1288,7 +1303,9 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         if (url.pathname.endsWith("/cron")) {
           const got = req.headers.get("x-cron-secret") ?? "";
           if (!opts.cronSecret || !safeEq(got, opts.cronSecret)) return json({ error: "unauthorized" }, 401);
-          if (!(await secretGet("gcal_refresh"))) return json({ ok: true, skipped: "not connected" });
+          // חוקים אוטומטיים: לפני הכל ובלי תלות בגוגל (מנעול משלהם). שגיאה בחוקים לא עוצרת את הסנכרון
+          const rl = await rules.run("cron").catch((e) => (log(e), { error: true }));
+          if (!(await secretGet("gcal_refresh"))) return json({ ok: true, skipped: "not connected", rules: "error" in rl ? "error" : "busy" in rl ? "busy" : "ok" });
           const r = await sync("cron");
           const ir = await intake.run("cron"); // אחרי היומן, באותו מנעול
           const er = await events.step("cron"); // ייבוא תיקי אירוע שהתחיל: ממשיכים חבילה אחת בכל ריצה עד הסוף
@@ -1305,6 +1322,19 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         }
         const action = url.pathname.endsWith("/auth/start") ? "gcal_connect" : String(body.action ?? "");
         // כתיבה ליומן מכרטיס ליד / מהיומן: כל עובד, רק כשהכתיבה דלוקה (במצב ניסיון: מנהלים). eventCreate / eventPatch בודקים
+        // 🤖 חוקים אוטומטיים: מנהל, או עובד עם הרשאת "חוקים אוטומטיים"
+        if (action.startsWith("rules_")) {
+          const s = await staff(body.token);
+          if ("error" in s) return json(s.error);
+          const me = s.me as unknown as Who;
+          if (!canRules(me)) return json({ error: "אין הרשאה לחוקים אוטומטיים" });
+          if (action === "rules_list") return json(await rules.list());
+          if (action === "rules_save") return json(await rules.save(me, body));
+          if (action === "rules_delete") return json(await rules.remove(me, String(body.id ?? "")));
+          if (action === "rules_run") return json(await rules.run("manual", { ruleId: String(body.id ?? ""), by: me.name }));
+          if (action === "rules_undo") return json(await rules.undo(me, String(body.run_id ?? "")));
+          return json({ error: "בקשה לא תקינה" }, 400);
+        }
         if (action === "gcal_event_create" || action === "gcal_event_patch") {
           const s = await staff(body.token);
           if ("error" in s) return json(s.error);

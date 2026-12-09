@@ -20,7 +20,7 @@ export const personalLink = (m: Pick<Member, "id" | "handle">) => {
 const personalText = (m: Pick<Member, "id" | "name">) =>
   `היי ${m.name} 👋\nזה הלינק האישי שלך למערכת של רבר:\n${personalLink(m)}\nנכנסים עם הקוד האישי שלך. כדאי לשמור אותו במסך הבית של הטלפון.`;
 
-const FLAG = { prices: "can_prices", admin_mode: "can_admin_mode", vault: "can_vault", delete: "can_delete", templates: "can_templates", portal: "can_portal" } as const;
+const FLAG = { prices: "can_prices", admin_mode: "can_admin_mode", vault: "can_vault", delete: "can_delete", templates: "can_templates", portal: "can_portal", rules: "can_rules" } as const;
 type PermId = keyof typeof FLAG;
 /** מצב מנהל: גם "כספים" הישן נחשב (עד שמכבים); כיבוי מנקה את שניהם */
 const isOn = (m: Partial<Member>, id: PermId) => (id === "admin_mode" ? !!(m.can_admin_mode || m.can_finance) : !!m[FLAG[id]]);
@@ -303,7 +303,7 @@ function PinModal({ m, self, onClose, onSave }: { m: Member; self: boolean; onCl
 
 function AddMember({ onClose, onCreate }: { onClose: () => void; onCreate: (m: Member, pin: string) => Promise<void> }) {
   const [f, setF] = useState<Member>({
-    id: uid(), name: "", title: "", role: "team", can_prices: false, can_finance: false, can_admin_mode: false, can_vault: false, can_delete: false, can_templates: false, can_portal: false, active: true,
+    id: uid(), name: "", title: "", role: "team", can_prices: false, can_finance: false, can_admin_mode: false, can_vault: false, can_rules: false, can_delete: false, can_templates: false, can_portal: false, active: true,
   });
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");

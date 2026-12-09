@@ -218,7 +218,7 @@ export interface Settings {
 }
 
 export type Role = "admin" | "team";
-export type Perm = "prices" | "finance" | "admin_mode" | "vault" | "delete" | "templates" | "portal" | "settings";
+export type Perm = "prices" | "finance" | "admin_mode" | "vault" | "delete" | "templates" | "portal" | "rules" | "settings";
 /** הרשאות שהמנהלים מדליקים לכל עובד. "settings" (הגדרות + צוות) וכסף ("prices"/"finance") = מנהלים בלבד */
 /** הרשאות שמנהל מדליק לכל עובד (לעובד חדש הכל כבוי). מאזן והוצאות העסק: מנהלים בלבד, בלי מתג */
 export const PERMS: { id: Exclude<Perm, "settings" | "finance">; label: string; hint: string }[] = [
@@ -227,6 +227,7 @@ export const PERMS: { id: Exclude<Perm, "settings" | "finance">; label: string; 
   { id: "vault", label: "כספת", hint: "מסך הכספת: מאזן, הוצאות העסק ותובנות (אחרי הקלדת הקוד שוב)" },
   { id: "delete", label: "מחיקה", hint: "מחיקת לידים ופריטים" },
   { id: "templates", label: "עריכת תבניות", hint: "שינוי תבניות ההודעה" },
+  { id: "rules", label: "חוקים אוטומטיים", hint: "יצירה והפעלה של חוקים שמעדכנים לידים לבד (למשל: פולואפ ישן → לא רלוונטי). כל ריצה אפשר לבטל" },
   { id: "portal", label: "קישור ללקוח", hint: "הפעלה ושליחה של הקוד ללקוח, ומה מוצג לו. שימו לב: מי שרואה את הקוד יכול להיכנס כמו הלקוח ולראות את סכומי התשלום שלו" },
 ];
 
@@ -246,6 +247,7 @@ export interface Member {
   can_portal?: boolean;
   can_admin_mode?: boolean; // מצב מנהל
   can_vault?: boolean; // כספת
+  can_rules?: boolean; // 🤖 חוקים אוטומטיים
   active: boolean;
   has_pin?: boolean; // מגיע מהשרת: האם הוגדר קוד
   handle?: string; // מגיע מהשרת: הידית ללינק האישי (?u=), במקום המזהה
@@ -267,6 +269,7 @@ export function memberCan(m: Member | undefined, perm: Perm): boolean {
   if (perm === "delete") return m.can_delete;
   if (perm === "templates") return m.can_templates;
   if (perm === "portal") return !!m.can_portal;
+  if (perm === "rules") return !!m.can_rules;
   return false;
 }
 
