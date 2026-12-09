@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { CommitArea, CommitInput, Modal } from "@/components/ui";
+import { CommitArea, CommitInput, FieldLabel, Modal } from "@/components/ui";
 import { instagramHandle, instagramUrl, isSame } from "@/lib/catalog";
 import { cleanPhone, shortDate, todayYmd, uid } from "@/lib/format";
 import {
@@ -223,7 +223,7 @@ export function SupplierDrawer({ id, onClose, onAddToEvent }: { id: string; onCl
         )}
         <div className="form sd-form">
           <div className="f">
-            <label>סוג</label>
+            <FieldLabel>סוג</FieldLabel>
             <select value={s.category} onChange={(e) => put({ category: e.target.value })}>
               {catalogTypes().map((c) => (
                 <option key={c.id} value={c.id}>
@@ -233,28 +233,28 @@ export function SupplierDrawer({ id, onClose, onAddToEvent }: { id: string; onCl
             </select>
           </div>
           <div className="f">
-            <label>שם *</label>
+            <FieldLabel>שם *</FieldLabel>
             <CommitInput live={live("name")} maxLength={80} value={s.name} onCommit={(v) => v.trim() && put({ name: v })} />
           </div>
           <div className="f">
-            <label>טלפון</label>
+            <FieldLabel>טלפון</FieldLabel>
             <CommitInput live={live("phone")} dir="ltr" type="tel" inputMode="tel" value={s.phone ?? ""} onCommit={(v) => put({ phone: v })} />
           </div>
           <div className="f">
-            <label>איש קשר</label>
+            <FieldLabel>איש קשר</FieldLabel>
             <CommitInput live={live("contact_name")} maxLength={80} value={s.contact_name ?? ""} onCommit={(v) => put({ contact_name: v })} />
           </div>
           <div className="f">
-            <label>אינסטגרם</label>
+            <FieldLabel>אינסטגרם</FieldLabel>
             <CommitInput live={live("instagram")} dir="ltr" placeholder="@name או קישור" value={s.instagram ?? ""} onCommit={(v) => put({ instagram: v })} />
           </div>
           <div className="f">
-            <label>אזור</label>
+            <FieldLabel>אזור</FieldLabel>
             <CommitInput live={live("region")} maxLength={60} list="sp-regions" value={s.region ?? ""} onCommit={(v) => put({ region: v })} />
           </div>
           {prices && (
             <div className="f">
-              <label>מחיר (₪, פנימי)</label>
+              <FieldLabel>מחיר (₪, פנימי)</FieldLabel>
               <div className="sf-price">
                 <CommitInput live={live("price_min")} type="number" inputMode="numeric" min={0} aria-label="מחיר מ" placeholder="מ" value={s.price_min === undefined ? "" : String(s.price_min)} onCommit={(v) => put({ price_min: v as unknown as number })} />
                 <span>–</span>
@@ -266,11 +266,11 @@ export function SupplierDrawer({ id, onClose, onAddToEvent }: { id: string; onCl
             <input type="checkbox" checked={s.active} onChange={(e) => put({ active: e.target.checked })} /> פעיל (עובדים איתו)
           </label>
           <div className="f full">
-            <label>הערות (פנימי)</label>
+            <FieldLabel>הערות (פנימי)</FieldLabel>
             <CommitArea live={live("notes")} rows={2} maxLength={500} value={s.notes ?? ""} onCommit={(v) => put({ notes: v })} />
           </div>
           <div className="f full">
-            <label>מה השירות כולל (מוצג לזוג)</label>
+            <FieldLabel>מה השירות כולל (מוצג לזוג)</FieldLabel>
             <CommitArea live={live("includes")} rows={2} maxLength={300} value={s.includes ?? ""} onCommit={(v) => put({ includes: v })} />
           </div>
         </div>
@@ -366,21 +366,21 @@ export function AddSupplier({ type, onClose, onOpen }: { type?: string; onClose(
               <summary>פרטים נוספים (לא חובה)</summary>
               <div className="form">
                 <div className="f">
-                  <label>אינסטגרם</label>
+                  <FieldLabel>אינסטגרם</FieldLabel>
                   <input dir="ltr" placeholder="@name או קישור" value={f.instagram ?? ""} onChange={(e) => set({ instagram: e.target.value })} />
                   {f.instagram && !ig && <small style={{ color: "var(--red)" }}>לא נראה כמו שם משתמש באינסטגרם</small>}
                 </div>
                 <div className="f">
-                  <label>איש קשר</label>
+                  <FieldLabel>איש קשר</FieldLabel>
                   <input maxLength={80} value={f.contact_name ?? ""} onChange={(e) => set({ contact_name: e.target.value })} />
                 </div>
                 <div className="f">
-                  <label>אזור</label>
+                  <FieldLabel>אזור</FieldLabel>
                   <input maxLength={60} list="sp-regions" value={f.region ?? ""} onChange={(e) => set({ region: e.target.value })} />
                 </div>
                 {prices && (
                   <div className="f">
-                    <label>מחיר (₪, פנימי)</label>
+                    <FieldLabel>מחיר (₪, פנימי)</FieldLabel>
                     <div className="sf-price">
                       <input type="number" inputMode="numeric" min={0} placeholder="מ" aria-label="מחיר מ" value={f.price_min ?? ""} onChange={(e) => set({ price_min: (e.target.value || undefined) as unknown as number })} />
                       <span>–</span>
@@ -389,7 +389,7 @@ export function AddSupplier({ type, onClose, onOpen }: { type?: string; onClose(
                   </div>
                 )}
                 <div className="f full">
-                  <label>הערות (פנימי)</label>
+                  <FieldLabel>הערות (פנימי)</FieldLabel>
                   <textarea rows={2} maxLength={500} value={f.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} />
                 </div>
               </div>
@@ -526,7 +526,7 @@ export function MergeSuppliers({ onClose, onMerged }: { onClose(): void; onMerge
         <b>איחוד ידני</b>
         <div className="form">
           <div className="f">
-            <label>הספק שנשאר</label>
+            <FieldLabel>הספק שנשאר</FieldLabel>
             <select value={a} onChange={(e) => setA(e.target.value)} aria-label="הספק שנשאר">
               <option value="">— לבחור</option>
               {live.map((s) => (
@@ -537,7 +537,7 @@ export function MergeSuppliers({ onClose, onMerged }: { onClose(): void; onMerge
             </select>
           </div>
           <div className="f">
-            <label>הספק שמתאחד לתוכו</label>
+            <FieldLabel>הספק שמתאחד לתוכו</FieldLabel>
             <select value={b} onChange={(e) => setB(e.target.value)} aria-label="הספק שמתאחד">
               <option value="">— לבחור</option>
               {live.filter((s) => s.id !== a).map((s) => (

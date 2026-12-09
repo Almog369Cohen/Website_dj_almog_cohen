@@ -49,8 +49,9 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     const nx = p.locator('.nextup');
     check((await nx.innerText()).includes('לאשר מול האולם שעת הקמה') && (await nx.innerText()).includes('באיחור יומיים') && (await nx.innerText()).includes('ארד'), `${tag} מה הלאה: המשימה המוקדמת, באיחור יומיים, על ארד`);
     check(await nx.evaluate((e) => e.classList.contains('late')), `${tag} מה הלאה: מסומן באיחור`);
-    const doneBox = await nx.getByRole('button', { name: '✓ הושלם' }).boundingBox();
-    check(doneBox.height >= 44, `${tag} "✓ הושלם" לפחות 44px (${Math.round(doneBox.height)})`);
+    // מטרת המגע: הכפתור + הרחבה שקופה (::after עם inset שלילי)
+    const doneHit = await nx.getByRole('button', { name: '✓ הושלם' }).evaluate((e) => { const b = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'); const x = a.content !== 'none' && a.position === 'absolute' ? Math.max(0, -parseFloat(a.top)) : 0; return b.height + 2 * x; });
+    check(doneHit >= 44, `${tag} "✓ הושלם": מטרת מגע לפחות 44px (${Math.round(doneHit)})`);
     await nx.getByRole('button', { name: '✓ הושלם' }).click(); await p.waitForTimeout(300);
     check((await lsDb(p)).tasks.find((t) => t.id === 'c-late').status === 'done', `${tag} "✓ הושלם" במקום: המשימה סומנה`);
     check((await nx.innerText()).includes('לשלוח לו"ז סופי לספקים'), `${tag} מה הלאה עובר למשימה הבאה (לא למשימה של הזוג)`);
@@ -77,7 +78,7 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     const gTop = (await p.locator('details[data-fold="guests"]').boundingBox()).y;
     check(await expanded(p, 'guests') === 'true' && gTop >= -5 && gTop < 200, `${tag} קיצור "מוזמנים": נפתח וגלל אליו (${Math.round(gTop)})`);
     // איפה אני: בגלילה, הקיצור של החלק שעל המסך מסומן (cur) ונראה בשורה (בטלפון היא רחבה מהמסך)
-    const scrollToSec = (id) => p.evaluate((id) => { const el = document.querySelector(`details[data-fold="${id}"]`); window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 70); }, id);
+    const scrollToSec = (id) => p.evaluate((id) => { const el = document.querySelector(`details[data-fold="${id}"]`); const bar = document.querySelector('.acc-jump')?.getBoundingClientRect().height ?? 60; window.scrollTo(0, el.getBoundingClientRect().top + scrollY - bar - 4); }, id); // מתחת לשורת הקיצורים הדביקה
     const curChip = async () => {
       const c = p.locator('.acc-jump-b.cur');
       if (!(await c.count())) return { id: null };

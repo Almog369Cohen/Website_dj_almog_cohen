@@ -44,19 +44,18 @@
   .toast{bottom:calc(150px + env(safe-area-inset-bottom));max-width:calc(100% - 32px);text-align:center}
 
   /* מטרות מגע: לפחות 44px */
-  .main .btn,.main .btn.sm,.mobilebar .btn,.top .btn{height:auto;min-height:44px}
-  .main .tab,.main .seg button,.main .fl,.main .chip,.main .cal-views button,.main [role=tab]{min-height:44px}
-  .main select,.main input:not([type=checkbox]):not([type=radio]):not([type=range]),.main .cell{min-height:44px;font-size:16px}
+  /* כפתורים / צ'יפים / שדות: הגבהים מהמשתנים (globals.css: --ctl-h 44, --ctl-h-sm 40 + מגע 44, --ctl-h-lg 52) */
+  .main .tab,.main .cal-views button,.main [role=tab]{min-height:44px}
   .main select{max-width:100%;text-overflow:ellipsis}
   .main input[type=checkbox],.main input[type=radio]{width:22px;height:22px}
   .main button.link,.main a.link:only-child,.crumb a{display:inline-flex;align-items:center;min-height:44px}
-  .main :is(summary,select,label.radio,label.row,.cal-chip,.chip,.tk-chk,.tk-plus,.ck-label,.file-name,.sup-row,.gl-btn,.tt-title,.cal-lhead,.cal-done-toggle,button.r,a.r,button.link,button.muted,a.ib,.seg button,.tabs button){min-height:44px!important}
-  .main :is(a.ib,button.muted,.tk-chk,.tk-plus,.btn){min-width:44px!important;justify-content:center}
-  .main :is(.tk-chk,.tk-plus,a.ib,button.muted){display:inline-flex;align-items:center}
-  .main :is(label.radio,label.row,.cal-done-toggle,.cal-chip,.ck-label,.file-name,.tt-title,button.r,a.r){display:inline-flex;align-items:center}
+  .main :is(summary,select,label.radio,label.row,.tk-chk,.tk-plus,.ck-label,.file-name,.sup-row,.tt-title,.cal-lhead,.cal-done-toggle,button.r,a.r,button.link,button.muted,.tabs button){min-height:44px!important}
+  .main :is(button.muted,.tk-chk,.tk-plus,.btn:not(.sm)){min-width:44px!important;justify-content:center}
+  .main :is(.tk-chk,.tk-plus,button.muted){display:inline-flex;align-items:center}
+  .main :is(label.radio,label.row,.cal-done-toggle,.ck-label,.file-name,.tt-title,button.r,a.r){display:inline-flex;align-items:center}
   .main .sup-row{display:flex;align-items:center}
   /* כל כפתור (חוץ מתאי לוח השנה הצפוף) וקישור שעומד לבד */
-  .main button:not(.num):not(.ev):not(.tg-ev){min-height:44px;min-width:44px}
+  .main button:not(.num):not(.ev):not(.tg-ev):not(.sm):not(.chip):not(.fl):not(.cal-chip):not(.acc-jump-b):not(.seg button){min-height:44px;min-width:44px}
   .main :is(a.link,a.cat-link,a.muted){display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
   .switch{width:46px;height:44px}
   .switch span{inset:9px 0}
@@ -115,8 +114,7 @@
 /* טפסים קצרים */
 .qa h3{margin-bottom:2px}
 .qa-f{display:grid;gap:6px;font-size:13.5px;color:var(--muted);font-weight:600}
-.qa-f input,.qa-f select,.qa-f textarea,.qa-picker input{height:46px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;font-size:16px;color:var(--text);background:#fff;width:100%}
-.qa-f textarea{height:auto;padding:10px 12px}
+.qa-f input,.qa-f select,.qa-f textarea,.qa-picker input{width:100%}
 .qa-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .qa-picker{display:grid;gap:6px}
 .qa-opt{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;color:var(--text);cursor:pointer;text-align:right}

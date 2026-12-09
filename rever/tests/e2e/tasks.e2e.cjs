@@ -143,7 +143,7 @@ async function drag(p, cardSel, colSel, touch) {
     check(/events\/view\?id=tb-ev1/.test(evHref || ''), `${tag} צ'יפ האירוע = קישור משני לכרטיס (${evHref})`);
 
     // ── קנבן: גרירה לעמודה ──
-    await p.getByRole('tab', { name: /קנבן/ }).click(); await p.waitForSelector('.tb-col');
+    await p.getByRole('tab', { name: /לפי שלב/ }).click(); await p.waitForSelector('.tb-col');
     check(await p.locator('.tb-col').count() === 4, `${tag} קנבן: 4 עמודות`);
     if (dev === '390') {
       const sc = await p.locator('.tb-cols').evaluate((e) => [e.scrollWidth, e.clientWidth, document.documentElement.scrollWidth, innerWidth]);
