@@ -7,12 +7,17 @@ import type { Lead, Member } from "./types";
 import { STATUSES } from "./types";
 import { GUEST_RANGES, LEAD_SOURCES, REGIONS, handlingOf, listOf, stageOf, statusFromHandling } from "./leadSheet";
 import { looseDate } from "./leadsGrid";
+import { parsePreferred, preferredPast, rangeMs } from "./preferredDate";
+import { isOpenLead } from "./leadList";
+import { isDormant, needsFollow } from "./followPlan";
 import type { FilterDef, FilterState } from "./filters";
 import { sanitizeFilters } from "./filters";
 
 export const NONE = "-";
 export type FollowBucket = "late" | "today" | "week" | "later" | "none";
 export const FOLLOW_LABELS: Record<FollowBucket, string> = { late: "באיחור", today: "היום", week: "ב-7 הימים הקרובים", later: "מאוחר יותר", none: "בלי פולואפ" };
+/** נגזרים (תצוגה בלבד): פתוח בלי פולואפ, ורדום (חדש / שיחה, מעל 120 יום) */
+export const FOLLOW_DERIVED = { need: "צריך פולואפ", dormant: "רדומים (מעל 120 יום)" } as const;
 
 /** איפה הפולואפ של הליד ביחס לעכשיו. ליד שנסגר / לא רלוונטי = בלי פולואפ */
 export function followBucket(l: Pick<Lead, "status" | "next_followup">, now = new Date()): FollowBucket {
@@ -38,7 +43,7 @@ export function handlingOptions(statuses: string[], stageLabel?: (id: string) =>
     .map((o) => ({ value: o.value, label: o.label, group: lab(o.stage) }));
 }
 
-export const LEAD_FILTER_KEYS = ["pipe", "status", "owner", "source", "inquiry", "preferred", "region", "guests", "followup", "file", "dup"] as const;
+export const LEAD_FILTER_KEYS = ["pipe", "status", "owner", "source", "inquiry", "preferred", "pref_past", "region", "guests", "followup", "file", "dup"] as const;
 
 export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "active">[]; statuses: string[]; isDup: (l: Lead) => boolean; now?: Date; stageLabel?: (id: string) => string }): FilterDef<Lead>[] {
   const now = ctx.now ?? new Date();
@@ -50,10 +55,18 @@ export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "act
     { key: "owner", label: "בטיפול של", kind: "multi", get: (l) => l.assigned_to || NONE, options: [{ value: NONE, label: "בלי מטפל" }, ...ctx.members.filter((m) => m.active !== false).map((m) => ({ value: m.id, label: m.name }))] },
     { key: "source", label: "מקור", kind: "multi", get: (l) => (l.source || "").trim() || NONE, options: LEAD_SOURCES.map((s) => ({ value: s, label: s })) },
     { key: "inquiry", label: "תאריך פניה", kind: "date", get: (l) => { const t = looseDate(l.inquiry_at); return Number.isNaN(t) ? looseDate(l.created_at) : t; } },
-    { key: "preferred", label: "תאריך מועדף", kind: "date", get: (l) => looseDate(l.preferred_date) },
+    // טקסט חופשי ("אוגוסט 27", "קיץ") → טווח משוער; הסינון לפי חפיפה
+    { key: "preferred", label: "תאריך מועדף", kind: "date", get: (l) => rangeMs(parsePreferred(l.preferred_date, l.inquiry_at || l.created_at)) },
+    { key: "pref_past", label: "התאריך המועדף עבר (ועדיין פתוח)", kind: "bool", get: (l) => isOpenLead(l) && preferredPast(parsePreferred(l.preferred_date, l.inquiry_at || l.created_at), now) },
     { key: "region", label: "אזור", kind: "multi", get: (l) => listOf(l.regions), options: REGIONS.map((s) => ({ value: s, label: s })) },
     { key: "guests", label: "כמות מוזמנים", kind: "multi", get: (l) => (l.guests_text || "").trim() || NONE, options: GUEST_RANGES.map((s) => ({ value: s, label: s })) },
-    { key: "followup", label: "פולואפ", kind: "multi", get: (l) => followBucket(l, now), options: (["late", "today", "week", "none"] as FollowBucket[]).map((b) => ({ value: b, label: FOLLOW_LABELS[b] })) },
+    {
+      key: "followup",
+      label: "פולואפ",
+      kind: "multi",
+      get: (l) => [followBucket(l, now), ...(needsFollow(l, now) ? ["need"] : []), ...(isDormant(l, now) ? ["dormant"] : [])],
+      options: [...(["late", "today", "week", "none"] as FollowBucket[]).map((b) => ({ value: b, label: FOLLOW_LABELS[b] })), ...Object.entries(FOLLOW_DERIVED).map(([value, label]) => ({ value, label }))],
+    },
     { key: "file", label: "יש תיק אירוע", kind: "bool", get: (l) => !!l.event_file_url },
     { key: "dup", label: "⚠️ אולי כפול", kind: "bool", get: (l) => ctx.isDup(l) },
   ];
@@ -61,7 +74,7 @@ export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "act
 
 /** הגדרות בלי הקשר (לניקוי מצב שמור) */
 export const LEAD_FILTER_SHAPE = [
-  { key: "pipe", kind: "multi" }, { key: "status", kind: "multi" }, { key: "owner", kind: "multi" }, { key: "source", kind: "multi" }, { key: "inquiry", kind: "date" }, { key: "preferred", kind: "date" },
+  { key: "pipe", kind: "multi" }, { key: "status", kind: "multi" }, { key: "owner", kind: "multi" }, { key: "source", kind: "multi" }, { key: "inquiry", kind: "date" }, { key: "preferred", kind: "date" }, { key: "pref_past", kind: "bool" },
   { key: "region", kind: "multi" }, { key: "guests", kind: "multi" }, { key: "followup", kind: "multi" }, { key: "file", kind: "bool" }, { key: "dup", kind: "bool" },
 ] as const;
 export const sanitizeLeadFilters = (raw: unknown): FilterState => sanitizeFilters(raw, LEAD_FILTER_SHAPE as unknown as { key: string; kind: "multi" | "date" | "bool" }[]);

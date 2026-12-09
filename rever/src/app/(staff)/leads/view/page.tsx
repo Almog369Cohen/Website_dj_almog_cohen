@@ -74,8 +74,19 @@ function LeadView({ l }: { l: Lead }) {
   const [sending, setSending] = useState(false);
   const waRef = useRef<HTMLDivElement>(null);
   // "אקורדיון ולא קיר": הפרטים פתוחים, השאר מקופלים עם שורת סיכום. המכשיר זוכר מה פתחת
-  const folds = useFolds(LEAD_FOLDS);
   const narrow = useNarrow();
+  // בטלפון: הפרטים מקופלים (הפולואפ הבא כבר בראש הכרטיס)
+  const folds = useFolds(narrow ? { ...LEAD_FOLDS, details: false } : LEAD_FOLDS);
+  // בטלפון: חלון ההודעה מקופל עד שלוחצים (לא ממלא את המסך הראשון). הודעה מתוזמנת / טקסט = פתוח
+  const [composeOpen, setComposeOpen] = useState(false);
+  const showCompose = narrow === false || composeOpen || !!l.pending_message; // הצעת תבנית מוכנה מחכה בפנים
+  const openCompose = () => {
+    setComposeOpen(true);
+    requestAnimationFrame(() => {
+      waRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      waRef.current?.querySelector<HTMLTextAreaElement>("textarea.compose")?.focus({ preventScroll: true });
+    });
+  };
   // פס הפעולות בטלפון יושב מעל התפריט התחתון: לפי הגובה שלו בפועל
   // (הסרגל התחתון: .tabbar; בגרסה קודמת .side). הכפתור ＋ הצף וההודעות עולים מעל הפס, כדי לא לכסות את "סטטוס"
   useEffect(() => {
@@ -212,6 +223,45 @@ function LeadView({ l }: { l: Lead }) {
             ✏️ עריכה
           </button>
         </MoreActions>
+      </div>
+
+      {/* הפולואפ הבא: בראש הכרטיס, עם "בוצע" (מנקה, עם ביטול) ו"דחה" (חלון הפולואפ) */}
+      <div className={"fu-strip" + (l.next_followup && isOverdue(l.next_followup) ? " late" : "")} data-testid="fu-strip">
+        <span className="fu-strip-t">
+          <span aria-hidden="true">📌</span>{" "}
+          {l.next_followup ? (
+            <>
+              <b>פולואפ {relDay(l.next_followup)}</b>
+              {isOverdue(l.next_followup) ? " · באיחור" : ""}
+              {l.followup_note ? <span className="muted"> · {l.followup_note}</span> : null}
+            </>
+          ) : (
+            <span className="muted">אין פולואפ</span>
+          )}
+        </span>
+        {l.next_followup ? (
+          <span className="fu-strip-a">
+            <button
+              type="button"
+              className="btn sm"
+              onClick={async () => {
+                const prev = { next_followup: l.next_followup, followup_note: l.followup_note };
+                const next = { ...l, next_followup: undefined, followup_note: undefined };
+                await updateLead(l, { next_followup: undefined, followup_note: undefined });
+                toast("✓ הפולואפ בוצע", { undo: () => void updateLead(next, prev) });
+              }}
+            >
+              ✓ בוצע
+            </button>
+            <button type="button" className="btn sm" onClick={() => setModal("followup")}>
+              ↻ דחה
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="btn sm" onClick={() => setModal("followup")}>
+            + לקבוע
+          </button>
+        )}
       </div>
 
       <div className="leadgrid">
@@ -351,6 +401,12 @@ function LeadView({ l }: { l: Lead }) {
               </div>
             ))}
             {l.pending_message && <div className="banner">יש הודעה מתוזמנת ל{relDay(l.next_followup)}. היא מוכנה למטה, רק לשלוח.</div>}
+            {!showCompose ? (
+              <button type="button" className="btn compose-open" onClick={openCompose}>
+                ✍️ כתיבת הודעה
+              </button>
+            ) : (
+            <>
             <textarea maxLength={5000} className="compose" value={text} onChange={(e) => setText(e.target.value)} placeholder="כתבו הודעה או בחרו תבנית…" />
             <div className="row" style={{ flexWrap: "wrap", gap: 14 }}>
               <label className="radio">
@@ -371,6 +427,8 @@ function LeadView({ l }: { l: Lead }) {
                 {when === "later" ? "תזמון ⏰" : "שליחה ➤"}
               </button>
             </div>
+            </>
+            )}
           </div>
         </div>
 
@@ -395,7 +453,7 @@ function LeadView({ l }: { l: Lead }) {
           <a href={`tel:${l.phone}`} onClick={call}>
             <span className="e" aria-hidden>📞</span>שיחה
           </a>
-          <button type="button" className="wa" onClick={() => waRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+          <button type="button" className="wa" onClick={openCompose}>
             <span className="e" aria-hidden>💬</span>וואטסאפ
           </button>
           <button type="button" onClick={() => setModal("followup")}>

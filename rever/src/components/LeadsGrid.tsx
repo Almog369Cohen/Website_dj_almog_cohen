@@ -6,6 +6,8 @@ import type { Lead } from "@/lib/types";
 import { SHEET_FIELDS, listOf, type SheetField } from "@/lib/leadSheet";
 import { HandlingSelect, OwnerSelect } from "./LeadSheet";
 import { DupBadge } from "./Dupes";
+import { ClosedTag, PreferredChip } from "./LeadActions";
+import { isOpenLead } from "@/lib/leadList";
 import { isOverdue, relDay, shortDate } from "@/lib/format";
 import { NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
 import "./leadsGrid.css";
@@ -280,7 +282,7 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty }: { 
       </div>
       <div style={{ height: top }} aria-hidden="true" />
       {rows.slice(start, end).map((l, i) => (
-        <div key={l.id} className="lg-row lg-tr" role="row" aria-rowindex={start + i + 2} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+        <div key={l.id} className={"lg-row lg-tr" + (isOpenLead(l) ? "" : " closed")} role="row" aria-rowindex={start + i + 2} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
           {cols.map((f) => (
             <Cell key={f.key} l={l} f={f} onWon={() => onWon(l)} onLost={() => onLost(l)} />
           ))}
@@ -297,7 +299,7 @@ function Cell({ l, f, onWon, onLost }: { l: Lead; f: Col; onWon(): void; onLost(
   if (f.key === NAME_KEY)
     return (
       <div className="lg-td pin" role="gridcell">
-        <b>{l.name}</b> <DupBadge l={l} /> {openFollowup(l)}
+        <b>{l.name}</b> <DupBadge l={l} /> {openFollowup(l)} {!isOpenLead(l) && <ClosedTag l={l} />}
       </div>
     );
   if (f.kind === "status")
@@ -324,6 +326,12 @@ function Cell({ l, f, onWon, onLost }: { l: Lead; f: Col; onWon(): void; onLost(
         <a href={`tel:${l.phone}`} onClick={stop}>
           {l.phone}
         </a>
+      </div>
+    );
+  if (f.key === "preferred_date")
+    return (
+      <div className="lg-td" role="gridcell">
+        <PreferredChip l={{ ...l, event_date: undefined }} icon={false} />
       </div>
     );
   if (f.kind === "url")
@@ -360,10 +368,9 @@ function Cards({ rows, onWon, onLost, empty }: { rows: Lead[]; onWon(l: Lead): v
   return (
     <div className="lg-cards">
       {rows.slice(0, n).map((l) => {
-        const date = cellText(l, "preferred_date") || cellText(l, "event_date");
-        const sub = [date && "📅 " + date, cellText(l, "guests_text"), l.source].filter(Boolean).join(" · ");
+        const sub = [cellText(l, "guests_text"), l.source].filter(Boolean).join(" · ");
         return (
-          <div key={l.id} className="lead-card click" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+          <div key={l.id} className={"lead-card click" + (isOpenLead(l) ? "" : " closed")} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
             <div className="row" style={{ justifyContent: "space-between" }}>
               <b>
                 {l.name} <DupBadge l={l} />
@@ -372,11 +379,15 @@ function Cards({ rows, onWon, onLost, empty }: { rows: Lead[]; onWon(l: Lead): v
                 📞
               </a>
             </div>
-            {(sub || openFollowup(l)) && (
-              <div className="muted lc-sub">
-                {sub} {openFollowup(l)}
+            {!isOpenLead(l) && <ClosedTag l={l} />}
+            {(sub || l.preferred_date || l.event_date) && (
+              <div className="muted" style={{ fontSize: 14 }}>
+                <PreferredChip l={l} />
+                {sub && (l.preferred_date || l.event_date) ? " · " : ""}
+                {sub}
               </div>
             )}
+            {openFollowup(l)}
             <div className="row lc-edit" onClick={(e) => e.stopPropagation()}>
               <label className="lc-fu">
                 <span>מצב טיפול</span>

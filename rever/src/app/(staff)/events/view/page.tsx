@@ -12,7 +12,7 @@ import { AccJump } from "@/components/SectionJump";
 import { Fold, useFolds } from "@/components/Fold";
 import { suggestedIds } from "@/lib/catalog";
 import { eventSummaries, lateText, nextUp } from "@/lib/cardSummary";
-import { TaskSheet } from "@/components/TaskSheet";
+import { TaskSheet, useTaskDone } from "@/components/TaskSheet";
 import type { TeamTask } from "@/lib/types";
 import { Checklist } from "@/components/Checklist";
 import { TeamTasks } from "@/components/TeamTasks";
@@ -283,7 +283,8 @@ function EventCard({ l }: { l: Lead }) {
 /* ---------------- מה הלאה ---------------- */
 /** בראש הכרטיס: הפעולה הבאה (המשימה הפתוחה הכי מוקדמת של הצוות, או הפולואפ), על מי, אם באיחור, ו"✓ הושלם" במקום */
 function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
-  const { db, save } = useStore();
+  const { db } = useStore();
+  const markDone = useTaskDone();
   const [open, setOpen] = useState<TeamTask | null>(null);
   const today = todayYmd();
   const n = nextUp(db.tasks, l, today);
@@ -325,7 +326,7 @@ function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
           {n.more > 0 && ` · ועוד ${n.more}`}
         </small>
       </button>
-      <button className="btn nx-done hit44" onClick={() => save("tasks", { ...t, status: "done" }, t)}>
+      <button className="btn nx-done hit44" onClick={() => void markDone(t, true)}>
         ✓ הושלם
       </button>
       {n.more > 0 && (

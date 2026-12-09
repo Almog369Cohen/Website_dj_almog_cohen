@@ -96,7 +96,7 @@ const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   useOfficeLive(); // מישהו שמר ברשימה: מתרעננים בלי לחכות לדקה
-  const { db, settings, mode, toastMsg, toastUndo, toast, error, ready, me, can, reload } = useStore();
+  const { db, settings, mode, toastMsg, toastUndo, dismissToast, error, ready, me, can, reload } = useStore();
   const pull = usePullSheet();
   const pulled = useRef(false);
   // משיכה אוטומטית של לידים חדשים מהגיליון, פעם אחת בכל כניסה
@@ -232,7 +232,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           עוד
         </button>
       </nav>
-      <QuickAddFab hidden={kb || more} />
+      {/* בכרטיס ליד / אירוע אין ＋ צף: הוא הסתיר את כפתור השליחה ושורות בלו"ז (יש פעולות בכרטיס עצמו) */}
+      <QuickAddFab hidden={kb || more || /^\/(leads|events)\/view/.test(path ?? "")} />
       {searching && <SearchPalette onClose={() => setSearching(false)} />}
       {more && (
         <div className="more-back" onClick={() => setMore(false)}>
@@ -253,10 +254,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       )}
       <SaveStatus />
       {toastMsg && (
-        <div className="toast" role="status">
-          {toastMsg}
+        <div className={"toast" + (toastUndo ? " has-undo" : "")} role="status">
+          <span>{toastMsg}</span>
           {toastUndo && (
-            <button type="button" className="toast-undo" onClick={() => (toastUndo(), toast("בוטל ✓"))}>
+            <button type="button" className="toast-undo" onClick={() => (toastUndo(), dismissToast())}>
               ביטול
             </button>
           )}

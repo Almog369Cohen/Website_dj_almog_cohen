@@ -59,9 +59,8 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   await p.locator('.qa .btn.pri').click();
   await p.waitForURL(/leads\/view/);
   check((await p.locator('h1').first().innerText()).includes('זוג בדיקה מהירה'), 'ליד נשמר ונפתח הכרטיס');
-  // בכרטיס ליד: סרגל הפעולות התחתון במקום הכפתור הצף
-  check(await p.locator('.lead-bar').isVisible() && !(await p.locator('.fab').isVisible()), 'כרטיס ליד: סרגל פעולות, בלי כפתור ＋ צף');
-  // משימה
+  // משימה (בכרטיס הליד אין ＋ צף: חוזרים ל"היום")
+  check(!(await p.locator('.fab').count()), 'בכרטיס ליד אין ＋ צף');
   await p.goto(B + '/today'); await p.waitForSelector('.fab');
   await p.locator('.fab').click(); await p.locator('.fab-item', { hasText: 'משימה' }).click();
   check((await focused(p)).includes('הצעת מחיר'), 'משימה: פוקוס על הכותרת');

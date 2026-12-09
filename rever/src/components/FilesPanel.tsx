@@ -13,7 +13,9 @@ const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", receip
  * מסמכים של אירוע או של ספק: קבצים שהועלו (Supabase Storage) או קישורים (Drive/PDF).
  * כל הצוות רואה ומוסיף; מחיקה: מי שהעלה, או מי שיש לו הרשאת מחיקה. הזוג לא מקבל קבצים.
  */
-export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zipName = "מסמכים" }: { leadId?: string; supplierId?: string; title?: React.ReactNode; zipName?: string }) {
+/** formOnDemand: הטופס (העלאה / קישור) נפתח רק בלחיצה על "+ קובץ" (כרטיס ספק: פחות גובה, וכפתור צף לא מסתיר אותו) */
+export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zipName = "מסמכים", formOnDemand = false }: { leadId?: string; supplierId?: string; title?: React.ReactNode; zipName?: string; formOnDemand?: boolean }) {
+  const [formOpen, setFormOpen] = useState(!formOnDemand);
   const { db, me, save, remove, can, toast } = useStore();
   // חוזה / הצעה / קבלה: רק עם הרשאת מחירים (השרת בודק; כאן רק לא מציעים)
   const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((k) => !SENSITIVE_FILE_KINDS.includes(k) || can("prices") || me?.role === "admin");
@@ -73,6 +75,13 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
           )}
         </div>
       ))}
+      {!formOpen && (
+        <button className="btn file-open" onClick={() => setFormOpen(true)}>
+          + קובץ
+        </button>
+      )}
+      {formOpen && (
+      <>
       <div className="file-add">
         <select aria-label="סוג מסמך" value={kind} onChange={(e) => setKind(e.target.value as FileKind)}>
           {kinds.map((k) => (
@@ -127,6 +136,8 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
         </button>
       </form>
       {!canUpload && <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>העלאת קבצים זמינה כשהמערכת מחוברת לשרת. בינתיים: קישור ל-Drive או ל-PDF.</p>}
+      </>
+      )}
     </div>
   );
 }

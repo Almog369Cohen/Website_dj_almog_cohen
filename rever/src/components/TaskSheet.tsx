@@ -76,7 +76,8 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
                 className={"btn " + (done ? "" : "pri big")}
                 onClick={async () => {
                   await calDone(item.id, !done);
-                  toast(done ? "הוחזר לפתוח" : "✓ הושלם");
+                  if (done) toast("הוחזר לפתוח");
+                  else toast(`✓ בוצע: ${cut(item.title)}`, { undo: () => void calDone(item.id, false) });
                   onClose();
                 }}
               >
@@ -176,7 +177,8 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
             className={"btn " + (done ? "" : "pri big")}
             onClick={async () => {
               await commit({ status: done ? "open" : "done" });
-              toast(done ? "הוחזר לפתוח" : "✓ הושלם");
+              if (done) toast("הוחזר לפתוח");
+              else toast(`✓ בוצע: ${cut(f.title || t.title)}`, { undo: () => void save("tasks", { ...t, ...f, status: t.status }) });
               onClose();
             }}
           >
@@ -190,14 +192,31 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
   );
 }
 
+const cut = (s: string) => (s.length > 28 ? s.slice(0, 27) + "…" : s);
+
+/** סימון משימת צוות כבוצעה / פתוחה. בוצע = הודעה "✓ בוצע · ביטול" ל-5 שניות (המשימה לא נעלמת בלי משוב) */
+export function useTaskDone() {
+  const { save, toast } = useStore();
+  return async (t: TeamTask, done = t.status !== "done") => {
+    const n: TeamTask = { ...t, status: done ? "done" : "open" };
+    await save("tasks", n, t);
+    if (done) toast(`✓ בוצע: ${cut(t.title)}`, { undo: () => void save("tasks", { ...n, status: t.status }, n) });
+  };
+}
+
 /** "✓" קטן לשורה / בלוק ביומן: משימת צוות או פריט-משימה (בלי לפתוח את החלון) */
 export function useToggleDone() {
-  const { db, save, calDone } = useStore();
-  return async (a: Pick<AgendaItem, "task_id" | "item_id" | "status">) => {
+  const { db, calDone, toast } = useStore();
+  const taskDone = useTaskDone();
+  return async (a: Pick<AgendaItem, "task_id" | "item_id" | "status" | "title">) => {
     const done = a.status === "done";
     if (a.task_id) {
       const t = db.tasks.find((x) => x.id === a.task_id);
-      if (t) await save("tasks", { ...t, status: done ? "open" : "done" }, t);
-    } else if (a.item_id && calDone) await calDone(a.item_id, !done);
+      if (t) await taskDone(t, !done);
+    } else if (a.item_id && calDone) {
+      const id = a.item_id;
+      await calDone(id, !done);
+      if (!done) toast(`✓ בוצע: ${cut(a.title.replace(/^(משימה|תזכורת): /, ""))}`, { undo: () => void calDone(id, false) });
+    }
   };
 }

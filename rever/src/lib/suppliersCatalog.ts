@@ -140,15 +140,39 @@ export function supplierFilterDefs(stats: Map<string, SupplierStats>, opts: { pr
   defs.push({ key: OFF_KEY, label: "גם ספקים שלא עובדים איתם", kind: "bool", get: () => true });
   return defs;
 }
-export const availOf = (s: FilterState): string | undefined => {
-  const v = s[AVAIL_KEY] as { from?: string } | undefined;
-  return v && typeof v === "object" && !Array.isArray(v) && typeof v.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.from) ? v.from : undefined;
+/** "פנוי": טווח (from..to; יום אחד = from בלבד). ספק פנוי כשאין לו אירוע (שלא בוטל) באף יום בטווח */
+export interface AvailRange { from: string; to: string; preset?: "week" | "month" }
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+/** today: לזיהוי "השבוע" / "החודש" (נשמר רק from / to במצב הסינון) */
+export const availOf = (s: FilterState, today?: string): AvailRange | undefined => {
+  const v = s[AVAIL_KEY] as { from?: unknown; to?: unknown } | undefined;
+  if (!v || typeof v !== "object" || Array.isArray(v) || typeof v.from !== "string" || !ISO.test(v.from)) return undefined;
+  const to = typeof v.to === "string" && ISO.test(v.to) && v.to >= v.from ? v.to : v.from;
+  const r: AvailRange = { from: v.from, to };
+  if (today) for (const p of ["week", "month"] as const) { const x = availPreset(p, today); if (x.from === r.from && x.to === r.to && r.from !== r.to) return { ...r, preset: p }; }
+  return r;
+};
+/** צ'יפים: השבוע (היום + 6 ימים), החודש (מהיום עד סוף החודש) */
+export function availPreset(preset: "week" | "month", today: string): AvailRange {
+  const d = new Date(today + "T12:00:00Z");
+  const end = preset === "week" ? new Date(d.getTime() + 6 * 864e5) : new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 12));
+  return { from: today, to: end.toISOString().slice(0, 10), preset };
+}
+export const availableIn = (m: Map<string, SupplierStats>, id: string, r: AvailRange) => {
+  if (r.from === r.to) return availableOn(m, id, r.from);
+  for (const d of statsOf(m, id).dates) if (d >= r.from && d <= r.to) return false;
+  return true;
+};
+/** תווית: "השבוע" / "החודש" / "29.12" / "29.12–31.12" */
+export const availLabel = (r: AvailRange) => {
+  const dm = (x: string) => `${Number(x.slice(8, 10))}.${Number(x.slice(5, 7))}`;
+  return r.preset === "week" ? "השבוע" : r.preset === "month" ? "החודש" : r.from === r.to ? `ב-${dm(r.from)}` : `${dm(r.from)}–${dm(r.to)}`;
 };
 
 /** הבסיס לפני שדות ה-FilterBar: בלי מאוחדים, פעילים (או גם לא פעילים), חיפוש, ופנוי בתאריך */
 export function catalogBase(list: CatalogSupplier[], q: string, s: FilterState, stats: Map<string, SupplierStats>): CatalogSupplier[] {
   const date = availOf(s), off = s[OFF_KEY] === true;
-  return list.filter((x) => !isMerged(x) && (off || x.active) && (!date || availableOn(stats, x.id, date)) && (!q.trim() || matchesQuery(x, q)));
+  return list.filter((x) => !isMerged(x) && (off || x.active) && (!date || availableIn(stats, x.id, date)) && (!q.trim() || matchesQuery(x, q)));
 }
 
 /** כל הסינון (בסיס + שדות). הדף והבדיקות משתמשים באותה פונקציה */
@@ -217,13 +241,15 @@ export function groupByType(list: CatalogSupplier[]) {
 export type CatalogView = "cards" | "table";
 export interface CatalogPrefs {
   view: CatalogView;
+  /** העובד בחר תצוגה בעצמו (אחרת: טבלה ב-1440+ כשיש יותר מ-20 ספקים) */
+  viewSet: boolean;
   group: boolean;
   sort: CatalogSort;
   /** מיון בטבלה לפי עמודה (גובר על sort כשמוגדר) */
   col: { key: string; dir: 1 | -1 } | null;
   widths: Record<string, number>;
 }
-export const DEFAULT_PREFS: CatalogPrefs = { view: "cards", group: true, sort: "name", col: null, widths: {} };
+export const DEFAULT_PREFS: CatalogPrefs = { view: "cards", viewSet: false, group: true, sort: "name", col: null, widths: {} };
 export const TABLE_COLS = ["name", "category", "contact", "phone", "instagram", "region", "price", "events", "status", "notes"] as const;
 export function sanitizeCatalogPrefs(raw: unknown): CatalogPrefs {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
@@ -233,6 +259,7 @@ export function sanitizeCatalogPrefs(raw: unknown): CatalogPrefs {
     for (const [k, v] of Object.entries(o.widths as Record<string, unknown>)) if ((TABLE_COLS as readonly string[]).includes(k) && Number.isFinite(Number(v))) widths[k] = Math.round(Math.min(600, Math.max(70, Number(v))));
   return {
     view: o.view === "table" ? "table" : "cards",
+    viewSet: o.viewSet === true,
     group: o.group !== false,
     sort: SORTS.some((s) => s.id === o.sort) ? (o.sort as CatalogSort) : "name",
     col: col && typeof col.key === "string" && (TABLE_COLS as readonly string[]).includes(col.key) && (col.dir === 1 || col.dir === -1) ? { key: col.key, dir: col.dir } : null,
@@ -478,4 +505,21 @@ export function applyMergeChanges(db: DB, c: MergeChanges) {
   c.event_plans.forEach((p) => put(db.event_plans, p));
   c.leads.forEach((p) => put(db.leads, p));
   c.files.forEach((p) => put(db.files ?? [], p));
+}
+
+/* ───── כרטיס ספק: פגישות ביומן (קריאה בלבד) ───── */
+
+/**
+ * פריטי יומן שהכותרת שלהם מזכירה את הספק: השם כמילה שלמה (לא חלק ממילה), רק לשם של 4 תווים ומעלה.
+ * 3 הבאות (מהקרובה) ו-3 האחרונות (מהחדשה). מבוטל / לפי שם קצר מדי = אין התאמה (פחות טעויות)
+ */
+export function supplierMeetings<T extends { title: string; start: string }>(items: T[], name: string, nowIso: string): { next: T[]; last: T[] } {
+  const n = norm(name);
+  if (n.replace(/\s/g, "").length < 4) return { next: [], last: [] };
+  const esc = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])${esc}($|[^\\p{L}\\p{N}])`, "u");
+  const hits = items.filter((i) => i.start && re.test(norm(i.title)));
+  const next = hits.filter((i) => i.start >= nowIso).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 3);
+  const last = hits.filter((i) => i.start < nowIso).sort((a, b) => b.start.localeCompare(a.start)).slice(0, 3);
+  return { next, last };
 }

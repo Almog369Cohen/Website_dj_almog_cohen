@@ -8,8 +8,8 @@ export interface FilterDef<T> {
   key: string;
   label: string;
   kind: FilterKind;
-  /** multi: הערכים של השורה (אחד או כמה). date: מילישניות או NaN. bool: כן / לא */
-  get: (row: T) => string | string[] | number | boolean;
+  /** multi: הערכים של השורה (אחד או כמה). date: מילישניות או NaN, או טווח [מ, עד] (חפיפה). bool: כן / לא */
+  get: (row: T) => string | string[] | number | [number, number] | boolean;
   /** multi: הערכים האפשריים (אם אין: מחושב מהשורות) */
   options?: FilterOption[];
 }
@@ -33,11 +33,19 @@ export function matchOne<T>(row: T, def: FilterDef<T>, v: FilterValue): boolean 
   if (!isActive(v)) return true;
   const got = def.get(row);
   if (def.kind === "multi" && Array.isArray(v)) {
-    const vals = Array.isArray(got) ? got : [String(got ?? "")];
+    const vals = (Array.isArray(got) ? got : [got ?? ""]).map(String);
     return v.some((x) => vals.includes(x));
   }
   if (def.kind === "bool") return !!got === v;
   if (def.kind === "date" && isRange(v)) {
+    // טווח (תאריך מועדף משוער: "אוגוסט 27"): נכנס אם יש חפיפה עם הטווח שנבחר
+    if (Array.isArray(got) && got.length === 2 && typeof got[0] === "number") {
+      const [a, b] = got as [number, number];
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+      if (v.from && b < dayMs(v.from)) return false;
+      if (v.to && a > dayMs(v.to) + 86399999) return false;
+      return true;
+    }
     const t = Number(got);
     if (!Number.isFinite(t)) return false;
     if (v.from && t < dayMs(v.from)) return false;
@@ -59,7 +67,7 @@ export function countBy<T>(rows: T[], defs: FilterDef<T>[], s: FilterState, key:
   if (!def) return out;
   for (const r of applyFilters(rows, defs, s, key)) {
     const g = def.get(r);
-    for (const x of Array.isArray(g) ? g : [String(g ?? "")]) out.set(x, (out.get(x) ?? 0) + 1);
+    for (const x of (Array.isArray(g) ? g : [g ?? ""]).map(String)) out.set(x, (out.get(x) ?? 0) + 1);
   }
   return out;
 }

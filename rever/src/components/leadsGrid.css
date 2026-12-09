@@ -41,3 +41,25 @@
   .lg-pop{width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
   .lg-col{min-height:44px}
 }
+
+/* ליד סגור (לא רלוונטי / נסגר) שמופיע בחיפוש: אפור, בסוף הרשימה */
+.lg-tr.closed > .lg-td:not(.pin), .lead-card.closed { opacity: .62 }
+.lg-tr.closed > .lg-td.pin b { color: var(--muted) }
+.lg-closed { white-space: nowrap }
+.lg-closed-note { font-size: 13px; margin: 0 0 6px }
+
+/* תאריך מועדף משוער: נקודה קטנה = לא יום מדויק (הטקסט המקורי בריחוף) */
+.pref-chip { white-space: nowrap }
+.pref-chip.unknown { color: var(--muted) }
+.pref-rough { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--orange, #d97706); margin-inline-start: 4px; vertical-align: middle }
+
+/* פעולה שאפשר לבטל (פעולה על כמה לידים / תכנון פולואפים) */
+.undo-bar { position: fixed; inset-inline: 0; bottom: calc(16px + env(safe-area-inset-bottom)); margin: 0 auto; width: max-content; max-width: calc(100vw - 32px); z-index: 60; display: flex; gap: 10px; align-items: center; background: var(--text); color: var(--card, #fff); padding: 8px 14px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25) }
+.undo-bar .btn { background: transparent; color: inherit; border-color: rgba(255,255,255,.4) }
+.undo-bar .ib { color: inherit }
+@media (max-width: 900px) { .undo-bar { bottom: calc(76px + env(safe-area-inset-bottom)) } }
+/* תצוגה מקדימה של המתכנן */
+.fp-scroll { overflow-x: auto; max-width: 100% }
+.fp-table { border-collapse: collapse; font-size: 13.5px; white-space: nowrap }
+.fp-table th, .fp-table td { padding: 4px 8px; border-bottom: 1px solid var(--line2); text-align: center }
+.fp-table tbody th { text-align: start; font-weight: 600 }

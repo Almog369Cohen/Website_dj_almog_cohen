@@ -1,6 +1,7 @@
 "use client";
 import { friendlyError } from "./errors";
 import { handlingOf } from "./leadSheet";
+import type { BulkItem, BulkResult } from "./leadBulk";
 import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
 import { sameValue } from "./merge";
 import { applyOp, diffOps, type Op, type Row } from "../../supabase/functions/rever-api/patchOps";
@@ -47,6 +48,8 @@ interface Store {
   /** "משימות שוטפות": התצוגה שלי (נשמרת אצלי בשרת, עוברת בין מכשירים). "" = ברירת המחדל של הצוות */
   setMyTaskView(v: TaskView | ""): Promise<void>;
   calDone?: (id: string, done: boolean) => Promise<void>;
+  /** כמה לידים בבת אחת; מחזיר את הערכים הקודמים (לביטול). undefined = לא זמין במצב הזה */
+  leadsBulk?: (items: BulkItem[], note: string) => Promise<BulkResult>;
   log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
   setStatus(lead: Lead, status: LeadStatus): Promise<void>;
   updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
@@ -60,10 +63,11 @@ interface Store {
   setPin?: (staffId: string, pin: string, oldPin?: string) => Promise<void>;
   cleanDemo?: () => Promise<void>;
   restoreDemo?: (db: DB) => Promise<void>;
-  /** הודעה קצרה. undo: כפתור "ביטול" בהודעה (6 שניות) */
-  toast(msg: string, undo?: () => void): void;
+  /** הודעה קצרה בתחתית. undo: כפתור "ביטול" (5 שניות) — למשל אחרי "בוצע" או קביעת פולואפ */
+  toast(msg: string, opts?: { undo?: () => void; ms?: number }): void;
   toastMsg: string | null;
   toastUndo: (() => void) | null;
+  dismissToast(): void;
   /** מחוון שמירה: ממתינים, ומה שהשרת דחה */
   outbox: { waiting: number; failed: { key: string; error: string; table: string }[] };
   retryFailed(key: string): void;
@@ -90,11 +94,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [toastUndo, setToastUndo] = useState<(() => void) | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const toast = useCallback((msg: string, undo?: () => void) => {
-    setToast(msg);
-    setToastUndo(() => undo ?? null);
+  const dismissToast = useCallback(() => {
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => (setToast(null), setToastUndo(null)), undo ? 6000 : 3200);
+    setToast(null);
+    setToastUndo(null);
+  }, []);
+  const toast = useCallback((msg: string, opts?: { undo?: () => void; ms?: number }) => {
+    setToast(msg);
+    setToastUndo(() => opts?.undo ?? null);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => (setToast(null), setToastUndo(null)), opts?.ms ?? (opts?.undo ? 5000 : 3200));
   }, []);
 
   // כמה שמירות באוויר, ומונה שמתקדם בכל שמירה: רענון ברקע לא דורס שמירה שעוד לא הסתיימה
@@ -572,6 +581,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [load],
   );
+  const leadsBulkFn = useCallback(
+    async (items: BulkItem[], note: string) => {
+      pending.current++;
+      writeSeq.current++;
+      try {
+        return await repoRef.current!.leadsBulk!(items, note, { id: me?.id ?? "", canDelete: memberCan(me, "delete") });
+      } finally {
+        pending.current--;
+        await load();
+      }
+    },
+    [load, me],
+  );
   const calDoneFn = useCallback(
     async (id: string, done: boolean) => {
       pending.current++;
@@ -652,6 +674,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       supplierMerge: repoRef.current?.supplierMerge ? supMergeFn : undefined,
       setMyTaskView,
       calDone: repoRef.current?.calDone ? calDoneFn : undefined,
+      leadsBulk: repoRef.current?.leadsBulk ? leadsBulkFn : undefined,
       log,
       setStatus,
       updateLead,
@@ -679,6 +702,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toast,
       toastMsg,
       toastUndo,
+      dismissToast,
       outbox,
       refreshCard,
       recycle: repoRef.current?.recycle ?? null,
@@ -701,8 +725,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, log, setStatus, updateLead, toast, toastMsg,
-        toastUndo, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, leadsBulkFn, log, setStatus, updateLead, toast, toastMsg, toastUndo, dismissToast, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
