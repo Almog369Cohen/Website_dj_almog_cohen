@@ -1,4 +1,5 @@
 "use client";
+import { BrandLogo } from "./BrandLogo";
 import { useSystemHealth } from "./SystemHealth";
 import { ConfirmHost } from "./ui";
 import { askConfirm } from "@/lib/confirm";
@@ -160,11 +161,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <div className="app">
         <aside className="side">
           <div className="brand">
-            <div className="logo">{(settings.business_name || "R").trim()[0]}</div>
-            <div>
-              <b>{settings.business_name || "העסק שלי"}</b>
-              <small>מערכת ניהול</small>
-            </div>
+            <BrandLogo size="md" tone="light" />
+            <small className="brand-sub">מערכת ניהול</small>
           </div>
           <button type="button" className="nav nav-search" onClick={() => setSearching(true)} title="חיפוש בכל המערכת (⌘K / Ctrl+K)">
             <span className="e" aria-hidden="true">🔍</span>
@@ -195,8 +193,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </aside>
         <main className="main" id="main-content" tabIndex={-1}>
           <div className="mobilebar">
-            <div className="logo">{(settings.business_name || "R").trim()[0]}</div>
-            <b>{settings.business_name}</b>
+            <BrandLogo size="sm" />
             <span className="ml" />
             {/* בלידים יש חיפוש בדף עצמו: בלי שני 🔍 */}
             {(!path.startsWith("/leads") || path.startsWith("/leads/view")) && (
