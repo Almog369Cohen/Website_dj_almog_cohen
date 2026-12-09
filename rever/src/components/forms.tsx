@@ -140,54 +140,75 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
 }
 
 /* ---------------- פולואפ ---------------- */
+/** תווית קצרה לזמן הפולואפ: "מחר 10:00" / "יום ה׳ 10:00" / "12.3 10:00" */
+export function followupLabel(iso: string, now = new Date()) {
+  const d = new Date(iso);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(now)) / 86400000);
+  const hm = d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const when = diff === 0 ? "היום" : diff === 1 ? "מחר" : diff > 1 && diff < 7 ? d.toLocaleDateString("he-IL", { weekday: "long" }) : `${d.getDate()}.${d.getMonth() + 1}`;
+  return `${when} ${hm}`;
+}
+
+/** פולואפ: צ'יפ אחד = נשמר מיד (10:00) עם "ביטול"; תאריך אחר / הערה = למטה. בטלפון גיליון מלמטה */
 export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { updateLead } = useStore();
+  const { updateLead, toast } = useStore();
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(10, 0, 0, 0);
   const [when, setWhen] = useState(toLocalInput(lead.next_followup ?? tomorrow.toISOString()));
   const [note, setNote] = useState(lead.followup_note ?? "");
+  const prev = { next_followup: lead.next_followup, followup_note: lead.followup_note };
+  const commit = async (iso: string, n = note) => {
+    const next = { ...lead, next_followup: iso, followup_note: n || undefined };
+    await updateLead(lead, { next_followup: iso, followup_note: n || undefined });
+    onClose();
+    toast(`נקבע ל${followupLabel(iso)}`, { undo: () => void updateLead(next, prev) });
+  };
   const quick = (days: number) => {
     const d = new Date();
     d.setDate(d.getDate() + days);
     d.setHours(10, 0, 0, 0);
-    setWhen(toLocalInput(d.toISOString()));
+    return d.toISOString();
   };
+  const cur = lead.next_followup ? new Date(lead.next_followup).getTime() : 0;
   return (
-    <Modal title={`פולואפ: ${lead.name}`} onClose={onClose}>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        {[
-          ["מחר", 1],
-          ["בעוד יומיים", 2],
-          ["בעוד 3 ימים", 3],
-          ["בעוד שבוע", 7],
-        ].map(([l, d]) => (
-          <button key={l} type="button" className="btn sm" onClick={() => quick(d as number)}>
-            {l}
-          </button>
-        ))}
+    <Modal title={`פולואפ: ${lead.name}`} onClose={onClose} sheet>
+      <div className="fu-quick" role="group" aria-label="מתי (נשמר מיד)">
+        {(
+          [
+            ["מחר", 1],
+            ["עוד יומיים", 2],
+            ["שבוע", 7],
+          ] as const
+        ).map(([l, d]) => {
+          const iso = quick(d);
+          const on = cur === new Date(iso).getTime();
+          return (
+            <button key={l} type="button" className={"chip" + (on ? " on" : "")} aria-pressed={on} onClick={() => void commit(iso)}>
+              {l}
+            </button>
+          );
+        })}
       </div>
-      <Field label="מתי">
-        <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-      </Field>
+      <p className="muted fu-hint">לחיצה שומרת מיד (10:00). אפשר לבטל בהודעה שלמטה.</p>
       <Field label="מה לעשות">
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="למשל: לבדוק אם ראו את ההצעה" />
       </Field>
+      <Field label="תאריך ושעה אחרים">
+        <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+      </Field>
       <div className="mfoot">
-        <button
-          className="btn pri"
-          onClick={async () => {
-            await updateLead(lead, { next_followup: fromLocalInput(when), followup_note: note || undefined });
-            onClose();
-          }}
-        >
+        <button className="btn pri" onClick={() => void commit(fromLocalInput(when) ?? quick(1))}>
           שמירה
         </button>
         <button
           className="btn"
           onClick={async () => {
+            const cleared = { ...lead, next_followup: undefined, followup_note: undefined, pending_message: undefined };
             await updateLead(lead, { next_followup: undefined, followup_note: undefined, pending_message: undefined });
             onClose();
+            toast("בלי פולואפ", { undo: () => void updateLead(cleared, { ...prev, pending_message: lead.pending_message }) });
           }}
         >
           ללא פולואפ

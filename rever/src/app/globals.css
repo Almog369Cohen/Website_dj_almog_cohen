@@ -835,7 +835,7 @@ h2.row > *{min-width:0}
 /* ── נגישות: פוקוס מקלדת גלוי בכל מקום (WCAG 2.4.7 / 2.4.11) + "דלג לתוכן" ── */
 :focus-visible{outline:2px solid #8a6420;outline-offset:2px}
 main:focus-visible,main:focus{outline:none} /* היעד של "דלג לתוכן": הפוקוס עובר, בלי מסגרת סביב כל הדף */
-.skip-link{position:fixed;top:8px;inset-inline-start:8px;z-index:1000;background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;text-decoration:none;transform:translateY(-200%)}
+.skip-link{position:fixed;top:8px;inset-inline-start:8px;z-index:1000;background:var(--text);color:#fff;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font-weight:700;text-decoration:none;transform:translateY(-200%)}
 .skip-link:focus,.skip-link:focus-visible{transform:none}
 /* viewport-fit=cover: אייפון לרוחב — התוכן לא נכנס מתחת לחריץ; שדות 16px גם בחלונות (iOS לא עושה זום) */
 @media screen and (max-width:900px){
@@ -919,3 +919,28 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 /* "✓ הושלם" וכו': מטרת מגע של 44px בכל רוחב (הכפתור עצמו בגודל הרגיל) */
 .hit44{position:relative}
 .hit44::after{content:"";position:absolute;inset:-2px}
+/* הודעה עם "ביטול": ליד האגודל, מעל הסרגל התחתון */
+.toast.has-undo{display:flex;align-items:center;gap:14px;padding:6px 8px 6px 18px}
+.toast-undo{color:#e2bd72;font-weight:700;min-height:44px;min-width:44px;padding:0 12px;border-radius:10px}
+.toast-undo:hover{background:rgba(255,255,255,.08)}
+@media screen and (max-width:900px){.toast.has-undo{bottom:calc(var(--navh,64px) + 16px + env(safe-area-inset-bottom))}}
+/* פולואפ: צ'יפים שנשמרים מיד */
+.fu-quick{display:flex;flex-wrap:wrap;gap:var(--inline-gap)}
+.fu-quick .chip{height:var(--ctl-h);padding:0 18px;font-size:var(--ctl-fs)}
+.fu-hint{font-size:13px;margin-top:-6px}
+/* חלון כגיליון מלמטה בטלפון (Modal sheet) */
+@media screen and (max-width:900px){
+  .overlay.sheet-ov{align-items:end;padding:0}
+  .overlay.sheet-ov .modal{width:100%;max-width:none;border-radius:20px 20px 0 0;max-height:88vh;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+}
+/* כרטיס ליד: הפולואפ הבא בראש הכרטיס */
+.fu-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:var(--ctl-r);padding:8px 12px}
+.fu-strip.late{border-color:#efc9c9;background:#fffafa}
+.fu-strip.late b{color:var(--red)}
+.fu-strip-t{flex:1;min-width:0;font-size:15px}
+.fu-strip-a{display:flex;gap:var(--inline-gap)}
+.compose-open{width:100%;justify-content:center}
+/* שורה שגוללת לרוחב: דהייה בקצה (בעברית התוכן ממשיך שמאלה) — רואים שיש עוד */
+@media screen and (max-width:900px){
+  .seg.tb-views,.tb-day>.tb-filters,.acc-jump{-webkit-mask-image:linear-gradient(to left,transparent 0,#000 28px);mask-image:linear-gradient(to left,transparent 0,#000 28px)}
+}
