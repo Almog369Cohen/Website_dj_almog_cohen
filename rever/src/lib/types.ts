@@ -15,7 +15,7 @@ export const STATUSES: { id: LeadStatus; readonly label: string; hint: string; c
 export const statusLabel = (s: LeadStatus) => STATUSES.find((x) => x.id === s)?.label ?? s;
 
 export const EVENT_TYPES = ["חתונה", "בר מצווה", "בת מצווה", "חינה", "אירוע חברה", "כנס", "יום הולדת", "אחר"];
-export const LOST_REASONS = ["מחיר", "תאריך תפוס", "בחרו מישהו אחר", "לא ענו", "אחר"];
+export const LOST_REASONS = ["מחיר", "תאריך תפוס", "בחרו מישהו אחר", "לא ענו", "לא חזרו", "אחר"];
 export const SOURCES = ["שאלון", "פייסבוק", "אינסטגרם", "וואטסאפ", "אתר", "המלצה", "אחר"];
 
 export interface Lead {

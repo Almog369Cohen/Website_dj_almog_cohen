@@ -72,24 +72,9 @@ export function moveColumn(order: string[], from: string, to: string): string[] 
   return next;
 }
 
-/* ───── תאריכים: בגיליון יש "1/5/2026", "1.5.26", "2026-05-01", "05/2026", "מאי 2026" ───── */
-const HE_MONTHS = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
-/** תאריך חופשי → מילישניות (UTC), או NaN */
-export function looseDate(raw: unknown): number {
-  const s = String(raw ?? "").trim();
-  if (!s) return NaN;
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
-  const yr = (y: string) => (y.length === 2 ? 2000 + +y : +y);
-  m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})\b/);
-  if (m) return Date.UTC(yr(m[3]), +m[2] - 1, +m[1]);
-  m = s.match(/^(\d{1,2})[./-](\d{4})$/);
-  if (m) return Date.UTC(+m[2], +m[1] - 1, 1);
-  const mi = HE_MONTHS.findIndex((x) => s.includes(x));
-  m = s.match(/(\d{4})/);
-  if (mi >= 0 && m) return Date.UTC(+m[1], mi, 1);
-  return NaN;
-}
+/* תאריכים חופשיים: _shared/leadWatch.ts (משותף לשרת) */
+export { looseDate } from "../../supabase/functions/_shared/leadWatch";
+import { looseDate } from "../../supabase/functions/_shared/leadWatch";
 const DATE_KEYS = new Set(["inquiry_at", "preferred_date", "event_date", "created_at", "next_followup"]);
 export const isDateColumn = (f: Col) => f.kind === "date" || DATE_KEYS.has(f.key);
 
