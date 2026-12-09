@@ -1038,3 +1038,8 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .av-who{display:flex;align-items:center;gap:10px;padding:4px 4px 10px;border-bottom:1px solid var(--line2);margin-bottom:4px}
 .av-item{text-align:start;padding:12px 10px;border:none;background:none;border-radius:10px;color:inherit;min-height:44px}
 .av-item.danger{color:var(--red)}
+/* ⭐ חשוב (פולו אפ / לא זמין, 14 יום) */
+.imp-tag{background:var(--gold);color:#fff;font-weight:700;white-space:nowrap}
+.imp-left{background:var(--goldbg);color:var(--goldtx);border:1px solid #ecd9b0;white-space:nowrap}
+.ag.stuck.imp .bar{background:var(--gold)!important}
+.imp-row{display:flex;gap:6px;flex-wrap:wrap}

@@ -14,6 +14,7 @@ import { MoreActions } from "@/components/MoreActions";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { FollowupModal, LeadModal } from "@/components/forms";
 import { stuckLeads } from "@/lib/leads";
+import { ImportantBadge } from "@/components/Important";
 import { usePullSheet } from "@/components/ImportSheet";
 import { agendaItems } from "@/lib/agenda";
 import { daysUntil, eventTodos } from "@/lib/events";
@@ -133,7 +134,7 @@ export default function TodayPage() {
           id="stuck"
           folds={folds}
           icon="⚠"
-          title="נופלים בין הכיסאות"
+          title={"נופלים בין הכיסאות" + (stuck.some((x) => x.reason === "watch") ? ` (${stuck.filter((x) => x.reason === "watch").length} חשובים)` : "")}
           count={stuck.length}
           tone="late"
           summary="לידים פתוחים בלי פולואפ"
@@ -142,11 +143,12 @@ export default function TodayPage() {
           <More
             items={stuck}
             render={({ lead: l, reason, text }) => (
-              <div key={l.id} className="ag stuck">
-                <div className="tm" aria-hidden="true">{reason === "new_untouched" ? "🆕" : reason === "quote_silent" ? "📄" : "⏸"}</div>
+              <div key={l.id} className={"ag stuck" + (reason === "watch" ? " imp" : "")} data-imp={reason === "watch" ? "1" : undefined}>
+                <div className="tm" aria-hidden="true">{reason === "watch" ? "⭐" : reason === "new_untouched" ? "🆕" : reason === "quote_silent" ? "📄" : "⏸"}</div>
                 <div className="bar" style={{ background: reason === "no_followup" ? "var(--orange)" : "var(--red)" }} />
                 <button className="stuck-body" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
                   <b>{l.name}</b>
+                  {reason === "watch" && <span className="imp-row"><ImportantBadge l={l} left /></span>}
                   <span>
                     {text}
                     {nameOf(l.assigned_to) ? ` · ${nameOf(l.assigned_to)}` : " · לא משויך"}

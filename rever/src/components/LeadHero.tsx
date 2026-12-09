@@ -9,6 +9,7 @@ import { isLost, isOpenLead } from "@/lib/leadList";
 import { PreferredChip, useReopen } from "./LeadActions";
 import { LeadMeetings } from "./LeadMeetings";
 import "./leadsGrid.css";
+import { ImportantBadge } from "./Important";
 
 /** פולואפ בעוד n ימים, 10:00 מקומי */
 const inDays = (n: number) => {
@@ -65,6 +66,7 @@ export function LeadHero({ l, onFollowup }: { l: Lead; onFollowup(): void }) {
     <section className="lead-hero" aria-label="סיכום הליד">
       <div className="lh-row">
         <span className={"tag s-" + l.status}>{handlingOf(l) || "חדש"}</span>
+        <ImportantBadge l={l} left />
         <span>{owner ? `👤 ${owner}` : <span className="muted">בלי מטפל</span>}</span>
         <span className="muted">
           פנו {agoText(age)}

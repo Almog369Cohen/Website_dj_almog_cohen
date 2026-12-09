@@ -11,6 +11,7 @@ import {
   normHeader, parseDay, parseInquiry, phoneKey, splitKnown, statusFromHandling,
   dupList, okList, normHandling, namesCompatible, maybeSameWedding, sameWeddingReason, datesConflict, nameTokens, emailKey, dayKey,
 } from "./leadSheet.ts";
+import { parsePreferred } from "./preferredDate.ts";
 
 export interface ParsedRow { tab: "q" | "fb"; tabName: string; row: number; data: Record<string, string> }
 export interface Parsed { rows: ParsedRow[]; tabs: { name: string; kind: string; rows: number }[]; exceptions: { tab: string; row: number; what: string }[] }
@@ -22,13 +23,19 @@ const LONG = new Set(["call_notes", "notes", "liked_locations", "attractions", "
 const MULTI = { regions: REGIONS, location_types: LOCATION_TYPES };
 
 /** השוואת כותרות: בלי רווחים, שורות חדשות, סימני פיסוק וגרשיים */
-const hkey = (h) => normHeader(h).replace(/[\s"'״׳?!.:()\-–_]/g, "");
-const Q_HEADERS = new Map(SHEET_FIELDS.flatMap((f) => [[hkey(f.label), f.key], ...(f.sheet ? [[hkey(f.sheet), f.key]] : [])]));
+const hkey = (h) => normHeader(h).toLowerCase().replace(/[\s"'״׳?!.:()\-–_]/g, "");
+/** עמודת פולואפ בגיליון (קריאה בלבד; ליאל מוסיפה, השם הסופי עוד לא ידוע): כל הכינויים → sheet_followup */
+// בלי רווחים / פיסוק / אותיות גדולות (hkey): "פולואפ" תופס גם את הכתיב עם רווח, ו"follow up" גם Follow-Up
+export const FOLLOW_HEADERS = ["פולואפ", "תאריך פולואפ", "פולואפ הבא", "follow up"];
+const Q_HEADERS = new Map([...SHEET_FIELDS.flatMap((f) => [[hkey(f.label), f.key], ...(f.sheet ? [[hkey(f.sheet), f.key]] : [])]), ...FOLLOW_HEADERS.map((h) => [hkey(h), "sheet_followup"])]);
 const FB_HEADERS = new Map([
   ["שם", "name"], ["שםהזוג", "name"], ["טלפון", "phone"], ["מייל", "email"], ["אימייל", "email"],
   ["תאריך", "inquiry_at"], ["תאריךפניה", "inquiry_at"], ["סטאטוס", "fb_status"], ["סטטוס", "fb_status"],
   ["שאלון", "questionnaire_status"], ["הערותכליף", "khalif_notes"],
+  ...FOLLOW_HEADERS.map((h) => [h, "sheet_followup"]),
 ].map(([k, v]) => [hkey(k), v]));
+/** כותרת → שדה (לבדיקות): "q" שאלון / "fb" פייסבוק */
+export const headerKey = (h: string, tab: "q" | "fb" = "q") => (tab === "fb" ? FB_HEADERS : Q_HEADERS).get(hkey(h));
 
 /** קריאת הקובץ: שורות מכל לשונית, עם מפתחות שדה. כותרת לא מוכרת = חריג (לא נבלעת בשקט) */
 export function parseTabs(sheets: { name: string; rows: unknown[][] }[]) {
@@ -349,4 +356,51 @@ export function rowFingerprint(r: ParsedRow): string {
   const inq = (d.inquiry_at ? parseInquiry(d.inquiry_at) : null) ?? String(d.inquiry_at ?? "").trim();
   const name = String(d.name ?? "").trim().replace(/\s+/g, " ");
   return "v1:" + sha([r.tab, inq, phoneKey(String(d.phone ?? "")), name].join("|"));
+}
+
+
+/* ───────── פולואפ מהגיליון (קריאה בלבד: לא כותבים לגוגל) ─────────
+ * ערך בעמודת הפולואפ → next_followup, רק כשהוא יום מדויק ("12/12/26", "12.12.2026 16:30", ISO, מספר סידורי של גוגל).
+ * בלי שעה (או 00:00) → 10:00 שעון ישראל. חודש / עונה / טקסט = לא נכתב (חריג בדוח).
+ * מה שנשמר לכל ליד (sheet_followup, JSON): v = הערך האחרון בגיליון, r = הפולואפ ברבר אחרי המשיכה.
+ * כותבים רק כש: אין פולואפ ברבר, או שהערך בגיליון השתנה מאז המשיכה הקודמת והפולואפ ברבר לא שונה מאז (r).
+ * פולואפ שנקבע ברבר אחרי הערך בגיליון לא נדרס לעולם.
+ */
+const pad2 = (n) => String(n).padStart(2, "0");
+export function sheetFollowupAt(raw: unknown): { at?: string; error?: string } {
+  const s = String(raw ?? "").trim().replace(/\s+/g, " ");
+  if (!s) return {};
+  let local = parseInquiry(s); // "YYYY-MM-DD HH:MM" (ישראל), עם שעה אם יש
+  if (!local) {
+    const p = parsePreferred(s.replace(/\b\d{1,2}:\d{2}\b/, "").trim());
+    if (p.precision !== "day" || !p.from) return { error: `פולואפ בגיליון לא מזוהה (צריך יום מדויק): "${s.slice(0, 40)}"` };
+    const t = /\b(\d{1,2}):(\d{2})\b/.exec(s);
+    local = `${p.from} ${t ? `${pad2(+t[1])}:${t[2]}` : "00:00"}`;
+  }
+  const day = local.slice(0, 10);
+  if (new Date(day + "T12:00:00Z").toISOString().slice(0, 10) !== day) return { error: `פולואפ בגיליון: תאריך לא קיים "${s.slice(0, 40)}"` };
+  if (local.endsWith(" 00:00")) local = local.slice(0, 11) + "10:00";
+  const at = createdAt(local);
+  return at ? { at } : { error: `פולואפ בגיליון לא מזוהה: "${s.slice(0, 40)}"` };
+}
+const sameAt = (a, b) => (!a && !b) || (!!a && !!b && Date.parse(a) === Date.parse(b));
+const iso0 = (v) => (v instanceof Date ? v.toISOString() : v ? String(v) : null);
+export function followupFromSheet(
+  lead: { next_followup?: unknown; sheet_followup?: unknown },
+  raw: unknown,
+): null | { store: string; write?: string; kept?: boolean; error?: string } {
+  const v = String(raw ?? "").trim().replace(/\s+/g, " ");
+  let prev: { v?: string; r?: string | null } | null = null;
+  try {
+    prev = lead.sheet_followup ? JSON.parse(String(lead.sheet_followup)) : null;
+  } catch {
+    prev = null;
+  }
+  if (prev && prev.v === v) return null; // לא השתנה בגיליון
+  if (!prev && !v) return null;
+  const cur = iso0(lead.next_followup);
+  const { at, error } = sheetFollowupAt(v);
+  const free = !cur || (!!prev && sameAt(cur, prev.r ?? null)); // אין ברבר, או שלא נגעו בו ברבר מאז המשיכה הקודמת
+  if (at && free && !sameAt(cur, at)) return { store: JSON.stringify({ v, r: at }), write: at };
+  return { store: JSON.stringify({ v, r: cur }), kept: !!at && !free, error };
 }

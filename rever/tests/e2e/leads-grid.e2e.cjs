@@ -35,7 +35,7 @@ const seed = (p) => p.evaluate((LS) => {
   const total = await p.locator('.lg-count').innerText();
   check(/1,2\d\d/.test(total), `${total} בטבלה`);
   const cols0 = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
-  check(JSON.stringify(cols0) === JSON.stringify(['name', 'inquiry_at', 'handling_status', 'assigned_to', 'next_followup', 'preferred_date', 'source']), 'עמודות ברירת המחדל: שם, תאריך פניה, סטאטוס, מטפל, פולואפ, תאריך מועדף, מקור');
+  check(JSON.stringify(cols0) === JSON.stringify(['name', 'inquiry_at', 'handling_status', 'next_followup', 'assigned_to', 'preferred_date', 'source']), 'עמודות ברירת המחדל: שם, תאריך פניה, סטאטוס, 📅 פולואפ, מטפל, תאריך מועדף, מקור');
   const domRows = await p.locator('.lg-tr').count();
   check(domRows < 60, `חלון גלילה: ${domRows} שורות ב-DOM מתוך 1,200+`);
 
@@ -124,7 +124,7 @@ const seed = (p) => p.evaluate((LS) => {
   // תא פולואפ = תג / "+ פולואפ" (לא שדה תאריך). לחיצה = חלון הפולואפ, בלי לעבור דף
   const firstName = await p.locator('.lg-tr').first().locator('.lg-name b').innerText();
   await p.locator('.lg-tr').first().locator('.fu-cell').click();
-  await p.locator('.modal .fu-quick').getByRole('button', { name: 'שבוע', exact: true }).click(); await p.waitForTimeout(400); // נשמר מיד
+  await p.locator('[data-testid=fu-popover] .fu-quick').getByRole('button', { name: 'שבוע', exact: true }).click(); await p.waitForTimeout(400); // נשמר מיד
   const fuSet = await p.evaluate(({ LS, n }) => !!JSON.parse(localStorage.getItem(LS)).leads.find((l) => l.name === n)?.next_followup, { LS, n: firstName });
   check(p.url().endsWith('/leads') && fuSet, 'פולואפ מתוך הטבלה (חלון, בלי לעבור דף)');
   // סינון: סטאטוס טיפול מהסינון המתקדם (עם מספר), ושני ערכים באותו שדה = או

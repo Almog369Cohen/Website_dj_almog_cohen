@@ -6,8 +6,10 @@ import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
 import { H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFromHandling, type SheetField } from "@/lib/leadSheet";
 import { HandlingSelect, OwnerSelect } from "./LeadSheet";
-import { FollowupModal } from "./forms";
+import { FollowupPicker } from "./FollowupPicker";
+import { fuChip } from "@/lib/followChip";
 import { DupBadge } from "./Dupes";
+import { ImportantBadge } from "./Important";
 import { ClosedTag, PreferredChip } from "./LeadActions";
 import { isOpenLead } from "@/lib/leadList";
 import { ageDays } from "@/lib/followPlan";
@@ -23,16 +25,24 @@ import "./leadsGrid.css";
  */
 type Col = Omit<SheetField, "key" | "kind"> & { key: string; kind: SheetField["kind"] | "followup" };
 /** עמודות הטבלה: עמודות הגיליון + פולואפ + מקור */
-export const GRID_FIELDS: Col[] = [...SHEET_FIELDS, { key: "next_followup", label: "פולואפ", kind: "followup" }, { key: "source", label: "מקור", kind: "choice" }];
+export const GRID_FIELDS: Col[] = [...SHEET_FIELDS, { key: "next_followup", label: "📅 פולואפ", kind: "followup" }, { key: "source", label: "מקור", kind: "choice" }];
 /** ברירת המחדל (האפיון): תאריך פניה, שם הזוג, סטאטוס, מטפל, פולואפ, תאריך מועדף, מקור. השאר מ"⚙️ עמודות" */
-export const DEFAULT_COLUMNS = ["inquiry_at", "name", "handling_status", "assigned_to", "next_followup", "preferred_date", "source"];
+export const DEFAULT_COLUMNS = ["inquiry_at", "name", "handling_status", "next_followup", "assigned_to", "preferred_date", "source"];
 /** עמודה → שדה בסינון (src/lib/leadFilters.ts) */
 export const COLUMN_FILTER: Record<string, string> = { handling_status: "status", assigned_to: "owner", source: "source", inquiry_at: "inquiry", preferred_date: "preferred", regions: "region", guests_text: "guests", next_followup: "followup", event_file_url: "file" };
 
 const PREFS_KEY = (id: string) => `rever-leads-grid:${id}`;
 const loadPrefs = (id: string): GridPrefs => {
   try {
-    return sanitizePrefs(JSON.parse(localStorage.getItem(PREFS_KEY(id)) || "null"), GRID_FIELDS, DEFAULT_COLUMNS);
+    const p = sanitizePrefs(JSON.parse(localStorage.getItem(PREFS_KEY(id)) || "null"), GRID_FIELDS, DEFAULT_COLUMNS);
+    // פעם אחת לכל משתמש: "📅 פולואפ" עובר ליד מצב הטיפול ומוצג (אחר כך אפשר להזיז / להסתיר)
+    if (!localStorage.getItem(PREFS_KEY(id) + ":fu")) {
+      localStorage.setItem(PREFS_KEY(id) + ":fu", "1");
+      const order = p.order.filter((k) => k !== "next_followup");
+      order.splice(order.indexOf("handling_status") + 1, 0, "next_followup");
+      return { ...p, order, hidden: p.hidden.filter((k) => k !== "next_followup") };
+    }
+    return p;
   } catch {
     return defaultPrefs(GRID_FIELDS, DEFAULT_COLUMNS);
   }
@@ -129,29 +139,33 @@ export function openFollowup(l: Lead) {
   return <small className={late ? "late" : "muted"}>⏰ {relDay(l.next_followup, false)}</small>;
 }
 
-/** פולואפ בטבלה / בכרטיס: תג יחסי ("מחר 10:00", "באיחור · אתמול") או "—". לחיצה = חלון הפולואפ (עם "מה קרה בשיחה") */
+/** "📅 פולואפ" בטבלה / בכרטיס בטלפון: "+ לקבוע פולואפ" (מקווקו) / "מחר 10:00" / אדום "באיחור · אתמול 10:00". לחיצה / Enter = חלון ליד התא (בטלפון גיליון) */
 function FollowupInput({ l }: { l: Lead }) {
   const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
   const closed = l.status === "won" || l.status === "lost";
-  const late = !closed && isOverdue(l.next_followup);
+  const chip = closed ? null : fuChip(l.next_followup);
   return (
     <>
       <button
+        ref={btn}
         type="button"
-        className={"fu-cell" + (l.next_followup && !closed ? " set" : "") + (late ? " late" : "")}
-        aria-label={`פולואפ: ${l.name}`}
+        className={"fu-cell" + (chip ? " set" : closed ? "" : " fu-none") + (chip?.late ? " late" : "")}
+        aria-label={`פולואפ: ${l.name}${chip ? ` · ${chip.text}` : ""}`}
+        aria-haspopup="dialog"
         title={l.followup_note || undefined}
         disabled={closed}
+        data-testid="fu-cell"
         onClick={(e) => {
           e.stopPropagation();
           setOpen(true);
         }}
       >
-        {closed ? "—" : l.next_followup ? `${late ? "⚠ " : ""}${relDay(l.next_followup)}` : <span className="muted">+ פולואפ</span>}
+        {closed ? "—" : chip ? chip.text : "+ לקבוע פולואפ"}
       </button>
       {open && (
         <span onClick={(e) => e.stopPropagation()}>
-          <FollowupModal lead={l} onClose={() => setOpen(false)} />
+          <FollowupPicker lead={l} anchor={btn.current} onClose={() => setOpen(false)} />
         </span>
       )}
     </>
@@ -403,7 +417,7 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
         <Link className="lg-name" href={`/leads/view?id=${encodeURIComponent(l.id)}`} onClick={(e) => e.stopPropagation()} tabIndex={-1}>
           <b>{l.name}</b>
         </Link>{" "}
-        <DupBadge l={l} /> {openFollowup(l)}
+        <ImportantBadge l={l} /> <DupBadge l={l} /> {openFollowup(l)}
         {/* שורה שנייה: גיל הליד, או (ליד סגור בחיפוש) "לא רלוונטי · להחזיר לטיפול" */}
         {isOpenLead(l) ? <AgeLine l={l} /> : <span className="lg-age lg-closed-line"><ClosedTag l={l} /></span>}
       </div>
@@ -518,7 +532,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
             }}
           >
             <div className="lc2-l1">
-              <b className="lc2-name">{l.name}</b> <DupBadge l={l} />
+              <b className="lc2-name">{l.name}</b> <ImportantBadge l={l} /> <DupBadge l={l} />
               {sel?.has(l.id) && <span className="sr-only">(נבחר)</span>}
               {isOpenLead(l) ? (
                 <button type="button" className={"tag s-" + l.status + " lc2-pill"} onClick={(e) => (e.stopPropagation(), setSheet({ kind: "status", l }))}>

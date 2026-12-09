@@ -150,3 +150,21 @@
 }
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .conn-card > div:first-child{margin-top:0!important;padding-top:0!important;border-top:none!important}
+/* 📅 פולואפ: ריק = מקווקו, נקבע = צ'יפ, באיחור = אדום */
+.fu-cell.fu-none { border: 1px dashed var(--line); color: var(--muted) }
+.fu-cell.set { background: var(--bluebg); color: var(--blue) }
+.fu-cell.set.late { background: var(--redbg); color: var(--red) }
+.fp-ov { position: fixed; inset: 0; z-index: 70 }
+.fp-pop { position: fixed; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 12px 14px; max-height: calc(100vh - 16px); overflow: auto }
+.fp { display: grid; gap: 8px }
+.fp-quick, .fp-times { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.fp-mhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px }
+.fp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center }
+.fp-dh { color: var(--muted) }
+.fp-d { border: 1px solid transparent; background: none; border-radius: 50%; width: 34px; height: 34px; justify-self: center; padding: 0; cursor: pointer; color: inherit }
+.fp-d:hover:not(:disabled) { background: var(--goldbg) }
+.fp-d:disabled { color: var(--dim); cursor: default }
+.fp-d.today { border-color: var(--gold) }
+.fp-d.on { background: var(--gold); color: #fff; border-color: var(--gold) }
+.fp-note { display: grid; gap: 4px }
+@media (max-width:700px){.fp-d{width:44px;height:44px}.fp-grid{gap:0}}
