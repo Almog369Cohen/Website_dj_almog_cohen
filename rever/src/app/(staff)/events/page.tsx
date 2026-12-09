@@ -1,16 +1,23 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useStore } from "@/lib/store";
 import { DateSuggest } from "@/components/DateSuggest";
 import { shortDate } from "@/lib/format";
 import { checkItems, daysUntil, eventProgress, planOf } from "@/lib/events";
+import { byMonth, matchEvent, weekendConflicts } from "@/lib/eventList";
+import { nextUp } from "@/lib/cardSummary";
+import { useNarrow } from "@/components/SectionJump";
+import { todayYmd } from "@/lib/format";
 
 export default function EventsPage() {
   const { db, me } = useStore();
   const router = useRouter();
   const [past, setPast] = useState(false);
+  const [q, setQ] = useState("");
+  const wide = useNarrow(1279) === false; // מחשב רחב: טבלה צפופה במקום כרטיסים
+  const today = todayYmd();
 
   const all = db.leads.filter((l) => l.status === "won" && l.event_date);
   const pastCount = all.filter((l) => daysUntil(l.event_date)! < 0).length;
@@ -21,13 +28,26 @@ export default function EventsPage() {
       const days = daysUntil(l.event_date)!;
       return { l, v, r: eventProgress(v, days), days };
     })
-    .filter((e) => (past ? e.days < 0 : e.days >= 0))
+    .filter((e) => (past ? e.days < 0 && matchEvent(e.l, q) : e.days >= 0))
     .sort((a, b) => (past ? b.days - a.days : a.days - b.days));
 
   // מנהל: כמה אירועים שנסגרו עוד בלי תיק במערכת (רובם בדרייב) → לייבוא
   const noPlan = db.leads.filter((l) => l.status === "won" && !db.event_plans.some((p) => p.id === l.id)).length;
   // לקוח סגור בלי תאריך: לא נעלם (לא ביומן ולא ברשימה לפי תאריך), אלא מקטע משלו
   const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date);
+  // שני אירועים באותו סוף שבוע (חמישי–שבת): תג, כדי לא לגלות את זה ברגע האחרון
+  const clash = weekendConflicts(all.filter((l) => daysUntil(l.event_date)! >= 0));
+  const months = byMonth(events, (e) => e.l.event_date!);
+  const member = (id?: string) => db.members.find((m) => m.id === id)?.name;
+  const clashTag = (id: string) => {
+    const c = clash.get(id);
+    if (!c || past) return null;
+    return (
+      <span className="tag ev-clash" data-testid="ev-clash" title="עוד אירוע באותו סוף שבוע (חמישי–שבת)">
+        ⚠ {c.sameDay ? "עוד אירוע באותו יום" : c.others === 1 ? "עוד אירוע בסוף השבוע" : `עוד ${c.others} אירועים בסוף השבוע`}
+      </span>
+    );
+  };
 
   return (
     <>
@@ -71,9 +91,14 @@ export default function EventsPage() {
           ))}
         </div>
       )}
+      {past && (
+        <div className="ev-search-w">
+          <input className="ev-search" type="search" aria-label="חיפוש באירועים שעברו" placeholder="🔍 חיפוש באירועים שעברו: שם, מקום, טלפון" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+      )}
       {events.length === 0 && (
         <div className="card empty">
-          {past ? "אין אירועים שעברו" : "אין אירועים קרובים. ליד שמסומן \"נסגר\" עם תאריך יופיע כאן."}{" "}
+          {past ? (q ? "לא נמצאו אירועים" : "אין אירועים שעברו") : "אין אירועים קרובים. ליד שמסומן \"נסגר\" עם תאריך יופיע כאן."}{" "}
           {!past && (
             <Link className="link" href="/leads?pipe=quote">
               ללידים בהצעת מחיר ←
@@ -81,50 +106,120 @@ export default function EventsPage() {
           )}
         </div>
       )}
-      <div className="evlist">
-        {events.map(({ l, v, r, days }) => {
-          const missing = checkItems(v).filter((c) => !c.done && c.section === (r.phase === "after" ? "after" : "before")).slice(0, 3); // לפי הסדר שנקבע בכרטיס
-          const pct = r.pct ?? 0;
-          const urgent = !past && days <= 14 && pct < 100;
-          return (
-            <button key={l.id} className="card evcard" onClick={() => router.push(`/events/view?id=${l.id}`)}>
-              <div className="row" style={{ alignItems: "flex-start" }}>
-                <div className="evdate">
-                  <b>{new Date(l.event_date + "T00:00:00").getDate()}</b>
-                  <small>{shortDate(l.event_date).slice(3)}</small>
-                </div>
-                <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
-                  <b style={{ fontSize: 17 }}>{l.name}</b>
-                  <div className="muted" style={{ fontSize: 13.5 }}>
-                    {l.event_type}
-                    {l.venue ? ` · ${l.venue}` : ""}
-                    {l.guests ? ` · ${l.guests} איש` : ""}
-                  </div>
-                </div>
-                <span className={"tag " + (past ? "t-gray" : urgent ? "t-red" : "t-gold")}>{past ? "עבר" : days === 0 ? "היום!" : `בעוד ${days} ימים`}</span>
-              </div>
-              {r.phase === "empty" ? (
-                <div className="muted ev-empty-line" data-testid="ev-empty">
-                  {l.event_file_url ? "📂 תיק בדרייב · עוד לא יובא" : "עוד לא התחלנו"}
-                </div>
-              ) : (
-                <>
-                  <div className="row" style={{ marginTop: 12, gap: 10 }}>
-                    <div className="progress" style={{ flex: 1, width: "auto" }} aria-hidden="true">
-                      <span style={{ width: `${pct}%`, background: pct === 100 ? "var(--green)" : pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
+      {wide && events.length > 0 ? (
+        <table className="tbl ev-tbl" data-testid="ev-table">
+          <thead>
+            <tr>
+              <th>תאריך</th>
+              <th>זוג</th>
+              <th>מקום</th>
+              <th>{past ? "עבר" : "בעוד"}</th>
+              <th>מוכנות</th>
+              <th>ספקים</th>
+              <th>הפעולה הבאה</th>
+              <th>אחראי</th>
+            </tr>
+          </thead>
+          {months.map((m) => (
+            <tbody key={m.key}>
+              <tr className="ev-month-r">
+                <th colSpan={8} scope="colgroup">
+                  {m.label} <span className="ev-cnt">{m.items.length}</span>
+                </th>
+              </tr>
+              {m.items.map(({ l, v, r, days }) => {
+                const n = nextUp(db.tasks, l, today);
+                const pct = r.pct ?? 0;
+                return (
+                  <tr key={l.id} className="ev-tr" onClick={() => router.push(`/events/view?id=${l.id}`)}>
+                    <td className="ev-td-date">{shortDate(l.event_date)}</td>
+                    <td>
+                      <Link href={`/events/view?id=${l.id}`} onClick={(e) => e.stopPropagation()}>
+                        <b>{l.name}</b>
+                      </Link>
+                      {clashTag(l.id)}
+                    </td>
+                    <td className="muted">{l.venue ?? ""}</td>
+                    <td>{past ? `לפני ${-days} ימים` : days === 0 ? "היום!" : `${days} ימים`}</td>
+                    <td>
+                      {r.phase === "empty" ? (
+                        <small className="muted" data-testid="ev-empty">
+                          {l.event_file_url ? "📂 תיק בדרייב · עוד לא יובא" : "עוד לא התחלנו"}
+                        </small>
+                      ) : (
+                        <span className="ev-td-pct">
+                          <span className="progress" aria-hidden="true">
+                            <span style={{ width: `${pct}%`, background: pct === 100 ? "var(--green)" : pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
+                          </span>
+                          <span data-testid="ev-progress">{r.phase === "after" ? r.label : `${r.short} · ${r.done}/${r.total}`}</span>
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      {v.suppliers.filter((x) => x.confirmed).length}/{v.suppliers.length}
+                    </td>
+                    <td className={"ev-td-next" + (n && n.late ? " late" : "")}>{n ? (n.kind === "task" ? n.task.title : n.note || "פולואפ") : <span className="muted">—</span>}</td>
+                    <td>{member(l.assigned_to) ?? <span className="muted">—</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+      ) : (
+        <div className="evlist">
+          {months.map((m) => (
+            <Fragment key={m.key}>
+              <h2 className="ev-month">
+                {m.label} <span className="ev-cnt">{m.items.length}</span>
+              </h2>
+            {m.items.map(({ l, v, r, days }) => {
+              const missing = checkItems(v).filter((c) => !c.done && c.section === (r.phase === "after" ? "after" : "before")).slice(0, 3); // לפי הסדר שנקבע בכרטיס
+              const pct = r.pct ?? 0;
+              const urgent = !past && days <= 14 && pct < 100;
+              return (
+                <button key={l.id} className="card evcard" onClick={() => router.push(`/events/view?id=${l.id}`)}>
+                  <div className="row" style={{ alignItems: "flex-start" }}>
+                    <div className="evdate">
+                      <b>{new Date(l.event_date + "T00:00:00").getDate()}</b>
+                      <small>{shortDate(l.event_date).slice(3)}</small>
                     </div>
-                    <b style={{ fontSize: 13.5 }} data-testid="ev-progress">{r.phase === "after" ? r.label : `${r.short} · ${r.done}/${r.total}`}</b>
+                    <div style={{ flex: 1, minWidth: 0, textAlign: "right" }}>
+                      <b style={{ fontSize: 17 }}>{l.name}</b>
+                      <div className="muted" style={{ fontSize: 13.5 }}>
+                        {l.event_type}
+                        {l.venue ? ` · ${l.venue}` : ""}
+                        {l.guests ? ` · ${l.guests} איש` : ""}
+                      </div>
+                    </div>
+                    {clashTag(l.id)}
+                    <span className={"tag " + (past ? "t-gray" : urgent ? "t-red" : "t-gold")}>{past ? "עבר" : days === 0 ? "היום!" : `בעוד ${days} ימים`}</span>
                   </div>
-                  <div className="muted" style={{ fontSize: 13, marginTop: 8, textAlign: "right" }}>
-                    {pct === 100 ? "✓ הכל מוכן" : "חסר: " + missing.map((c) => c.label).join(" · ")}
-                    {" · "}לו״ז: {v.timeline.length ? `${v.timeline.length} שורות` : "אין"} · ספקים: {v.suppliers.filter((s) => s.confirmed).length}/{v.suppliers.length}
-                  </div>
-                </>
-              )}
-            </button>
-          );
-        })}
-      </div>
+                  {r.phase === "empty" ? (
+                    <div className="muted ev-empty-line" data-testid="ev-empty">
+                      {l.event_file_url ? "📂 תיק בדרייב · עוד לא יובא" : "עוד לא התחלנו"}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="row" style={{ marginTop: 12, gap: 10 }}>
+                        <div className="progress" style={{ flex: 1, width: "auto" }} aria-hidden="true">
+                          <span style={{ width: `${pct}%`, background: pct === 100 ? "var(--green)" : pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
+                        </div>
+                        <b style={{ fontSize: 13.5 }} data-testid="ev-progress">{r.phase === "after" ? r.label : `${r.short} · ${r.done}/${r.total}`}</b>
+                      </div>
+                      <div className="muted" style={{ fontSize: 13, marginTop: 8, textAlign: "right" }}>
+                        {pct === 100 ? "✓ הכל מוכן" : "חסר: " + missing.map((c) => c.label).join(" · ")}
+                        {" · "}לו״ז: {v.timeline.length ? `${v.timeline.length} שורות` : "אין"} · ספקים: {v.suppliers.filter((s) => s.confirmed).length}/{v.suppliers.length}
+                      </div>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+            </Fragment>
+          ))}
+        </div>
+      )}
     </>
   );
 }

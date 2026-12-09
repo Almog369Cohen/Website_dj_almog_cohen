@@ -67,6 +67,12 @@ export interface ClientView {
   supplier_layout?: SupplierLayout;
   details?: { venue?: string; arrival?: string; guests?: number; day_contact?: string; requests?: string };
   contact: { name: string; phone?: string };
+  /** המפיק שמלווה את האירוע (העובד המטפל בליד): שם, תפקיד, טלפון. בלי מטפל = אין */
+  producer?: { name: string; title?: string; phone?: string };
+  /** מתי הצוות עדכן את תיק האירוע לאחרונה (ISO) */
+  updated_at?: string;
+  /** "הצעד הבא שלכם": המשימה הפתוחה הראשונה של הזוג (רק כשחלק המשימות מוצג) */
+  next_step?: { title: string; start?: string };
   /** טקסטים ערוכים לדף הזוג: רק client.* (src/lib/labels.ts) */
   labels?: Record<string, string>;
   tasks?: { list: ClientTask[]; rev: number; partners: { a: string; b: string }; dismissed: string[] };
@@ -117,6 +123,9 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     // מי מלווה: המטפל בליד. אין מטפל = שם העסק (לא שם של עובד אחר)
     contact: { name: settings?.business_name || "", phone: settings?.contact_phone || undefined }, // העסק, לא העובד המטפל
     labels: clientLabels(settings?.labels),
+    // אמון: מי המפיק (חייב להתאים ל-clientView_ ב-Code.gs)
+    ...(owner?.name ? { producer: { name: owner.name, ...(owner.title ? { title: owner.title } : {}), ...(owner.phone ? { phone: owner.phone } : {}) } } : {}),
+    ...(plan.updated_at ? { updated_at: plan.updated_at } : {}),
   };
 
   if (sections.status) {
@@ -132,6 +141,10 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
       partners: partnersOf(lead, plan),
       dismissed: sanitizeDismissed(parse<unknown>(plan.dismissed_suggestions, [])),
     };
+  }
+  if (view.tasks) {
+    const next = view.tasks.list.filter((t) => !t.done && t.section !== "after").sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
+    if (next) view.next_step = { title: next.title, ...(next.start ? { start: next.start } : {}) };
   }
   if (sections.timeline) {
     view.timeline = parse<TimelineItem[]>(plan.timeline, [])
@@ -232,6 +245,8 @@ export function newPortalToken() {
 
 /** תצוגה מקדימה לצוות (רק לעובד מחובר) */
 export const portalPath = (token: string) => `/e?t=${encodeURIComponent(token)}`;
+/** תצוגה מקדימה לצוות: הדף מקבל את התצוגה מהכרטיס שפתח אותו (postMessage מאותו אתר), בלי טוקן בכתובת */
+export const PREVIEW_PATH = "/e?preview=1";
 /** הקישור האישי של הזוג: פותח את מסך הקוד של האירוע שלהם */
 export const clientPath = (token: string) => `/e?k=${encodeURIComponent(token)}`;
 

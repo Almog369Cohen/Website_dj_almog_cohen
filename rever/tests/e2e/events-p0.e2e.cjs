@@ -41,8 +41,8 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
 
     // ── 1. מוכנות אחת: רשימה = ראש הכרטיס = "הכנה" = הצ'קליסט ──
     await p.goto(B + '/events');
-    await p.waitForSelector('.evcard');
-    const listTxt = await p.locator('.evcard', { hasText: 'שירן ועומר' }).locator('[data-testid=ev-progress]').innerText();
+    await p.waitForSelector('.evcard, .ev-tr');
+    const listTxt = await p.locator('.evcard, .ev-tr', { hasText: 'שירן ועומר' }).locator('[data-testid=ev-progress]').innerText();
     await p.goto(B + '/events/view?id=l3');
     await p.waitForSelector('[data-testid=ev-readiness]');
     const head = await p.locator('[data-testid=ev-readiness]').innerText();
@@ -76,7 +76,7 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     await p.locator('details[data-fold="portal"]').evaluate((d) => (d.open = true));
     await p.waitForSelector('[data-testid=portal-empty]');
     check(await p.getByRole('button', { name: /העתקת ההודעה לזוג/ }).isDisabled(), `[${dev}] דף ריק: "העתקת ההודעה" כבוי`);
-    check(await p.locator('.fold-sum-warn').innerText().then((t) => t.includes('דף ריק')), `[${dev}] דף ריק: סיכום אדום`);
+    check(await p.locator('details[data-fold=portal] .fold-sum-warn').innerText().then((t) => t.includes('דף ריק')), `[${dev}] דף ריק: סיכום אדום`);
     await p.locator('[data-testid=portal-empty] button').evaluate((b) => b.click()); await p.waitForTimeout(700);
     const secTop = await p.locator('#portal-sections').boundingBox();
     check(secTop && secTop.y < vp.height && secTop.y > -5, `[${dev}] "לבחור מה מוצג" גולל למתגים`);
@@ -90,8 +90,8 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
 
     // ── 4. אירוע ריק ──
     await p.goto(B + '/events');
-    await p.waitForSelector('.evcard');
-    check((await p.locator('.evcard', { hasText: 'רוני ושחר' }).locator('[data-testid=ev-empty]').innerText()) === '📂 תיק בדרייב · עוד לא יובא', `[${dev}] רשימה: "📂 תיק בדרייב · עוד לא יובא"`);
+    await p.waitForSelector('.evcard, .ev-tr');
+    check((await p.locator('.evcard, .ev-tr', { hasText: 'רוני ושחר' }).locator('[data-testid=ev-empty]').innerText()) === '📂 תיק בדרייב · עוד לא יובא', `[${dev}] רשימה: "📂 תיק בדרייב · עוד לא יובא"`);
     check(/אירועים? בלי תיק במערכת/.test(await p.locator('[data-testid=ev-noplan]').innerText()), `[${dev}] מנהל: "N אירועים בלי תיק במערכת · לייבוא"`);
     await p.goto(B + '/events/view?id=e-empty');
     await p.waitForSelector('[data-testid=ev-empty-banner]');

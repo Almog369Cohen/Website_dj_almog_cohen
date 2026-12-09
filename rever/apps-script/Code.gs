@@ -1754,6 +1754,13 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     contact: { name: String(settings.business_name || ""), phone: settings.contact_phone || undefined }, // העסק (לא העובד המטפל). חייב להתאים ל-portal.ts
     labels: clientLabels_(settings.labels)
   };
+  // אמון: מי המפיק (חייב להתאים ל-clientView ב-portal.ts)
+  if (owner && owner.name) {
+    view.producer = { name: String(owner.name) };
+    if (owner.title) view.producer.title = String(owner.title);
+    if (owner.phone) view.producer.phone = String(owner.phone);
+  }
+  if (plan.updated_at) view.updated_at = String(plan.updated_at);
   if (sections.status) {
     var rd = readiness_(lead, plan, Number(settings.vat_rate) || 18);
     view.readiness = rd.pct;
@@ -1762,6 +1769,8 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
   }
   if (sections.tasks) {
     view.tasks = { list: viewTasks_(plan.client_tasks), rev: Number(plan.client_tasks_rev) || 0, partners: partners_(lead, plan), dismissed: sanitizeDismissed_(parse_(plan.dismissed_suggestions, [])) };
+    var nxt = view.tasks.list.filter(function (t) { return !t.done && t.section !== "after"; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); })[0];
+    if (nxt) { view.next_step = { title: nxt.title }; if (nxt.start) view.next_step.start = nxt.start; }
   }
   if (sections.timeline) {
     view.timeline = parse_(plan.timeline, []).filter(function (t) { return t.show_client !== false && t.title; })

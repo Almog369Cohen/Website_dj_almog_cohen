@@ -7,6 +7,8 @@ import { clientView, forStaffPreview } from "@/lib/portal";
 import { nis, shortDate } from "@/lib/format";
 import { VAT_NOTE } from "@/lib/money";
 import { PAY_METHODS, type PayMethod } from "@/lib/types";
+import { planOf } from "@/lib/events";
+import { runOfShow } from "@/lib/eventStage";
 
 /**
  * כרטיס הלקוח להדפסה / PDF: בדיוק מה שהזוג רואה (אותו clientView, אותם מסכים שמוצגים לו), בעיצוב להדפסה.
@@ -21,7 +23,128 @@ export default function PrintPage() {
 }
 
 function ClientPrint() {
-  const id = useSearchParams().get("id") ?? "";
+  const q = useSearchParams();
+  if (q.get("mode") === "staff") return <StaffPrint id={q.get("id") ?? ""} />;
+  return <CouplePrint id={q.get("id") ?? ""} />;
+}
+
+/** דף הפקה לצוות (?mode=staff): עמוד A4 אחד. לו"ז עם אחראים וטלפונים, ספקים + שעות הגעה, איש קשר, הערות פנימיות. לא נשלח ללקוח */
+function StaffPrint({ id }: { id: string }) {
+  const { db, ready } = useStore();
+  const lead = db.leads.find((l) => l.id === id);
+  useEffect(() => {
+    if (!lead || new URLSearchParams(window.location.search).get("auto") !== "1") return;
+    const t = setTimeout(() => window.print(), 600);
+    return () => clearTimeout(t);
+  }, [!!lead]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ready) return <div className="empty">טוען…</div>;
+  if (!lead) return <div className="empty">האירוע לא נמצא. <Link className="link" href="/events">לאירועים</Link></div>;
+  const v = planOf(db, lead);
+  const { rows, arrivals } = runOfShow(v.timeline, v.suppliers, null);
+  const notes = [v.plan.internal_notes, v.plan.requests && `בקשות: ${v.plan.requests}`].filter(Boolean) as string[];
+  return (
+    <div className="client-print staff-print" data-testid="staff-print">
+      <div className="cp-bar no-print">
+        <Link className="btn" href={`/events/view?id=${encodeURIComponent(id)}`}>
+          ← לכרטיס האירוע
+        </Link>
+        <button className="btn pri" onClick={() => window.print()}>
+          🖨️ הדפסה
+        </button>
+        <small className="muted">דף הפקה לצוות: כולל טלפונים והערות פנימיות. לא לשלוח לזוג</small>
+      </div>
+      <header className="cp-head">
+        <div className="cp-biz">דף הפקה · לצוות בלבד</div>
+        <h1>
+          {lead.event_type}: {lead.name}
+        </h1>
+        <div className="cp-sub">{[lead.event_date ? shortDate(lead.event_date) : "", lead.venue, lead.guests ? `${lead.guests} אורחים` : ""].filter(Boolean).join(" · ")}</div>
+        {(v.plan.contact_name || lead.phone) && (
+          <div className="sp-contact">
+            איש קשר ביום האירוע: <b>{v.plan.contact_name || lead.name}</b> <bdi dir="ltr">{v.plan.contact_phone || lead.phone}</bdi>
+          </div>
+        )}
+      </header>
+      <section className="cp-sec">
+        <h2>🕒 לו״ז</h2>
+        {rows.length ? (
+          <table className="cp-tbl">
+            <thead>
+              <tr>
+                <th>שעה</th>
+                <th>מה</th>
+                <th>מי</th>
+                <th>טלפון</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.item.id}>
+                  <td className="cp-time">{r.item.time}</td>
+                  <td>{r.item.title}</td>
+                  <td>{r.item.who ?? ""}</td>
+                  <td>
+                    {r.who.filter((x) => x.phone).map((x) => (
+                      <bdi key={x.id} dir="ltr" className="sp-ph">
+                        {x.phone}
+                      </bdi>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">אין לו״ז עדיין</p>
+        )}
+      </section>
+      <section className="cp-sec">
+        <h2>🤝 ספקים</h2>
+        {v.suppliers.length ? (
+          <table className="cp-tbl">
+            <thead>
+              <tr>
+                <th>תפקיד</th>
+                <th>ספק</th>
+                <th>טלפון</th>
+                <th>הגעה</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...arrivals, ...v.suppliers.filter((x) => !x.arrival_time)].map((x) => (
+                <tr key={x.id}>
+                  <td>{x.role}</td>
+                  <td>
+                    {x.name}
+                    {x.confirmed ? " ✓" : ""}
+                  </td>
+                  <td>
+                    <bdi dir="ltr">{x.phone ?? ""}</bdi>
+                  </td>
+                  <td>{[x.arrival_time, x.arrival_note].filter(Boolean).join(" · ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">אין ספקים באירוע</p>
+        )}
+      </section>
+      {notes.length > 0 && (
+        <section className="cp-sec">
+          <h2>📝 הערות פנימיות</h2>
+          {notes.map((n, i) => (
+            <p key={i} className="cp-req">
+              {n}
+            </p>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function CouplePrint({ id }: { id: string }) {
   const { db, can, ready } = useStore();
   const lead = db.leads.find((l) => l.id === id);
   const plan = db.event_plans.find((p) => p.id === id) ?? { id };

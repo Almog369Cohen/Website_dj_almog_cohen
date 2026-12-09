@@ -5,12 +5,12 @@ import { MoreActions } from "@/components/MoreActions";
 import { CardLive, typingText, useCardLive, useLive } from "@/lib/live";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Doc, EventPlan, Guest, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "@/lib/types";
 import { DOC_STATUS, DOC_TYPES, PORTAL_SECTIONS, SUPPLIER_CATEGORIES } from "@/lib/types";
 import { copyText, nis, relDay, shortDate, todayYmd, uid } from "@/lib/format";
-import { AccJump } from "@/components/SectionJump";
+import { AccJump, useNarrow } from "@/components/SectionJump";
 import { Fold, useFolds } from "@/components/Fold";
 import { suggestedIds } from "@/lib/catalog";
 import { eventSummaries, lateText, nextUp } from "@/lib/cardSummary";
@@ -22,7 +22,7 @@ import { FilesPanel } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
 import { AFTER_STEPS, CHECKS, byTime, daysUntil, eventProgress, planOf, planView, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
-import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, allocatePlan, clientPath, newPortalCode, newPortalToken, portalPath } from "@/lib/portal";
+import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, allocatePlan, clientPath, clientView, forStaffPreview, newPortalCode, newPortalToken, PREVIEW_PATH } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } from "@/lib/tasks";
 import { TaskList } from "@/components/TaskList";
@@ -34,10 +34,11 @@ import { CommitArea, CommitInput, FieldLabel, IconButton } from "@/components/ui
 import { AdminFrame, AdminModeButton, useAdminModeScope } from "@/components/AdminMode";
 import type { LabelKey } from "@/lib/labels";
 import { MAX_GUESTS } from "@/lib/guests";
+import { eventStage, runOfShow, stageFolds } from "@/lib/eventStage";
+import { parseTaskTemplate } from "@/lib/taskTemplate";
+import { addDays } from "@/lib/taskBoard";
 
 type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "guests" | "docs" | "payments" | "portal";
-/** החלקים בכרטיס (היו לשוניות): "הכנה" פתוח כברירת מחדל */
-const EVENT_FOLDS: Record<Tab, boolean> = { timeline: false, suppliers: false, prep: true, tasks: false, guests: false, docs: false, payments: false, portal: false };
 
 export default function EventPage() {
   return (
@@ -75,8 +76,12 @@ function EventCard({ l }: { l: Lead }) {
   const live = useCardLive(l.id); // מי עוד בכרטיס, מי מקליד, ונקישה כשמישהו שמר
   useAdminModeScope(); // מצב מנהל נסגר כשיוצאים מהכרטיס
   const [date, setDate] = useState("");
-  // חלקים מקופלים (Fold) במקום לשוניות: "הכנה" פתוח כברירת מחדל, והמכשיר זוכר מה פתחת. קישור עם # (למשל #portal) פותח את החלק וגולל אליו
-  const folds = useFolds(EVENT_FOLDS);
+  // חלקים מקופלים (Fold): מה פתוח כברירת מחדל לפי השלב (eventStage), והמכשיר זוכר מה פתחת בכל אירוע בנפרד. קישור עם # (למשל #portal) פותח את החלק וגולל אליו
+  const days = daysUntil(l.event_date);
+  const stage = eventStage(days);
+  const foldDefaults = useMemo(() => stageFolds(stage), [stage]);
+  const folds = useFolds(foldDefaults, l.id);
+  const wide = useNarrow(1279) === false; // מחשב רחב: החלקים ב-2/3 ופאנל צד קבוע ב-1/3
   const [current, setCurrent] = useState<Tab | undefined>();
   // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
   const openSection = useCallback((id: Tab, smooth = true) => {
@@ -98,7 +103,6 @@ function EventCard({ l }: { l: Lead }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folds.ready]);
   const v = planOf(db, l);
-  const days = daysUntil(l.event_date);
   const r = eventProgress(v, days);
   const pct = r.pct ?? 0;
   // הגרסה האחרונה של הכרטיס: שתי שמירות מהירות (למשל תאריך ואז הערה) לא דורסות זו את זו
@@ -178,8 +182,8 @@ function EventCard({ l }: { l: Lead }) {
       }}
     >
       <AdminFrame>
-      <div className="top">
-        <div>
+      <div className="top ev-top">
+        <div className="ev-head">
           <div className="crumb">
             <Link href="/events">אירועים</Link> ‹ כרטיס אירוע
           </div>
@@ -198,35 +202,40 @@ function EventCard({ l }: { l: Lead }) {
             {l.event_type}: {l.name}
             {l.status === "lost" && <span className="tag t-red" style={{ marginInlineStart: 8, fontSize: 14 }}>⛔ לא רלוונטי · הקישור של הזוג לא פעיל</span>}
           </h1>
-          <div className="sub">
+          <div className="sub ev-meta">
             📅 {l.event_date ? shortDate(l.event_date) : "אין תאריך עדיין"}
             {days !== null && (days >= 0 ? ` · בעוד ${days} ימים` : " · האירוע עבר")}
             {l.venue ? ` · 📍 ${l.venue}` : ""}
             {l.guests ? ` · 👥 ${l.guests}` : ""}
           </div>
         </div>
-        <div className="ml" style={{ minWidth: 170 }}>
-          <div className="row" style={{ justifyContent: "space-between", fontSize: 14, fontWeight: 600 }}>
+        {!wide && (
+        <div className="ml ev-ready">
+          <div className="row ev-ready-l">
             <span>{r.phase === "after" ? "אחרי האירוע" : "מוכנות"}</span>
             <span data-testid="ev-readiness">{r.phase === "empty" ? "—" : r.phase === "after" ? r.short : `${r.short} · ${r.done}/${r.total}`}</span>
           </div>
-          <div className="progress" style={{ width: "100%", height: 9, marginTop: 6 }} aria-hidden="true">
+          <div className="progress" aria-hidden="true">
             <span style={{ width: `${pct}%`, background: pct === 100 ? "var(--green)" : pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
           </div>
         </div>
-        {can("portal") && (
-          <button className="btn pri" onClick={() => openSection("portal")}>
-            <T k="btn.client_link" />
-          </button>
         )}
-        {/* בטלפון: הכפתור הראשי בחוץ, השאר ב-"⋯" */}
+        {/* בטלפון: הכל מאחורי "⋯" (גם "קישור ללקוח": יש לו קיצור בשורת החלקים). במחשב: בשורה */}
         <MoreActions>
+          {can("portal") && (
+            <button className="btn pri" onClick={() => openSection("portal")}>
+              <T k="btn.client_link" />
+            </button>
+          )}
           <AdminModeButton />
           <Link className="btn" href={`/leads/view?id=${l.id}`}>
             <T k="btn.client_card" />
           </Link>
           <Link className="btn" href={`/events/print?id=${encodeURIComponent(l.id)}&auto=1`} title="מה שהזוג רואה, להדפסה / שמירה כ-PDF">
             📄 PDF ללקוח
+          </Link>
+          <Link className="btn" href={`/events/print?id=${encodeURIComponent(l.id)}&mode=staff&auto=1`} title="לו״ז עם אחראים, טלפוני ספקים, שעות הגעה והערות פנימיות. לצוות בלבד">
+            🖨 דף הפקה להדפסה
           </Link>
         </MoreActions>
       </div>
@@ -283,7 +292,10 @@ function EventCard({ l }: { l: Lead }) {
           </button>
         </form>
       )}
-      <NextUpRow l={l} onAll={() => openSection("prep")} />
+      {stage === "day" && <EventDayCard l={l} v={v} days={days!} onEdit={() => openSection("timeline")} />}
+      {!wide && <NextUpRow l={l} onAll={() => openSection("prep")} />}
+      <div className={wide ? "ev-grid" : "ev-one"}>
+      <div className="ev-main">
       <AccJump current={current} items={TABS.filter((t) => t.show).map((t) => ({ id: t.id, label: <T k={`tab.${t.id}` as LabelKey} />, on: folds.isOpen(t.id) }))} onJump={(id) => openSection(id as Tab)} />
       {folds.ready &&
         TABS.filter((t) => t.show).map((t) => (
@@ -313,20 +325,180 @@ function EventCard({ l }: { l: Lead }) {
             {t.id === "portal" && can("portal") && <PortalTab l={l} v={v} savePlan={savePlan} />}
           </Fold>
         ))}
+      </div>
+      {wide && (
+        <aside className="ev-side" aria-label="תמונת מצב">
+          <div className="card ev-side-c">
+            <div className="ev-side-r">
+              <span>{r.phase === "after" ? "אחרי האירוע" : "מוכנות"}</span>
+              <b data-testid="ev-readiness">{r.phase === "empty" ? "—" : r.phase === "after" ? r.short : `${r.short} · ${r.done}/${r.total}`}</b>
+            </div>
+            <div className="progress" aria-hidden="true">
+              <span style={{ width: `${pct}%`, background: pct === 100 ? "var(--green)" : pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
+            </div>
+          </div>
+          <NextUpRow l={l} onAll={() => openSection("prep")} />
+          <div className="card ev-side-c ev-side-list">
+            {(v.plan.contact_name || l.phone) && (
+              <div className="ev-side-row">
+                <span>
+                  👤 {v.plan.contact_name || l.name}
+                  <small>{v.plan.contact_name ? "איש קשר ביום האירוע" : "הלקוח"}</small>
+                </span>
+                <span className="evd-call">
+                  <a className="ib sm" href={`tel:${v.plan.contact_phone || l.phone}`} aria-label="להתקשר">
+                    📞
+                  </a>
+                  <a className="ib sm" href={waLink(v.plan.contact_phone || l.phone, "")} target="_blank" rel="noreferrer" aria-label="וואטסאפ">
+                    💬
+                  </a>
+                </span>
+              </div>
+            )}
+            <button className="ev-side-row" onClick={() => openSection("suppliers")}>
+              <span>🤝 ספקים</span>
+              <b>
+                {v.suppliers.filter((x) => x.confirmed).length}/{v.suppliers.length} סגורים
+              </b>
+            </button>
+            {can("prices") && (
+              <button className="ev-side-row" onClick={() => openSection("payments")}>
+                <span>💳 כסף</span>
+                <b>{summaries.payments}</b>
+              </button>
+            )}
+            {can("portal") && (
+              <button className="ev-side-row" onClick={() => openSection("portal")}>
+                <span>🔗 קישור ללקוח</span>
+                <b className={summaries.portal?.startsWith("⚠") ? "fold-sum-warn" : undefined}>{summaries.portal}</b>
+              </button>
+            )}
+          </div>
+        </aside>
+      )}
+      </div>
       </AdminFrame>
     </CardLive.Provider>
+  );
+}
+
+/* ---------------- יום האירוע ---------------- */
+const nowIL = () => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+/** 0–1 ימים לאירוע: הלו"ז לקריאה, עם "עכשיו", הספקים של כל שורה (📞/💬), שעות הגעה ואיש הקשר. "עריכה" פותח את הלו"ז המלא */
+function EventDayCard({ l, v, days, onEdit }: { l: Lead; v: PlanView; days: number; onEdit(): void }) {
+  const [now, setNow] = useState(nowIL);
+  useEffect(() => {
+    const t = setInterval(() => setNow(nowIL()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const { rows, now: at, arrivals } = runOfShow(v.timeline, v.suppliers, days === 0 ? now : null);
+  const call = (phone?: string, name?: string) =>
+    phone ? (
+      <span className="evd-call">
+        <a className="ib sm" href={`tel:${phone}`} aria-label={`להתקשר ל${name ?? ""}`}>
+          📞
+        </a>
+        <a className="ib sm" href={waLink(phone, "")} target="_blank" rel="noreferrer" aria-label={`וואטסאפ ל${name ?? ""}`}>
+          💬
+        </a>
+      </span>
+    ) : null;
+  return (
+    <section className="card evd" data-testid="ev-day" aria-label="יום האירוע">
+      <div className="evd-h">
+        <h2>{days === 0 ? "🎉 היום האירוע" : "⏰ מחר האירוע"}</h2>
+        <button className="btn sm" onClick={onEdit}>
+          עריכה
+        </button>
+      </div>
+      {v.plan.contact_name && (
+        <div className="evd-contact">
+          <span>
+            איש קשר: <b>{v.plan.contact_name}</b>
+          </span>
+          {call(v.plan.contact_phone, v.plan.contact_name)}
+        </div>
+      )}
+      {!rows.length ? (
+        <p className="muted">
+          עוד אין לו״ז.{" "}
+          <button className="link" onClick={onEdit}>
+            לבנות לו״ז
+          </button>
+        </p>
+      ) : (
+        <ol className="evd-rows">
+          {rows.map((r, i) => (
+            <li key={r.item.id} className={"evd-row" + (i === at ? " now" : i < at ? " past" : "")} aria-current={i === at ? "time" : undefined}>
+              <span className="evd-time">{r.item.time}</span>
+              <span className="evd-title">
+                {r.item.title}
+                {r.item.who && <small> · {r.item.who}</small>}
+              </span>
+              {r.who.slice(0, 1).map((s) => (
+                <span key={s.id}>{call(s.phone, s.name)}</span>
+              ))}
+              {i === at && <em className="evd-now">עכשיו</em>}
+            </li>
+          ))}
+        </ol>
+      )}
+      {arrivals.length > 0 && (
+        <details className="evd-arr">
+          <summary>🚚 הגעת ספקים ({arrivals.length})</summary>
+          <ul>
+            {arrivals.map((s) => (
+              <li key={s.id} className="evd-row">
+                <span className="evd-time">{s.arrival_time}</span>
+                <span className="evd-title">
+                  {s.name || s.role}
+                  {s.role && s.name && <small> · {s.role}</small>}
+                  {s.arrival_note && <small> · {s.arrival_note}</small>}
+                </span>
+                {call(s.phone, s.name)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }
 
 /* ---------------- מה הלאה ---------------- */
 /** בראש הכרטיס: הפעולה הבאה (המשימה הפתוחה הכי מוקדמת של הצוות, או הפולואפ), על מי, אם באיחור, ו"✓ הושלם" במקום */
 function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
-  const { db } = useStore();
+  const { db, save, toast } = useStore();
   const markDone = useTaskDone();
   const [open, setOpen] = useState<TeamTask | null>(null);
   const today = todayYmd();
   const n = nextUp(db.tasks, l, today);
   const who = (id?: string) => db.members.find((m) => m.id === id)?.name;
+  // "+ מתבנית": משימות ההפקה מתבנית המשימות (הגדרות). מזהה כמו בשרת (tpl:אירוע:פריט), כך שהתבנית בשרת לא תיצור כפולות
+  const fromTemplate = async () => {
+    const items = parseTaskTemplate(db.settings[0]?.task_template).filter((i) => i.who !== "couple");
+    for (const i of items) {
+      const due = i.anchor === "close" ? addDays(today, i.days ?? 0) : l.event_date ? addDays(l.event_date, -(i.days_before ?? 0)) : undefined;
+      await save("tasks", { id: `tpl:${l.id}:${i.id}`, title: i.label, assignee: i.owner || undefined, due, status: "open", lead_id: l.id, notes: i.note || undefined });
+    }
+    toast(`נוצרו ${items.length} משימות מהתבנית ✓`);
+  };
+  // אירוע שעוד לא היו לו משימות בכלל: לא "הכל הושלם 🎉"
+  if (!n && !db.tasks.some((t) => t.lead_id === l.id))
+    return (
+      <div className="nextup none-yet" role="status" data-testid="nx-none">
+        <span aria-hidden>📋</span>
+        <div className="nx-t">
+          <b>עוד אין משימות לאירוע</b>
+        </div>
+        <button className="btn sm" onClick={() => void fromTemplate()}>
+          + מתבנית
+        </button>
+        <button className="btn sm" onClick={onAll}>
+          + משימה
+        </button>
+      </div>
+    );
   if (!n)
     return (
       <div className="nextup empty-next" role="status">
@@ -651,7 +823,25 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
 
 /* ---------------- קישור ללקוח ---------------- */
 function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void> }) {
-  const { settings, toast, can, reload } = useStore();
+  const { db, settings, toast, can, reload } = useStore();
+  // תצוגה מקדימה מהנתונים שכבר כאן (לא דרך הקוד / הטוקן): הדף /e?preview=1 מבקש, והכרטיס שולח את מה שהזוג יראה
+  const pvView = forStaffPreview(clientView({ lead: l, plan: v.plan, db }), can("prices"));
+  const pvJson = JSON.stringify(pvView);
+  const pvWins = useRef(new Set<Window>());
+  useEffect(() => {
+    const on = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.data?.type !== "rever-preview-ready" || !e.source) return;
+      pvWins.current.add(e.source as Window);
+      (e.source as Window).postMessage({ type: "rever-preview", view: JSON.parse(pvJson) }, window.location.origin);
+    };
+    window.addEventListener("message", on);
+    // כל שינוי (מתג, שמירה): מעדכנים את כל התצוגות הפתוחות, בלי לטעון מחדש
+    for (const w of pvWins.current) {
+      if (w.closed) pvWins.current.delete(w);
+      else w.postMessage({ type: "rever-preview", view: JSON.parse(pvJson) }, window.location.origin);
+    }
+    return () => window.removeEventListener("message", on);
+  }, [pvJson]);
   // שינוי גישה (הפעלה / כיבוי / קוד חדש): כפתור אחד בכל פעם, ואחרי השמירה מסתנכרנים עם מה שנשמר באמת
   const [busy, setBusy] = useState(false);
   const access = async (patch: Partial<EventPlan>) => {
@@ -669,7 +859,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const code = v.plan.portal_code;
   const ver = Number(v.plan.portal_code_ver) || 0;
   const enabled = !!v.plan.portal_enabled && !!token;
-  const url = token ? base + portalPath(token) : ""; // תצוגה מקדימה לצוות בלבד
+  const url = base ? base + PREVIEW_PATH : ""; // תצוגה מקדימה לצוות בלבד: בלי טוקן בכתובת, הנתונים מהכרטיס
   const clientUrl = token ? base + clientPath(token) : ""; // הקישור האישי של הזוג
   const sections = sectionsOf(v.plan.portal_sections); // רק מה שהודלק במפורש (ברירת מחדל: הכל כבוי)
   const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
@@ -681,7 +871,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   // התצוגה המקדימה נטענת מחדש אחרי שהשמירה הסתיימה (לא לפי ניחוש זמן): כל מתג מתעדכן מיד
   const [frame, setFrame] = useState(0);
   const refresh = () => setFrame((x) => x + 1);
-  const saveAndShow = (p: Partial<EventPlan>) => Promise.resolve(savePlan(p)).then(refresh);
+  const saveAndShow = (p: Partial<EventPlan>) => Promise.resolve(savePlan(p)); // התצוגה מתעדכנת מעצמה (postMessage), בלי לטעון מחדש
   const [pv, setPv] = useState(false); // התצוגה המקדימה במסך מלא (בטלפון: גם נגיעה בטלפון המוקטן)
 
   if (l.status !== "won") return <div className="card empty">הקישור ללקוח זמין לאירוע שנסגר.</div>;

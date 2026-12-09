@@ -48,3 +48,86 @@
   .main .portalgrid>.phone-wrap .phone{cursor:zoom-in}
   .main .portalgrid>.phone-wrap .phone iframe{pointer-events:none} /* נגיעה בטלפון המוקטן = מסך מלא */
 }
+/* ראש כרטיס אירוע */
+.ev-ready{min-width:170px}
+.ev-ready-l{justify-content:space-between;font-size:14px;font-weight:600}
+.ev-ready .progress{width:100%;height:9px;margin-top:6px}
+.nextup.none-yet{background:#f6f7f9;border-color:var(--line)}
+@media screen and (max-width:720px){
+  .ev-top{flex-wrap:nowrap;align-items:flex-start;gap:8px;flex-wrap:wrap}
+  .ev-top>.ev-head{flex:1 1 0;min-width:0;order:1}
+  .ev-top>.mact{order:2}
+  .ev-head .crumb{display:none}
+  .ev-head h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+  .ev-head h1 .tag{display:none}
+  .ev-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px;margin-top:2px}
+  .ev-top>.ev-ready{order:3;flex:1 0 100%;min-width:0;margin:0;display:flex;align-items:center;gap:10px}
+  .ev-ready-l{order:2;flex:none;font-size:12.5px;gap:6px}
+  .ev-ready .progress{flex:1;height:4px;margin:0}
+  .nextup{flex-wrap:nowrap;min-height:64px;padding:6px 10px;margin:2px 0 8px;gap:8px}
+  .nextup .nx-t{flex:1 1 0}
+  .nextup .nx-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+  .nextup .nx-t small{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nextup .nx-all.link{display:none}
+  .nextup .nx-done{padding-inline:12px}
+}
+/* יום האירוע */
+.evd{padding:12px 14px;margin-bottom:12px;border:2px solid var(--gold)}
+.evd-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.evd-h h2{margin:0;font-size:17px}
+.evd-contact{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
+.evd-rows,.evd-arr ul{list-style:none;margin:6px 0 0;padding:0}
+.evd-row{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--line);position:relative}
+.evd-row:last-child{border-bottom:0}
+.evd-row.past{color:var(--muted)}
+.evd-row.now{background:var(--goldbg);margin-inline:-14px;padding-inline:14px;border-top:2px solid var(--gold)}
+.evd-time{font-variant-numeric:tabular-nums;font-weight:700;min-width:44px}
+.evd-title{flex:1;min-width:0;overflow-wrap:anywhere}
+.evd-title small{color:var(--muted)}
+.evd-call{display:inline-flex;gap:6px;flex:none}
+.evd-now{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--gold);border-radius:20px;padding:1px 8px;flex:none}
+.evd-arr{margin-top:6px}
+.evd-arr summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+/* מחשב רחב: החלקים ב-2/3, פאנל צד קבוע ב-1/3 */
+.ev-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:20px;align-items:start}
+.ev-side{position:sticky;top:16px;display:flex;flex-direction:column;gap:12px}
+.ev-side .nextup{margin:0}
+.ev-side-c{padding:12px 14px}
+.ev-side-r{display:flex;justify-content:space-between;font-size:14px;font-weight:600;margin-bottom:6px}
+.ev-side .progress{width:100%;height:9px}
+.ev-side-list{display:flex;flex-direction:column;padding:4px 14px}
+.ev-side-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:right;padding:4px 0;width:100%}
+.ev-side-row:last-child{border-bottom:0}
+button.ev-side-row{cursor:pointer}
+button.ev-side-row:hover b{text-decoration:underline}
+.ev-side-row small{display:block;color:var(--muted);font-size:12.5px}
+.ev-side-row b{font-size:13.5px;font-weight:600;text-align:left}
+
+.ev-grid .ev-main>.card.fold{padding-block:3px}
+.ev-grid .ev-main>.card.fold[open]{padding-bottom:20px}
+.ev-grid .ev-main>.card.fold>.fold-h{min-height:48px}
+.ev-grid .fold>.fold-h>.fold-chev{order:1;margin-inline-start:0}
+.ev-grid .fold>.fold-h>.fold-sum{order:2;margin-inline-start:auto;text-align:left}
+@media (min-width:1280px){
+  .tl-head,.tl-row5{grid-template-columns:92px minmax(0,520px) 150px 56px 24px}
+}
+/* רשימת אירועים: חודשים, התנגשות סוף שבוע, חיפוש בעבר, טבלה במחשב רחב */
+.ev-month{font-size:15px;font-weight:800;margin:18px 2px 8px;display:flex;align-items:center;gap:8px}
+.evlist>.ev-month:first-child{margin-top:4px}
+.ev-cnt{font-size:12px;font-weight:700;background:#f0f1f3;color:var(--muted);border-radius:20px;padding:1px 8px}
+.tag.ev-clash{background:var(--orangebg,#fff3e6);color:var(--orangetx,#a35200);margin-inline:6px;white-space:nowrap}
+.ev-search{width:100%;margin-bottom:12px}
+.ev-tbl{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:14px}
+.ev-tbl td,.ev-tbl th{padding:8px 10px}
+.ev-tbl .ev-month-r th{background:#f6f7f9;color:var(--text);font-weight:800;font-size:14px}
+.ev-tr{cursor:pointer}
+.ev-tr:hover td{background:#fafbfc}
+.ev-td-date{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.ev-td-pct{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.ev-td-pct .progress{width:70px;height:6px}
+.ev-td-next{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-td-next.late{color:var(--red);font-weight:600}
+.pay-sugg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--goldbg);font-size:14px}
+.ev-grid .ev-main{padding-bottom:40vh} /* החלקים האחרונים יכולים להגיע לראש המסך (סימון "איפה אני") */
+.ev-grid .tbl :is(input,select).cell:not([type=checkbox]){min-width:88px}
+.ev-grid .tablewrap{overflow-x:auto} /* עמודה צרה (2/3 מסך): בחירה לא נמעכת */
