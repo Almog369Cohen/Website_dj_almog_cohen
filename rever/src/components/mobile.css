@@ -82,7 +82,7 @@
 /* אקורדיון (Fold.tsx): כותרת + שורת סיכום, נפתח בלחיצה. בכל הרוחבים */
 .fold>.fold-h{list-style:none;display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;user-select:none}
 .fold>.fold-h::-webkit-details-marker{display:none}
-.fold-t{font-size:18px;font-weight:800;white-space:nowrap}
+.fold-t{font-size:18px;font-weight:800;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .fold-sum{flex:1;min-width:0;color:var(--muted);font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fold-chev{margin-inline-start:auto;color:var(--muted);font-size:18px;transition:transform .2s}
 .fold[open]>.fold-h .fold-chev{transform:rotate(180deg)}

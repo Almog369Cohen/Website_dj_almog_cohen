@@ -65,13 +65,14 @@ export function FilterBar<T>({
         <button className={"fl fb-adv" + (n ? " on" : "")} aria-expanded={open} onClick={() => setOpen(!open)}>
           🎚 <span className="hide-narrow">סינון מתקדם</span>
           <span className="show-narrow">סינון</span>
-          {n ? <i>{n}</i> : null}
+          {/* תמיד במקום (מוסתר כשאין): הכפתורים והחיפוש לא זזים כשמסננים */}
+          <i className={n ? undefined : "fb-hide"} aria-hidden={!n}>
+            {n || 0}
+          </i>
         </button>
-        {(n > 0 || q) && (
-          <button className="fl fb-clear" onClick={clearAll}>
-            נקה הכל ✕
-          </button>
-        )}
+        <button className={"fl fb-clear" + (n > 0 || q ? "" : " fb-hide")} onClick={clearAll} tabIndex={n > 0 || q ? 0 : -1} aria-hidden={!(n > 0 || q)}>
+          נקה הכל ✕
+        </button>
         {extra}
       </div>
       <div className="fb-chips" role="group" aria-label="סינון מהיר">
