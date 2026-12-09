@@ -29,9 +29,14 @@ import {
   statsOf,
   unmergeSuppliers,
   AVAIL_KEY,
+  availableIn,
+  availLabel,
+  availOf,
+  availPreset,
   catalogBase,
   priceBands,
   supplierFilterDefs,
+  supplierMeetings,
 } from "../src/lib/suppliersCatalog";
 import { activeCount, applyFilters, countBy, type FilterState } from "../src/lib/filters";
 import type { CatalogSupplier, DB, EventPlan, FileDoc, Lead } from "../src/lib/types";
@@ -84,6 +89,20 @@ const run = (q: string, s: FilterState, prices = true) => filterSuppliers(SUP, q
     assert.equal(availableOn(stats, "A", "2027-01-15"), true);
     assert.deepEqual(run("", { [AVAIL_KEY]: { from: "2026-06-10" } }), ["C", "D"]); // E לא פעיל
     assert.deepEqual(run("", { [AVAIL_KEY]: { from: "2026-06-10" }, off: true }), ["C", "D", "E"]);
+  });
+
+  await ok("פנוי בטווח (השבוע / החודש / תאריך): בלי אירוע באף יום בטווח; תוויות", () => {
+    assert.deepEqual(availPreset("week", "2026-06-08"), { from: "2026-06-08", to: "2026-06-14", preset: "week" });
+    assert.deepEqual(availPreset("month", "2026-12-08"), { from: "2026-12-08", to: "2026-12-31", preset: "month" });
+    assert.deepEqual(availPreset("month", "2027-02-10").to, "2027-02-28");
+    assert.deepEqual(run("", { [AVAIL_KEY]: { from: "2026-06-08", to: "2026-06-14" } }), ["C", "D"]); // A ו-B משובצים ב-10.6
+    assert.deepEqual(run("", { [AVAIL_KEY]: { from: "2026-06-11", to: "2026-06-30" } }), ["A", "B", "C", "D"]);
+    assert.deepEqual(run("", { [AVAIL_KEY]: { from: "2026-06-10", to: "2026-01-01" } }), ["C", "D"]); // סוף לפני התחלה = יום אחד
+    assert.equal(availableIn(stats, "B", { from: "2027-01-01", to: "2027-01-31" }), false);
+    assert.equal(availOf({ [AVAIL_KEY]: { from: "2026-12-08", to: "2026-12-14" } }, "2026-12-08")?.preset, "week");
+    assert.equal(availOf({ [AVAIL_KEY]: { from: "2026-12-08", to: "2026-12-31" } }, "2026-12-08")?.preset, "month");
+    assert.equal(availOf({ [AVAIL_KEY]: { from: "2026-12-08" } }, "2026-12-08")?.preset, undefined);
+    assert.deepEqual([availLabel({ from: "2026-12-08", to: "2026-12-14", preset: "week" }), availLabel({ from: "2026-12-29", to: "2026-12-29" }), availLabel({ from: "2026-12-01", to: "2026-12-05" })], ["השבוע", "ב-29.12", "1.12–5.12"]);
   });
 
   await ok("סינון: סוג, אזור, טווח מחיר (רק עם הרשאת מחירים), עבדנו השנה, לא פעילים; חיפוש בשם / טלפון בכל צורה / אינסטגרם / הערות", () => {
@@ -150,8 +169,8 @@ const run = (q: string, s: FilterState, prices = true) => filterSuppliers(SUP, q
   });
 
   await ok("העדפות תצוגה: רק ערכים תקינים; הוספה לאירוע: 'הזוג רואה' כבוי, בלי כפילות; טופס קצר מנקה", () => {
-    assert.deepEqual(sanitizeCatalogPrefs({ view: "table", group: false, sort: "price", col: { key: "events", dir: -1 }, widths: { name: 9999, bad: 5 } }), { view: "table", group: false, sort: "price", col: { key: "events", dir: -1 }, widths: { name: 600 } });
-    assert.deepEqual(sanitizeCatalogPrefs("x"), { view: "cards", group: true, sort: "name", col: null, widths: {} });
+    assert.deepEqual(sanitizeCatalogPrefs({ view: "table", viewSet: true, group: false, sort: "price", col: { key: "events", dir: -1 }, widths: { name: 9999, bad: 5 } }), { view: "table", viewSet: true, group: false, sort: "price", col: { key: "events", dir: -1 }, widths: { name: 600 } });
+    assert.deepEqual(sanitizeCatalogPrefs("x"), { view: "cards", viewSet: false, group: true, sort: "name", col: null, widths: {} });
     const r = addToEventSuppliers([], SUP[2], "n1");
     assert.deepEqual(r.list, [{ id: "n1", supplier_id: "C", category: "photo", role: "צילום", name: "סטודיו גימל", show_client: false }]);
     assert.equal(addToEventSuppliers(r.list, SUP[2], "n2").added, false);
@@ -162,6 +181,23 @@ const run = (q: string, s: FilterState, prices = true) => filterSuppliers(SUP, q
     assert.equal(priceText({ price_min: 5000 }), "מ-₪5,000");
     assert.equal(priceText({ price_max: 8000 }), "עד ₪8,000");
     assert.equal(priceText({}), "");
+  });
+
+  await ok("כרטיס ספק: פגישות ביומן לפי השם כמילה שלמה (4 תווים ומעלה), 3 הבאות ו-3 האחרונות", () => {
+    const now = "2026-12-08T12:00:00.000Z";
+    const it = (id: string, title: string, start: string) => ({ id, title, start });
+    const items = [
+      it("1", "פגישה עם די ג׳יי אלף", "2026-12-10T10:00:00.000Z"), it("2", "סיור: די ג׳יי אלף + אולם", "2026-12-09T10:00:00.000Z"),
+      it("3", "די ג׳יי אלפים בע״מ", "2026-12-11T10:00:00.000Z"), // חלק ממילה: לא
+      it("4", "תיאום די ג׳יי אלף", "2026-11-01T10:00:00.000Z"), it("5", "די  ג׳יי   אלף", "2026-10-01T10:00:00.000Z"),
+      it("6", "די ג׳יי אלף", "2026-09-01T10:00:00.000Z"), it("7", "די ג׳יי אלף", "2026-08-01T10:00:00.000Z"),
+      it("8", "די ג׳יי אלף", "2026-12-20T10:00:00.000Z"), it("9", "די ג׳יי אלף", "2026-12-30T10:00:00.000Z"),
+    ];
+    const m = supplierMeetings(items, "די ג׳יי אלף", now);
+    assert.deepEqual(m.next.map((x) => x.id), ["2", "1", "8"]);
+    assert.deepEqual(m.last.map((x) => x.id), ["4", "5", "6"]);
+    assert.deepEqual(supplierMeetings([it("a", "פגישה עם רון", now)], "רון", "2026-01-01"), { next: [], last: [] }); // שם קצר מ-4: לא מחפשים
+    assert.deepEqual(supplierMeetings([it("a", "Studio(1) day", now)], "studio(1)", "2026-01-01").next.length, 1); // תווים מיוחדים בשם
   });
 
   await ok("איחוד (TS): שדות ריקים מתמלאים, הערות של שניהם, כל ההפניות עוברות; ביטול מחזיר הכל בדיוק", () => {
