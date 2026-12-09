@@ -130,7 +130,9 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
 
     // ── כרטיס ליד: חלקים מקופלים + פס פעולות בטלפון ──
     await p.goto(B + '/leads/view?id=l3'); await p.waitForSelector('.lead-acc details[data-fold]');
-    check(await expanded(p, 'details') === 'true' && await expanded(p, 'history') === 'false', `${tag} כרטיס ליד: "פרטי הליד" פתוח, השאר סגורים`);
+    // מחשב: "פרטי הליד" פתוח. טלפון: מקופל (הפולואפ הבא כבר בראש הכרטיס, סקירת UX)
+    const detailsOpen = dev === '390' ? 'false' : 'true';
+    check(await expanded(p, 'details') === detailsOpen && await expanded(p, 'history') === 'false', `${tag} כרטיס ליד: "פרטי הליד" ${dev === '390' ? 'מקופל' : 'פתוח'}, השאר סגורים`);
     const hsum = await p.locator('details[data-fold="history"] > summary .fold-sum').innerText();
     check(hsum.length > 0, `${tag} כרטיס ליד: שורת סיכום להיסטוריה: ${hsum}`);
     await p.locator('details[data-fold="contacts"] > summary').click();
@@ -141,7 +143,7 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     if (dev === '390') {
       const bar = await p.locator('.lead-bar').boundingBox();
       const nav = (await p.locator('.tabbar').boundingBox()) ?? (await p.locator('.side').boundingBox()); // הסרגל התחתון
-      const fab = await p.locator('.fab').boundingBox();
+      const fab = (await p.locator('.fab').count()) ? await p.locator('.fab').boundingBox() : null; // בכרטיס אין ＋ צף
       check(!fab || fab.y + fab.height <= (await p.locator('.lead-bar').boundingBox()).y + 1, `${tag} הכפתור ＋ הצף מעל הפס, לא מכסה פעולה`);
       check(bar && bar.y + bar.height <= nav.y + 1 && bar.y > vp.height * 0.6, `${tag} פס פעולות בתחתית, מעל התפריט (פס ${Math.round(bar.y)}-${Math.round(bar.y + bar.height)}, תפריט ${Math.round(nav.y)})`);
       const btns = await p.locator('.lead-bar > *').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)]));

@@ -120,3 +120,18 @@
 }
 .btn.tb-donebtn{background:var(--green);color:#fff;border-color:var(--green)}
 .tb-row{cursor:pointer}
+/* הוספה מהירה בשורה אחת */
+.tb-add-line{display:flex;gap:var(--inline-gap);align-items:center}
+.tb-add-line .tb-add-title{flex:1;min-width:0}
+.tb-add:not(.open){padding-block:10px}
+.tb-add-chips[hidden]{display:none}
+/* טלפון: הרשימה קודם. שורת סינון אחת (גוללת), אחריה המשימות, ורק אז שבוע + מספרים */
+@media screen and (max-width:900px){
+  .tb-day{display:flex;flex-direction:column;gap:12px}
+  .tb-day>.tb-filters{order:1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .tb-day>.tb-filters::-webkit-scrollbar{display:none}
+  .tb-day>.tb-filters>*{flex:none}
+  .tb-day>.tb-list{order:2}
+  .tb-day>.tb-strip{order:3}
+  .tb-day>.tb-kpis{order:4}
+}

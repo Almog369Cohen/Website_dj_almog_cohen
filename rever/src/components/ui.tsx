@@ -117,11 +117,12 @@ export function Seg<T extends string>({ value, options, onChange, label, size = 
   );
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+/** חלון. sheet: בטלפון נפתח מלמטה (גיליון), במחשב כמו חלון רגיל */
+export function Modal({ title, onClose, children, sheet }: { title: string; onClose: () => void; children: React.ReactNode; sheet?: boolean }) {
   const tid = useId();
   return (
     <Layer onClose={onClose}>
-      <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={"overlay" + (sheet ? " sheet-ov" : "")} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby={tid}>
           <div className="row">
             <h3 id={tid}>{title}</h3>

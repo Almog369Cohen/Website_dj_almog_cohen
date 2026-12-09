@@ -3,11 +3,11 @@ import "./taskboard.css";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { TaskSheet } from "./TaskSheet";
+import { TaskSheet, useTaskDone } from "./TaskSheet";
 import { DAYS, initials, todayYmd, uid } from "@/lib/format";
 import {
   BUCKETS, COLUMNS, DAY_FILTERS, TASK_VIEWS, WHENS, addDays, assignTo, columnOf, dayFilter, dayStats, eventGroups, eventOptions,
-  isLate, moveToColumn, personColumns, quickTask, resolveView, sortByDue, timeGroups, toggleDone, weekStrip, withCouple,
+  isLate, moveToColumn, personColumns, quickTask, resolveView, sortByDue, timeGroups, weekStrip, withCouple,
   type Column, type DayFilter, type When,
 } from "@/lib/taskBoard";
 import type { Lead, TaskView, TeamTask } from "@/lib/types";
@@ -132,13 +132,14 @@ function Due({ t, today }: { t: TeamTask; today: string }) {
   return <span className={"tb-due" + (late ? " late" : t.due === today ? " today" : "")}>{late ? "⏰ " : ""}{dueLabel(t.due, today)}</span>;
 }
 
-function Row({ t, today, put, open, hideEvent }: { t: TeamTask; hideEvent?: boolean } & Omit<ViewCtx, "tasks">) {
+function Row({ t, today, open, hideEvent }: { t: TeamTask; hideEvent?: boolean } & Omit<ViewCtx, "tasks">) {
   const late = isLate(t, today);
+  const markDone = useTaskDone();
   return (
     // לחיצה על השורה פותחת את המשימה עצמה (חלון), לא את כרטיס האירוע. הסימון והצ'יפ של האירוע: לחיצה משלהם
     <div className={"tb-row" + (t.status === "done" ? " done" : "") + (late ? " late" : "")} data-task={t.id} onClick={(e) => !(e.target as HTMLElement).closest("input,a,button,label") && open(t)}>
       <label className="chk-hit">
-        <input type="checkbox" checked={t.status === "done"} onChange={() => put(toggleDone(t))} aria-label={"בוצע: " + t.title} />
+        <input type="checkbox" checked={t.status === "done"} onChange={() => void markDone(t)} aria-label={"בוצע: " + t.title} />
       </label>
       <button className="tb-title" onClick={() => open(t)}>
         {t.title}
@@ -179,9 +180,18 @@ function QuickAdd({ view }: { view: TaskView }) {
   const [who, setWho] = useState(me?.id ?? "");
   const [when, setWhen] = useState<When | string>(view === "day" ? "today" : "none");
   const events = useMemo(() => eventOptions(db.leads, today), [db.leads, today]);
+  // שורה אחת: הכותרת + "הוספה". האירוע / מי / מתי מופיעים רק כשמתחילים לכתוב (או בפוקוס) — הרשימה עולה למעלה
+  const [focus, setFocus] = useState(false);
+  const open = focus || !!title;
   return (
     <form
-      className="card tb-add"
+      className={"card tb-add" + (open ? " open" : "")}
+      onFocus={() => setFocus(true)}
+      // סגירה באיחור קטן: אחרת השורה מתכווצת באמצע לחיצה (mousedown → blur) והלחיצה נוחתת על משהו אחר
+      onBlur={(e) => {
+        const form = e.currentTarget;
+        setTimeout(() => !form.contains(document.activeElement) && setFocus(false), 250);
+      }}
       onSubmit={async (e) => {
         e.preventDefault();
         const t = quickTask({ title, leadId: lead, assignee: who, when }, { id: "tk_" + uid(), meId: me?.id, today, now: new Date().toISOString() });
@@ -190,8 +200,13 @@ function QuickAdd({ view }: { view: TaskView }) {
         await save("tasks", t);
       }}
     >
-      <input className="search tb-add-title" placeholder="+ משימה חדשה… (Enter להוספה)" aria-label="משימה חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
-      <div className="tb-add-chips">
+      <div className="tb-add-line">
+        <input className="search tb-add-title" placeholder="+ משימה חדשה… (Enter להוספה)" aria-label="משימה חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+        <button className="btn pri" disabled={!title.trim()}>
+          הוספה
+        </button>
+      </div>
+      <div className="tb-add-chips" hidden={!open}>
         <label className={"chip tb-sel" + (lead ? " on" : "")}>
           <select aria-label="אירוע" value={lead} onChange={(e) => setLead(e.target.value)}>
             <option value="">🗂️ כללי</option>
@@ -221,9 +236,6 @@ function QuickAdd({ view }: { view: TaskView }) {
           📅
           <input type="date" aria-label="תאריך" value={/^\d{4}/.test(when) ? when : ""} onChange={(e) => setWhen(e.target.value || "none")} />
         </label>
-        <button className="btn sm pri" disabled={!title.trim()}>
-          הוספה
-        </button>
       </div>
     </form>
   );
@@ -338,7 +350,8 @@ function useDrag(onDrop: (taskId: string, col: string) => void) {
   return { start, ghost, dragging: drag?.id ?? null, over: drag?.over ?? null, clickOk: () => !suppress.current };
 }
 
-function Card({ t, today, open, start, dragging, clickOk, put, hideWho }: { t: TeamTask; start(t: TeamTask): (e: React.PointerEvent) => void; dragging: string | null; clickOk(): boolean; hideWho?: boolean } & Omit<ViewCtx, "tasks">) {
+function Card({ t, today, open, start, dragging, clickOk, hideWho }: { t: TeamTask; start(t: TeamTask): (e: React.PointerEvent) => void; dragging: string | null; clickOk(): boolean; hideWho?: boolean } & Omit<ViewCtx, "tasks">) {
+  const markDone = useTaskDone();
   return (
     <div className={"tb-card" + (dragging === t.id ? " dragging" : "") + (t.status === "done" ? " done" : "") + (isLate(t, today) ? " late" : "")} data-task={t.id} onPointerDown={start(t)}>
       <div className="tb-card-top">
@@ -346,7 +359,7 @@ function Card({ t, today, open, start, dragging, clickOk, put, hideWho }: { t: T
           ⠿
         </span>
         <label className="chk-hit">
-          <input type="checkbox" checked={t.status === "done"} onChange={() => put(toggleDone(t))} aria-label={"בוצע: " + t.title} />
+          <input type="checkbox" checked={t.status === "done"} onChange={() => void markDone(t)} aria-label={"בוצע: " + t.title} />
         </label>
         <button className="tb-title" onClick={() => clickOk() && open(t)}>
           {t.title}
