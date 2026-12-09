@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useStore } from "@/lib/store";
 import { contractState, instagramUrl, supplierHistory } from "@/lib/catalog";
-import { nis, shortDate, todayYmd } from "@/lib/format";
+import { cleanPhone, nis, shortDate, time, todayYmd } from "@/lib/format";
+import { supplierMeetings } from "@/lib/suppliersCatalog";
+import "@/components/suppliers/suppliers.css";
 import { SUPPLIER_CATEGORIES } from "@/lib/types";
 import { SupplierModal } from "@/components/SupplierModal";
 import { FilesPanel } from "@/components/FilesPanel";
@@ -41,6 +43,7 @@ function SupplierView() {
   const cat = SUPPLIER_CATEGORIES.find((c) => c.id === s.category);
   const h = supplierHistory(db, s);
   const cs = contractState(s.contract_until, todayYmd());
+  const meet = supplierMeetings(db.calendar_items, s.name, new Date().toISOString());
 
   return (
     <>
@@ -52,22 +55,39 @@ function SupplierView() {
           <h1>
             {cat?.icon} {s.name} {!s.active && <span className="tag t-gray">לא פעיל</span>}
           </h1>
-          <div className="sub">{cat?.label}</div>
+          <div className="sub vs-sub">
+            {cat?.label}
+            <span className="tag t-gold vs-chip">
+              נסגר ב-{h.closed} אירועים{h.suggested ? ` · הוצע ב-${h.suggested}` : ""}
+            </span>
+          </div>
         </div>
-        <span className="ml" />
-        <AdminModeButton />
-        <button className="btn" onClick={() => setEditing(true)}>
-          ✏️ עריכה
-        </button>
+        {/* שורת פעולות: שיחה · וואטסאפ · אינסטגרם · עריכה */}
+        <div className="vs-act ml">
+          {s.phone && (
+            <a className="ib" href={`tel:${s.phone.replace(/[^\d+]/g, "")}`} aria-label={`התקשרות ל${s.name}`} title="שיחה">
+              📞
+            </a>
+          )}
+          {s.phone && (
+            <a className="ib wa" href={`https://wa.me/${cleanPhone(s.phone)}`} target="_blank" rel="noopener noreferrer" aria-label={`וואטסאפ ל${s.name}`} title="וואטסאפ">
+              💬
+            </a>
+          )}
+          {s.instagram && (
+            <a className="ib" href={instagramUrl(s.instagram)} target="_blank" rel="noopener noreferrer" aria-label={`אינסטגרם: ${s.instagram}`} title={`@${s.instagram}`}>
+              📷
+            </a>
+          )}
+          <button className="btn" onClick={() => setEditing(true)}>
+            ✏️ עריכה
+          </button>
+          <AdminModeButton />
+        </div>
       </div>
 
+      {admin && (
       <div className="kpis kpis4">
-        <div className="kpi">
-          <div className="l">נסגר באירועים</div>
-          <div className="v">{h.closed}</div>
-          <small>{h.suggested ? `ועוד ${h.suggested} שהוצע בהם` : " "}</small>
-        </div>
-        {admin && (
           <>
             <div className="kpi">
               <div className="l">סה״כ ללקוחות</div>
@@ -85,13 +105,13 @@ function SupplierView() {
               <small>&nbsp;</small>
             </div>
           </>
-        )}
       </div>
+      )}
 
       <div className="bal-grid">
         <div className="card">
           <h2>🗂️ היסטוריה</h2>
-          {!h.rows.length && <div className="muted">עוד לא הוצע או נסגר באף אירוע.</div>}
+          {!h.rows.length && <div className="muted vs-empty">עוד לא הוצע או נסגר באף אירוע.</div>}
           {h.rows.length > 0 && (
             <div className="tablewrap">
               <table className="tbl">
@@ -138,7 +158,29 @@ function SupplierView() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <FilesPanel supplierId={s.id} title="📎 חוזים וקבצים" zipName={`מסמכים - ${s.name}`} />
+          <FilesPanel supplierId={s.id} title="📎 חוזים וקבצים" zipName={`מסמכים - ${s.name}`} formOnDemand />
+          <div className="card vs-meet">
+            <h2>📅 פגישות ביומן</h2>
+            {!meet.next.length && !meet.last.length ? (
+              <div className="muted vs-empty">אין ביומן פגישה שמזכירה את &quot;{s.name}&quot;.</div>
+            ) : (
+              ([["הבאות", meet.next], ["אחרונות", meet.last]] as const).map(([label, list]) =>
+                list.length ? (
+                  <div key={label} className="vs-mlist">
+                    <small className="muted">{label}</small>
+                    {list.map((c) => (
+                      <div key={c.id} className="trow">
+                        <span>{c.title}</span>
+                        <span className="ml muted" dir="ltr">
+                          {shortDate(c.start)} {c.start.length > 10 ? time(c.start) : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null,
+              )
+            )}
+          </div>
           <div className="card">
             <h2>📇 פרטים</h2>
             {s.instagram && (
