@@ -57,7 +57,8 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     check((await nx.innerText()).includes('לשלוח לו"ז סופי לספקים'), `${tag} מה הלאה עובר למשימה הבאה (לא למשימה של הזוג)`);
 
     // ── אקורדיון: ברירת מחדל, סיכום, זיכרון אחרי רענון ──
-    check(await expanded(p, 'prep') === 'true' && await expanded(p, 'suppliers') === 'false', `${tag} ברירת מחדל: "הכנה" פתוח, השאר סגורים`);
+    // l3 בעוד 20 יום: לפי השלב (eventStage) הכנה + ספקים פתוחים, השאר סגורים
+    check(await expanded(p, 'prep') === 'true' && await expanded(p, 'suppliers') === 'true' && await expanded(p, 'timeline') === 'false', `${tag} ברירת מחדל לפי שלב: "הכנה" + "ספקים" פתוחים, השאר סגורים`);
     const sum = await p.locator('details[data-fold="suppliers"] > summary .fold-sum').innerText();
     check(/סגורים/.test(sum), `${tag} שורת סיכום לספקים: ${sum}`);
     const gsum = await p.locator('details[data-fold="guests"] > summary .fold-sum').innerText();
@@ -65,13 +66,13 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     const msum = await p.locator('details[data-fold="payments"] > summary .fold-sum').innerText();
     check(/שולם \d+% · נותר ₪/.test(msum), `${tag} שורת סיכום לכספים: ${msum}`);
     check(await p.locator('details[data-fold="guests"] > .fold-body > *').count() === 0, `${tag} חלק סגור לא מרונדר`);
-    await p.locator('details[data-fold="suppliers"] > summary').click();
     await p.locator('details[data-fold="prep"] > summary').click();
+    await p.locator('details[data-fold="timeline"] > summary').click();
     await p.waitForTimeout(250); // אירוע toggle של <details> מגיע אחרי הלחיצה (משימה נפרדת)
-    const hb = await p.locator('details[data-fold="suppliers"] > summary').boundingBox();
+    const hb = await p.locator('details[data-fold="guests"] > summary').boundingBox();
     check(hb.height >= 44, `${tag} כותרת אקורדיון לפחות 44px (${Math.round(hb.height)})`);
     await p.reload(); await p.waitForSelector('details[data-fold="prep"]');
-    check(await expanded(p, 'suppliers') === 'true' && await expanded(p, 'prep') === 'false', `${tag} אחרי רענון: מה שפתחתי פתוח, מה שסגרתי סגור`);
+    check(await expanded(p, 'timeline') === 'true' && await expanded(p, 'prep') === 'false', `${tag} אחרי רענון: מה שפתחתי פתוח, מה שסגרתי סגור`);
     check(await hscroll(p) <= 1, `${tag} כרטיס אירוע: בלי גלילה לרוחב (${await hscroll(p)})`);
     // קיצור דביק: נגיעה פותחת וגוללת
     await p.locator('.acc-jump-b', { hasText: 'מוזמנים' }).click(); await p.waitForTimeout(700);

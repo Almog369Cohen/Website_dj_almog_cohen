@@ -29,12 +29,13 @@ const login = async (p) => {
   const mini = await p.locator('.phone-wrap .phone').boundingBox();
   const jump = await p.locator('.acc-jump').boundingBox(); // דביקה מתחת לשורת הקיצורים (שגם היא דביקה למעלה)
   check(mini && mini.y >= jump.y + jump.height - 2 && mini.y < jump.y + jump.height + 40 && mini.height <= 844 * 0.42 && mini.height > 200, `תצוגה מקדימה מוקטנת דביקה למעלה גם אחרי גלילה (y=${Math.round(mini?.y)}, גובה ${Math.round(mini?.height)})`);
-  // מתג → התצוגה מתרעננת (ה-iframe נטען מחדש)
-  const before = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
+  // מתג → התצוגה מתעדכנת מהכרטיס (postMessage), בלי לטעון את ה-iframe מחדש
+  const secs = () => p.locator('.phone-wrap iframe').evaluate((f) => f.contentDocument.querySelectorAll('section').length);
+  const before = await secs(), origin = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
   const sw = p.locator('.trow', { hasText: 'ספקים' }).first().locator('label.switch');
   await sw.scrollIntoViewIfNeeded(); await sw.click(); await p.waitForTimeout(1500);
-  const after = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
-  check(after !== before, 'שינוי מתג מרענן את התצוגה המקדימה');
+  const after = await secs(), origin2 = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
+  check(after !== before && origin2 === origin, `שינוי מתג מעדכן את התצוגה המקדימה בלי טעינה מחדש (${before}→${after})`);
   if (OUT) await p.screenshot({ path: `${OUT}/portal-sticky-390.png` });
   const pb = await pv.boundingBox();
   check(pb && pb.height >= 44 && pb.y >= 0, '"מסך מלא" זמין ליד התצוגה');

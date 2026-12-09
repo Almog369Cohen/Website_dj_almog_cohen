@@ -128,3 +128,6 @@ button.ev-side-row:hover b{text-decoration:underline}
 .ev-td-next{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ev-td-next.late{color:var(--red);font-weight:600}
 .pay-sugg{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--goldbg);font-size:14px}
+.ev-grid .ev-main{padding-bottom:40vh} /* החלקים האחרונים יכולים להגיע לראש המסך (סימון "איפה אני") */
+.ev-grid .tbl :is(input,select).cell:not([type=checkbox]){min-width:88px}
+.ev-grid .tablewrap{overflow-x:auto} /* עמודה צרה (2/3 מסך): בחירה לא נמעכת */
