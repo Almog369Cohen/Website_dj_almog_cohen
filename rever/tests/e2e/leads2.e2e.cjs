@@ -78,9 +78,9 @@ function synth() {
     n3 = await p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)).leads.filter((l) => l.next_followup).length, LS);
     check(n3 === 0, `${tag} ↺ ביטול מחזיר`);
     // המתכנן (מנהל): תצוגה מקדימה, בלי אישור
-    await p.getByRole('button', { name: '🗓 לתכנן פולואפים' }).click();
+    await p.getByRole('button', { name: '🗓 תכנון פולואפ' }).click();
     const modal = p.locator('.modal');
-    check(await modal.locator('.fp-table').isVisible() && /לקבוע \d+ פולואפים/.test(await modal.locator('.mfoot .btn.pri').textContent()), `${tag} מתכנן: טבלת מטפל × יום + כפתור אישור`);
+    check(await modal.locator('.fp-table').isVisible() && /קביעת פולואפ ל-\d+ לידים/.test(await modal.locator('.mfoot .btn.pri').textContent()), `${tag} מתכנן: טבלת מטפל × יום + כפתור אישור`);
     await p.screenshot({ path: `l2-planner-${dev}.png` });
     await modal.getByRole('button', { name: 'סגירה' }).last().click();
     // כרטיס ליד: תקציר מתחת לשם
