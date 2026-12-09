@@ -332,7 +332,7 @@ export const RULE_TEMPLATES: Omit<Rule, "id" | "enabled" | "mode">[] = [
     every: "hour",
   },
   {
-    name: "פולו אפ / לא זמין שבועיים בלי קשר → לא רלוונטי",
+    name: "פולואפ / לא זמין שבועיים בלי קשר → לא רלוונטי",
     when: [{ k: "handling", in: ["פולו אפ", "לא זמין"] }, { k: "quiet_days", gte: 14 }, { k: "not_watch" }, { k: "not_archived" }],
     then: [{ k: "handling", value: H_LOST, reason: NOT_BACK }],
     every: "hour",
