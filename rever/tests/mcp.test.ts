@@ -23,7 +23,7 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
   const pings: { topic: string; payload: R }[] = [];
   const realtime = { url: "https://rt.test", anonKey: "anon", broadcast: async (topic: string, _e: string, payload: R) => void pings.push({ topic, payload }) };
   const MCP_URL = "https://p.test/functions/v1/rever-mcp";
-  const api = makeHandler(pgSupabase(pg), CODE, (e) => console.error("api:", e), { realtime, mcpUrl: MCP_URL });
+  const api = makeHandler(pgSupabase(pg), CODE, (e) => console.error("api:", e), { realtime, mcpUrl: MCP_URL, mcpEnabled: true });
   const errors: unknown[] = [];
   const mcp = makeMcp(pgSupabase(pg), CODE, { realtime, log: (e) => errors.push(e) });
   const post = async (body: object) => (await api(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();

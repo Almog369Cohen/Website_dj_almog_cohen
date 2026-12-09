@@ -5,7 +5,7 @@ import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
 
 interface Last { at: string; day: string; hm: string; rows: number; bytes: number; counts: Record<string, number>; trigger: "cron" | "manual"; by?: string }
-interface Status { last: Last | null; failure: { at: string; error: string } | null }
+interface Status { last: Last | null; failure: { at: string; error: string } | null; encrypted?: boolean }
 
 const backupUrl = () => sheetsUrl()?.replace(/\/rever-api\/?$/, "/rever-backup") ?? null;
 async function call<T>(action: string): Promise<T> {
@@ -61,6 +61,11 @@ export function BackupSettings() {
             <span>גיבוי אחרון</span>
             <b>{last ? `✓ ${relDay(last.at)} · ${last.rows.toLocaleString("he-IL")} שורות · ${mb(last.bytes)}${last.trigger === "manual" && last.by ? ` (ידני: ${last.by})` : ""}` : "עוד לא היה"}</b>
           </div>
+          {st.encrypted === false && (
+            <div className="banner" role="note" style={{ marginTop: 8 }} data-testid="backup-unencrypted">
+              הגיבוי לא מוצפן · להגדיר מפתח
+            </div>
+          )}
           {failedAfter && (
             <div className="banner err" role="alert" style={{ marginTop: 8 }}>
               {st.failure!.error} ({relDay(st.failure!.at)})

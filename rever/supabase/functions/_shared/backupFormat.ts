@@ -4,7 +4,10 @@
  *
  * קובץ = JSON מכווץ (gzip): { format: "rever-backup", v: 1, at, tables: { <טבלה>: [שורות] }, counts }.
  * כל הטבלאות של המערכת (public), כולל app_config / app_secrets: בלעדיהם קישורי הלקוחות והחיבור לגוגל לא חוזרים.
- * לכן ה-bucket פרטי לגמרי (בלי גישה ציבורית ובלי מדיניות ל-anon / authenticated), וההורדה רק למנהל בקישור קצר.
+ * חוץ מ-app_config.SECRET (מפתח החתימה של האסימונים): הוא לא נכנס לגיבוי אף פעם (stripSecrets). אחרי שחזור נוצר
+ * מפתח חדש בבקשה הראשונה (או REVER_TOKEN_SECRET), וכולם נכנסים מחדש עם הקוד.
+ * ה-bucket פרטי לגמרי (בלי גישה ציבורית ובלי מדיניות ל-anon / authenticated), וההורדה רק למנהל בקישור קצר.
+ * עם BACKUP_KEY (Edge secret): הקובץ מוצפן AES-256-GCM (encryptBackup): "v2.<iv>.<ct>" (base64), סיומת .json.gz.enc.
  */
 export const FORMAT = "rever-backup";
 export const VERSION = 1;
@@ -51,8 +54,48 @@ export interface Backup {
   counts: Record<string, number>;
 }
 
+/** מפתחות ב-app_config שלא נכנסים לגיבוי: מפתח החתימה של כל האסימונים */
+export const NEVER_BACKED_UP = ["SECRET"];
+export function stripSecrets(tables: Record<string, Row[]>): Record<string, Row[]> {
+  if (!tables.app_config) return tables;
+  return { ...tables, app_config: tables.app_config.filter((r) => !NEVER_BACKED_UP.includes(String(r.key))) };
+}
+
 export function makeBackup(tables: Record<string, Row[]>, at: string): Backup {
-  return { format: FORMAT, v: VERSION, at, tables, counts: Object.fromEntries(Object.entries(tables).map(([t, rows]) => [t, rows.length])) };
+  const t = stripSecrets(tables);
+  return { format: FORMAT, v: VERSION, at, tables: t, counts: Object.fromEntries(Object.entries(t).map(([k, rows]) => [k, rows.length])) };
+}
+
+/* ───────── הצפנה (BACKUP_KEY) ───────── */
+const b64 = (u: Uint8Array) => {
+  let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+/** המפתח: SHA-256 של הטקסט ב-BACKUP_KEY (מומלץ: 32 בתים אקראיים, למשל openssl rand -base64 32) */
+async function backupKey(key: string) {
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("rever-backup:" + key));
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+export const ENC_PREFIX = "v2.";
+/** gzip → "v2.<iv b64>.<ct b64>" (AES-256-GCM, iv אקראי של 12 בתים) כבתים */
+export async function encryptBackup(gz: Uint8Array, key: string): Promise<Uint8Array> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await backupKey(key), gz as BufferSource));
+  return new TextEncoder().encode(`${ENC_PREFIX}${b64(iv)}.${b64(ct)}`);
+}
+export const isEncrypted = (bytes: Uint8Array) => bytes.length > 3 && bytes[0] === 0x76 && bytes[1] === 0x32 && bytes[2] === 0x2e; // "v2."
+export async function decryptBackup(bytes: Uint8Array, key: string | undefined): Promise<Uint8Array> {
+  if (!isEncrypted(bytes)) return bytes;
+  if (!key) throw new Error("הגיבוי מוצפן: צריך את המפתח (--key או BACKUP_KEY)");
+  const [, iv, ct] = new TextDecoder().decode(bytes).trim().split(".");
+  if (!iv || !ct) throw new Error("קובץ גיבוי מוצפן פגום");
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await backupKey(key), unb64(ct)));
+  } catch {
+    throw new Error("המפתח לא מתאים לגיבוי הזה (או שהקובץ פגום)");
+  }
 }
 
 async function pipe(bytes: Uint8Array, stream: TransformStream<Uint8Array, Uint8Array>): Promise<Uint8Array> {
@@ -72,8 +115,8 @@ export function israel(d: Date): { day: string; hour: number; hm: string } {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), hm: `${p.hour}:${p.minute}` };
 }
-export const fileOf = (day: string) => `daily/${day}.json.gz`;
-export const dayOf = (name: string) => /(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(name)?.[1] ?? null;
+export const fileOf = (day: string, encrypted = false) => `daily/${day}.json.gz${encrypted ? ".enc" : ""}`;
+export const dayOf = (name: string) => /(\d{4}-\d{2}-\d{2})\.json\.gz(\.enc)?$/.exec(name)?.[1] ?? null;
 
 /**
  * מה למחוק: נשמרים 30 הימים האחרונים, וה-1 בכל חודש לשנה. החדש ביותר לא נמחק אף פעם.

@@ -23,18 +23,22 @@ import { makeIntake } from "./intake.ts";
 import { makeEventImport } from "./eventImport.ts";
 import { recheckDups } from "../_shared/dupRecheck.ts";
 import { cleanDescription, personEmail, safeHtmlLink } from "../_shared/gcalText.ts";
-import { DEFAULT_EXTRA_CATS, defaultCalMapping, gcalCalMap, isEventTitle, nearestCalColor, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT } from "../_shared/calCats.ts";
+import { applyTokenSecret } from "../_shared/tokenSecret.ts";
+import { DEFAULT_EXTRA_CATS, defaultCalMapping, gcalCalMap, isEventTitle, nearestCalColor, sameWedding, TASKS_CAT } from "../_shared/calCats.ts";
 
 type Row = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
 type Client = any; // supabase-js (Deno) / מתאם pglite (בדיקות)
 
 /**
- * הרשאות מצומצמות: אירועים רק ביומנים שבבעלות החשבון, ורשימת היומנים לקריאה בלבד.
- * מספיק ל-events list/insert/patch/delete (ביומן בבעלות) ול-calendarList.list. בלי גישה ליומנים של אחרים / להגדרות.
- * spreadsheets.readonly: קליטת לידים מהגיליון של רבר (intake.ts), קריאה בלבד. חיבור אחד והסכמה אחת
+ * הרשאות: קריאה בלבד. המערכת לא כותבת לגוגל (לא יומן ולא גיליון), אז גם לא מבקשת הרשאה לכתוב.
+ * calendar.events.readonly: events.list / events.get. calendarlist.readonly: רשימת היומנים.
+ * spreadsheets.readonly: קליטת לידים (intake.ts) וייבוא תיקי אירוע (eventImport.ts), Sheets v4 בלבד (values / metadata), GET בלבד.
  */
-export const SCOPE = "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly";
+export const SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly";
+/** הרשאה שמאפשרת לכתוב (חיבור ישן): ההגדרות מציעות לחבר מחדש כדי לצמצם */
+export const wideScope = (granted: string | undefined | null) => !granted || granted.split(/\s+/).some((x) => x && !SCOPE.split(" ").includes(x) && !/^(openid|email|profile)$|userinfo\./.test(x));
+export const READ_ONLY_LOCKED = "המערכת מחוברת לקריאה בלבד";
 const TZ = "Asia/Jerusalem";
 const FULL_DAYS_BACK = 90; // סנכרון מלא: מ-90 יום אחורה
 /** ...ועד 12 חודשים קדימה. אירוע חוזר בלי סוף: רק המופעים בטווח */
@@ -76,13 +80,25 @@ export interface GcalOpts {
   tokenKey?: string;
   /** המפתח הקודם, בזמן החלפה (GCAL_TOKEN_KEY_OLD): פותחים איתו ומצפינים מחדש במפתח החדש */
   tokenKeyOld?: string;
+  /** REVER_TOKEN_SECRET: מפתח החתימה מ-Edge secrets. ריק = app_config.SECRET כמו קודם */
+  tokenSecret?: string;
+  /** ALLOWED_GOOGLE_EMAILS: רק החשבונות האלה (מופרדים בפסיק) יכולים להתחבר. ריק = כל חשבון */
+  allowedEmails?: string;
+  /**
+   * בדיקות בלבד: מנוע הסנכרון הדו-כיווני (שמור לאפשרות עתידית). אף פעם לא מוגדר בייצור (index.ts):
+   * בלי זה כל קריאה לגוגל שאינה GET נחסמת, גם אם app_config.gcal_read_only = "0"
+   */
+  unsafeTwoWayForTests?: boolean;
 }
 export const GOOGLE = { auth: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", api: "https://www.googleapis.com/calendar/v3", revoke: "https://oauth2.googleapis.com/revoke", sheets: "https://sheets.googleapis.com/v4" };
 
 class GcalAuthError extends Error {}
 /** קריאה בלבד: ניסיון לכתוב לגוגל (insert / patch / update / delete / move) */
 export class ReadOnlyError extends Error {}
-/** gcal_read_only ב-app_config: דלוק כברירת מחדל וגם כשחסר. רק "0" מכבה (מנהל, עם אישור מפורש) */
+/**
+ * gcal_read_only ב-app_config: דלוק כברירת מחדל וגם כשחסר. אי אפשר לכבות מההגדרות (gcal_read_only_save מסרב),
+ * ובייצור גם "0" שנשאר במסד לא מכבה (writesAllowed). רק מנוע הבדיקות של הסנכרון הדו-כיווני קורא "0"
+ */
 export const readOnly = (cfg: Record<string, string | undefined>) => cfg.gcal_read_only !== "0";
 class GoogleError extends Error {
   constructor(public status: number, message: string) {
@@ -165,13 +181,20 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   const now = opts.now ?? (() => new Date());
   const rt = createRuntime(source, deps);
   const redirectUri = opts.selfUrl.replace(/\/$/, "") + "/auth/callback";
+  /** קריאה בלבד בפועל: תמיד, חוץ ממנוע הבדיקות הדו-כיווני */
+  const roOf = (cfg: Record<string, string | undefined>) => !opts.unsafeTwoWayForTests || readOnly(cfg);
+  /** מפתח החתימה הישן מהמסד (כש-REVER_TOKEN_SECRET מוגדר): רק לפתיחת טוקן הגוגל שהוצפן בו (v1) ולהצפנה מחדש */
+  let legacySecret: string | undefined;
+  const allowed = (opts.allowedEmails ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
   let access: { token: string; exp: number } | null = null; // בזיכרון בלבד
 
   /* ───────── מסד ───────── */
   async function config(): Promise<Record<string, string>> {
     const { data, error } = await db.from("app_config").select("key,value");
     if (error) throw new Error(`app_config: ${error.message}`);
-    return Object.fromEntries(((data ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+    const r = applyTokenSecret(Object.fromEntries(((data ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value])), opts.tokenSecret);
+    legacySecret = r.legacy;
+    return r.cfg;
   }
   async function setConfig(values: Record<string, string | null>) {
     for (const [key, value] of Object.entries(values)) {
@@ -216,9 +239,16 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   const tokenKeys = { current: opts.tokenKey || undefined, old: opts.tokenKeyOld || undefined };
   const sealToken = (plain: string, cfg: Record<string, string>) => (tokenKeys.current ? sealKey(plain, tokenKeys.current) : seal(plain, cfg.SECRET));
   async function openToken(box: string, cfg: Record<string, string>) {
-    const { plain, stale } = await unsealAny(box, cfg.SECRET, tokenKeys);
-    if (stale) await secretSet("gcal_refresh", await sealToken(plain, cfg));
-    return plain;
+    let r: { plain: string; stale: boolean };
+    try {
+      r = await unsealAny(box, cfg.SECRET, tokenKeys);
+    } catch (e) {
+      // REVER_TOKEN_SECRET הוגדר: טוקן ישן (v1) הוצפן ב-SECRET של המסד. פותחים איתו ומצפינים מחדש
+      if (!legacySecret || !box.startsWith("v1.")) throw e;
+      r = { plain: await unseal(box, legacySecret), stale: true };
+    }
+    if (r.stale) await secretSet("gcal_refresh", await sealToken(r.plain, cfg));
+    return r.plain;
   }
 
   /** עובד מחובר (אסימון של Code.gs). מנהל בלבד, ולא חיבור ה-AI */
@@ -251,8 +281,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   }
   const g = (cfg: Record<string, string>, method: string, path: string, body?: unknown) => gcall(cfg, G.api, method, path, body);
   async function gcall(cfg: Record<string, string>, base: string, method: string, path: string, body?: unknown): Promise<{ status: number; json: Row }> {
-    // קריאה בלבד (ברירת המחדל): שכבה אחת לכל הקריאות לגוגל. כל מה שאינו GET נחסם, מכל מסלול
-    if (method !== "GET" && readOnly(cfg)) throw new ReadOnlyError(`gcal: read-only (${method})`);
+    // קריאה בלבד: שכבה אחת לכל הקריאות ל-API של גוגל (יומן וגיליונות). כל מה שאינו GET נחסם, מכל מסלול
+    if (method !== "GET" && roOf(cfg)) throw new ReadOnlyError(`gcal: read-only (${method})`);
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!access || access.exp < Date.now()) await refreshAccess(cfg);
       const r = await f(base + path, { method, headers: { Authorization: `Bearer ${access!.token}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -333,15 +363,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     };
   }
   /** משימת צוות עם תאריך יעד → אירוע של יום שלם (חייב להתאים ל-agendaItems) */
-  function taskBody(t: Row): Row {
-    const day = String(t.due).slice(0, 10);
-    return {
-      summary: taskCalTitle(t.title),
-      description: `משימות הצוות במערכת: ${opts.siteUrl.replace(/\/$/, "")}/today#team-tasks`,
-      start: { date: day },
-      end: { date: nextDay(day) },
-    };
-  }
+
   /** תאריך חתונה של אירוע סגור → אירוע של יום שלם */
   function leadBody(l: Row): Row {
     const day = String(l.event_date).slice(0, 10);
@@ -434,8 +456,10 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       if (!cfg.SECRET) throw new GcalAuthError("לא מחובר ליומן Google");
       const dry = !!o.dry || cfg.gcal_dry_run === "1";
       stats.dry = dry;
-      const ro = readOnly(cfg);
+      const ro = roOf(cfg);
       stats.read_only = ro;
+      // "0" שנשאר במסד מפעם (לפני שהסנכרון ננעל לקריאה בלבד): מתקנים, כדי שגם השרת (Code.gs) והמסכים יראו קריאה בלבד
+      if (ro && cfg.gcal_read_only === "0") await setConfig({ gcal_read_only: "1" });
       const plan = (x: string) => void (dry && stats.plan.length < 200 && stats.plan.push(x));
       /** כתיבה לגוגל: במצב ניסיון לא נשלחת (תשובה מדומה) */
       const gw = async (method: "POST" | "PATCH" | "DELETE", path: string, body?: Row) => {
@@ -775,10 +799,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           wanted.set("lead:" + l.id, { cal: wedCal, body: leadBody(l) });
         }
       }
-      // משימות צוות עם תאריך יעד: ליומן של "משימות", ואם אין כזה, ליומן הראשי ("אירוע")
-      const taskCal = cm.calendars.find((c) => cm.catOfCal(c) === TASKS_CAT) ?? wedCal;
-      if (taskCal)
-        for (const t of tasks) if (taskOnCalendar(t)) wanted.set("task:" + t.id, { cal: taskCal, body: taskBody(t) });
+      // משימות צוות: לא נשלחות לגוגל בכלל (הוסר. גם בלי "קריאה בלבד" זה היה כותב מאות משימות מהתבנית ליומן)
       const gDelete = async (m: Row) => {
         const r = await gw("DELETE", `/calendars/${enc(String(m.cal))}/events/${enc(String(m.gcal_id))}`);
         if (r.status >= 300 && r.status !== 404 && r.status !== 410) ok(r, "delete event");
@@ -920,7 +941,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   function connectUrl(me: Row, cfg: Record<string, string>) {
     const payload = b64u(te.encode(JSON.stringify({ m: me.id, v: Number(me.pin_ver) || 0, exp: Date.now() + 10 * 60000, n: deps.uuid() })));
     const state = payload + "." + sign("gcal-state:" + payload, cfg.SECRET);
-    const q = new URLSearchParams({ client_id: opts.clientId ?? "", redirect_uri: redirectUri, response_type: "code", scope: SCOPE, access_type: "offline", prompt: "consent", include_granted_scopes: "true", state });
+    // בלי include_granted_scopes: ההרשאה החדשה היא רק מה שב-SCOPE (לא מצטרפת להרשאת כתיבה ישנה)
+    const q = new URLSearchParams({ client_id: opts.clientId ?? "", redirect_uri: redirectUri, response_type: "code", scope: SCOPE, access_type: "offline", prompt: "consent", state });
     return `${G.auth}?${q}`;
   }
   async function callback(url: URL): Promise<Response> {
@@ -929,8 +951,12 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       const cfg = await config();
       const [payload, sig] = String(url.searchParams.get("state") ?? "").split(".");
       if (!payload || !sig || !cfg.SECRET || !safeEq(sign("gcal-state:" + payload, cfg.SECRET), sig)) return back("denied");
-      const st = JSON.parse(new TextDecoder().decode(unb64u(payload))) as { m: string; v: number; exp: number };
+      const st = JSON.parse(new TextDecoder().decode(unb64u(payload))) as { m: string; v: number; exp: number; n?: string };
       if (!(st.exp > Date.now())) return back("expired");
+      // state לשימוש אחד: המזהה (n) נרשם ב-rate_hits (נמחק אחרי 10 דקות, כמו תוקף ה-state). פעם שנייה = נדחה
+      if (!st.n) return back("denied");
+      const once = await db.rpc("rever_hit", { p_key: "gcal-state:" + String(st.n).slice(0, 64), p_limit: 1 });
+      if (once.error || once.data === false) return back("denied");
       const { data: m } = await db.from("members").select("id,name,role,active,pin_ver").eq("id", st.m).maybeSingle();
       const member = m as Row | null;
       if (!member || member.active === false || member.role !== "admin" || (Number(member.pin_ver) || 0) !== st.v) return back("denied");
@@ -941,11 +967,20 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         log(new Error(`gcal token exchange: ${r.status} ${String(j.error ?? "no refresh_token")}`));
         return back("error");
       }
-      await secretSet("gcal_refresh", await sealToken(String(j.refresh_token), cfg));
       access = { token: String(j.access_token), exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 - 60000 };
       // חשבון אחר מזה שהיה מחובר: מתחילים מאפס (המיפוי שייך לחשבון הקודם)
       const list = await calendarList(cfg); // גם לזיהוי החשבון (בלי לגעת ביומן האישי)
+      const primary = String(list.find((c) => c.primary)?.id ?? "").toLowerCase();
+      // ALLOWED_GOOGLE_EMAILS: רק חשבון מהרשימה (מזהה היומן הראשי = כתובת החשבון). אחר = לא נשמר, וההרשאה מבוטלת בגוגל
+      if (allowed.length && !allowed.includes(primary)) {
+        access = null;
+        await f(`${G.revoke}?token=${enc(String(j.refresh_token))}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" } }).catch(log);
+        log(new Error("gcal: account not in ALLOWED_GOOGLE_EMAILS"));
+        return back("wrong_account");
+      }
+      await secretSet("gcal_refresh", await sealToken(String(j.refresh_token), cfg));
       const account = sha("acct:" + String(list.find((c) => c.primary)?.id ?? list[0]?.id ?? ""));
+      const sameAccount = !!cfg.gcal_account && cfg.gcal_account === account;
       if (cfg.gcal_account && cfg.gcal_account !== account) {
         for (const row of await all("gcal_map", "key")) await db.from("gcal_map").delete().eq("key", String(row.key));
         const stale = Object.keys(cfg).filter((k) => k.startsWith("gcal_sync:"));
@@ -959,7 +994,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       }
       // בלי סנכרון ברקע: אחרי חיבור "מצב ניסיון" דלוק עד שמנהל מכבה אותו (בדיקה, יומן ניסיון, ורק אז אמיתי).
       // הסנכרון רץ מה-cron או מהכפתור, עם מנעול
-      await setConfig({ gcal_account: account, gcal_connected_by: String(member.name), gcal_connected_at: now().toISOString(), gcal_error: null, gcal_dry_run: "1" });
+      // חיבור מחדש לאותו חשבון (למשל כדי לצמצם הרשאות): מצב הניסיון נשאר כמו שהיה
+      await setConfig({ gcal_account: account, gcal_connected_by: String(member.name), gcal_connected_at: now().toISOString(), gcal_error: null, gcal_scope: String(j.scope ?? SCOPE).slice(0, 1000), ...(sameAccount ? {} : { gcal_dry_run: "1" }) });
       return back("connected");
     } catch (e) {
       log(e);
@@ -978,7 +1014,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     }
     access = null;
     await secretSet("gcal_refresh", null);
-    await setConfig({ gcal_connected_by: null, gcal_connected_at: null, gcal_error: null });
+    await setConfig({ gcal_connected_by: null, gcal_connected_at: null, gcal_error: null, gcal_scope: null });
   }
   async function status(cfg: Record<string, string>) {
     const connected = !!(await secretGet("gcal_refresh"));
@@ -1019,7 +1055,9 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       last_result: last,
       error: cfg.gcal_error ?? null,
       dry_run: cfg.gcal_dry_run === "1",
-      read_only: readOnly(cfg),
+      read_only: roOf(cfg),
+      // חיבור ישן עם הרשאת כתיבה: ההגדרות מציעות לחבר מחדש (הכל ממילא קריאה בלבד)
+      wide_scope: connected ? wideScope(cfg.gcal_scope) : false,
       test_cal: cfg.gcal_test_cal ?? null,
       held: Number(cfg.gcal_held) || 0,
       last_dry: dry,
@@ -1100,14 +1138,20 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           await setConfig({ gcal_dry_run: body.dry_run === true ? "1" : null, gcal_test_cal: test || null });
           return json({ ok: true });
         }
+        if (action === "gcal_reconnect") {
+          // חיבור ישן עם הרשאת כתיבה: מבטלים אותו בגוגל ומתחברים מחדש עם הרשאות קריאה בלבד (המיפוי והמצב נשארים)
+          if (!opts.clientId || !opts.clientSecret) return json({ error: "חסרים פרטי החיבור של Google (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET). ראו docs/GOOGLE-CALENDAR.md" });
+          await disconnect(a.cfg);
+          return json({ ok: true, url: connectUrl(a.me, a.cfg) });
+        }
         if (action === "gcal_read_only_save") {
-          // קריאה בלבד מגוגל: הדלקה תמיד מותרת; כיבוי (המערכת תכתוב ותמחק ביומני Google) רק עם אישור מפורש
-          if (body.read_only === false && body.confirm !== true) return json({ error: "כיבוי 'קריאה בלבד' דורש אישור מפורש" });
-          await setConfig({ gcal_read_only: body.read_only === false ? "0" : "1" });
+          // קריאה בלבד מגוגל: נעול. אי אפשר לכבות (המערכת לא כותבת לגוגל); הדלקה = כבר דלוק
+          if (body.read_only !== true) return json({ error: READ_ONLY_LOCKED });
+          await setConfig({ gcal_read_only: "1" });
           // הדגל עובר למסכים דרך שורת ההגדרות (Code.gs מוסיף אותו בטעינה): נוגעים בה כדי שהרענון המצטבר יביא אותה
           await db.from("settings").update({ id: "main" }).eq("id", "main");
           if (opts.realtime && a.cfg.SECRET) opts.realtime.broadcast(officeTopicOf(a.cfg.SECRET), "changed", { tables: ["settings"] }).catch(log);
-          return json({ ok: true, read_only: body.read_only !== false });
+          return json({ ok: true, read_only: true });
         }
         if (action === "gcal_intake_save") {
           // מזהה הגיליון (או הכתובת שלו) ושמות הלשוניות. מצב ניסיון דלוק עד שמכבים במפורש
