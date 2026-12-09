@@ -135,6 +135,53 @@ const fb = (when: string, name: string, phone: string) => [name, phone, "", when
     assert.equal(await count(`select count(*) c from leads where name = 'דרך הקרון'`), 1);
   });
 
+  await ok("שיוך אוטומטי (כבוי כברירת מחדל): ליד חדש בלי מטפל מקבל מטפל בתורות מבין הנבחרים + פולואפ ליום העבודה הבא ב-10:00; ליד קיים לא נוגעים", async () => {
+    assert.equal((await gpost({ action: "gcal_status", token: gal })).intake.auto_assign, false);
+    for (const [id, name, role, active] of [["arad", "ארד", "team", true], ["sapir", "ספיר", "team", true], ["noa", "נועה", "team", false]] as const)
+      assert.ok((await post({ action: "upsert", token: gal, table: "members", row: { id, name, role, active } })).ok);
+    // כבוי: ליד חדש בלי מטפל ובלי פולואפ
+    qRows.push(q("2026-12-08 08:00", "בלי שיוך", "054-4440000"));
+    G.setSheet(SHEET, { [Q]: qRows, [FB]: fbRows });
+    await run();
+    const [off] = await db(`select assigned_to, next_followup from leads where name = 'בלי שיוך'`);
+    assert.deepEqual([off.assigned_to, off.next_followup], [null, null]);
+    // רק עובד מנהל לא חוקי / לא קיים מסונן; לא פעיל לא מקבל
+    assert.match((await gpost({ action: "gcal_intake_assign_save", token: (await post({ action: "login", staff_id: "arad", pin: "000000" })).token ?? "x", auto_assign: true })).error ?? "", /./);
+    const saved = await gpost({ action: "gcal_intake_assign_save", token: gal, auto_assign: true, assignees: ["arad", "sapir", "noa", "ghost"] });
+    assert.deepEqual([saved.ok, saved.assignees], [true, ["arad", "sapir", "noa"]]);
+    const before = (await db(`select id, assigned_to, next_followup from leads where name = 'בלי שיוך'`))[0];
+    for (let i = 0; i < 4; i++) qRows.push(q(`2026-12-08 09:0${i}`, `שיוך ${i}`, `054-444000${i + 1}`));
+    G.setSheet(SHEET, { [Q]: qRows, [FB]: fbRows });
+    const r = await run();
+    assert.deepEqual([r.created, r.assigned], [4, 4], JSON.stringify(r));
+    const got = (await db(`select name, assigned_to, next_followup from leads where name like 'שיוך %' order by name`)).map((x) => x.assigned_to);
+    assert.deepEqual(got, ["arad", "sapir", "arad", "sapir"], "בתורות, בלי נועה (לא פעילה)");
+    const fu = new Date((await db(`select next_followup from leads where name = 'שיוך 0'`))[0].next_followup);
+    const il = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jerusalem", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(fu);
+    assert.match(il, /^(Sun|Mon|Tue|Wed|Thu),? 10:00$/, il);
+    assert.ok(+fu > Date.now(), "פולואפ בעתיד");
+    // הליד הקיים לא השתנה
+    const after = (await db(`select id, assigned_to, next_followup from leads where name = 'בלי שיוך'`))[0];
+    assert.deepEqual(after, before);
+    // התור ממשיך בין ריצות
+    qRows.push(q("2026-12-08 10:00", "שיוך 4", "054-4440009"));
+    G.setSheet(SHEET, { [Q]: qRows, [FB]: fbRows });
+    await run();
+    assert.equal((await db(`select assigned_to from leads where name = 'שיוך 4'`))[0].assigned_to, "arad");
+  });
+
+  await ok("יום העבודה הבא ב-10:00 (שעון ישראל): חמישי → ראשון, שישי → ראשון, ראשון → שני; גם בשעון קיץ", async () => {
+    const { nextWorkday10, assignPool } = await import("../supabase/functions/rever-gcal/intake.ts");
+    const il = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", weekday: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
+    assert.equal(il(nextWorkday10(new Date("2026-12-10T15:00:00+02:00"))), "Sun 13, 10:00"); // חמישי
+    assert.equal(il(nextWorkday10(new Date("2026-12-11T09:00:00+02:00"))), "Sun 13, 10:00"); // שישי
+    assert.equal(il(nextWorkday10(new Date("2026-12-13T23:30:00+02:00"))), "Mon 14, 10:00"); // ראשון בלילה
+    assert.equal(il(nextWorkday10(new Date("2027-06-06T12:00:00+03:00"))), "Mon 07, 10:00"); // שעון קיץ
+    // בלי בחירה: הצוות חוץ ממנהלים; אין צוות: כל הפעילים
+    assert.deepEqual(assignPool([{ id: "g", role: "admin", active: true }, { id: "a", role: "team", active: true }], "[]").map((m) => m.id), ["a"]);
+    assert.deepEqual(assignPool([{ id: "g", role: "admin", active: true }], null).map((m) => m.id), ["g"]);
+  });
+
   console.log(`כל ${n} בדיקות קליטת הלידים מהגיליון עברו`);
 })().catch((e) => {
   console.error("✗", e);

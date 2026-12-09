@@ -1162,6 +1162,13 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           await setConfig({ intake_sheet_id: id || null, intake_tabs: tabs.length ? JSON.stringify(tabs) : null, intake_dry_run: body.dry_run === false ? "0" : "1" });
           return json({ ok: true });
         }
+        if (action === "gcal_intake_assign_save") {
+          // שיוך אוטומטי של לידים חדשים מהגיליון: מתג + העובדים שמקבלים (רק מזהים של עובדים קיימים)
+          const ids = new Set((await all("members", "id")).map((m) => String(m.id)));
+          const list = Array.isArray(body.assignees) ? [...new Set((body.assignees as unknown[]).map(String))].filter((x) => ids.has(x)).slice(0, 50) : [];
+          await setConfig({ intake_auto_assign: body.auto_assign === true ? "1" : "0", intake_assignees: JSON.stringify(list) });
+          return json({ ok: true, auto_assign: body.auto_assign === true, assignees: list });
+        }
         if (action === "gcal_intake_run") {
           const r = await intake.run("manual", { dry: body.dry === true, allow: body.allow === true });
           return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);

@@ -33,6 +33,9 @@ interface GcalStatus {
   events_import?: EventsImportStatus;
 }
 interface IntakeStatus {
+  /** שיוך אוטומטי של לידים חדשים (בתורות) + מי מקבל */
+  auto_assign?: boolean;
+  assignees?: string[];
   sheet_id: string | null;
   tabs: string[];
   dry_run: boolean;
@@ -493,6 +496,7 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
           מצב ניסיון (רק סופר, לא מכניס לידים)
         </label>
       )}
+      {s.sheet_id && <IntakeAssign s={s} busy={busy} run={run} />}
       {s.last_run && (
         <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>
           ריצה אחרונה {relDay(s.last_run)}
@@ -500,6 +504,46 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
         </div>
       )}
       {s.error && <div className="banner err" role="alert" style={{ marginTop: 6 }}>{s.error}</div>}
+    </div>
+  );
+}
+
+/** שיוך אוטומטי של לידים חדשים מהגיליון: בתורות בין העובדים שנבחרו, עם פולואפ ליום העבודה הבא ב-10:00 */
+function IntakeAssign({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run }) {
+  const { db, toast } = useStore();
+  const [on, setOn] = useState(!!s.auto_assign);
+  const [ids, setIds] = useState<string[]>(s.assignees ?? []);
+  const members = db.members.filter((m) => m.active);
+  const save = (nextOn: boolean, nextIds: string[]) =>
+    run("intake-assign", async () => {
+      await gcalCall("gcal_intake_assign_save", { auto_assign: nextOn, assignees: nextIds });
+      setOn(nextOn);
+      setIds(nextIds);
+      toast("נשמר ✓");
+    });
+  return (
+    <div className="intake-assign" style={{ marginTop: 10 }}>
+      <label className="row" style={{ gap: 6, fontSize: 14 }}>
+        <input type="checkbox" role="switch" checked={on} disabled={!!busy} onChange={(e) => save(e.target.checked, ids)} />
+        שיוך אוטומטי של לידים חדשים
+      </label>
+      {on && (
+        <fieldset style={{ border: 0, padding: 0, margin: "6px 0 0" }}>
+          <legend className="muted" style={{ fontSize: 13 }}>
+            מי מקבל לידים (בתורות). בלי בחירה: כל הצוות חוץ ממנהלים. כל ליד חדש מקבל גם פולואפ ליום העבודה הבא ב-10:00
+          </legend>
+          <div className="row" style={{ gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+            {members.map((m) => {
+              const sel = ids.includes(m.id);
+              return (
+                <button key={m.id} type="button" className={"fl" + (sel ? " on" : "")} aria-pressed={sel} disabled={!!busy} onClick={() => save(on, sel ? ids.filter((x) => x !== m.id) : [...ids, m.id])}>
+                  {m.name}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
     </div>
   );
 }

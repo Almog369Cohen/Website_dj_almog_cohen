@@ -17,6 +17,42 @@ export const MAX_INTAKE = 30;
 export const DEFAULT_INTAKE_TABS = ["טופס שאלון", "טופס מיידי פייסבוק"];
 export const INTAKE_ORDER = ["leads", "activities", "intake_seen"];
 
+/**
+ * שיוך אוטומטי (app_config.intake_auto_assign = "1"): ליד חדש מהגיליון בלי מטפל מקבל מטפל בתורו (round-robin)
+ * מתוך העובדים שנבחרו (intake_assignees). לא נבחרו / אף אחד לא פעיל: עובדים פעילים שאינם מנהלים, ואם אין כאלה: כל הפעילים.
+ * רק בהכנסה של ליד חדש. ליד קיים לא נוגעים.
+ */
+export function assignPool(members: Row[], raw?: string | null): Row[] {
+  const active = members.filter((m) => m.active !== false && m.active !== "false");
+  let ids: string[] = [];
+  try {
+    const x = JSON.parse(raw || "[]");
+    if (Array.isArray(x)) ids = x.map(String);
+  } catch {
+    /* */
+  }
+  const picked = active.filter((m) => ids.includes(String(m.id)));
+  if (picked.length) return picked;
+  const team = active.filter((m) => m.role !== "admin");
+  return team.length ? team : active;
+}
+
+/** יום העבודה הבא (א׳–ה׳) ב-10:00 שעון ישראל */
+export function nextWorkday10(now: Date): string {
+  const tz = "Asia/Jerusalem";
+  const parts = (x: Date) =>
+    Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(x).map((p) => [p.type, p.value]));
+  const p = parts(now);
+  let day = new Date(Date.UTC(+p.year, +p.month - 1, +p.day));
+  do day = new Date(day.getTime() + 86400000);
+  while (day.getUTCDay() === 5 || day.getUTCDay() === 6); // שישי / שבת
+  for (const h of [7, 8]) {
+    const t = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h));
+    if (parts(t).hour === "10") return t.toISOString();
+  }
+  return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 8)).toISOString();
+}
+
 export interface IntakeDeps {
   db: any;
   config(): Promise<Record<string, string>>;
@@ -79,7 +115,7 @@ export function makeIntake(d: IntakeDeps) {
    */
   async function run(trigger: string, o: { dry?: boolean; allow?: boolean } = {}) {
     if (!(await d.db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: 120 })).data) return { busy: true };
-    const stats = { trigger, dry: false, rows: 0, new: 0, created: 0, merged: 0, flagged: 0, held: 0, exceptions: [] as string[], at: d.now().toISOString() };
+    const stats = { trigger, dry: false, rows: 0, new: 0, created: 0, merged: 0, flagged: 0, held: 0, assigned: 0, exceptions: [] as string[], at: d.now().toISOString() };
     let cfg: Record<string, string> = {};
     try {
       cfg = await d.config();
@@ -97,7 +133,7 @@ export function makeIntake(d: IntakeDeps) {
         return await finish(cfg, stats, `נעצר: ${fresh.length} שורות חדשות בבת אחת (יותר מ-${MAX_INTAKE}). אם זה הייבוא הראשון: "סמן הכל כנקרא", או אשרו בהגדרות`);
       }
       if (!fresh.length) return await finish(cfg, stats, null);
-      const members = await d.all("members", "id,name");
+      const members = await d.all("members", "id,name,active,role");
       const plan = planLeads({ rows: fresh.map(([, r]) => r), tabs: parsed.tabs, exceptions: [] }, members);
       stats.exceptions = plan.exceptions.slice(0, 20).map((x: Row) => `${x.tab} ${x.row}: ${x.what}`);
       const existing = (await d.all("leads", ["id", "phone", "name", "dup_suspect", "dup_ok", "row_rev", "deleted_at", ...COLS.filter((c: string) => !["phone", "name"].includes(c))].join(","))).filter((l) => !l.deleted_at);
@@ -110,9 +146,19 @@ export function makeIntake(d: IntakeDeps) {
       const at = d.now().toISOString();
       const byId = new Map(existing.map((e) => [String(e.id), e]));
       const changes: Row[] = [];
+      const auto = cfg.intake_auto_assign === "1";
+      const pool = auto ? assignPool(members, cfg.intake_assignees) : [];
+      let rr = Number(cfg.intake_rr) || 0;
+      const followAt = nextWorkday10(d.now());
       for (const l of diff.inserts) {
         const values: Row = { id: l.id };
         for (const c of COLS) values[c] = toDb(c, l[c]) ?? (c === "phone" ? "" : null);
+        if (auto && pool.length && !values.assigned_to) {
+          values.assigned_to = String(pool[rr % pool.length].id);
+          rr = (rr + 1) % pool.length;
+          stats.assigned++;
+        }
+        if (auto && !values.next_followup) values.next_followup = followAt;
         values.dup_suspect = l.dup_suspect?.length ? JSON.stringify(l.dup_suspect) : null;
         values.row_rev = 1;
         values.updated_by = INTAKE_BY; // "חדש" במסך היום, עד שמישהו נוגע בליד
@@ -156,6 +202,7 @@ export function makeIntake(d: IntakeDeps) {
         if (error.code === "RV409") return await finish(cfg, { ...stats, created: 0, merged: 0, flagged: 0 }, null);
         throw new Error(`rever_apply: ${error.message}`);
       }
+      if (stats.assigned) await d.setConfig({ intake_rr: String(rr) });
       d.ping(cfg, ["leads", "activities"]);
       return await finish(cfg, stats, null);
     } catch (e) {
@@ -203,7 +250,14 @@ export function makeIntake(d: IntakeDeps) {
     } catch {
       /* */
     }
-    return { sheet_id: cfg.intake_sheet_id ?? null, tabs: tabsOf(cfg), dry_run: cfg.intake_dry_run !== "0", last_run: cfg.intake_last_run ?? null, last, error: cfg.intake_error ?? null, held: Number(cfg.intake_held) || 0, max: MAX_INTAKE };
+    let assignees: string[] = [];
+    try {
+      const x = JSON.parse(cfg.intake_assignees || "[]");
+      if (Array.isArray(x)) assignees = x.map(String);
+    } catch {
+      /* */
+    }
+    return { sheet_id: cfg.intake_sheet_id ?? null, tabs: tabsOf(cfg), dry_run: cfg.intake_dry_run !== "0", last_run: cfg.intake_last_run ?? null, last, error: cfg.intake_error ?? null, held: Number(cfg.intake_held) || 0, max: MAX_INTAKE, auto_assign: cfg.intake_auto_assign === "1", assignees };
   }
 
   return { run, markAllRead, status, tabsOf };
