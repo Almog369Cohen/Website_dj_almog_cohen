@@ -9,7 +9,7 @@ export function adminDb(): SupabaseClient {
   if (t && process.env.NODE_ENV === "test") return t;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Supabase לא מוגדר בשרת");
+  if (!url || !key) throw new Error("השרת עוד לא הוגדר עד הסוף. פנו למי שהקים את המערכת");
   if (!admin) admin = createClient(url, key, { auth: { persistSession: false } });
   return admin;
 }

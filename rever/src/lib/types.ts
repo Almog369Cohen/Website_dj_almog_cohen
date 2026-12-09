@@ -49,7 +49,7 @@ export interface Lead {
   created_at: string;
   // ---- כמו בגיליון של רבר (src/lib/leadSheet.ts) ----
   inquiry_at?: string; // תאריך פניה
-  handling_status?: string; // סטאטוס טיפול
+  handling_status?: string; // מצב טיפול
   call_notes?: string; // הערות שיחה
   event_file_url?: string; // לינק לתיק אירוע
   preferred_date?: string; // תאריך מועדף (טקסט חופשי)
@@ -122,7 +122,7 @@ export interface CalendarItem {
   id: string;
   /** "✓ הושלם" (רק במערכת, גם לפריט מגוגל). נקבע בשרת דרך cal_done */
   done_at?: string;
-  /** תוכן מיומן Google (קריאה בלבד, רק הסנכרון קובע): תיאור כטקסט נקי, מי יצר, מארגן, קישור לגוגל, אירוע חוזר */
+  /** תוכן מיומן גוגל (קריאה בלבד, רק הסנכרון קובע): תיאור כטקסט נקי, מי יצר, מארגן, קישור לגוגל, אירוע חוזר */
   description?: string;
   creator_email?: string;
   organizer_email?: string;
@@ -135,8 +135,8 @@ export interface CalendarItem {
   location?: string;
   lead_id?: string;
   cat?: string; // קטגוריית צבע (settings.calendar_cats). בלי = לפי הסוג
-  gcal_id?: string; // מזהה האירוע ב-Google (נקבע בשרת, rever-gcal)
-  source?: "system" | "google"; // מאיפה הגיע: נוצר במערכת / נמשך מיומן Google
+  gcal_id?: string; // מזהה האירוע בגוגל (נקבע בשרת, rever-gcal)
+  source?: "system" | "google"; // מאיפה הגיע: נוצר במערכת / נמשך מיומן גוגל
   all_day?: boolean; // אירוע של יום שלם (מגוגל)
   updated_at?: string; // נערך לאחרונה (נקבע בשרת)
 }
@@ -206,7 +206,7 @@ export interface Settings {
   /** לא עמודה: השרת מוסיף בטעינה. הסנכרון עם Google בקריאה בלבד (ברירת מחדל). ⓖ נעולים, ומה שנוצר כאן נשאר רק במערכת */
   gcal_read_only?: boolean;
   task_template?: string; // JSON: TaskTemplateItem[] (ריק = ברירת המחדל ב-src/lib/taskTemplate.ts)
-  lead_statuses?: string; // JSON: string[] "סטאטוס טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
+  lead_statuses?: string; // JSON: string[] "מצב טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
   /** תצוגת ספקים לזוג – ברירת מחדל (src/lib/supplierView.ts). מנהלים בלבד */
   supplier_layout?: string;
   /** תצוגות לידים משותפות לצוות (JSON: LeadView[], src/lib/leadFilters.ts). רק מנהל שומר */
@@ -234,9 +234,9 @@ export interface Member {
   name: string;
   title?: string; // תפקיד: מזכירה, תפעול…
   phone?: string; // מוצג ללקוח כשהעובד מטפל באירוע שלו
-  /** "מייל Google" (לא חובה): מאפשר להציג "נוצר ע״י <שם>" בפריטים מיומן Google */
+  /** "מייל גוגל" (לא חובה): מאפשר להציג "נוצר ע״י <שם>" בפריטים מיומן גוגל */
   google_email?: string;
-  role: Role; // admin = קוד מאסטר
+  role: Role; // admin = קוד מנהל
   can_prices: boolean;
   can_finance: boolean;
   can_delete: boolean;
@@ -330,7 +330,7 @@ export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string 
   { id: "tasks", label: "✅ המשימות שלנו", hint: "הזוג עורך" },
   { id: "guests", label: "👥 המוזמנים שלנו", hint: "הזוג עורך, מייבא ומייצא" },
   { id: "timeline", label: "🕒 לו״ז הערב", hint: "בלי \"מי אחראי\"" },
-  { id: "payments", label: "💳 התשלומים שלו", hint: "בלי עלויות ורווח" },
+  { id: "payments", label: "💳 התשלומים", hint: "בלי עלויות ורווח" },
   { id: "suppliers", label: "🤝 ספקים", hint: "שם, מה כולל, ותג מחיר רק אם הוזן" },
   { id: "details", label: "📍 פרטי האירוע ומה שסיכמנו" },
 ];

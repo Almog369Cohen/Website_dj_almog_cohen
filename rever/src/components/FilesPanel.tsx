@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { IconButton } from "./ui";
 import { askConfirm } from "@/lib/confirm";
 import { useRef, useState } from "react";
@@ -44,7 +45,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
               try {
                 await downloadAll(list, zipName);
               } catch (x) {
-                toast(x instanceof Error ? x.message : "ההורדה נכשלה");
+                toast(friendlyError(x));
               }
               setZipping(false);
             }}
@@ -57,13 +58,13 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
       {list.map((f) => (
         <div key={f.id} className="file-row">
           <span className="file-ic">{ICON[f.kind] ?? "📎"}</span>
-          <button className="file-name" onClick={() => openFile(f).catch((e) => toast(e.message))}>
+          <button className="file-name" onClick={() => openFile(f).catch((e) => toast(friendlyError(e)))}>
             {f.name}
             {f.url && !f.path && <small className="muted"> · קישור</small>}
           </button>
           <span className="tag t-gray">{FILE_KINDS[f.kind] ?? "אחר"}</span>
           {f.path && (
-            <button className="btn sm" aria-label={`הורדה: ${f.name}`} title="הורדה" onClick={() => downloadFile(f).catch((e) => toast(e.message))}>
+            <button className="btn sm" aria-label={`הורדה: ${f.name}`} title="הורדה" onClick={() => downloadFile(f).catch((e) => toast(friendlyError(e)))}>
               ⬇ הורדה
             </button>
           )}
@@ -111,7 +112,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
                   await add({ name: file.name.slice(0, 120), path, size: file.size });
                   toast("הקובץ הועלה ✓");
                 } catch (x) {
-                  toast(x instanceof Error ? x.message : "ההעלאה נכשלה");
+                  toast(friendlyError(x));
                 } finally {
                   setBusy(false);
                 }

@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal, FieldLabel } from "./ui";
@@ -22,7 +23,7 @@ export function usePullSheet() {
   const importLeads = useImportLeads();
   return async (quiet = false) => {
     const s = db.settings[0];
-    if (!s?.sheet_url) return toast("עוד לא חובר גיליון. הגדרות ← ייבוא מגוגל שיטס");
+    if (!s?.sheet_url) return toast("עוד לא חובר גיליון. הגדרות ← ייבוא מגיליון גוגל");
     try {
       const rows = await fetchSheet(s.sheet_url);
       const map: Mapping = s.sheet_map ? JSON.parse(s.sheet_map) : guessMapping(rows[0] ?? []);
@@ -32,7 +33,7 @@ export function usePullSheet() {
       if (!quiet || fresh.length) toast(fresh.length ? `נוספו ${fresh.length} לידים חדשים מהגיליון ✓` : "אין לידים חדשים בגיליון");
       return fresh.length;
     } catch (e) {
-      toast("משיכה מהגיליון נכשלה: " + (e instanceof Error ? e.message : e));
+      toast("משיכה מהגיליון נכשלה: " + friendlyError(e));
     }
   };
 }
@@ -62,11 +63,11 @@ export default function ImportSheet({ onClose }: { onClose: () => void }) {
   const missing = map.name === undefined || map.phone === undefined;
 
   return (
-    <Modal title="ייבוא לידים מגוגל שיטס" onClose={onClose}>
+    <Modal title="ייבוא לידים מגיליון גוגל" onClose={onClose}>
       {!rows ? (
         <>
           <ol className="muted" style={{ fontSize: 14, lineHeight: 1.8, paddingRight: 18 }}>
-            <li>בגוגל שיטס: <b>שיתוף ← "כל מי שיש לו את הקישור" ← צפייה</b></li>
+            <li>בגיליון גוגל: <b>שיתוף ← "כל מי שיש לו את הקישור" ← צפייה</b></li>
             <li>מעתיקים את הקישור מהדפדפן ומדביקים כאן</li>
           </ol>
           <div className="f">
@@ -84,7 +85,7 @@ export default function ImportSheet({ onClose }: { onClose: () => void }) {
                 try {
                   load(await fetchSheet(url), false);
                 } catch (e) {
-                  setErr(e instanceof Error ? e.message : String(e));
+                  setErr(friendlyError(e));
                 } finally {
                   setBusy(false);
                 }
@@ -104,7 +105,7 @@ export default function ImportSheet({ onClose }: { onClose: () => void }) {
                   try {
                     load(parseCsv(await f.text()), true);
                   } catch (x) {
-                    setErr(x instanceof Error ? x.message : String(x));
+                    setErr(friendlyError(x));
                   }
                 }}
               />

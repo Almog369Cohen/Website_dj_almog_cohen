@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "./errors";
 import { handlingOf } from "./leadSheet";
 import type { BulkItem, BulkResult } from "./leadBulk";
 import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
@@ -155,7 +156,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const drop = new Set([...fresh.map((r) => r.id), ...(deleted[t] ?? [])]);
           (next as unknown as Record<string, unknown[]>)[t] = [...((prev[t] ?? []) as { id: string }[]).filter((r) => !drop.has(r.id)), ...fresh];
         }
-        // ליד שנמחק / עבר לסל המחזור: גם מה ששייך לו יורד מהמסך
+        // ליד שנמחק / עבר ל"נמחקו לאחרונה": גם מה ששייך לו יורד מהמסך
         const goneLeads = new Set(deleted.leads ?? []);
         if (goneLeads.size)
           for (const t of TABLES) {
@@ -167,7 +168,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       repo.synced?.(data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(friendlyError(e));
     } finally {
       setReady(true);
     }
@@ -312,7 +313,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         if (code !== "rejected") {
           // השרת דחה (הרשאה / ערך לא תקין): נשאר באדום עם הסבר, עד "נסה שוב" או "בטל"
-          unsent.current.set(key, { ...u, error: e instanceof Error ? e.message : String(e) });
+          unsent.current.set(key, { ...u, error: friendlyError(e) });
           persistOutbox();
         }
         return false;
@@ -487,7 +488,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         writes.current = Promise.allSettled([writes.current, w]);
         await w;
       } catch (e) {
-        toast("המחיקה נכשלה: " + (e instanceof Error ? e.message : e));
+        toast("המחיקה נכשלה: " + friendlyError(e));
         load();
       }
     },
@@ -518,7 +519,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           patchLocal({ client_tasks_rev: r.rev });
         } catch (e) {
           tasksGen.current++;
-          toast("המשימות לא נשמרו: " + (e instanceof Error ? e.message : e));
+          toast("המשימות לא נשמרו: " + friendlyError(e));
           await load();
         }
       };
@@ -622,7 +623,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         writes.current = Promise.allSettled([writes.current, w]);
         await w;
       } catch (e) {
-        toast("התצוגה לא נשמרה: " + (e instanceof Error ? e.message : e));
+        toast("התצוגה לא נשמרה: " + friendlyError(e));
       }
     },
     [staffId, toast],
@@ -639,9 +640,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setStatus = useCallback(
     async (lead: Lead, status: LeadStatus) => {
       if (lead.status === status) return;
-      // סטאטוס הטיפול (כמו בגיליון) הולך יחד: פגישה ביומן = "נקבעה פגישה" וכו'
+      // מצב הטיפול (כמו בגיליון) הולך יחד: פגישה ביומן = "נקבעה פגישה" וכו'
       await updateLead(lead, { status, handling_status: handlingOf({ status }) || undefined });
-      await log(lead.id, "status", `סטטוס שונה ל"${statusLabel(status)}"`);
+      await log(lead.id, "status", `שלב שונה ל"${statusLabel(status)}"`);
     },
     [updateLead, log],
   );

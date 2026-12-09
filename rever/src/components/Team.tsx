@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { useState } from "react";
 import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
@@ -47,8 +48,8 @@ export default function Team() {
 
   const update = async (m: Member, patch: Partial<Member>) => {
     const next = { ...m, ...patch };
-    if (m.id === me?.id && (next.role !== "admin" || !next.active)) return toast("אי אפשר להוריד לעצמך הרשאת מאסטר");
-    if (m.role === "admin" && (next.role !== "admin" || !next.active) && admins.length <= 1) return toast("חייב להישאר לפחות מאסטר אחד");
+    if (m.id === me?.id && (next.role !== "admin" || !next.active)) return toast("אי אפשר להוריד לעצמך הרשאת מנהל");
+    if (m.role === "admin" && (next.role !== "admin" || !next.active) && admins.length <= 1) return toast("חייב להישאר לפחות מנהל אחד");
     await save("members", next);
   };
 
@@ -72,7 +73,7 @@ export default function Team() {
         </button>
       </h2>
       <p className="muted" style={{ fontSize: 14, marginBottom: 6, lineHeight: 1.6 }}>
-        {onServer() ? "כל אחד בוחר את עצמו ומקיש " : "כולם נכנסים עם חשבון הגוגל של רבר, ואז כל אחד בוחר את עצמו ומקיש "}<b>קוד אישי</b>. <b>מאסטר</b> רואה ועושה הכל.
+        {onServer() ? "כל אחד בוחר את עצמו ומקיש " : "כולם נכנסים עם חשבון הגוגל של רבר, ואז כל אחד בוחר את עצמו ומקיש "}<b>קוד אישי</b>. <b>מנהל</b> רואה ועושה הכל.
         לכל עובד פותחים או סוגרים: <b>רואה מחירים</b> (מחיר ללקוח, מקדמה, נותר, מועד ושיטת תשלום), <b>מצב מנהל</b> (עלות לרבר, שולם לספק, רווח ושכר הפקה, אחרי הקלדת הקוד שוב), <b>כספת</b> (מאזן, הוצאות העסק ותובנות), מחיקה, תבניות וקישור ללקוח. לעובד חדש הכל סגור. בלי הרשאה, המספרים לא נשלחים בכלל.
       </p>
       <div className="tablewrap">
@@ -133,7 +134,7 @@ export default function Team() {
                           autoComplete="email"
                           style={{ textAlign: "right" }}
                           value={m.google_email ?? ""}
-                          placeholder="מייל Google (ל'נוצר ע״י' ביומן)"
+                          placeholder="מייל גוגל (ל'נוצר ע״י' ביומן)"
                           onCommit={(val) => update(m, { google_email: val.trim().toLowerCase() || undefined })}
                         />
                       </div>
@@ -147,13 +148,13 @@ export default function Team() {
                       value={m.role}
                       onChange={(e) => update(m, { role: e.target.value as Role })}
                     >
-                      <option value="admin">מאסטר</option>
+                      <option value="admin">מנהל</option>
                       <option value="team">עובד</option>
                     </select>
                   </td>
                   {PERMS.map((p) => (
                     <td key={p.id}>
-                      <label className="switch" title={admin ? "למאסטר יש הכל" : p.hint}>
+                      <label className="switch" title={admin ? "למנהל יש הכל" : p.hint}>
                         <input type="checkbox" aria-label={`${p.label}: ${m.name}`} disabled={admin} checked={admin || isOn(m, p.id)} onChange={(e) => update(m, flagsOf(p.id, e.target.checked))} />
                         <span />
                       </label>
@@ -193,7 +194,7 @@ export default function Team() {
                               <button
                                 className="btn sm danger"
                                 onClick={async () => {
-                                  if (admin && admins.length <= 1) return toast("חייב להישאר לפחות מאסטר אחד");
+                                  if (admin && admins.length <= 1) return toast("חייב להישאר לפחות מנהל אחד");
                                   if (!(await askConfirm({ title: `להשבית את ${m.name}?`, body: `${m.name} לא יוכל/תוכל להיכנס. ${nLeads} לידים ו-${nTasks} משימות פתוחות נשארים משויכים, וההיסטוריה נשמרת. אפשר להפעיל שוב בכל רגע.`, verb: "השבתה" }))) return;
                                   await update(m, { active: false });
                                   toast(`${m.name} הושבת/ה`);
@@ -276,7 +277,7 @@ function PinModal({ m, self, onClose, onSave }: { m: Member; self: boolean; onCl
             await onSave(pin, self ? old : undefined);
             onClose();
           } catch (x) {
-            setErr(x instanceof Error ? x.message : String(x));
+            setErr(friendlyError(x));
           }
         }}
       >
@@ -316,7 +317,7 @@ function AddMember({ onClose, onCreate }: { onClose: () => void; onCreate: (m: M
             await onCreate({ ...f, title: f.title || undefined, phone: f.phone || undefined, created_at: new Date().toISOString() }, pin);
             onClose();
           } catch (x) {
-            setErr(x instanceof Error ? x.message : String(x));
+            setErr(friendlyError(x));
           }
         }}
       >
@@ -333,7 +334,7 @@ function AddMember({ onClose, onCreate }: { onClose: () => void; onCreate: (m: M
         <Field label="הרשאה">
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
             <option value="team">עובד: לפי מה שמסמנים</option>
-            <option value="admin">מאסטר: הכל</option>
+            <option value="admin">מנהל: הכל</option>
           </select>
         </Field>
         {f.role === "team" &&

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { activeCount, applyFilters, countBy, isActive, toggleValue, type DateRange, type FilterDef, type FilterState } from "@/lib/filters";
+import { activeCount, applyFilters, countBy, isActive, toggleValue, type DateRange, type FilterDef, type FilterOption, type FilterState } from "@/lib/filters";
 import "./filterBar.css";
 
 /**
@@ -139,7 +139,7 @@ function Advanced<T>({ defs, base, state, setState, total, noun, onClose, focusK
       <div className="fb-panel" role="dialog" aria-label="סינון מתקדם" ref={box} onClick={(e) => e.stopPropagation()}>
         <div className="fb-ph">
           <b>🎚 סינון מתקדם</b>
-          <span className="muted">באותו שדה: אחד מהם · בין שדות: כולם</span>
+          <span className="muted">כמה בחירות באותו נושא: מראה כל אחת מהן. בכמה נושאים: רק מה שמתאים לכולם</span>
         </div>
         <div className="fb-fields">
           {defs.filter((d) => !d.hidden || isActive(state[d.key])).map((d) => (
@@ -168,19 +168,23 @@ function Field<T>({ d, base, defs, state, setState, focused }: { d: FilterDef<T>
   return (
     <fieldset className={"fb-f" + (focused ? " focus" : "")} data-fkey={d.key}>
       <legend>{d.label}</legend>
-      {d.kind === "multi" && (
-        <div className="fb-opts">
-          {(d.options ?? [...(counts?.keys() ?? [])].map((v) => ({ value: v, label: v }))).map((o) => {
-            const on = Array.isArray(state[d.key]) && (state[d.key] as string[]).includes(o.value);
-            return (
-              <button key={o.value} className={"fl" + (on ? " on" : "")} aria-pressed={on} onClick={() => setState(toggleValue(state, d.key, o.value))}>
-                <bdi>{o.label}</bdi>
-                <i>{counts?.get(o.value) ?? 0}</i>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {d.kind === "multi" &&
+        groupsOf(d.options ?? [...(counts?.keys() ?? [])].map((v) => ({ value: v, label: v }))).map(([group, opts]) => (
+          <div key={group || "-"}>
+            {group && <div className="muted">{group}</div>}
+            <div className="fb-opts">
+              {opts.map((o) => {
+                const on = Array.isArray(state[d.key]) && (state[d.key] as string[]).includes(o.value);
+                return (
+                  <button key={o.value} className={"fl" + (on ? " on" : "")} aria-pressed={on} onClick={() => setState(toggleValue(state, d.key, o.value))}>
+                    <bdi>{o.label}</bdi>
+                    <i>{counts?.get(o.value) ?? 0}</i>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       {d.kind === "date" && (
         <div className="fb-dates">
           <label>
@@ -200,4 +204,15 @@ function Field<T>({ d, base, defs, state, setState, focused }: { d: FilterDef<T>
       )}
     </fieldset>
   );
+}
+
+/** אפשרויות לפי קבוצה (בסדר ההופעה). בלי קבוצות = קבוצה אחת בלי כותרת */
+function groupsOf(opts: FilterOption[]): [string, FilterOption[]][] {
+  const m = new Map<string, FilterOption[]>();
+  for (const o of opts) {
+    const g = o.group ?? "";
+    if (!m.has(g)) m.set(g, []);
+    m.get(g)!.push(o);
+  }
+  return [...m];
 }

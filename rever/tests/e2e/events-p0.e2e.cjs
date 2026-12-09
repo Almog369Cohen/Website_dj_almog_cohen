@@ -70,7 +70,7 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     const row2 = p.locator('.ck-row', { hasText: 'ספקים סגורים ואישרו' });
     check((await row2.locator('.ck-auto').innerText()) === 'אוטומטי · 5/5 אישרו' && await row2.locator('input[type=checkbox]').isChecked(), `[${dev}] ספקים: "אוטומטי · 5/5 אישרו" ✓`);
     check((await p.locator('[data-testid=ev-readiness]').innerText()) !== before, `[${dev}] המוכנות עלתה (${before} → ${await p.locator('[data-testid=ev-readiness]').innerText()})`);
-    check(await p.locator('.ck-row', { hasText: 'לו"ז סופי' }).locator('.ck-auto').innerText() === 'לו״ז קיים · 8 שורות', `[${dev}] לו"ז: רמז "לו״ז קיים" בלי לסמן`);
+    check(await p.locator('.ck-row', { hasText: 'לו״ז סופי' }).locator('.ck-auto').innerText() === 'לו״ז קיים · 8 שורות', `[${dev}] לו"ז: רמז "לו״ז קיים" בלי לסמן`);
 
     // ── 3. דף לקוח ריק: פעיל בלי חלקים → אזהרה, "העתקה" / וואטסאפ כבויים, סיכום אדום ──
     await p.locator('details[data-fold="portal"]').evaluate((d) => (d.open = true));
@@ -140,7 +140,7 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     await p.waitForTimeout(600);
     const d = await lsDb(p);
     const exp = d.tasks.filter((t) => t.status !== 'done' && t.assignee === 'm-gal' && t.who !== 'couple' && t.due && t.due <= day(0)).length;
-    const shown = await p.locator('a', { hasText: 'משימות פתוחות שלי' }).first().locator('b').innerText();
+    const shown = await p.locator(':is(a,button)', { hasText: 'משימות פתוחות שלי' }).first().locator('b').innerText();
     check(+shown === exp, `[${dev}] בית: "משימות פתוחות שלי" = ${shown} (רק היום + באיחור: ${exp})`);
     check(!errs.length, `[${dev}] בלי שגיאות JS${errs.length ? ': ' + errs.join(' | ') : ''}`);
     await ctx.close();

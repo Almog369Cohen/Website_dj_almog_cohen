@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { useState } from "react";
 import { askConfirm } from "@/lib/confirm";
 import { onServer, sheetsCall } from "@/lib/repo";
@@ -36,7 +37,7 @@ export function LogoutAll() {
             await sheetsCall("logout_all");
             await lockAfterLogoutAll(); // השרת כבר ניתק; על שינויים שלא נשמרו כבר שאלנו
           } catch (e) {
-            setErr(e instanceof Error ? e.message : "לא הצלחתי");
+            setErr(friendlyError(e));
           } finally {
             setBusy(false);
           }

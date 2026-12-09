@@ -1,10 +1,10 @@
-// תוכן מיומן Google בפריט ביומן: מי יצר (שם עובד לפי "מייל Google"), אירוע חוזר, קישורים בתיאור
+// תוכן מיומן גוגל בפריט ביומן: מי יצר (שם עובד לפי "מייל גוגל"), אירוע חוזר, קישורים בתיאור
 import type { CalendarItem, Member } from "./types";
 export { linkParts } from "../../supabase/functions/_shared/gcalText";
 
 const norm = (e?: string) => String(e ?? "").trim().toLowerCase();
 
-/** "נוצר ע״י": שם העובד אם המייל שלו ב-"מייל Google" שלו, אחרת המייל עצמו. יוצר = מארגן אם אין יוצר */
+/** "נוצר ע״י": שם העובד אם המייל שלו ב-"מייל גוגל" שלו, אחרת המייל עצמו. יוצר = מארגן אם אין יוצר */
 export function createdBy(item: Pick<CalendarItem, "creator_email" | "organizer_email">, members: Member[]): string {
   const e = norm(item.creator_email) || norm(item.organizer_email);
   if (!e) return "";

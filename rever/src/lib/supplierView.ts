@@ -81,7 +81,7 @@ export function groupByArea(items: FlatSupplier[]) {
   }).filter((g) => g.total);
 }
 
-/** דקות מתחילת היום של האירוע: לפני 06:00 = אחרי חצות (כמו timeKey_ בלו"ז) */
+/** דקות מתחילת היום של האירוע: לפני 06:00 = אחרי חצות (כמו timeKey_ בלו״ז) */
 const dayMinutes = (t: string) => {
   const h = Number(t.slice(0, 2)), m = Number(t.slice(3, 5));
   return (h < 6 ? h + 24 : h) * 60 + m;

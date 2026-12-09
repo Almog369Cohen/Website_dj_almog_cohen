@@ -19,7 +19,7 @@ export const KEY_RATE = 120; // בקשות לדקה לכל מפתח
 export const BAD_KEY_RATE = 30; // ניסיונות עם מפתח שגוי לדקה לכל IP
 const INSTRUCTIONS =
   "מערכת הלידים והאירועים של רבר הפקות. כל הפעולות בשם העובד שיצר את המפתח, ומסומנות \"(AI)\". אין כאן מחירים, תשלומים, מחיקה או שליחת הודעות. " +
-  "סטאטוס טיפול ושדות הליד בדיוק כמו בגיליון של רבר. לפני עדכון: get_lead, ואז update_lead רק עם השדות שצריך לשנות. " +
+  "מצב טיפול ושדות הליד בדיוק כמו בגיליון של רבר. לפני עדכון: get_lead, ואז update_lead רק עם השדות שצריך לשנות. " +
   "Rever Productions CRM. Acts as the staff member who created the key (marked \"(AI)\"). No prices, payments, deletion or messaging.";
 
 export function makeMcp(db: Client, source: string, opts: { realtime?: RealtimeOpts; log?: (e: unknown) => void; now?: () => Date; /** זמני, עד OAuth: מפתח גם בכתובת (REVER_MCP_PATH_KEYS=1). ברירת מחדל: רק בכותרת */ allowPathKey?: boolean; /** REVER_TOKEN_SECRET */ tokenSecret?: string } = {}) {

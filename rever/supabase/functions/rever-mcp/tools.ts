@@ -94,7 +94,7 @@ const leadFieldProps: Row = {
   name: T("שם הזוג / Couple name"),
   phone: T("טלפון / Phone"),
   email: T("מייל / Email"),
-  handling_status: T('סטאטוס טיפול, כמו בגיליון (למשל "פולו אפ", "נקבעה פגישה", "אירוע נסגר", "לא רלוונטי") / Handling status, exactly as in the sheet'),
+  handling_status: T('מצב טיפול, כמו בגיליון (למשל "פולו אפ", "נקבעה פגישה", "אירוע נסגר", "לא רלוונטי") / Handling status, exactly as in the sheet'),
   owner: T('בטיפול של: שם עובד (ארד, ליאל, גל, ספיר). "" = בלי / Owner: staff first name, "" to clear'),
   call_notes: T("הערות שיחה / Call notes"),
   event_file_url: T("לינק לתיק אירוע / Event file URL"),
@@ -112,7 +112,7 @@ const leadFieldProps: Row = {
   venue_min: T("מינימום אולם / Venue minimum"),
   inquiry_at: T('תאריך פניה ("YYYY-MM-DD HH:MM") / Inquiry date'),
   source: T('מקור ("שאלון", "פייסבוק", "המלצה"...) / Source'),
-  fb_status: T("סטאטוס פייסבוק / Facebook status"),
+  fb_status: T("סטטוס פייסבוק / Facebook status"),
   questionnaire_status: T("שאלון / Questionnaire status"),
   khalif_notes: T("הערות כליף / Khalif notes"),
   event_type: T("סוג אירוע / Event type"),
@@ -126,9 +126,9 @@ export const TOOLS = [
   {
     name: "search_leads",
     title: "חיפוש לידים",
-    description: 'חיפוש לידים לפי סטאטוס טיפול, בטיפול של, טקסט וטווח תאריכי פניה. ברירת מחדל: בלי "לא רלוונטי". / Search leads by handling status, owner, free text and inquiry-date range (excludes "לא רלוונטי" unless asked). Never returns prices.',
+    description: 'חיפוש לידים לפי מצב טיפול, בטיפול של, טקסט וטווח תאריכי פניה. ברירת מחדל: בלי "לא רלוונטי". / Search leads by handling status, owner, free text and inquiry-date range (excludes "לא רלוונטי" unless asked). Never returns prices.',
     inputSchema: S({
-      status: T('סטאטוס טיפול מדויק, או "חדש" לבלי סטאטוס / Exact handling status, or "חדש" for none'),
+      status: T('מצב טיפול מדויק, או "חדש" לבלי מצב טיפול / Exact handling status, or "חדש" for none'),
       owner: T('שם עובד, או "none" לבלי מטפל / Staff name, or "none"'),
       text: T("טקסט בשם / טלפון / מייל / הערות / Free text"),
       from: T("מתאריך פניה YYYY-MM-DD / Inquiry from"),
@@ -150,7 +150,7 @@ export const TOOLS = [
   {
     name: "list_tasks",
     title: "משימות צוות",
-    description: "משימות צוות, לפי אחראי / ליד / סטאטוס. / Team tasks filtered by assignee, lead or status.",
+    description: "משימות צוות, לפי אחראי / ליד / סטטוס. / Team tasks filtered by assignee, lead or status.",
     inputSchema: S({ assignee: T("שם עובד / Staff name"), mine: { type: "boolean", description: "רק שלי / Only mine" }, lead_id: T("מזהה ליד / Lead id"), status: { type: "string", enum: ["open", "done", "all"] } }),
     annotations: RO,
   },
@@ -165,7 +165,7 @@ export const TOOLS = [
   {
     name: "update_lead",
     title: "עדכון ליד",
-    description: 'עדכון שדות בליד: שדות הגיליון, סטאטוס טיפול, בטיפול של, הערות שיחה, פולואפ. רק השדות שנשלחו משתנים. אין כסף ואין מחיקה. / Update lead fields (sheet fields, handling status, owner, call notes, follow-up). Only the given fields change. No money, no delete.',
+    description: 'עדכון שדות בליד: שדות הגיליון, מצב טיפול, בטיפול של, הערות שיחה, פולואפ. רק השדות שנשלחו משתנים. אין כסף ואין מחיקה. / Update lead fields (sheet fields, handling status, owner, call notes, follow-up). Only the given fields change. No money, no delete.',
     inputSchema: S({ id: T("מזהה הליד / Lead id"), fields: S(leadFieldProps) }, ["id", "fields"]),
     annotations: RW,
   },

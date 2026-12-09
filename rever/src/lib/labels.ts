@@ -13,13 +13,13 @@
 
 export const DEFAULT_LABELS = {
   // תפריט
-  "nav.today": "בית",
-  "nav.tasks": "משימות שוטפות",
+  "nav.today": "היום",
+  "nav.tasks": "משימות",
   "nav.leads": "לידים",
   "nav.calendar": "יומן",
   "nav.events": "אירועים",
   "nav.suppliers": "ספקים",
-  "nav.messages": "הודעות",
+  "nav.messages": "תבניות הודעה",
   "nav.finance": "כספת",
   "nav.settings": "הגדרות",
   // לשוניות כרטיס האירוע
@@ -77,7 +77,7 @@ export const LABEL_GROUPS: { prefix: string; title: string }[] = [
   { prefix: "nav.", title: "תפריט" },
   { prefix: "tab.", title: "לשוניות כרטיס האירוע" },
   { prefix: "section.", title: "כותרות" },
-  { prefix: "status.", title: "סטטוסים" },
+  { prefix: "status.", title: "שלבים (לידים)" },
   { prefix: "btn.", title: "כפתורים" },
   { prefix: "client.", title: "דף הזוג" },
 ];

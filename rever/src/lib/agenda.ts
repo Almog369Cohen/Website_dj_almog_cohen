@@ -17,13 +17,13 @@ export interface AgendaItem {
   src?: "google" | "system"; // תווית: "מגוגל" / "מהמערכת"
   /** ✅ / ❌ בסוף הכותרת בגוגל: בוצע / בוטל (תצוגה בלבד; הכותרת נשמרת כמו שהיא) */
   status?: "done" | "cancelled";
-  /** יום חתונה שנרשם ידנית ביומן Google ("אירוע …"): לא נערך במערכת */
+  /** יום חתונה שנרשם ידנית ביומן גוגל ("אירוע …"): לא נערך במערכת */
   locked?: boolean;
   /** משימת צוות עם תאריך יעד */
   task_id?: string;
   /** אפשר לסמן "✓ הושלם" מהיומן: משימת צוות, או פריט בקטגוריית משימות / תזכורת (גם מגוגל: נשמר רק במערכת) */
   checkable?: boolean;
-  /** שורה ראשונה מהתיאור ביומן Google (לרשימה) */
+  /** שורה ראשונה מהתיאור ביומן גוגל (לרשימה) */
   desc?: string;
 }
 
@@ -32,7 +32,7 @@ export interface AgendaItem {
 export const isManualWedding = (c: { source?: string; kind?: string; title?: string }) => c.source === "google" && c.kind === "event" && isEventTitle(c.title);
 
 /* ───────── קטגוריות צבע ─────────
- * נשמרות בהגדרות העסק (רק מאסטר משנה). שלוש הראשונות קבועות: אירועים של לקוחות, פגישות ופולואפים.
+ * נשמרות בהגדרות העסק (רק מנהל משנה). שלוש הראשונות קבועות: אירועים של לקוחות, פגישות ופולואפים.
  */
 export const CAL_COLORS = ["green", "violet", "orange", "blue", "red", "gold", "teal", "pink", "gray"] as const;
 export type CalColor = (typeof CAL_COLORS)[number];
@@ -40,7 +40,7 @@ export interface CalendarCat {
   id: string;
   label: string;
   color: CalColor;
-  /** היומן ב-Google שהקטגוריה מסתנכרנת איתו (rever-gcal). בלי = לא מסונכרנת */
+  /** היומן בגוגל שהקטגוריה מסתנכרנת איתו (rever-gcal). בלי = לא מסונכרנת */
   gcal_calendar_id?: string;
   gcal_calendar_name?: string;
   /** פגישה בקטגוריה בלי יומן משלה נכתבת ליומן של הקטגוריה הזו */
@@ -84,7 +84,7 @@ export function sanitizeCats(raw: unknown): CalendarCat[] {
   return [...builtins, ...extra];
 }
 /**
- * מחיקת קטגוריה (העורך ביומן). קבועה = לא נמחקת. מחוברת ליומן Google:
+ * מחיקת קטגוריה (העורך ביומן). קבועה = לא נמחקת. מחוברת ליומן גוגל:
  * "move" = החיבור (יומן, שם, ברירת מחדל) עובר לקטגוריה to; "stop" = הסנכרון של היומן נעצר (הסנכרון יבקש אישור להסיר את מה שהגיע ממנו).
  * הפריטים של הקטגוריה עוברים ל-to (בשרת: cal_recat). מחזיר את הרשימה החדשה
  */
@@ -103,7 +103,7 @@ export function planCatDelete(list: CalendarCat[], id: string, to: string, link:
 export const catOf = (cats: CalendarCat[], id: string, kind: string = "meeting") => cats.find((c) => c.id === id) ?? cats.find((c) => c.id === kind) ?? cats[1];
 
 /* ───────── תצוגות ───────── */
-export type CalView = "day" | "week" | "month" | "list";
+export type CalView = "day" | "3day" | "week" | "month" | "list";
 /** תחילת השבוע (יום ראשון) */
 export function weekStart(d: Date) {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -115,6 +115,7 @@ export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMo
 export function viewDays(view: CalView, cursor: Date): Date[] {
   if (view === "list") return Array.from({ length: 30 }, (_, i) => addDays(cursor, i));
   if (view === "day") return [new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate())];
+  if (view === "3day") return Array.from({ length: 3 }, (_, i) => addDays(cursor, i));
   if (view === "week") return Array.from({ length: 7 }, (_, i) => addDays(weekStart(cursor), i));
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
   const last = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
@@ -124,6 +125,7 @@ export function viewDays(view: CalView, cursor: Date): Date[] {
 /** קדימה/אחורה: יום, שבוע או חודש */
 export function stepCursor(view: CalView, cursor: Date, n: number) {
   if (view === "day") return addDays(cursor, n);
+  if (view === "3day") return addDays(cursor, 3 * n);
   if (view === "list") return addDays(cursor, 30 * n);
   if (view === "week") return addDays(cursor, 7 * n);
   return new Date(cursor.getFullYear(), cursor.getMonth() + n, 1);
@@ -172,7 +174,7 @@ export interface Placed<T> { it: T; top: number; bottom: number; col: number; co
 export interface More<T> { top: number; bottom: number; col: number; cols: number; items: T[] }
 
 /**
- * פריסת יום כמו ב-Google: קבוצה של פריטים חופפים מתחלקת למסלולים (עמודות). פריט מתרחב ימינה
+ * פריסת יום כמו בגוגל: קבוצה של פריטים חופפים מתחלקת למסלולים (עמודות). פריט מתרחב ימינה
  * על פני מסלולים שאין בהם פריט חופף, כך שפריט קצר לא מצר את כולם.
  * יותר מ-maxLanes מסלולים: maxLanes − 1 מסלולים מוצגים, והשאר נאספים ל-"+N" (לפי זמן) במסלול האחרון.
  * top / bottom בדקות מתחילת היום.

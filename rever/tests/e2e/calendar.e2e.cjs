@@ -42,16 +42,21 @@ const EIGHT = [
       localStorage.setItem(LS, JSON.stringify(db));
       localStorage.removeItem('rever-cal-view'); localStorage.removeItem('rever-cal-hidden');
     }, { LS, EIGHT, D });
-    await p.goto(B + '/calendar'); await p.waitForSelector('.cal-views');
+    await p.goto(B + '/calendar'); await p.waitForSelector('.gc[data-view]');
     const tag = `[${dev}]`;
-    // ברירת מחדל: בטלפון רשימה, במחשב חודש
-    const sel = await p.locator('.cal-views [aria-selected=true]').innerText();
-    check(dev === '390' ? sel === 'רשימה' : sel === 'חודש', `${tag} תצוגת ברירת מחדל: ${sel}`);
+    const mob = dev === '390';
+    const curView = () => p.locator('.gc').getAttribute('data-view');
+    // בטלפון התצוגות והיומנים בתפריט (כמו ☰ בגוגל)
+    const menu = async () => { if (mob && !(await p.locator('.gc-sheet').count())) await p.locator('.gc-menu-btn').click(); };
+    const pick = async (name) => { await menu(); await p.getByRole('tab', { name, exact: true }).click(); await p.waitForTimeout(150); };
+    // ברירת מחדל: בטלפון לו״ז, במחשב חודש
+    const sel = await curView();
+    check(mob ? sel === 'list' : sel === 'month', `${tag} תצוגת ברירת מחדל: ${sel}`);
 
     // ── יום עם 8 חופפים ──
-    await p.getByRole('tab', { name: 'יום' }).click();
+    await pick('יום');
     await p.getByRole('button', { name: 'היום', exact: true }).click();
-    await p.getByRole('button', { name: 'הבא' }).click(); await p.waitForTimeout(300);
+    await p.getByRole('button', { name: 'הבא', exact: true }).click(); await p.waitForTimeout(300);
     let allOk = true;
     for (const [, , title] of EIGHT) {
       const ev = p.locator('.tg-ev', { hasText: title });
@@ -75,7 +80,7 @@ const EIGHT = [
     await p.locator('.tg-ev', { hasText: EIGHT[0][2] }).scrollIntoViewIfNeeded();
     await p.screenshot({ path: `cal2-day-${dev}.png` });
     // ── 5 חופפים: "+N" ──
-    await p.getByRole('button', { name: 'הבא' }).click(); await p.getByRole('button', { name: 'הבא' }).click(); await p.waitForTimeout(200);
+    await p.getByRole('button', { name: 'הבא', exact: true }).click(); await p.getByRole('button', { name: 'הבא', exact: true }).click(); await p.waitForTimeout(200);
     const more = p.locator('.tg-more');
     const mtxt = await more.allInnerTexts();
     const shownC = await p.locator('.tg-ev', { hasText: 'חופף' }).count();
@@ -87,14 +92,14 @@ const EIGHT = [
     await p.keyboard.press('Escape'); await p.locator('.modal').waitFor({ state: 'detached', timeout: 2000 }).catch(() => p.locator('.modal .x, .modal [aria-label="סגירה"]').first().click());
 
     // ── רשימה ──
-    await p.getByRole('tab', { name: 'רשימה' }).click(); await p.waitForSelector('.cal-aday');
+    await pick('לו״ז'); await p.waitForSelector('.cal-aday');
     const rows = p.locator('.cal-ag');
     const firstDay = await p.locator('.cal-aday h3').first().innerText();
     check(firstDay.includes('היום') || (await p.locator('.cal-aday').count()) > 0, `${tag} רשימה: מתחילה מהיום (${firstDay})`);
     const n0 = await rows.count();
     for (const [, , title] of EIGHT) check(await p.locator('.cal-ag b', { hasText: title }).isVisible(), `${tag} רשימה: "${title}" עם כותרת מלאה`);
     const g = p.locator('.cal-ag', { hasText: EIGHT[0][2] });
-    check((await g.innerText()).includes('ⓖ'), `${tag} רשימה: ⓖ על פריט מגוגל`);
+    check((await g.innerText()).includes('גוגל'), `${tag} רשימה: תג "גוגל" על פריט מגוגל`);
     await p.locator('.cal-aday h3', { hasText: new RegExp(`${t.getDate()} ב`) }).first().scrollIntoViewIfNeeded();
     await p.screenshot({ path: `cal2-list-${dev}.png` });
     await p.locator('.cal-end').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
@@ -105,24 +110,46 @@ const EIGHT = [
     // ── סינון קטגוריה ──
     await p.getByRole('button', { name: 'היום', exact: true }).click(); await p.waitForTimeout(200);
     const itemCls = (await p.locator('.cal-ag', { hasText: 'פגישת היכרות עם זוג חדש' }).first().getAttribute('class')).match(/c-\w+/)[0];
+    await menu();
     const chipName = await p.locator('.cal-chip', { has: p.locator('i.' + itemCls) }).first().innerText();
     const chip = p.locator('.cal-chip', { hasText: chipName }).first();
     await chip.click(); await p.waitForTimeout(200);
     check(await p.locator('.cal-ag b', { hasText: 'פגישת היכרות עם זוג חדש' }).count() === 0 && (await chip.getAttribute('aria-pressed')) === 'false', `${tag} סינון: הסתרת קטגוריה מסתירה את הפריטים שלה`);
-    await p.reload(); await p.waitForSelector('.cal-aday');
+    await p.reload(); await p.waitForSelector('.cal-aday'); await menu();
     check((await p.locator('.cal-chip', { hasText: chipName }).first().getAttribute('aria-pressed')) === 'false', `${tag} סינון: נשמר אחרי רענון`);
     await p.locator('.cal-chip', { hasText: chipName }).first().click();
 
     // ── חודש ──
-    await p.getByRole('tab', { name: 'חודש' }).click(); await p.waitForTimeout(200);
-    const maxPerDay = await p.locator('.cal .d').evaluateAll((ds) => Math.max(...ds.map((d) => d.querySelectorAll('.ev').length)));
-    check(maxPerDay <= 3, `${tag} חודש: עד 3 פריטים ביום (${maxPerDay})`);
+    await pick('חודש'); await p.waitForTimeout(300);
+    if (mob) await p.keyboard.press('Escape');
+    const over = await p.locator('.cal .d').evaluateAll((ds) => ds.filter((d) => d.scrollHeight > d.clientHeight + 1).length);
+    check(over === 0, `${tag} חודש: אף תא לא גולש (כמה פריטים שנכנסים + "עוד N") (${over})`);
+    const fill = await p.locator('.gc-month').evaluate((el) => Math.round(el.getBoundingClientRect().bottom));
+    check(fill > (mob ? 700 : 760), `${tag} חודש: הלוח ממלא את המסך (תחתית ${fill})`);
     const md = p.locator('.cal-moreday').first();
-    check(await md.count() > 0, `${tag} חודש: "+N עוד" (${await md.innerText()})`);
-    await p.screenshot({ path: `cal2-month-${dev}.png`, fullPage: true });
+    check(await md.count() > 0, `${tag} חודש: "עוד N" (${await md.innerText()})`);
+    await p.screenshot({ path: `cal2-month-${dev}.png` });
     const label = await md.getAttribute('aria-label');
-    await md.click(); await p.waitForSelector('.cal-aday');
-    check((await p.locator('.cal-views [aria-selected=true]').innerText()) === 'רשימה', `${tag} "+N עוד" פותח את היום ברשימה (${label})`);
+    await md.click(); await p.waitForTimeout(200);
+    check((await curView()) === (mob ? 'day' : 'list'), `${tag} "עוד N" פותח את היום (${mob ? 'יום' : 'לו״ז'}) (${label})`);
+    if (mob) {
+      // החלקה הצידה: ימינה = הבא
+      const h0 = await p.locator('.gc-top h1').innerText();
+      const before = await p.locator('.gc').evaluate(() => document.querySelector('.tg-body') ? 1 : 0);
+      const sw = async (dx) => p.locator('.gc-body').evaluate((el, dx) => {
+        const mk = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 });
+        el.dispatchEvent(new TouchEvent('touchstart', { touches: [mk(100)], changedTouches: [mk(100)], bubbles: true }));
+        el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [mk(100 + dx)], bubbles: true }));
+      }, dx);
+      await pick('חודש'); const m0 = await p.locator('.gc-top h1').innerText();
+      await sw(200); await p.waitForTimeout(150); const m1 = await p.locator('.gc-top h1').innerText();
+      await sw(-200); await p.waitForTimeout(150); const m2 = await p.locator('.gc-top h1').innerText();
+      check(m1 !== m0 && m2 === m0 && before === 1 && h0.length > 0, `${tag} החלקה: ${m0} → ${m1} → ${m2}`);
+      // מיני-חודש מתחת לשם החודש
+      await p.locator('.gc-title').click();
+      check(await p.locator('.gc-mini-drop .mm-d.today').count() === 1, `${tag} לחיצה על שם החודש פותחת מיני-חודש`);
+      await p.locator('.gc-title').click();
+    }
     check(errs.length === 0, `${tag} בלי שגיאות JS ${errs.join('|')}`);
     await ctx.close();
   }

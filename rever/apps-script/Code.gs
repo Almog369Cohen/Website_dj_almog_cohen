@@ -86,7 +86,7 @@ function feeItem_(lead, vatRate) {
 var PRIVATE_MEMBER = { pin_hash: 1, failed_attempts: 1, locked_until: 1, last_login: 1, login_seq: 1, pin_ver: 1, tok_ver: 1 };
 
 var DEFAULT_TEMPLATES = [
-  ["t1", "👋 הודעת היכרות", "לליד חדש, בפעם הראשונה", "היי {שם}! 🎉 כאן {בעלים} מ{עסק}. ראינו שהשארתם פרטים ל{אירוע} ב-{תאריך}, מזל טוב! מתי נוח לכם לשיחה קצרה?", 1],
+  ["t1", "👋 הודעת היכרות", "לליד חדש, בפעם הראשונה", "היי {שם}! 🎉 כאן {השם שלי} מ{עסק}. ראינו שהשארתם פרטים ל{אירוע} ב-{תאריך}, מזל טוב! מתי נוח לכם לשיחה קצרה?", 1],
   ["t2", "🔁 פולואפ: לא ענו", "אחרי 2 ימים בלי תשובה", "היי {שם} 😊 רק מוודאת שההודעה הקודמת הגיעה. נשמח לשמוע על ה{אירוע} ולהתאים לכם הצעה. מתאים לכם לדבר מחר בערב?", 2],
   ["t3", "📅 אישור פגישה", "יום לפני הפגישה, עם שעה ומקום", "היי {שם}, רק מזכירה שנפגשים {פגישה}. מחכים לכם! אם משהו משתנה, תכתבו לי כאן 🙏", 3],
   ["t4", "📄 בדיקה אחרי הצעת מחיר", "3 ימים אחרי שליחת ההצעה", "היי {שם}, רציתי לבדוק אם יצא לכם לעבור על הצעת המחיר ששלחנו. יש שאלות? אשמח לעבור עליה יחד בטלפון.", 4],
@@ -192,7 +192,7 @@ function handle_(req) {
   if (a === "recycle_list") return withLock_(function () { return recycleList_(me); });
   if (a === "lead_restore") return withLock_(function () { return leadRestore_(me, String(req.id || "")); });
   if (a === "lead_purge") return withLock_(function () { return leadPurge_(me, String(req.id || "")); });
-  throw err_("פעולה לא מוכרת");
+  throw err_("הפעולה לא מוכרת. רעננו את הדף (אולי יש גרסה חדשה) ונסו שוב");
 }
 
 /* ───────────── כניסה ───────────── */
@@ -208,7 +208,7 @@ function setupFirst_(name, pin, remember) {
 }
 
 function login_(staffId, pin, remember, req) {
-  if (!validPin_(pin)) throw err_("קוד לא תקין");
+  if (!validPin_(pin)) throw err_("הקוד צריך להיות 6-8 ספרות");
   req = req || {};
   return withLock_(function () {
     var m = memberByHandle_(staffId);
@@ -339,7 +339,7 @@ function authAm_(token, am) {
 function adminModeUnlock_(me, pin) {
   if (me.ai || !(can_(me, "admin_mode") || can_(me, "vault"))) throw err_("אין הרשאה למצב מנהל");
   if (validPin_(pin) && !validNewPin_(pin)) throw err_("הקוד שלך קצר מדי. החליפו אותו לקוד של 6-8 ספרות ונסו שוב");
-  if (!validNewPin_(pin)) throw err_("קוד לא תקין");
+  if (!validNewPin_(pin)) throw err_("הקוד צריך להיות 6-8 ספרות");
   return withLock_(function () {
     var m = findRow_("members", me.id);
     pinAttempt_(m, pin, "קוד שגוי"); // קוד שגוי נספר באותה נעילה של הכניסה
@@ -393,7 +393,7 @@ function safeEq_(a, b) {
 }
 function sign_(s) {
   var secret = PropertiesService.getScriptProperties().getProperty("SECRET");
-  if (!secret) throw err_("הגיליון לא הותקן. להריץ את setup");
+  if (!secret) throw err_("המערכת עוד לא הותקנה עד הסוף. פנו למי שהקים אותה");
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, secret));
 }
 /** כניסה בלבד: 4-8 ספרות (קוד ישן בן 4 נכנס, ואז חייבים להחליף: pin_change). כל השאר (קוד חדש, מצב מנהל): 6-8 */
@@ -561,19 +561,19 @@ function merge3_(base, mine, theirs) {
   return { value: mine, clash: true };
 }
 /* ───── יומן Google, קריאה בלבד (gcal_read_only ב-app_config; חייב להתאים ל-readOnly ב-rever-gcal/gcal.ts) ───── */
-var GCAL_LOCKED_MSG = "מגיע מיומן Google – עורכים שם";
+var GCAL_LOCKED_MSG = "מגיע מיומן גוגל: עורכים אותו בגוגל";
 function gcalReadOnly_() { return PropertiesService.getScriptProperties().getProperty("gcal_read_only") !== "0"; }
 /** פריט שהגיע מגוגל (ⓖ) נעול כל עוד הסנכרון בקריאה בלבד: עריכה כאן הייתה נדרסת בסנכרון הבא */
 function gcalLocked_(row) { return !!row && row.source === "google" && gcalReadOnly_(); }
 function changedKeys_(row, base) { return Object.keys(row).filter(function (k) { return k !== "id" && normVal_(row[k]) !== normVal_(base[k]); }); }
 
 function upsert_(me, table, input, base) {
-  if (!TABLES[table] || table === "tombstones") throw err_("טבלה לא קיימת");
-  if (!input || typeof input.id !== "string" || !input.id) throw err_("חסר מזהה");
-  if (FINANCE[table] && !can_(me, "finance")) throw err_("אין הרשאת כספים");
-  if (VAULT[table] && !(can_(me, "vault") && me.am)) throw err_("הכספת: צריך מצב מנהל פתוח");
-  if (table === "templates" && !can_(me, "templates")) throw err_("אין הרשאה לערוך תבניות");
-  if ((table === "settings" || table === "members") && me.role !== "admin") throw err_("רק מנהלים");
+  if (!TABLES[table] || table === "tombstones") throw err_("משהו השתבש בשמירה. רעננו ונסו שוב");
+  if (!input || typeof input.id !== "string" || !input.id) throw err_("משהו השתבש בשמירה. רעננו ונסו שוב");
+  if (FINANCE[table] && !can_(me, "finance")) throw err_("רק מי שיש לו הרשאת כספים יכול לעשות את זה");
+  if (VAULT[table] && !(can_(me, "vault") && me.am)) throw err_("הכספת נעולה: כדי לראות עלויות, הקישו שוב את הקוד האישי (מצב מנהל)");
+  if (table === "templates" && !can_(me, "templates")) throw err_("רק מי שיש לו הרשאה לתבניות יכול לערוך אותן. אפשר לבקש ממנהל");
+  if ((table === "settings" || table === "members") && me.role !== "admin") throw err_("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
   if (table === "activities") return addActivity_(me, input); // היסטוריה: הוספה בלבד
   // ליד בסל המחזור (או משהו ששייך לו): שמירה ישנה מהתור / ממכשיר אחר לא מחזירה אותו
   if (leadGone_(table === "leads" || table === "event_plans" ? input.id : input.lead_id)) throw err_("הליד נמחק (אולי במכשיר אחר). השינוי לא נשמר", "gone");
@@ -690,7 +690,7 @@ function upsert_(me, table, input, base) {
     if (clash.length) throw err_("קוד קישור כפול");
   }
   if (table === "members") {
-    if (row.id === me.id && (row.role !== "admin" || !row.active)) throw err_("אי אפשר להוריד לעצמך הרשאת מאסטר");
+    if (row.id === me.id && (row.role !== "admin" || !row.active)) throw err_("אי אפשר להוריד לעצמך הרשאת מנהל");
     if (row.role !== "admin" && row.role !== "team") row.role = "team";
     ["can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "can_admin_mode", "can_vault", "active"].forEach(function (k) { row[k] = !!row[k]; });
     if (prev) Object.keys(PRIVATE_MEMBER).forEach(function (k) { row[k] = prev[k]; }); // הקוד לא משתנה מכאן
@@ -714,27 +714,27 @@ function myPrefs_(me, req) {
 }
 
 function remove_(me, table, id) {
-  if (!TABLES[table] || table === "tombstones") throw err_("טבלה לא קיימת");
-  if (table === "activities" && me.role !== "admin") throw err_("רק מנהלים מוחקים מההיסטוריה");
+  if (!TABLES[table] || table === "tombstones") throw err_("משהו השתבש בשמירה. רעננו ונסו שוב");
+  if (table === "activities" && me.role !== "admin") throw err_("רק מנהלים מוחקים מההיסטוריה. אפשר לבקש ממנהל");
   if (table === "guests") {
     // מחיקת מוזמן: עם הרשאת מחיקה, או מי שהוסיף אותו (חייב להתאים ל-deleteRow ב-access.ts)
     var g0 = findRow_("guests", id);
-    if (!g0 || !(can_(me, "delete") || g0.added_by === me.name)) throw err_("אין הרשאה למחוק");
+    if (!g0 || !(can_(me, "delete") || g0.added_by === me.name)) throw err_("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
     deleteRow_("guests", id);
     tombstone_("guests", id, me);
     return;
   }
   if (table === "calendar_items" && gcalLocked_(findRow_("calendar_items", id))) throw err_(GCAL_LOCKED_MSG);
-  if (table === "files" && !fileAllowed_(me, (findRow_("files", id) || {}).kind)) throw err_("אין הרשאה למחוק");
+  if (table === "files" && !fileAllowed_(me, (findRow_("files", id) || {}).kind)) throw err_("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
   if (table === "files" && !can_(me, "delete")) {
     var f0 = findRow_("files", id);
-    if (!f0 || f0.uploaded_by !== me.id) throw err_("אין הרשאה למחוק"); // מי שהעלה יכול למחוק
+    if (!f0 || f0.uploaded_by !== me.id) throw err_("אין הרשאה למחוק את זה. אפשר לבקש ממנהל"); // מי שהעלה יכול למחוק
     deleteRow_("files", id);
     return;
   }
   if (table === "tasks" && !can_(me, "delete")) {
     var t0 = findRow_("tasks", id);
-    if (!t0 || t0.created_by !== me.id) throw err_("אין הרשאה למחוק"); // מי שיצר משימה יכול למחוק אותה
+    if (!t0 || t0.created_by !== me.id) throw err_("אין הרשאה למחוק את זה. אפשר לבקש ממנהל"); // מי שיצר משימה יכול למחוק אותה
     deleteRow_("tasks", id);
     tombstone_("tasks", id, me);
     return;
@@ -747,10 +747,10 @@ function remove_(me, table, id) {
       && (table !== "leads" || !!(findRow_("leads", id) || {}).archived_at) // מחיקה סופית רק מהארכיון
     : FINANCE[table] ? can_(me, "prices") && can_(me, "delete")
     : can_(me, "delete");
-  if (!ok) throw err_("אין הרשאה למחוק");
+  if (!ok) throw err_("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
   if (table === "members") {
     var admins = readTable_("members").filter(function (m) { return m.role === "admin" && m.active; });
-    if (admins.length <= 1 && admins[0] && admins[0].id === id) throw err_("חייב להישאר מנהל אחד");
+    if (admins.length <= 1 && admins[0] && admins[0].id === id) throw err_("חייב להישאר לפחות מנהל אחד. קודם מוסיפים מנהל אחר");
   }
   if (table === "leads") return softDeleteLead_(me, findRow_("leads", id), {}); // לסל המחזור (30 יום), לא מחיקה
   deleteRow_(table, id);
@@ -777,7 +777,7 @@ function addActivity_(me, input) {
   if (prev) {
     // אותה שורה שוב (שליחה חוזרת מהתור): בסדר, בלי שינוי. שינוי אמיתי: רק מנהל
     if (prev.lead_id === lead && prev.kind === kind && String(prev.text) === text) return {};
-    if (me.role !== "admin") throw err_("רק מנהלים עורכים את ההיסטוריה");
+    if (me.role !== "admin") throw err_("רק מנהלים עורכים את ההיסטוריה. אפשר להוסיף הערה חדשה");
     writeRow_("activities", { id: prev.id, lead_id: prev.lead_id, kind: kind, text: text, at: prev.at, by: prev.by });
     return {};
   }
@@ -800,7 +800,7 @@ function softDeleteLead_(me, lead, extra) {
   writeRow_("leads", u);
 }
 function recycleList_(me) {
-  if (me.role !== "admin" || me.ai) throw err_("רק מנהלים");
+  if (me.role !== "admin" || me.ai) throw err_("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
   var now = Date.now(), out = [];
   readTable_("leads").forEach(function (l) {
     if (!l.deleted_at) return;
@@ -811,9 +811,9 @@ function recycleList_(me) {
   return { items: out, days: RECYCLE_DAYS };
 }
 function leadRestore_(me, id) {
-  if (me.role !== "admin" || me.ai) throw err_("רק מנהלים");
+  if (me.role !== "admin" || me.ai) throw err_("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
   var l = findRow_("leads", id);
-  if (!l || !l.deleted_at) throw err_("הליד לא בסל המחזור");
+  if (!l || !l.deleted_at) throw err_("הליד כבר לא ב\"נמחקו לאחרונה\". רעננו את הדף");
   // אוחד: מה שעבר ממנו חוזר אליו (רק מה שעדיין אצל הליד שנשאר)
   if (l.merged_into) {
     var moved = {};
@@ -824,13 +824,13 @@ function leadRestore_(me, id) {
     });
   }
   writeRow_("leads", { id: id, deleted_at: "", deleted_by: "", merged_into: "", merge_moved: "", row_rev: (Number(l.row_rev) || 0) + 1, updated_by: me.name });
-  writeRow_("activities", { id: Utilities.getUuid(), lead_id: id, kind: "note", text: "♻️ שוחזר מסל המחזור", at: new Date().toISOString(), by: me.id });
+  writeRow_("activities", { id: Utilities.getUuid(), lead_id: id, kind: "note", text: "♻️ שוחזר מ\"נמחקו לאחרונה\"", at: new Date().toISOString(), by: me.id });
   return { ok: true };
 }
 function leadPurge_(me, id) {
-  if (me.role !== "admin" || me.ai) throw err_("רק מנהלים");
+  if (me.role !== "admin" || me.ai) throw err_("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
   var l = findRow_("leads", id);
-  if (!l || !l.deleted_at) throw err_("מוחקים לצמיתות רק מסל המחזור");
+  if (!l || !l.deleted_at) throw err_("מוחקים לצמיתות רק מ\"נמחקו לאחרונה\"");
   purgeLead_(id);
   return { ok: true };
 }
@@ -961,7 +961,7 @@ function leadsBulk_(me, items, note) {
 }
 /** מחיקת קטגוריה ביומן: כל הפריטים שלה עוברים לקטגוריה אחרת (גם פריטים מגוגל: הקטגוריה היא שלנו, לא של גוגל). מנהל בלבד */
 function calRecat_(me, from, to) {
-  if (me.role !== "admin") throw err_("רק מנהלים");
+  if (me.role !== "admin") throw err_("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
   if (!/^[\w-]{1,40}$/.test(from) || !/^[\w-]{1,40}$/.test(to) || from === to) throw err_("קטגוריה לא תקינה");
   var moved = 0;
   readTable_("calendar_items").forEach(function (r) {
@@ -1111,7 +1111,7 @@ function supplierUnmerge_(me, otherId) {
 function logoutAll_(me, staffId) {
   if (me.ai) throw err_("לא זמין בחיבור ה-AI");
   var id = staffId ? String(staffId) : me.id;
-  if (id !== me.id && me.role !== "admin") throw err_("רק מנהלים");
+  if (id !== me.id && me.role !== "admin") throw err_("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
   var m = findRow_("members", id);
   if (!m) throw err_("העובד לא נמצא");
   writeRow_("members", { id: m.id, tok_ver: (Number(m.tok_ver) || 0) + 1 });
@@ -1138,7 +1138,7 @@ function logout_(token) {
 
 function setPin_(me, staffId, pin, oldPin, remember) {
   if (!validNewPin_(pin)) throw err_("קוד חדש: 6-8 ספרות");
-  if (me.role !== "admin" && staffId !== me.id) throw err_("רק מנהלים");
+  if (me.role !== "admin" && staffId !== me.id) throw err_("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
   var m = findRow_("members", staffId);
   if (!m) throw err_("העובד לא נמצא");
   var self = staffId === me.id;
@@ -1413,7 +1413,7 @@ function staffGuestsSave_(me, req) {
     if (!lead || lead.deleted_at) throw err_("האירוע לא נמצא");
     if (!can_(me, "delete") && Array.isArray(req.deletes) && req.deletes.length) {
       var mine = {}; readTable_("guests").forEach(function (g) { if (g.added_by === me.name) mine[g.id] = 1; });
-      if (req.deletes.some(function (id) { return !mine[String(id)]; })) throw err_("אין הרשאה למחוק");
+      if (req.deletes.some(function (id) { return !mine[String(id)]; })) throw err_("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
     }
     return saveGuestBatch_(lead.id, req, me.name);
   });
@@ -1809,7 +1809,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
 
 function sheet_(t) {
   var sh = SpreadsheetApp.getActive().getSheetByName(TABLES[t][0]);
-  if (!sh) throw err_("חסרה הלשונית \"" + TABLES[t][0] + "\". להריץ את setup");
+  if (!sh) throw err_("חסרה הלשונית \"" + TABLES[t][0] + "\" בגיליון. פנו למי שהקים את המערכת");
   return sh;
 }
 /** מספר העמודה (0..) לכל מפתח, לפי שורת הכותרות */

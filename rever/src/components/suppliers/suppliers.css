@@ -128,15 +128,21 @@
 .efs-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(140px,200px) auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line2)}
 .efs-nm{display:flex;flex-direction:column;min-width:0}
 .efs-nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.efs-row select{border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;padding:0 8px;min-width:0}
+/* הבחירה והכפתור באותו גובה (מהטוקנים של מערכת הגדלים) */
+.efs-row select,.efs-row>.btn{height:var(--ctl-h-sm);min-height:var(--ctl-h-sm)}
+.efs-row select{border:1px solid var(--line);border-radius:var(--ctl-r-sm,10px);background:#fff;font:inherit;padding:0 8px;min-width:0;max-width:100%}
+.efs-row>.btn{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .efs-match{white-space:nowrap}
 .efs-foot{gap:10px;flex-wrap:wrap;margin-top:10px}
 .imp-paste{margin-top:14px}
 .imp-paste textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;margin-top:6px}
 @media (max-width:900px){
   .efs-row{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"c n" ". s" ". b"}
-  .efs-row>input{grid-area:c}
+  .efs-row>.efs-chk{grid-area:c}
   .efs-row>.efs-nm{grid-area:n}
   .efs-row>select,.efs-row>.efs-match{grid-area:s;width:100%}
   .efs-row>.btn{grid-area:b;justify-self:start}
 }
+/* כותרת אקורדיון ארוכה ("N ספקים מתיקי האירוע…") במסך צר: נשברת בתוך הכותרת, לא גוללת את הדף */
+.sp-page .fold-h{min-width:0}
+.sp-page .fold-t{min-width:0;white-space:normal;overflow-wrap:anywhere}

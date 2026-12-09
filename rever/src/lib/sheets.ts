@@ -139,10 +139,10 @@ export function buildLeads(rows: string[][], map: Mapping, existing: Lead[], sou
   return { fresh, duplicates, invalid };
 }
 
-/** מושך CSV מגוגל שיטס. הגיליון צריך להיות משותף ל"כל מי שיש לו את הקישור". */
+/** מושך CSV מגיליון גוגל. הגיליון צריך להיות משותף ל"כל מי שיש לו את הקישור". */
 export async function fetchSheet(url: string): Promise<string[][]> {
   const csv = toCsvUrl(url);
-  if (!csv) throw new Error("זה לא נראה כמו קישור לגוגל שיטס");
+  if (!csv) throw new Error("זה לא נראה כמו קישור לגיליון גוגל");
   let text: string | null = null;
   try {
     const r = await fetch(csv);
@@ -151,9 +151,9 @@ export async function fetchSheet(url: string): Promise<string[][]> {
   if (text === null || /^\s*<!DOCTYPE html/i.test(text)) {
     // גיבוי: דרך השרת של המערכת (אם הדפדפן חוסם)
     const r = await fetch(`/api/sheet?url=${encodeURIComponent(csv)}`);
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "לא הצלחתי לקרוא את הגיליון");
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "לא הצלחנו לקרוא את הגיליון");
     text = await r.text();
   }
-  if (/^\s*<!DOCTYPE html/i.test(text)) throw new Error('הגיליון לא משותף. בגוגל שיטס: שיתוף ← "כל מי שיש לו את הקישור" ← צפייה');
+  if (/^\s*<!DOCTYPE html/i.test(text)) throw new Error('הגיליון לא משותף. בגיליון גוגל: שיתוף ← "כל מי שיש לו את הקישור" ← צפייה');
   return parseCsv(text);
 }

@@ -1,4 +1,5 @@
 "use client";
+import { MoreActions } from "@/components/MoreActions";
 import { RecycleBin, useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -20,7 +21,6 @@ import { LeadModal, LostModal, WonModal } from "@/components/forms";
 import ImportSheet, { usePullSheet } from "@/components/ImportSheet";
 import { FollowPlanner, UndoBar, type UndoState } from "@/components/FollowPlanner";
 import { LeadBulkBar } from "@/components/LeadBulkBar";
-import { MoreActions } from "@/components/MoreActions";
 import { SourceStats } from "@/components/SourceStats";
 import { dupList } from "@/lib/dupes";
 
@@ -73,7 +73,7 @@ function Leads() {
   const fkey = `rever-lead-filters:${me?.id ?? "anon"}`;
   const [filters, setFiltersState] = useState<FilterState>(() => {
     // קישור עם ?status / ?owner (מסך הבית, גרסאות קודמות) גובר על מה שנשמר
-    // ?pipe = שלב בצנרת (כרטיסי מסך הבית), ?status = סטאטוס טיפול, ?owner = מטפל. אפשר לשתף את הכתובת
+    // ?pipe = שלב בצנרת (כרטיסי מסך הבית), ?status = מצב טיפול, ?owner = מטפל. אפשר לשתף את הכתובת
     const st = params.get("status"), ow = params.get("owner"), pp = params.get("pipe");
     if (st || ow || pp)
       return sanitizeLeadFilters(st === "dup" ? { dup: true } : { ...(pp ? { pipe: pp.split(",") } : {}), ...(st && st !== "all" ? { status: st.split(",") } : {}), ...(ow ? { owner: ow.split(",") } : {}) });
@@ -181,17 +181,17 @@ function Leads() {
         <MoreActions label="עוד פעולות ללידים">
           {db.settings[0]?.sheet_url && !onServer() ? (
             <button className="btn" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
-              {pulling ? "מושך…" : "🔄 משוך מהגיליון"}
+              {pulling ? "מושך…" : "🔄 משיכה מהגיליון"}
             </button>
           ) : null}
           {!onServer() && (
             <button className="btn" onClick={() => setImporting(true)}>
-              ⬇ ייבוא מגוגל שיטס
+              ⬇ ייבוא מגיליון גוגל
             </button>
           )}
           {me?.role === "admin" && leadsBulk && (
             <button className="btn" onClick={() => setPlanning(true)}>
-              🗓 לתכנן פולואפים
+              🗓 תכנון פולואפ
             </button>
           )}
           {/* בטלפון: מיון, מקורות וארכיון כאן (בדסקטופ: כותרות העמודות, וליד החיפוש) */}

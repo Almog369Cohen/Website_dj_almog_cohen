@@ -68,7 +68,7 @@ export function TaskBoard() {
     <div className="tb">
       <div className="top">
         <div>
-          <h1>✅ משימות שוטפות</h1>
+          <h1>✅ משימות</h1>
           <div className="sub">כל המשימות של הצוות: לאירועים ומשימות כלליות</div>
         </div>
       </div>
@@ -297,7 +297,7 @@ function QuickAdd({ view }: { view: TaskView }) {
       }}
     >
       <div className="tb-add-line">
-        <input className="search tb-add-title" placeholder="+ משימה חדשה… (Enter להוספה)" aria-label="משימה חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+        <input className="search tb-add-title" placeholder="+ משימה חדשה…" aria-label="משימה חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
         <button className="btn pri" disabled={!title.trim()}>
           הוספה
         </button>
@@ -696,7 +696,7 @@ export function TaskViewSettings() {
   if (!cur) return null;
   return (
     <div className="card">
-      <h2>✅ משימות שוטפות: תצוגת ברירת מחדל לצוות</h2>
+      <h2>✅ משימות: תצוגת ברירת מחדל לצוות</h2>
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
         <select
           aria-label="תצוגת ברירת מחדל לצוות"

@@ -1,13 +1,17 @@
 "use client";
+import { useWide } from "@/components/LeadsGrid";
 import { onServer } from "@/lib/repo";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { STATUSES } from "@/lib/types";
+import { STATUSES, statusLabel } from "@/lib/types";
 import type { Lead } from "@/lib/types";
 import { DAYS, MONTHS, endOfDay, initials, isDueToday, isOverdue, relDay, shortDate, startOfDay, time, todayYmd } from "@/lib/format";
-import { Avatar, Owner, StatusTag } from "@/components/ui";
+import { Avatar, Button, Owner, Seg, StatusTag } from "@/components/ui";
+import { Fold, useFolds } from "@/components/Fold";
+import { MoreActions } from "@/components/MoreActions";
+import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { FollowupModal, LeadModal } from "@/components/forms";
 import { stuckLeads } from "@/lib/leads";
 import { usePullSheet } from "@/components/ImportSheet";
@@ -15,7 +19,7 @@ import { agendaItems } from "@/lib/agenda";
 import { daysUntil, eventTodos } from "@/lib/events";
 import { DemoGuide } from "@/components/DemoGuide";
 import { TeamTasks } from "@/components/TeamTasks";
-import { INTAKE_BY } from "@/lib/leadSheet";
+import { H_LOST, INTAKE_BY, handlingOf, stageOf } from "@/lib/leadSheet";
 
 export default function TodayPage() {
   const { db, settings, me, can } = useStore();
@@ -48,7 +52,10 @@ export default function TodayPage() {
     const c: Record<string, number> = {};
     for (const s of STATUSES) c[s.id] = 0;
     // אותו מספר כמו ברשימה שנפתחת בלחיצה (/leads?pipe=…): כל הלידים בשלב, לפי הסטאטוס הפנימי
-    for (const l of db.leads) if (l.status in c) c[l.status]++;
+    for (const l of db.leads) {
+      const st = stageOf(l);
+      if (st in c) c[st]++;
+    }
     return c;
   }, [db.leads, monthStart]);
 
@@ -56,10 +63,6 @@ export default function TodayPage() {
   // משימות הצוות מופיעות למטה ברשימה משלהן: לא פעמיים
   const agenda = agendaItems(db).filter((a) => !a.task_id && new Date(a.start) >= startOfDay() && new Date(a.start) <= tomorrowEnd);
   const meetingsToday = agenda.filter((a) => a.kind === "meeting" && new Date(a.start) <= endOfDay()).length;
-  const upcoming = db.leads.filter((l) => {
-    const d = l.status === "won" ? daysUntil(l.event_date) : null;
-    return d !== null && d >= 0 && d <= 30;
-  }).length;
   const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date).length;
   const myOpen = myOpenTasks;
   const weekAgo = now.getTime() - 7 * 86400000;
@@ -70,12 +73,185 @@ export default function TodayPage() {
   const myTasksDue = db.tasks.filter((t) => t.status !== "done" && t.who !== "couple" && t.due && t.due <= todayIso && (scope === "all" || t.assignee === me?.id));
   // "הבא בתור" (טלפון): פגישות, משימות ופולואפים של היום ברשימה אחת לפי שעה. באיחור קודם; בלי שעה בסוף
   const nextUp = [
-    ...due.map((l) => ({ key: "f" + l.id, at: isOverdue(l.next_followup) ? -1 : +new Date(l.next_followup!), icon: "📞", title: l.name, sub: (isOverdue(l.next_followup) ? "באיחור · " : "לחזור · ") + (l.followup_note || "לחזור ללקוח"), late: isOverdue(l.next_followup), href: `/leads/view?id=${l.id}`, tel: l.phone })),
+    ...due.map((l) => ({ key: "f" + l.id, at: isOverdue(l.next_followup) ? -1 : +new Date(l.next_followup!), icon: "👤", title: l.name, sub: (isOverdue(l.next_followup) ? "באיחור · " : "לחזור · ") + (l.followup_note || "לחזור ללקוח"), late: isOverdue(l.next_followup), href: `/leads/view?id=${l.id}`, tel: l.phone })),
     ...todayAgenda.filter((a) => !(a.kind === "followup" && a.lead_id && due.some((l) => l.id === a.lead_id))).map((a) => ({ key: "a" + a.key, at: a.allDay ? 0 : +new Date(a.start), icon: a.kind === "event" ? "💍" : a.kind === "meeting" ? "📅" : "⏰", title: a.title, sub: (a.allDay ? "כל היום" : time(a.start)) + (a.sub ? " · " + a.sub : ""), late: false, href: a.lead_id ? (a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`) : "/calendar", tel: undefined as string | undefined })),
     ...myTasksDue.map((t) => ({ key: "t" + t.id, at: t.due! < todayIso ? -1 : Infinity, icon: "✅", title: t.title, sub: (t.due! < todayIso ? "באיחור · " : "היום · ") + (nameOf(t.assignee) ?? "בלי אחראי"), late: t.due! < todayIso, href: "/tasks", tel: undefined })),
   ].sort((a, b) => a.at - b.at);
+  const wide = useWide(); // "הבא בתור" רק בטלפון (במחשב: שתי העמודות)
   const hour = now.getHours();
   const hello = hour < 12 ? "בוקר טוב" : hour < 17 ? "צהריים טובים" : "ערב טוב";
+  // אקורדיון: מצב פתוח / סגור נזכר לכל עובד במכשיר (כמו בכרטיס האירוע)
+  const folds = useFolds({ callbacks: true, stuck: true, todos: true, sheet: true, team: true, agenda: true, "agenda-tomorrow": false });
+  const openCard = (id: string) => {
+    folds.set(id, true);
+    requestAnimationFrame(() => document.getElementById("card-" + id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+  const agendaToday = agenda.filter((a) => new Date(a.start) <= endOfDay());
+  const agendaTomorrow = agenda.filter((a) => new Date(a.start) > endOfDay());
+  const scopeSeg = (
+    <Seg<"mine" | "all">
+      label="של מי"
+      value={scope}
+      onChange={setScope}
+      options={[
+        { id: "mine", label: "שלי" },
+        { id: "all", label: "כולם" },
+      ]}
+    />
+  );
+
+  // הכרטיסים של העמודה הרחבה (פעולות). ריקים יורדים לסוף, בשורה אחת
+  const actionCards: { id: string; count: number; node: React.ReactNode }[] = [
+    {
+      id: "callbacks",
+      count: due.length,
+      node: (
+        <TodayCard
+          id="callbacks"
+          folds={folds}
+          icon="📞"
+          title="לחזור היום"
+          count={due.length}
+          tone={lateCount ? "late" : undefined}
+          summary={lateCount ? `${lateCount} באיחור` : undefined}
+          empty={
+            <>
+              אין היום 🎉 · <Link className="link" href="/leads">ללידים ←</Link>
+            </>
+          }
+          extra={scopeSeg}
+        >
+          <More items={due} render={(l) => <FollowupRow key={l.id} l={l} owner={nameOf(l.assigned_to)} mine={l.assigned_to === me?.id} onOpen={() => router.push(`/leads/view?id=${l.id}`)} onDate={() => setScheduling(l)} />} />
+        </TodayCard>
+      ),
+    },
+    {
+      id: "stuck",
+      count: stuck.length,
+      node: (
+        <TodayCard
+          id="stuck"
+          folds={folds}
+          icon="⚠"
+          title="נופלים בין הכיסאות"
+          count={stuck.length}
+          tone="late"
+          summary="לידים פתוחים בלי פולואפ"
+          empty="כל הלידים הפתוחים עם פולואפ 🎉"
+        >
+          <More
+            items={stuck}
+            render={({ lead: l, reason, text }) => (
+              <div key={l.id} className="ag stuck">
+                <div className="tm" aria-hidden="true">{reason === "new_untouched" ? "🆕" : reason === "quote_silent" ? "📄" : "⏸"}</div>
+                <div className="bar" style={{ background: reason === "no_followup" ? "var(--orange)" : "var(--red)" }} />
+                <button className="stuck-body" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+                  <b>{l.name}</b>
+                  <span>
+                    {text}
+                    {nameOf(l.assigned_to) ? ` · ${nameOf(l.assigned_to)}` : " · לא משויך"}
+                  </span>
+                  <LeadInfo l={l} />
+                </button>
+                <LeadActions l={l} onDate={() => setScheduling(l)} />
+              </div>
+            )}
+          />
+        </TodayCard>
+      ),
+    },
+    {
+      id: "todos",
+      count: todos.length,
+      node: (
+        <TodayCard
+          id="todos"
+          folds={folds}
+          icon="⚠"
+          title="אירועים שצריכים טיפול"
+          count={todos.length}
+          empty={
+            <>
+              אין כרגע · <Link className="link" href="/events">לאירועים ←</Link>
+            </>
+          }
+          extra={
+            <Link href="/events" className="r link">
+              לכל האירועים ←
+            </Link>
+          }
+        >
+          <More
+            items={todos}
+            render={(t, i) => (
+              <button key={t.kind + t.lead.id + i} className="ag" style={{ width: "100%", textAlign: "right" }} onClick={() => router.push(`/events/view?id=${t.lead.id}${t.kind === "couple_task" ? "#tasks" : t.kind === "check_late" ? "#prep" : ""}`)}>
+                <div className="tm" aria-hidden="true">{t.kind === "review" ? "⭐" : t.kind === "payment" ? "💳" : t.kind === "couple_task" ? "📝" : t.kind === "check_late" ? "⏰" : "🗓️"}</div>
+                <div className="bar" style={{ background: t.kind === "review" ? "var(--gold)" : t.kind === "payment" ? "var(--red)" : "var(--orange)" }} />
+                <div>
+                  <b>{t.text}</b>
+                  <span>{t.sub}</span>
+                </div>
+              </button>
+            )}
+          />
+        </TodayCard>
+      ),
+    },
+    {
+      id: "sheet",
+      count: fromSheet.length,
+      node: (
+        <TodayCard id="sheet" folds={folds} icon="📥" title="חדשים מהגיליון" count={fromSheet.length} empty="אין לידים חדשים שלא טופלו">
+          <More
+            items={fromSheet}
+            render={(l) => (
+              <div key={l.id} className="row click today-row" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+                <span>
+                  <span className="tag s-new" style={{ marginInlineEnd: 6 }}>חדש</span>
+                  <b>{l.name}</b> <small className="muted">· {l.source} · {relDay(l.created_at)}</small>
+                </span>
+              </div>
+            )}
+          />
+        </TodayCard>
+      ),
+    },
+    {
+      id: "team",
+      count: 1, // תמיד עם תוכן (הוספת משימה)
+      node: (
+        <div id="card-team" key="team">
+          <Fold id="team" title={<>✅ משימות צוות <span className="tag t-gray">{myOpen}</span></>} summary="שלי פתוחות" open={folds.isOpen("team")} onToggle={(o) => folds.set("team", o)}>
+            <TeamTasks home />
+          </Fold>
+        </div>
+      ),
+    },
+  ];
+  // בטלפון "לחזור היום" כבר ב"הבא בתור"
+  const cards = (wide ? actionCards : actionCards.filter((c) => c.id !== "callbacks")).sort((a, b) => Number(a.count === 0) - Number(b.count === 0));
+
+  const agendaRow = (a: (typeof agenda)[number]) => (
+    <div
+      className="ag"
+      key={a.key}
+      style={{ cursor: a.lead_id ? "pointer" : undefined }}
+      onClick={() => a.lead_id && router.push(a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`)}
+    >
+      <div className="tm">{a.allDay ? "—" : <bdi dir="ltr">{time(a.start)}</bdi>}</div>
+      <div className="bar" style={{ background: a.kind === "event" ? "var(--green)" : a.kind === "meeting" ? "var(--violet)" : "var(--orange)" }} />
+      <div>
+        <b style={a.status === "cancelled" ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+          {a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : ""}
+          {a.title}
+        </b>
+        <span>
+          {a.status ? (a.status === "done" ? "בוצע · " : "בוטל · ") : ""}
+          {a.sub}
+        </span>
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -86,12 +262,12 @@ export default function TodayPage() {
             {settings.owner_name ? `, ${settings.owner_name}` : ""}
           </h1>
           <div className="sub">
-            יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} · {due.length} פולואפים להיום · {meetingsToday} פגישות
+            יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} · <span className="tnum">{meetingsToday}</span> פגישות
           </div>
         </div>
         {db.settings[0]?.sheet_url && !onServer() && (
           <button className="btn ml" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
-            {pulling ? "מושך…" : "🔄 משוך לידים מהגיליון"}
+            {pulling ? "מושך…" : "🔄 משיכת לידים מהגיליון"}
           </button>
         )}
         <button className={"btn pri dup-fab" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setAdding(true)}>
@@ -99,159 +275,100 @@ export default function TodayPage() {
         </button>
       </div>
 
+      <div id="callbacks" />
+      {/* טלפון: הכל ברשימה אחת לפי שעה */}
+      {!wide && (
+        <div className="card next-up">
+          <h2>
+            ⏭️ הבא בתור <span className="tag s-new">{nextUp.length}</span>
+            {scopeSeg}
+          </h2>
+          {nextUp.length === 0 && (
+            <div className="empty">
+              היום פנוי 🎉 <Link className="link" href="/leads">לעבור על הלידים ←</Link>
+            </div>
+          )}
+          <More
+            items={nextUp}
+            render={(x) => (
+              <div key={x.key} className={"nu" + (x.late ? " late" : "")}>
+                <button className="nu-b" onClick={() => router.push(x.href)}>
+                  <span className="e" aria-hidden="true">{x.icon}</span>
+                  <span className="nu-t">
+                    <b>{x.title}</b>
+                    <small>{x.sub}</small>
+                  </span>
+                </button>
+                {x.tel && (
+                  <a className="ib" href={`tel:${x.tel}`} aria-label={`שיחה: ${x.title}`}>
+                    📞
+                  </a>
+                )}
+              </div>
+            )}
+          />
+        </div>
+      )}
+      {/* כל מדד פותח את הכרטיס שלו (ובטלפון גולל אליו) */}
       <div className="today-kpis" role="list">
-        <a href="#callbacks" role="listitem" className={"tk" + (lateCount ? " late" : "")}>
+        <button type="button" role="listitem" className={"tk" + (lateCount ? " late" : "")} onClick={() => (wide ? openCard("callbacks") : document.querySelector(".next-up")?.scrollIntoView({ behavior: "smooth" }))}>
           <b>{due.length}</b>
           <span>לחזור היום{lateCount ? ` · ${lateCount} באיחור` : ""}</span>
-        </a>
-        <Link href="/calendar" role="listitem" className="tk">
+        </button>
+        <button type="button" role="listitem" className="tk" onClick={() => (wide ? openCard("agenda") : router.push("/calendar"))}>
           <b>{meetingsToday}</b>
           <span>פגישות היום</span>
-        </Link>
-        <Link href="/tasks" role="listitem" className="tk">
+        </button>
+        <button type="button" role="listitem" className="tk" onClick={() => openCard("team")}>
           <b>{myOpen}</b>
           <span>משימות פתוחות שלי</span>
-        </Link>
+        </button>
         <Link href="/leads" role="listitem" className="tk">
           <b>{newThisWeek}</b>
           <span>לידים חדשים השבוע</span>
         </Link>
-      </div>
-
-      <div id="callbacks" />
-      {/* טלפון: הכל ברשימה אחת לפי שעה */}
-      <div className="card next-up">
-        <h2>
-          ⏭️ הבא בתור <span className="tag s-new">{nextUp.length}</span>
-          <span className="seg">
-            <button className={scope === "mine" ? "on" : ""} onClick={() => setScope("mine")}>
-              שלי
-            </button>
-            <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>
-              כולם
-            </button>
-          </span>
-        </h2>
-        {nextUp.length === 0 && (
-          <div className="empty">
-            היום פנוי 🎉 <Link className="link" href="/leads">לעבור על הלידים ←</Link>
-          </div>
-        )}
-        {nextUp.map((x) => (
-          <div key={x.key} className={"nu" + (x.late ? " late" : "")}>
-            <button className="nu-b" onClick={() => router.push(x.href)}>
-              <span className="e" aria-hidden="true">{x.icon}</span>
-              <span className="nu-t">
-                <b>{x.title}</b>
-                <small>{x.sub}</small>
-              </span>
-            </button>
-            {x.tel && (
-              <a className="ib" href={`tel:${x.tel}`} aria-label={`שיחה: ${x.title}`}>
-                📞
-              </a>
-            )}
-          </div>
-        ))}
-      </div>
-      <div className="grid2 today-cols">
-        <div className="card">
-          <h2>
-            📞 לחזור היום <span className="tag s-lost">{due.length}</span>
-            <span className="seg">
-              <button className={scope === "mine" ? "on" : ""} onClick={() => setScope("mine")}>
-                שלי
-              </button>
-              <button className={scope === "all" ? "on" : ""} onClick={() => setScope("all")}>
-                כולם
-              </button>
-            </span>
-            <Link href="/leads" className="r link">
-              לכל הלידים ←
-            </Link>
-          </h2>
-          {due.length === 0 && (
-            <div className="empty">
-              אין למי לחזור היום 🎉 <Link className="link" href="/leads">ללידים ←</Link>
-            </div>
-          )}
-          {due.map((l) => (
-            <FollowupRow key={l.id} l={l} owner={nameOf(l.assigned_to)} mine={l.assigned_to === me?.id} onOpen={() => router.push(`/leads/view?id=${l.id}`)} />
-          ))}
-        </div>
-        <div className="card">
-          <h2>
-            📅 היום ביומן
-            <Link href="/calendar" className="r link">
-              ליומן ←
-            </Link>
-          </h2>
-          {agenda.length === 0 && (
-            <div className="empty">
-              אין כלום ביומן להיום ומחר · <Link className="link" href="/calendar">לקבוע פגישה ←</Link>
-            </div>
-          )}
-          {agenda.map((a) => (
-            <div
-              className="ag"
-              key={a.key}
-              style={{ cursor: a.lead_id ? "pointer" : undefined }}
-              onClick={() => a.lead_id && router.push(a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`)}
-            >
-              <div className="tm">
-                {a.allDay ? "—" : time(a.start)}
-                <small>{new Date(a.start) <= endOfDay() ? "היום" : "מחר"}</small>
-              </div>
-              <div className="bar" style={{ background: a.kind === "event" ? "var(--green)" : a.kind === "meeting" ? "var(--violet)" : "var(--orange)" }} />
-              <div>
-                <b style={a.status === "cancelled" ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
-                  {a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : ""}
-                  {a.title}
-                </b>
-                <span>
-                  {a.status ? (a.status === "done" ? "בוצע · " : "בוטל · ") : ""}
-                  {a.sub}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
       </div>
       {noDate > 0 && (
         <Link href="/events" className="banner nodate-alert" role="status">
           ⏳ <b>{noDate === 1 ? "אירוע אחד בלי תאריך" : `${noDate} אירועים בלי תאריך`}</b> · לקביעת תאריך ←
         </Link>
       )}
-      <nav className="hub" aria-label="קיצורים">
-        <Link href="/leads">
-          <span className="e">👥</span>
-          <b>{open.length}</b>
-          <small>לידים פתוחים · {due.length} לטפל היום</small>
-        </Link>
-        <Link href="/calendar">
-          <span className="e">📅</span>
-          <b>{agenda.filter((a) => new Date(a.start) <= endOfDay()).length}</b>
-          <small>ביומן היום</small>
-        </Link>
-        <Link href="/events">
-          <span className="e">📋</span>
-          <b>{upcoming}</b>
-          <small>אירועים ב-30 הימים הקרובים</small>
-        </Link>
-        <a href="#team-tasks">
-          <span className="e">✅</span>
-          <b>{myOpen}</b>
-          <small>משימות פתוחות שלי</small>
-        </a>
-        <Link href="/suppliers">
-          <span className="e">🤝</span>
-          <b>{db.suppliers.filter((x) => x.active).length}</b>
-          <small>ספקים בקטלוג</small>
-        </Link>
-      </nav>
-      <div id="team-tasks">
-        <TeamTasks home />
-      </div>
+
+      {folds.ready && (
+        <div className={wide ? "today-grid" : "today-stack"}>
+          <div className="today-main">{cards.map((c) => <Fragment key={c.id}>{c.node}</Fragment>)}</div>
+          {wide && (
+            <div className="today-side">
+              {agenda.length === 0 ? (
+                <div className="card today-empty" id="card-agenda">
+                  📅 ביומן · ריק היום ומחר · <Link className="link" href="/calendar">לקבוע פגישה ←</Link>
+                </div>
+              ) : (
+                <div id="card-agenda">
+                  <Fold
+                    id="agenda"
+                    title={<>📅 ביומן <span className="tag t-gray">{agendaToday.length}</span></>}
+                    summary={`היום ${agendaToday.length} · מחר ${agendaTomorrow.length}`}
+                    open={folds.isOpen("agenda")}
+                    onToggle={(o) => folds.set("agenda", o)}
+                  >
+                    <div className="today-group-h">
+                      היום <Link href="/calendar" className="link r">ליומן ←</Link>
+                    </div>
+                    {agendaToday.length ? <More items={agendaToday} render={agendaRow} /> : <div className="muted">אין כלום היום</div>}
+                    {agendaTomorrow.length > 0 && (
+                      <Fold sub id="agenda-tomorrow" title={<>מחר <span className="tag t-gray">{agendaTomorrow.length}</span></>} open={folds.isOpen("agenda-tomorrow")} onToggle={(o) => folds.set("agenda-tomorrow", o)}>
+                        <More items={agendaTomorrow} render={agendaRow} />
+                      </Fold>
+                    )}
+                  </Fold>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {scheduling && <FollowupModal lead={scheduling} onClose={() => setScheduling(null)} />}
       <DemoGuide />
 
       <div className="statuses">
@@ -263,83 +380,155 @@ export default function TodayPage() {
           </Link>
         ))}
       </div>
-
-      {fromSheet.length > 0 && (
-        <div className="card">
-          <h2>
-            📥 חדשים מהגיליון <span className="tag s-new">{fromSheet.length}</span>
-          </h2>
-          {fromSheet.slice(0, 8).map((l) => (
-            <div key={l.id} className="row click" style={{ justifyContent: "space-between", padding: "6px 0", borderTop: "1px solid var(--line2)", gap: 8 }} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
-              <span>
-                <span className="tag s-new" style={{ marginInlineEnd: 6 }}>חדש</span>
-                <b>{l.name}</b> <small className="muted">· {l.source} · {relDay(l.created_at)}</small>
-              </span>
-            </div>
-          ))}
-          {fromSheet.length > 8 && <small className="muted">ועוד {fromSheet.length - 8} ברשימת הלידים</small>}
-        </div>
-      )}
-      {stuck.length > 0 && (
-        <div className="card">
-          <h2>
-            ⚠ נופלים בין הכיסאות <span className="tag s-lost">{stuck.length}</span>
-            <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
-              לידים פתוחים בלי פולואפ
-            </span>
-          </h2>
-          {stuck.map(({ lead: l, reason, text }) => (
-            <div key={l.id} className="ag stuck">
-              <div className="tm" style={{ fontSize: 20 }}>{reason === "new_untouched" ? "🆕" : reason === "quote_silent" ? "📄" : "⏸"}</div>
-              <div className="bar" style={{ background: reason === "no_followup" ? "var(--orange)" : "var(--red)" }} />
-              <button className="stuck-body" onClick={() => router.push(`/leads/view?id=${l.id}`)}>
-                <b>{l.name}</b>
-                <span>
-                  {text}
-                  {nameOf(l.assigned_to) ? ` · ${nameOf(l.assigned_to)}` : " · לא משויך"}
-                </span>
-              </button>
-              <button className="btn sm ml" onClick={() => setScheduling(l)}>
-                📌 לקבוע פולואפ
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {scheduling && <FollowupModal lead={scheduling} onClose={() => setScheduling(null)} />}
-      {(
-        <div className="card">
-          <h2>
-            <Link href="/tasks" style={{ color: "inherit" }}>
-              ✅ משימות שוטפות
-            </Link>
-            <Link href="/tasks" className="r link">
-              לכל המשימות ←
-            </Link>
-          </h2>
-          {!todos.length && (
-            <Link href="/tasks" className="muted" style={{ fontSize: 14 }}>
-              אין כרגע אירועים שדורשים טיפול · {myOpenTasks} משימות פתוחות שלך
-            </Link>
-          )}
-          {todos.map((t, i) => (
-            <button key={t.kind + t.lead.id + i} className="ag" style={{ width: "100%", textAlign: "right" }} onClick={() => router.push(`/events/view?id=${t.lead.id}${t.kind === "couple_task" ? "#tasks" : t.kind === "check_late" ? "#prep" : ""}`)}>
-              <div className="tm" style={{ fontSize: 20 }}>{t.kind === "review" ? "⭐" : t.kind === "payment" ? "💳" : t.kind === "couple_task" ? "📝" : t.kind === "check_late" ? "⏰" : "🗓️"}</div>
-              <div className="bar" style={{ background: t.kind === "review" ? "var(--gold)" : t.kind === "payment" ? "var(--red)" : "var(--orange)" }} />
-              <div>
-                <b>{t.text}</b>
-                <span>{t.sub}</span>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
       {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
     </>
   );
 }
 
-function FollowupRow({ l, owner, mine, onOpen }: { l: Lead; owner?: string; mine?: boolean; onOpen: () => void }) {
+const LIMIT = 6;
+/** רשימה ארוכה: 6 הראשונים ו"עוד N" */
+function More<T>({ items, render, limit = LIMIT }: { items: T[]; render(x: T, i: number): React.ReactNode; limit?: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, limit);
+  return (
+    <>
+      {shown.map(render)}
+      {items.length > limit && (
+        <button type="button" className="btn ghost sm today-more" onClick={() => setAll(!all)} aria-expanded={all}>
+          {all ? "פחות" : `עוד ${items.length - limit}`}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** כרטיס במסך הבית: אקורדיון עם מספר בכותרת. ריק = שורה אחת (לא קופסה גדולה וריקה) */
+function TodayCard(p: {
+  id: string;
+  folds: ReturnType<typeof useFolds>;
+  icon: string;
+  title: string;
+  count: number;
+  tone?: "late";
+  summary?: string;
+  empty: React.ReactNode;
+  extra?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  if (!p.count)
+    return (
+      <div className="card today-empty" id={"card-" + p.id} data-card={p.id}>
+        <span aria-hidden="true">{p.icon}</span> <b>{p.title}</b> · {p.empty}
+      </div>
+    );
+  return (
+    <div id={"card-" + p.id} data-card={p.id}>
+      <Fold
+        id={p.id}
+        title={
+          <>
+            <span aria-hidden="true">{p.icon}</span> {p.title} <span className={"tag " + (p.tone === "late" ? "s-lost" : "t-gray")}>{p.count}</span>
+          </>
+        }
+        summary={p.summary}
+        open={p.folds.isOpen(p.id)}
+        onToggle={(o) => p.folds.set(p.id, o)}
+      >
+        {p.extra && <div className="today-extra">{p.extra}</div>}
+        {p.children}
+      </Fold>
+    </div>
+  );
+}
+
+const DAY_MS = 86400000;
+const daysAgo = (iso?: string) => (iso && !Number.isNaN(+new Date(iso)) ? Math.max(0, Math.floor((Date.now() - +new Date(iso)) / DAY_MS)) : null);
+
+/** פרטים קצרים על הליד, במקום הפנוי בשורה: מצב טיפול, ימים מהפנייה / מהקשר האחרון, תאריך, מוזמנים, מקור */
+function LeadInfo({ l }: { l: Lead }) {
+  const asked = daysAgo(l.created_at);
+  const touched = daysAgo(l.last_contact);
+  const chips = [
+    handlingOf(l) || statusLabel(stageOf(l)),
+    touched !== null ? `קשר אחרון לפני ${touched} ימים` : asked !== null ? `פנו לפני ${asked} ימים` : "",
+    l.preferred_date || (l.event_date ? shortDate(l.event_date) : ""),
+    l.guests_text || (l.guests ? `${l.guests} איש` : ""),
+    l.source || "",
+  ].filter(Boolean);
+  return (
+    <span className="lead-info">
+      {chips.map((c) => (
+        <span key={c} className="tag t-gray">
+          {c}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** פעולות על ליד ישר מהבית: 📞 💬 תמיד; פולואפ בלחיצה (מחר / 3 ימים / שבוע / תאריך), "לא רלוונטי", מטפל. בטלפון השאר מאחורי ⋯. ביטול בהודעה */
+function LeadActions({ l, onDate }: { l: Lead; onDate(): void }) {
+  const { db, settings, me, updateLead, log, toast } = useStore();
+  const tpl = [...db.templates].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))[0];
+  const wa = waLink(l.phone, tpl ? fillTemplate(tpl.body, l, settings) : "");
+  const followIn = async (days: number, label: string) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    d.setHours(10, 0, 0, 0);
+    const prev = { next_followup: l.next_followup, followup_note: l.followup_note };
+    await updateLead(l, { next_followup: d.toISOString() });
+    await log(l.id, "note", `פולואפ נקבע ל${label} (מהבית)`);
+    toast(`פולואפ ל${l.name}: ${label} ✓`, { undo: () => void updateLead({ ...l, next_followup: d.toISOString() }, prev) });
+  };
+  const notRelevant = async () => {
+    const prev = { status: l.status, handling_status: l.handling_status };
+    await updateLead(l, { status: "lost", handling_status: H_LOST });
+    await log(l.id, "status", `שלב שונה ל"${statusLabel("lost")}" (מהבית)`);
+    toast(`${l.name}: לא רלוונטי`, { undo: () => void updateLead({ ...l, status: "lost", handling_status: H_LOST }, prev) });
+  };
+  const canAssign = !l.assigned_to || me?.role === "admin";
+  return (
+    <div className="lead-acts">
+      <a className="ib" href={`tel:${l.phone}`} aria-label={`שיחה: ${l.name}`} title="שיחה">
+        📞
+      </a>
+      <a className="ib wa" href={wa} target="_blank" rel="noreferrer" aria-label={`וואטסאפ: ${l.name}`} title="וואטסאפ עם הודעת פתיחה">
+        💬
+      </a>
+      <MoreActions label={`עוד פעולות: ${l.name}`}>
+        <Button size="sm" onClick={() => followIn(1, "מחר")}>
+          מחר
+        </Button>
+        <Button size="sm" onClick={() => followIn(3, "עוד 3 ימים")}>
+          עוד 3 ימים
+        </Button>
+        <Button size="sm" onClick={() => followIn(7, "עוד שבוע")}>
+          שבוע
+        </Button>
+        <Button size="sm" onClick={onDate}>
+          📅 תאריך…
+        </Button>
+        <Button size="sm" variant="ghost" className="danger-ish" onClick={notRelevant}>
+          לא רלוונטי
+        </Button>
+      </MoreActions>
+      {canAssign && (
+        <select className="sm desk-only" aria-label={`מטפל: ${l.name}`} value={l.assigned_to ?? ""} onChange={(e) => updateLead(l, { assigned_to: e.target.value || undefined })}>
+          <option value="">מטפל…</option>
+          {db.members
+            .filter((m) => m.active)
+            .map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+        </select>
+      )}
+    </div>
+  );
+}
+
+function FollowupRow({ l, owner, mine, onOpen, onDate }: { l: Lead; owner?: string; mine?: boolean; onOpen: () => void; onDate(): void }) {
   const late = isOverdue(l.next_followup);
   return (
     <div className="fu">
@@ -366,14 +555,7 @@ function FollowupRow({ l, owner, mine, onOpen }: { l: Lead; owner?: string; mine
         <StatusTag s={l.status} />
         <Owner name={owner} mine={mine} />
       </div>
-      <div className="acts">
-        <a className="ib" href={`tel:${l.phone}`} title="שיחה">
-          📞
-        </a>
-        <Link className="ib wa" href={`/leads/view?id=${l.id}#wa`} title="וואטסאפ">
-          💬
-        </Link>
-      </div>
+      <LeadActions l={l} onDate={onDate} />
     </div>
   );
 }

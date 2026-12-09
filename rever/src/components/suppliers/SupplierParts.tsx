@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
@@ -276,7 +277,7 @@ export function SupplierDrawer({ id, onClose, onAddToEvent }: { id: string; onCl
         </div>
         <div className="row sd-foot">
           <button className="btn pri" onClick={() => onAddToEvent(s)}>
-            ＋ הוסף לאירוע
+            ＋ הוספה לאירוע
           </button>
           <Link className="btn" href={`/suppliers/view?id=${encodeURIComponent(s.id)}`}>
             כרטיס ספק מלא
@@ -489,7 +490,7 @@ export function MergeSuppliers({ onClose, onMerged }: { onClose(): void; onMerge
       await supplierMerge("merge", { keep: keep.id, other: other.id });
       onMerged(keep, other);
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e));
+      toast(friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -570,7 +571,7 @@ export function MergeSuppliers({ onClose, onMerged }: { onClose(): void; onMerge
                     await supplierMerge("unmerge", { other: s.id });
                     toast(`האיחוד בוטל: ${s.name} חזר לקטלוג`);
                   } catch (e) {
-                    toast(e instanceof Error ? e.message : String(e));
+                    toast(friendlyError(e));
                   } finally {
                     setBusy(false);
                   }

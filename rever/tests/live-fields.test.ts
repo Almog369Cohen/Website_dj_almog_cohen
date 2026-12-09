@@ -88,7 +88,7 @@ const last = ok("כרטיס הליד: 20 העמודות של הגיליון בס
   const { SHEET_FIELDS, FB_FIELDS } = await import("../src/lib/leadSheet");
   const { PATCH_COLS } = await import("../supabase/functions/rever-api/patchOps");
   const SHEET = ["תאריך פניה", "שם הזוג", "סטאטוס טיפול", "בטיפול של", "הערות שיחה", "לינק לתיק אירוע", "טלפון", "מייל", "תאריך מועדף", "כמות מוזמנים", "איזורים מועדפים לאולם", "סוג לוקיישן מועדף", "עשו רשימת מוזמנים?", "לוקיישנים ספציפיים שראיתי ואהבתי", "אטרקציות שאני רוצה", "הערות", "סגרתם אולם", "שם האולם", "תאריך חתונה", "מינימום אולם"];
-  assert.deepEqual(SHEET_FIELDS.map((f) => f.label), SHEET);
+  assert.deepEqual(SHEET_FIELDS.map((f) => f.sheet ?? f.label), SHEET);
   const gs = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8");
   const acc = readFileSync(new URL("../src/lib/server/access.ts", import.meta.url), "utf8");
   for (const f of [...SHEET_FIELDS, ...FB_FIELDS]) {

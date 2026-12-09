@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { LOST_REASONS } from "@/lib/types";
+import { LOST_REASONS, statusLabel } from "@/lib/types";
 import type { ActivityKind, Contact, Lead } from "@/lib/types";
 import { fromLocalInput, isOverdue, nis, relDay, toLocalInput, uid } from "@/lib/format";
 import { fillTemplate, sendWhatsApp, waLink } from "@/lib/whatsapp";
@@ -23,7 +23,7 @@ import { moneyOf } from "@/lib/money";
 import { Fold, useFolds } from "@/components/Fold";
 import { useNarrow } from "@/components/SectionJump";
 import { moneyLine } from "@/lib/cardSummary";
-import { handlingOf } from "@/lib/leadSheet";
+import { handlingOf, stageOf } from "@/lib/leadSheet";
 
 const DOT: Record<ActivityKind, string> = {
   created: "var(--blue)",
@@ -155,7 +155,7 @@ function LeadView({ l }: { l: Lead }) {
         // בלי חיבור API: שומרים את ההודעה ומזכירים לשלוח אותה בזמן שנקבע
         await updateLead(l, { pending_message: text, next_followup: sendAt, followup_note: "לשלוח הודעה מתוזמנת" });
         await log(l.id, "note", `הודעה תוזמנה ל${relDay(sendAt)}`);
-        toast(`ההודעה נשמרה. תופיע בפולואפים של ${relDay(sendAt)} ותישלח בלחיצה אחת`);
+        toast(`ההודעה נשמרה. תופיע ברשימת הפולואפ של ${relDay(sendAt)} ותישלח בלחיצה אחת`);
         return;
       }
       const r = await sendWhatsApp(l, text, settings, sendAt);
@@ -174,11 +174,11 @@ function LeadView({ l }: { l: Lead }) {
         ...(isOpen ? { next_followup: followup.toISOString(), followup_note: "לבדוק אם ענו להודעה" } : { next_followup: undefined, followup_note: undefined }),
       });
       await log(l.id, "message", text);
-      if (l.status === "new") await log(l.id, "status", 'סטטוס שונה ל"בשיחה"');
+      if (l.status === "new") await log(l.id, "status", `שלב שונה ל"${statusLabel("talk")}"`);
       toast(
         r.via === "webhook"
           ? when === "later"
-            ? "ההודעה תוזמנה ונשלחה ל-Make"
+            ? "ההודעה תוזמנה ותישלח אוטומטית"
             : "ההודעה נשלחה ✓"
           : "וואטסאפ נפתח עם ההודעה. לחצו שם על שליחה" + (isOpen ? " · פולואפ נקבע לעוד יומיים" : ""),
       );
@@ -200,7 +200,7 @@ function LeadView({ l }: { l: Lead }) {
       <div className="top">
         <div>
           <div className="crumb">
-            <Link href="/leads">לידים</Link> ‹ כרטיס לקוח
+            <Link href="/leads">לידים</Link> ‹ כרטיס ליד
           </div>
           <LivePeers />
           <h1 className="row" style={{ flexWrap: "wrap" }}>
@@ -208,7 +208,8 @@ function LeadView({ l }: { l: Lead }) {
             <HandlingSelect l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} className={"tag s-" + l.status} style={{ border: "none", fontSize: 15, cursor: "pointer", outline: "none" }} />
           </h1>
         </div>
-        <a className="btn ml" href={`tel:${l.phone}`} onClick={call}>
+        {/* בטלפון: "שיחה" בסרגל התחתון (לא שלוש פעמים באותו מסך) */}
+        <a className="btn ml desk-only" href={`tel:${l.phone}`} onClick={call}>
           📞 להתקשר
         </a>
         {l.status === "won" && (
@@ -235,7 +236,7 @@ function LeadView({ l }: { l: Lead }) {
         <div className="lead-acc">
           {folds.ready && (
           <>
-          <Fold id="details" lazy title="📋 פרטי הליד" summary={[handlingOf(l) || "חדש", l.event_date ? `📅 ${l.event_date.split("-").reverse().join(".")}` : "", l.next_followup ? `פולואפ ${relDay(l.next_followup)}` : "בלי פולואפ"].filter(Boolean).join(" · ")} open={folds.isOpen("details")} onToggle={(o) => folds.set("details", o)}>
+          <Fold id="details" lazy title="📋 פרטי הליד" summary={[handlingOf(l) || statusLabel(stageOf(l)), l.event_date ? `📅 ${l.event_date.split("-").reverse().join(".")}` : "", l.next_followup ? `פולואפ ${relDay(l.next_followup)}` : "בלי פולואפ"].filter(Boolean).join(" · ")} open={folds.isOpen("details")} onToggle={(o) => folds.set("details", o)}>
           <div className="card">
           <LeadSheetFields l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} />
           {l.status === "lost" && (
@@ -323,7 +324,7 @@ function LeadView({ l }: { l: Lead }) {
             }}
           >
             <input className="search" style={{ minWidth: 0, flex: 1 }} enterKeyHint="send" placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn">הוסף</button>
+            <button className="btn">הוספה</button>
           </form>
           {acts.map((a) => (
             <div key={a.id} className="tli">
@@ -355,7 +356,7 @@ function LeadView({ l }: { l: Lead }) {
             )}
             💬 וואטסאפ
             <span className="r muted" style={{ fontSize: 13, fontWeight: 400 }}>
-              {settings.whatsapp_mode === "webhook" && settings.make_webhook_url ? "נשלח דרך Make" : "נפתח בוואטסאפ לשליחה"}
+              {settings.whatsapp_mode === "webhook" && settings.make_webhook_url ? "נשלח אוטומטית" : "נפתח בוואטסאפ לשליחה"}
             </span>
           </h2>
           <div className="chat">
@@ -421,7 +422,7 @@ function LeadView({ l }: { l: Lead }) {
           </button>
           <label>
             <span className="e" aria-hidden>🏷</span>
-            <HandlingSelect l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} />
+            <HandlingSelect l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} emptyLabel="סטטוס" />
           </label>
         </div>
       )}

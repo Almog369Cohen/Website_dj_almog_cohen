@@ -32,10 +32,10 @@ export function SaveStatus() {
           </span>
           <span className="row" style={{ gap: 6 }}>
             <button className="btn sm" onClick={() => retryFailed(f.key)}>
-              נסה שוב
+              ניסיון חוזר
             </button>
             <button className="btn sm" onClick={() => discardFailed(f.key)}>
-              בטל
+              ביטול
             </button>
           </span>
         </div>
@@ -45,7 +45,7 @@ export function SaveStatus() {
           <span>🗑️ מחקת פריט ש{restorable.by ? restorable.by + " " : "מישהו "}ערך הרגע</span>
           <span className="row" style={{ gap: 6 }}>
             <button className="btn sm pri" onClick={restore}>
-              שחזר
+              שחזור
             </button>
             <button className="btn sm" onClick={dismissRestore}>
               סגור

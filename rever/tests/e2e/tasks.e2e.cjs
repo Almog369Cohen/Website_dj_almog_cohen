@@ -87,16 +87,16 @@ async function drag(p, cardSel, colSel, touch) {
     await p.waitForTimeout(700);
     await p.evaluate(seed, { LS, D });
 
-    // ── בית: הכרטיס "משימות שוטפות" מוביל לדף ──
+    // ── בית: הכרטיס מציג אירועים שצריכים טיפול, ולכן נקרא כך ומוביל לאירועים ──
     await p.goto(B + '/today');
-    const homeLink = p.locator('main .card h2 a', { hasText: 'משימות שוטפות' }).first();
-    await homeLink.waitFor(); // מסך הבית החדש: כרטיסים אחרים (מקופלים) לפניו
-    check(await homeLink.count() === 1, `${tag} בית: הכרטיס נקרא "משימות שוטפות"`);
-    check(await p.locator('.card h2', { hasText: 'אירועים שדורשים טיפול' }).count() === 0, `${tag} בית: השם הישן לא בכותרת`);
-    await homeLink.click(); await p.waitForURL(/\/tasks/); await p.waitForSelector('.tb-views');
-    check(/\/tasks/.test(p.url()), `${tag} בית → /tasks`);
+    const homeCard = p.locator('[data-card=todos]');
+    await homeCard.waitFor(); // מסך הבית: כרטיס (אקורדיון) עם קישור לאירועים
+    check((await homeCard.innerText()).includes('אירועים שצריכים טיפול') && await homeCard.locator('a[href*="/events"]').count() > 0, `${tag} בית: "⚠ אירועים שצריכים טיפול" → אירועים`);
+    check(!(await p.locator('main').innerText()).includes('משימות שוטפות'), `${tag} בית: אין כרטיס בשם "משימות שוטפות"`);
+    await p.goto(B + '/tasks'); await p.waitForSelector('.tb-views');
+    check(/משימות/.test(await p.locator('h1').first().innerText()), `${tag} /tasks: הכותרת "משימות" (כמו בתפריט)`);
     // תפריט
-    check(await p.locator('a.nav', { hasText: 'משימות שוטפות' }).count() === 1, `${tag} פריט בתפריט: משימות שוטפות`);
+    check(await p.locator('a.nav', { hasText: /^\s*✅\s*משימות\s*$/ }).count() === 1, `${tag} פריט בתפריט: משימות`);
 
     // ── ברירת מחדל: היום שלי בטלפון, לפי זמן במחשב ──
     const sel = (await p.locator('.tb-views [aria-selected=true]').innerText()).trim();

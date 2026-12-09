@@ -1,0 +1,161 @@
+/* יומן בסגנון Google Calendar */
+.gc{--gblue:#1a73e8;--gline:#dadce0}
+.gc-wide{display:grid;grid-template-columns:248px minmax(0,1fr);gap:20px;align-items:start}
+.gc-main{min-width:0}
+.gc-side{position:sticky;top:12px;display:flex;flex-direction:column;gap:16px}
+.gc-create{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;background:#fff;border:0;border-radius:16px;padding:14px 22px 14px 26px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 1px 3px rgba(60,64,67,.3),0 4px 8px 3px rgba(60,64,67,.15)}
+.gc-create span{font-size:24px;line-height:1;color:var(--gblue)}
+.gc-create:hover{background:#f6fafe}
+.gc-side .cal-legend{flex-direction:column;align-items:stretch;gap:2px;margin:0}
+.gc-side .cal-chip,.gc-sheet .cal-chip{justify-content:flex-start;border-radius:8px;padding:6px 8px}
+.gc-side-h{font-size:14px;font-weight:700;padding:4px 8px}
+.gc-side .cal-done-toggle,.gc-side .link,.gc-side .gc-gnote{padding:6px 8px;font-size:13px}
+/* שורת כותרת: [היום] [‹ ›] כותרת ........ [סנכרון] [תצוגה] */
+.gc-top{display:flex;align-items:center;gap:8px;margin-bottom:12px;min-height:48px}
+.gc-top h1{margin:0;font-size:22px;font-weight:500;white-space:nowrap}
+.gc-sp{flex:1}
+.gc-arrows{display:flex}
+.gc-ic{width:40px;height:40px;border-radius:50%;border:0;background:none;font:inherit;font-size:22px;line-height:1;color:#3c4043;cursor:pointer;display:grid;place-items:center;flex:none}
+.gc-ic:hover{background:#f1f3f4}
+.gc-ic.sm{width:28px;height:28px;font-size:17px}
+.gc-todaybtn{border-radius:999px;padding-inline:18px}
+.gc-title{display:flex;align-items:center;gap:6px;background:none;border:0;font:inherit;cursor:pointer;padding:0 4px;color:inherit;min-width:0}
+button.gc-title h1{overflow:hidden;text-overflow:ellipsis}
+.gc-caret{font-size:14px;color:#5f6368;transition:transform .15s}
+.gc-caret.up{transform:rotate(180deg)}
+.gc-today span{width:24px;height:26px;border:2px solid #5f6368;border-top-width:5px;border-radius:5px;display:grid;place-items:center;font-size:12px;font-weight:700;line-height:1}
+.gc-vic{font-style:normal;display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 3px;border:1.8px solid currentColor;border-top-width:4px;border-radius:4px;font-size:10.5px;font-weight:700;line-height:1;box-sizing:border-box}
+.gc-vic.ls{border:0;font-size:19px;font-weight:400}
+.gc-menu-btn.on{color:var(--gblue)}
+.gc .cal-views{margin-inline-start:0}
+
+/* מיני-חודש */
+.mm{user-select:none}
+.mm-h{display:flex;align-items:center;gap:2px;padding:0 4px 6px}
+.mm-h b{flex:1;font-size:14px;font-weight:600}
+.mm-g{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;row-gap:2px}
+.mm-w{font-size:11px;color:#70757a;font-weight:600;padding:4px 0}
+.mm-d{position:relative;width:30px;height:30px;justify-self:center;border-radius:50%;border:0;background:none;font:inherit;font-size:12px;color:#3c4043;cursor:pointer;padding:0}
+.mm-d:hover{background:#f1f3f4}
+.mm-d.out{color:#5f6368}
+.mm-d.has::after{content:"";position:absolute;bottom:3px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:#9aa0a6}
+.mm-d.sel{background:#d2e3fc;color:#185abc;font-weight:700}
+.mm-d.today{background:var(--gblue);color:#fff;font-weight:700}
+.mm-d.today::after{background:#fff}
+.gc-mini-drop{background:#fff;border-bottom:1px solid var(--gline);margin:-4px -16px 10px;padding:4px 12px 10px;box-shadow:0 2px 4px rgba(60,64,67,.12)}
+.gc-mini-drop .mm-d{width:36px;height:36px;font-size:13px}
+.gc-mini-drop .mm-h{display:none}
+
+/* חודש */
+.gc .cal{border-color:var(--gline);border-radius:12px}
+.gc .cal .h{background:#fff;font-size:11px;font-weight:600;color:#70757a;padding:8px 0 4px;border-bottom:0;text-transform:none}
+.gc-month{grid-auto-rows:minmax(0,1fr)}
+.gc .cal .d{min-height:0;padding:2px 3px 3px;gap:2px;overflow:hidden;border-color:var(--gline);align-items:stretch}
+.gc .cal .d .num{align-self:center;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:500;color:#3c4043;margin-bottom:1px;flex:none}
+.gc .cal .d .num:hover{background:#f1f3f4}
+.gc .cal .d.out .num{color:#6b7280}
+.gc .cal .d.today{background:#fff}
+.gc .cal .d.today .num{background:var(--gblue);color:#fff;width:24px;height:24px}
+.gc .cal .d:hover{background:#fafafa}
+.gc .ev{display:flex;align-items:center;gap:5px;min-width:0;flex:none;border:0;font:inherit;font-size:12px;line-height:24px;padding:0 6px;border-radius:4px;cursor:pointer;text-align:right}
+.gc .ev-t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.gc .ev.solid[class*=" c-"]{background:color-mix(in srgb,var(--c) 72%,#000);color:#fff;font-weight:500}
+.gc .ev.dotted[class*=" c-"]{background:none;color:#3c4043;font-weight:400}
+.gc .ev.dotted:hover{background:#f1f3f4}
+.gc .ev.dotted .ev-dot{width:8px;height:8px;flex:none}
+.gc .ev.dotted .ev-tm{color:#70757a}
+.gc .cal-moreday{font-size:12px;font-weight:500;color:#3c4043;padding:0 6px;text-align:right;flex:none;line-height:24px}
+
+/* שעות (יום / 3 ימים / שבוע) */
+.gc .tg{border-color:var(--gline);border-radius:12px}
+.gc .tg-head{background:#fff;border-color:var(--gline)}
+.gc .tg-day{color:#70757a;font-size:11px;font-weight:600}
+.gc .tg-day b{font-size:22px;font-weight:400;width:40px;height:40px;color:#3c4043}
+.gc .tg-day.today{color:var(--gblue)}
+.gc .tg-day.today b{background:var(--gblue);color:#fff}
+.gc .tg-all{border-color:var(--gline)}
+.gc .tg-body{overscroll-behavior:contain}
+.gc .tg-slot{border-color:var(--gline)}
+.gc .tg-ev[class*=" c-"]{background:color-mix(in srgb,var(--c) 72%,#000);color:#fff;border-inline-start:0;border-radius:5px;box-shadow:0 0 0 1px #fff}
+.gc .tg-ev .tt,.gc .tg-ev .tm,.gc .tg-ev small{color:#fff}
+.gc .tg-ev .tm{font-weight:400;opacity:.92}
+.gc .tg-ev .tt{font-weight:500}
+.gc .tg-allcell{overflow:hidden}
+.gc .tg-all .ev[class*=" c-"]{background:color-mix(in srgb,var(--c) 72%,#000);color:#fff;font-weight:500}
+.gc .tg-now{background:#ea4335}
+.gc .tg-now::before{background:#ea4335;width:12px;height:12px;top:-5px;inset-inline-start:-6px}
+.gc .tg-more{border-color:var(--gline)}
+
+/* לו״ז */
+.sch{padding:4px 12px 10px}
+.sch-month{font-size:17px;font-weight:500;color:#3c4043;padding:18px 6px 6px;position:sticky;top:0;background:#fff;z-index:2}
+.sch-month:first-of-type{padding-top:8px}
+.sch-day{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:start;padding:6px 0;border-bottom:1px solid var(--line2)}
+.sch-day:last-of-type{border-bottom:0}
+.gc .cal-aday.sch-day h3.sch-date{position:sticky;top:44px;margin:0;padding:2px 0;background:none;display:flex;flex-direction:column;align-items:center;gap:0;color:#70757a;font-weight:500;z-index:1}
+.sch-date small{font-size:11px;font-weight:600}
+.sch-date b{font-size:22px;font-weight:400;color:#3c4043;width:40px;height:40px;display:grid;place-items:center;border-radius:50%}
+.sch-day.today .sch-date{color:var(--gblue)}
+.sch-day.today .sch-date b{background:var(--gblue);color:#fff}
+.sch-items{display:flex;flex-direction:column;gap:4px;min-width:0}
+.gc .sch-items .cal-ag{border:0;padding:8px 10px;gap:10px;border-radius:8px}
+.gc .sch-items .cal-ag .bar{width:10px;height:10px;border-radius:50%;align-self:center;background:var(--c)}
+.gc .sch-items .cal-ag .tm{width:auto;min-width:96px;font-weight:400;font-size:14px;text-align:start;color:#3c4043}
+.gc .sch-items .cal-ag .tm small{display:inline;font-size:14px;color:#3c4043;font-weight:400}
+.gc .sch-items .cal-ag b{font-weight:500}
+
+/* טלפון: כמו האפליקציה של Google */
+@media (max-width:720px){
+  .gc-top{gap:2px;margin:-6px -6px 6px;min-height:52px}
+  .gc-top h1{font-size:21px}
+  .gc-arrows .gc-ic{width:36px;height:40px;font-size:20px;color:#5f6368}
+  .gc-arrows{order:3}
+  .gc-title{order:0}
+  .gc-sp{order:1}
+  .gc-today{order:4}
+  .gc-menu-btn{order:5}
+  .gc-body{margin-inline:-12px}
+  .gc .cal,.gc .tg{border-radius:0;border-inline:0}
+  .gc .cal .d{padding:1px 1px 2px;border-left-color:#ececec}
+  .gc .cal .h{font-size:11px;padding:6px 0 2px}
+  .gc .ev{font-size:10.5px;line-height:15px;padding:0 3px;border-radius:3px}
+  .gc .ev.solid[class*=" c-"]{font-weight:500}
+  .gc .cal-moreday{font-size:10.5px;padding:0 3px;min-height:0;min-width:0;line-height:15px}
+  .main .gc .cal .d .num{min-height:0;min-width:0;width:22px;height:22px;font-size:11.5px}
+  .gc .tg-day b{font-size:17px;width:32px;height:32px}
+  .gc .tg-day{padding:4px 0;font-size:10.5px}
+  .gc .tg-hours div{font-size:10px}
+  .gc .tg-fit .tg-ev{font-size:10.5px;padding:2px 3px;line-height:13px}
+  .gc .tg-lbl{font-size:9.5px;padding:4px 1px}
+  .gc .tg-allcell{padding:2px}
+  .gc .tg-all .ev{font-size:10.5px;line-height:15px;padding:0 3px}
+  .main .gc .tg-all .cal-moreday,.main .gc .tg-ev,.main .gc .tg-more{min-height:0;min-width:0}
+  .sch{padding:0 8px 10px;border-radius:0;border-inline:0;box-shadow:none}
+  .sch-day{grid-template-columns:48px minmax(0,1fr);gap:6px;border-bottom:0;padding:4px 0}
+  .gc .cal-aday.sch-day h3.sch-date{top:40px}
+  .sch-date b{font-size:20px;width:36px;height:36px}
+  /* כרטיס צבעוני מלא, כמו בלו״ז של גוגל בטלפון */
+  .gc .sch-items .cal-ag[class*=" c-"]{background:color-mix(in srgb,var(--c) 72%,#000);color:#fff;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"chk txt link" "chk tm link";align-items:center;column-gap:8px;row-gap:0;padding:8px 10px;min-height:48px}
+  .gc .sch-items .cal-ag .bar{display:none}
+  .gc .sch-items .cal-ag > div:not(.tm){grid-area:txt}
+  .gc .sch-items .cal-ag .tm{grid-area:tm;min-width:0;font-size:12.5px;color:#fff}
+  .gc .sch-items .cal-ag .tm small{font-size:12.5px;color:#fff}
+  .gc .sch-items .cal-ag .cal-chk,.gc .sch-items .cal-ag .cal-chk-space{grid-area:chk}
+  .gc .sch-items .cal-ag .cal-chk-space{width:0}
+  .gc .sch-items .cal-ag b{color:#fff;font-size:14.5px}
+  .gc .sch-items .cal-ag > div > span,.gc .sch-items .cal-ag .cal-ag-txt>span{display:none}
+  .gc .sch-items .cal-ag .cal-ag-txt b{color:#fff}
+  .gc .sch-items .cal-ag .cal-aglink{grid-area:link;color:#fff;text-decoration:underline;font-size:12px}
+  .gc .sch-items .cal-ag.st-done{opacity:.55}
+  /* תפריט תצוגה ויומנים (גיליון מלמטה) */
+  .gc-sheet-bg{position:fixed;inset:0;background:rgba(32,33,36,.4);z-index:60;display:flex;align-items:flex-end}
+  .gc-sheet{background:#fff;width:100%;max-height:85dvh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+  .gc-sheet .gc-menu-views{display:flex;flex-direction:column;border:0;box-shadow:none;gap:2px;background:none;order:0;width:auto;overflow:visible;height:auto}
+  .gc-sheet .gc-menu-views button{height:48px}
+  .gc-menu-views button{display:flex;align-items:center;gap:14px;justify-content:flex-start;border-radius:0 24px 24px 0;padding:0 16px;font-size:15px;font-weight:500;color:#3c4043;background:none;text-align:right}
+  .gc-menu-views button .gc-vic{color:#5f6368}
+  .gc-menu-views button.on{background:#e8f0fe;color:#185abc}
+  .gc-menu-views button.on i{color:#185abc}
+  .gc-sheet .cal-legend{flex-direction:column;align-items:stretch;gap:0;margin:0;border-top:1px solid var(--gline);padding-top:8px}
+  .gc-sheet-close{align-self:stretch}
+}

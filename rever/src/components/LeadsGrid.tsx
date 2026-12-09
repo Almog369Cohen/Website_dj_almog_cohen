@@ -445,7 +445,7 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
       <div className="lg-td" role="gridcell">
         {l.event_file_url ? (
           <a className="link" href={l.event_file_url} target="_blank" rel="noopener noreferrer" onClick={stop}>
-            🔗 תיק
+            🔗 תיק אירוע
           </a>
         ) : null}
       </div>
@@ -587,7 +587,7 @@ function PickSheet({ sheet, onClose, onWon, onLost }: { sheet: { kind: "status" 
     if (v === H_LOST && l.status !== "lost") return onLost(l);
     if (v === cur) return;
     await updateLead(l, { handling_status: v || undefined, status: statusFromHandling(v) });
-    await log(l.id, "status", v ? `סטאטוס טיפול: "${v}"` : "סטאטוס הטיפול נוקה");
+    await log(l.id, "status", v ? `מצב טיפול: "${v}"` : "מצב הטיפול נוקה");
   };
   return (
     <div className="pick-back" onClick={onClose}>

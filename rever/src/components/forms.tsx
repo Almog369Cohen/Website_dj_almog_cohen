@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Field, Modal } from "./ui";
 import type { CalendarItem, CalendarKind, Lead } from "@/lib/types";
-import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES } from "@/lib/types";
+import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES, statusLabel } from "@/lib/types";
 import { calendarCats, isManualWedding } from "@/lib/agenda";
 import { fromLocalInput, nis, toLocalInput, todayYmd, uid } from "@/lib/format";
 
@@ -35,7 +35,7 @@ function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void;
       source: "פייסבוק",
       status: "new",
       created_at: new Date().toISOString(),
-      next_followup: new Date().toISOString(),
+      next_followup: (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 10, 0, 0).toISOString(); })(), // מחר ב-10:00
       followup_note: "לשלוח הודעת היכרות",
       assigned_to: me?.id, // מי מטפל: מי שפתח את הליד (אפשר לשנות)
     },
@@ -71,7 +71,7 @@ function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void;
           <LiveText {...lt("name")} required value={f.name} onChange={(v) => set({ name: v })} autoComplete="name" placeholder="למשל: דנה ויובל" />
         </Field>
         <Field label="טלפון *">
-          <LiveText {...lt("phone")} required value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" type="tel" inputMode="tel" autoComplete="tel" />
+          <LiveText {...lt("phone")} value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" type="tel" inputMode="tel" autoComplete="tel" />
         </Field>
         <Field label="אימייל">
           <LiveText {...lt("email")} type="email" autoComplete="email" value={f.email ?? ""} onChange={(v) => set({ email: v || undefined })} dir="ltr" />
@@ -111,7 +111,7 @@ function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void;
               ))}
           </select>
         </Field>
-        <Field label="סטאטוס טיפול">
+        <Field label="מצב טיפול">
           <select
             value={handlingOf(f)}
             onChange={(e) => {
@@ -304,17 +304,17 @@ export function CalendarModal({
   const fromGoogleRO = !!item && item.source === "google" && db.settings[0]?.gcal_read_only !== false;
   const locked = wedding || fromGoogleRO;
   return (
-    <Modal title={item ? (wedding ? "יום חתונה מיומן Google" : fromGoogleRO ? "מיומן Google" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
+    <Modal title={item ? (wedding ? "יום חתונה מיומן גוגל" : fromGoogleRO ? "מיומן גוגל" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
       {item && (
         <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
           {wedding
-            ? "ⓖ נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו ב-Google; המערכת לא משנה אותו"
+            ? "נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו בגוגל; המערכת לא משנה אותו"
             : fromGoogleRO
-              ? "ⓖ מגיע מיומן Google – עורכים שם"
+              ? "מגיע מיומן גוגל – עורכים שם"
               : item.source === "google"
-                ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google"
+                ? "מגוגל: שינוי כאן מתעדכן גם ביומן גוגל"
                 : db.settings[0]?.gcal_read_only !== false
-                  ? "רק במערכת (לא נשלח ליומן Google)"
+                  ? "רק במערכת (לא נשלח ליומן גוגל)"
                   : "מהמערכת"}
         </div>
       )}
@@ -340,8 +340,8 @@ export function CalendarModal({
         <Field label="סוג">
           <select value={f.kind} onChange={(e) => set({ kind: e.target.value as CalendarKind })}>
             <option value="meeting">פגישה</option>
-            <option value="event">אירוע</option>
-            <option value="followup">תזכורת / פולואפ</option>
+            <option value="event">יום אירוע</option>
+            <option value="followup">תזכורת</option>
           </select>
         </Field>
         <Field label="קטגוריה (צבע ביומן)">
@@ -456,7 +456,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           const ok = await updateLead(lead, patch);
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
-          await log(lead.id, "status", 'סטטוס שונה ל"נסגר"');
+          await log(lead.id, "status", `שלב שונה ל"${statusLabel("won")}"`);
           setDone(true);
         }}
       >
@@ -526,7 +526,7 @@ export function LostModal({ lead, onClose }: { lead: Lead; onClose: () => void }
           const ok = await updateLead(lead, { status: "lost", handling_status: H_LOST, lost_reason: reason || undefined });
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
-          await log(lead.id, "status", `סטטוס שונה ל"לא רלוונטי"${reason ? ` (${reason})` : ""}`);
+          await log(lead.id, "status", `שלב שונה ל"${statusLabel("lost")}"${reason ? ` (${reason})` : ""}`);
           onClose();
         }}
       >

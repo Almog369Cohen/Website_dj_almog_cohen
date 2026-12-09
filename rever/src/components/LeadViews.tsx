@@ -61,8 +61,8 @@ export function LeadViews({ filters, prefs, onApply }: { filters: FilterState; p
 
   return (
     <>
-      <button className="fl" aria-expanded={open} onClick={() => setOpen(!open)}>
-        ⭐ תצוגות{mine.length + shared.length ? <i>{mine.length + shared.length}</i> : null}
+      <button className="fl" aria-expanded={open} aria-label="תצוגות שמורות" onClick={() => setOpen(!open)}>
+        ⭐<span className="fb-lbl"> תצוגות</span>
       </button>
       {open && (
         <div className="fb-back" onClick={() => setOpen(false)}>

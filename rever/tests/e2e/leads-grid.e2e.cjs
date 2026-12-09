@@ -150,7 +150,7 @@ const seed = (p) => p.evaluate((LS) => {
   check(c3 > 0 && c3 < c2 && show.includes(String(c3)), `סטאטוס וגם תאריך מועדף במרץ: ${c3} ("${show}")`);
   if (OUT) await p.screenshot({ path: `${OUT}/leads-filters-1280.png` });
   // תצוגה שמורה: שמירה, ניקוי, החלה; נשארת אחרי רענון
-  await p.getByRole('button', { name: /⭐ תצוגות/ }).click();
+  await p.getByRole('button', { name: /תצוגות/ }).click();
   check(await p.locator('.lv-share input').isEnabled(), 'מנהל (גל): "לשתף עם הצוות" פעיל (עובד: מושבת, והשרת דוחה: tests/lead-filters.test.ts)');
   await p.locator('.lv-name input').fill('פולואפ מרץ');
   await p.locator('.lv-save .btn.pri').click(); await p.waitForTimeout(200);
@@ -158,7 +158,7 @@ const seed = (p) => p.evaluate((LS) => {
   await p.locator('.fb-clear').click(); await p.waitForTimeout(200);
   const all = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
   await p.reload(); await p.waitForSelector('.lg-tr');
-  await p.getByRole('button', { name: /⭐ תצוגות/ }).click();
+  await p.getByRole('button', { name: /תצוגות/ }).click();
   await p.locator('.lv-apply', { hasText: 'פולואפ מרץ' }).click(); await p.waitForTimeout(300);
   const c4 = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
   check(all > c3 && c4 === c3, `תצוגה שמורה: נקה הכל → ${all}, החלת "פולואפ מרץ" אחרי רענון → ${c4}`);

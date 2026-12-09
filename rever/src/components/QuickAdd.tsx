@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { uid } from "@/lib/format";
 import type { Lead, TeamTask } from "@/lib/types";
+import { EVENT_TYPES, SOURCES } from "@/lib/types";
+import { GUEST_RANGES } from "@/lib/leadSheet";
 import { matches, searchIndex } from "@/lib/leadsGrid";
 import { CalendarModal } from "./forms";
 import { NewLeadForm } from "./NewLeadForm";
@@ -65,6 +67,7 @@ function Sheet({ title, onClose, onSubmit, busy, ok, children, cta }: { title: s
   return (
     <div className="overlay qa-back" onClick={onClose}>
       <form
+        noValidate
         className="modal qa"
         role="dialog"
         aria-label={title}

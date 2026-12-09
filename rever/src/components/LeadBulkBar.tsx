@@ -14,7 +14,7 @@ const inDays = (n: number) => {
 };
 
 /**
- * פס פעולות לבחירה ברשימת הלידים (דביק בתחתית): שייך ל… · סטאטוס טיפול… · פולואפ +1/+3/+7 · לא רלוונטי · ארכיון.
+ * פס פעולות לבחירה ברשימת הלידים (דביק בתחתית): שייך ל… · מצב טיפול… · פולואפ +1/+3/+7 · לא רלוונטי · ארכיון.
  * כל פעולה: אישור עם המספר → בקשה אחת לשרת (leads_bulk) → שורה בהיסטוריה לכל ליד → "↺ ביטול"
  */
 export function LeadBulkBar({ selected, total, onAll, onClear, onDone }: { selected: Lead[]; total: number; onAll(): void; onClear(): void; onDone(u: UndoState): void }) {
@@ -68,16 +68,16 @@ export function LeadBulkBar({ selected, total, onAll, onClear, onDone }: { selec
       </select>
       <select
         className="fl"
-        aria-label="סטאטוס טיפול…"
+        aria-label="מצב טיפול…"
         disabled={busy}
         value=""
         onChange={(e) => {
           const v = e.target.value;
-          if (v) run(`סטאטוס "${v === "-" ? "חדש" : v}"`, { handling_status: v === "-" ? "" : v }, `סטאטוס טיפול → "${v === "-" ? "חדש" : v}" (פעולה על כמה לידים)`);
+          if (v) run(`מצב טיפול "${v === "-" ? "בלי מצב טיפול" : v}"`, { handling_status: v === "-" ? "" : v }, `מצב טיפול → "${v === "-" ? "בלי מצב טיפול" : v}" (פעולה על כמה לידים)`);
         }}
       >
-        <option value="">סטאטוס טיפול…</option>
-        <option value="-">חדש</option>
+        <option value="">מצב טיפול…</option>
+        <option value="-">בלי מצב טיפול</option>
         {statuses.map((s) => (
           <option key={s} value={s}>
             {s}
