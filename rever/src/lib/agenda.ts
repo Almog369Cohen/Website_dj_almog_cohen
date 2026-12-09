@@ -364,3 +364,74 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
 
 /** "מגוגל" / "מהמערכת" (לתווית ולטולטיפ) */
 export const srcLabel = (a: Pick<AgendaItem, "src">) => (a.src === "google" ? "מגוגל" : "מהמערכת");
+
+export interface GridPlaced<T> extends Placed<T> { /** באשכול יש "+N": המסלולים משאירים פס צר בצד ל-"+N" */ reserve: boolean }
+/**
+ * פריסת שעות לפי מפרט היומן (כמו Google Calendar בטלפון): אשכול חופף מקבל עד maxCols עמודות.
+ * כשיש יותר: העמודות הולכות לפריטים לפי rank (נמוך = קודם; פגישות לפני משימות) ואז לפי אורך (ארוך קודם);
+ * פריט שבוצע (rank ≥ 2) לא תופס עמודה. כל השאר = בלוק "+N" אחד לאורך כל האשכול, בפס צר בצד.
+ */
+export function layoutGrid<T extends Pick<AgendaItem, "key" | "start" | "end">>(items: T[], day: Date, maxCols: number, rank: (it: T) => number = () => 0, minDur = 15): { placed: GridPlaced<T>[]; more: More<T>[] } {
+  const d0 = +new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  const rows = items
+    .map((it) => {
+      const top = Math.max(0, (+new Date(it.start) - d0) / 60000);
+      const bottom = Math.min(24 * 60, (+endOf(it) - d0) / 60000);
+      return { it, top, bottom: Math.max(bottom, top + minDur), col: 0, cols: 1, span: 1, reserve: false };
+    })
+    .sort((a, b) => a.top - b.top || b.bottom - a.bottom || String(a.it.key).localeCompare(String(b.it.key)));
+  const placed: GridPlaced<T>[] = [];
+  const more: More<T>[] = [];
+  const overlap = (a: { top: number; bottom: number }, b: { top: number; bottom: number }) => a.top < b.bottom && b.top < a.bottom;
+  const spans = (shown: typeof rows, lanes: number) => {
+    for (const g of shown) {
+      let span = 1;
+      while (g.col + span < lanes && !shown.some((o) => o !== g && o.col === g.col + span && overlap(o, g))) span++;
+      g.span = span;
+    }
+  };
+  const flush = (group: typeof rows) => {
+    if (!group.length) return;
+    // עמודות טבעיות (לפי זמן)
+    const nat = group.map((g) => ({ ...g }));
+    for (const r of nat) {
+      const used = new Set(nat.filter((g) => g !== r && g.col !== -1 && nat.indexOf(g) < nat.indexOf(r) && overlap(g, r)).map((g) => g.col));
+      r.col = 0;
+      while (used.has(r.col)) r.col++;
+    }
+    const cols = Math.max(...nat.map((g) => g.col + 1));
+    if (cols <= maxCols) {
+      for (const g of nat) g.cols = cols;
+      spans(nat, cols);
+      placed.push(...nat);
+      return;
+    }
+    // יותר מדי: בחירה לפי עדיפות
+    const order = [...group].sort((a, b) => rank(a.it) - rank(b.it) || b.bottom - b.top - (a.bottom - a.top) || a.top - b.top);
+    const lanes: (typeof rows)[] = Array.from({ length: maxCols }, () => []);
+    const shown: typeof rows = [];
+    const hidden: typeof rows = [];
+    for (const r of order) {
+      const l = rank(r.it) >= 2 ? -1 : lanes.findIndex((lane) => !lane.some((o) => overlap(o, r)));
+      if (l < 0) hidden.push(r);
+      else {
+        const g = { ...r, col: l, cols: maxCols, reserve: true };
+        lanes[l].push(g);
+        shown.push(g);
+      }
+    }
+    spans(shown, maxCols);
+    placed.push(...shown);
+    if (hidden.length)
+      more.push({ top: Math.min(...group.map((g) => g.top)), bottom: Math.max(...group.map((g) => g.bottom)), col: maxCols, cols: maxCols, items: hidden.sort((a, b) => a.top - b.top).map((h) => h.it) });
+  };
+  let group: typeof rows = [];
+  let groupEnd = -1;
+  for (const r of rows) {
+    if (r.top >= groupEnd && group.length) (flush(group), (group = []));
+    group.push(r);
+    groupEnd = Math.max(groupEnd, r.bottom);
+  }
+  flush(group);
+  return { placed, more };
+}

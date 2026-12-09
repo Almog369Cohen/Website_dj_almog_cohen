@@ -1,5 +1,5 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo ב-:4555 תחת /demo/rever, ואז node tests/e2e/task-sheet.e2e.cjs
-// יומן: לחיצה על משימה פותחת חלון במקום (לא עוברת דף); "✓ הושלם" מהרשימה נשמר אחרי רענון; פריט ⓖ מסומן מקומית; פגישה = חלון פרטים
+// יומן: לחיצה על משימה פותחת חלון במקום (לא עוברת דף); סימון "בוצע" רק בחלון, נשמר אחרי רענון; משימה מגוגל מסומנת רק במערכת; פגישה = חלון פרטים
 process.env.TZ = 'Asia/Jerusalem'; // "היום" / "מחר" כמו בדף (timezoneId), גם סביב חצות כשהמכונה ב-UTC
 const { chromium } = require('playwright');
 const B = 'http://localhost:4555/demo/rever';
@@ -28,57 +28,52 @@ const D = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
     }, { LS, D });
     await p.goto(B + '/calendar'); await p.waitForSelector('.cal-aday');
     const tag = `[${dev}]`;
+    const mob = dev === '390';
     const url0 = p.url();
-    // משימה: לחיצה = חלון, בלי ניווט
-    const row = p.locator('.cal-ag', { hasText: 'לשלוח לזוג את הלו״ז הסופי' });
-    await row.scrollIntoViewIfNeeded();
-    await row.locator('b').click();
+    const card = (t) => p.locator('.sch-card', { hasText: t }).first();
+    // משימת צוות: לחיצה = חלון המשימה (עריכה במקום), בלי ניווט
+    await card('לשלוח לזוג את הלו״ז הסופי').scrollIntoViewIfNeeded();
+    await card('לשלוח לזוג את הלו״ז הסופי').click();
     await p.waitForSelector('.modal');
     check(p.url() === url0, `${tag} משימה: לחיצה פותחת חלון ולא עוברת דף`);
     const m = p.locator('.modal');
-    check(await m.locator('input[required]').inputValue() === 'לשלוח לזוג את הלו״ז הסופי' && await m.getByRole('button', { name: '✓ הושלם' }).isVisible() && await m.getByRole('link', { name: 'לכרטיס האירוע ←' }).isVisible(), `${tag} חלון המשימה: כותרת לעריכה, "✓ הושלם" בולט, קישור משני לכרטיס`);
+    check(await m.locator('input[required]').inputValue() === 'לשלוח לזוג את הלו״ז הסופי' && await m.getByRole('button', { name: '✓ הושלם' }).isVisible() && await m.getByRole('link', { name: 'לכרטיס האירוע ←' }).isVisible(), `${tag} משימה: כותרת לעריכה, "✓ הושלם" וקישור לכרטיס`);
     await p.screenshot({ path: `ts-task-${dev}.png` });
-    await m.getByRole('button', { name: 'סגירה' }).click();
-    // סימון מהרשימה בלי לפתוח
-    const chk = row.locator('input.cal-chk');
-    await chk.click(); await p.waitForTimeout(400);
-    check(await p.locator('.modal').count() === 0, `${tag} סימון מהרשימה לא פותח חלון`);
+    await m.getByRole('button', { name: '✓ הושלם' }).click(); await p.waitForTimeout(400);
     await p.reload(); await p.waitForSelector('.cal-aday');
-    const row2 = p.locator('.cal-ag', { hasText: 'לשלוח לזוג את הלו״ז הסופי' });
-    check(await row2.locator('input.cal-chk').isChecked() && (await row2.getAttribute('class')).includes('st-done'), `${tag} אחרי רענון: מסומן ומחוק`);
-    // פריט ⓖ: הסימון מקומי
-    const g = p.locator('.cal-ag', { hasText: 'להזמין תאורה' });
-    await g.scrollIntoViewIfNeeded(); await g.locator('b').click(); await p.waitForSelector('.modal');
-    check((await p.locator('.modal').innerText()).includes('הסימון נשמר רק במערכת') && await p.locator('.modal').getByRole('button', { name: '✏️ עריכה' }).count() === 0, `${tag} ⓖ: "הסימון נשמר רק במערכת", בלי עריכת כותרת / שעה`);
+    check((await card('לשלוח לזוג את הלו״ז הסופי').getAttribute('class')).includes('st-done'), `${tag} אחרי רענון: המשימה מסומנת (שקופה ומחוקה)`);
+    // משימה מגוגל: חלון האירוע, "✓ סמן כבוצע" נשמר רק במערכת, בלי עריכה
+    await card('להזמין תאורה').scrollIntoViewIfNeeded(); await card('להזמין תאורה').click(); await p.waitForSelector('.gc-esheet');
+    const gt = await p.locator('.gc-esheet').innerText();
+    check(gt.includes('נשמר רק במערכת') && (await p.locator('.gc-esheet').getByRole('button', { name: '✏️ עריכה' }).count()) === 0 && (await p.locator('.gc-esheet').getByRole('button', { name: '✓ סמן כבוצע' }).count()) === 1, `${tag} מגוגל: "✓ סמן כבוצע", נשמר רק במערכת, בלי עריכה`);
     await p.screenshot({ path: `ts-google-${dev}.png` });
-    await p.locator('.modal').getByRole('button', { name: '✓ הושלם' }).click(); await p.waitForTimeout(400);
+    await p.locator('.gc-esheet').getByRole('button', { name: '✓ סמן כבוצע' }).click(); await p.waitForTimeout(400);
     await p.reload(); await p.waitForSelector('.cal-aday');
-    check(await p.locator('.cal-ag', { hasText: 'להזמין תאורה' }).locator('input.cal-chk').isChecked(), `${tag} ⓖ: מסומן אחרי רענון`);
+    check((await card('להזמין תאורה').getAttribute('class')).includes('st-done'), `${tag} מגוגל: מסומן אחרי רענון`);
+    await card('להזמין תאורה').click(); await p.waitForSelector('.gc-esheet');
+    check((await p.locator('.gc-esheet').getByRole('button', { name: '↺ בטל סימון' }).count()) === 1, `${tag} מגוגל: "↺ בטל סימון" בחלון`);
+    await p.keyboard.press('Escape');
     // פגישה: חלון פרטים + עריכה
-    const mt = p.locator('.cal-ag', { hasText: 'פגישת היכרות עם זוג' });
-    check(await mt.locator('input.cal-chk').count() === 0, `${tag} פגישה: בלי תיבת סימון`);
-    await mt.scrollIntoViewIfNeeded(); await mt.locator('b').click(); await p.waitForSelector('.modal');
-    const mtxt = await p.locator('.modal').innerText();
-    check(p.url().includes('/calendar') && mtxt.includes('פרטי הפגישה') && mtxt.includes('המשרד') && await p.locator('.modal').getByRole('link', { name: /לכרטיס/ }).count() === 1, `${tag} פגישה: חלון פרטים (מקום, קישור לכרטיס), בלי ניווט`);
-    await p.locator('.modal').getByRole('button', { name: '✏️ עריכה' }).click();
+    await card('פגישת היכרות עם זוג').scrollIntoViewIfNeeded(); await card('פגישת היכרות עם זוג').click(); await p.waitForSelector('.gc-esheet');
+    const mtxt = await p.locator('.gc-esheet').innerText();
+    check(p.url().includes('/calendar') && mtxt.includes('המשרד') && mtxt.includes('13:00–14:00') && !mtxt.includes('משימה ביומן') && await p.locator('.gc-esheet a[href*="?id=l3"]').count() === 1, `${tag} פגישה: חלון פרטים (שעות, מקום, קישור לזוג)`);
+    await p.locator('.gc-esheet').getByRole('button', { name: '✏️ עריכה' }).click();
     check(await p.locator('.modal input[type=datetime-local]').count() === 1, `${tag} פגישה: "עריכה" פותח את טופס העריכה`);
     await p.keyboard.press('Escape');
     if (dev === '1280') await p.screenshot({ path: `ts-list-${dev}.png` });
-    // יום: תיבת סימון בבלוק
-    // בטלפון התצוגות בתפריט (כמו ☰ בגוגל)
-    const pick = async (name) => { if (dev === '390' && !(await p.locator('.gc-sheet').count())) await p.locator('.gc-menu-btn').click(); await p.getByRole('tab', { name, exact: true }).click(); };
-    await pick('יום'); await p.getByRole('button', { name: 'היום', exact: true }).click(); await p.getByRole('button', { name: 'הבא', exact: true }).click(); await p.waitForTimeout(300);
-    const gchk = p.getByRole('checkbox', { name: 'הושלם: להזמין תאורה' });
-    check(await gchk.getAttribute('aria-checked') === 'true', `${tag} יום: תיבת סימון בבלוק (ⓖ מסומן)`);
-    await gchk.click(); await p.waitForTimeout(400);
-    check(await p.getByRole('checkbox', { name: 'הושלם: להזמין תאורה' }).getAttribute('aria-checked') === 'false', `${tag} יום: ביטול סימון מהבלוק`);
+    // יום: בלי תיבות סימון בבלוקים (מפרט: סימון רק בחלון)
+    const pick = async (name) => { if (mob && !(await p.locator('.gc-drawer').count())) await p.locator('.gc-menu-btn').click(); await p.getByRole('tab', { name, exact: true }).click(); };
+    await pick('יום');
+    check(await p.locator('.gc-main input[type=checkbox], .gc-main [role=checkbox]').count() === 0, `${tag} יום: אין תיבות סימון`);
     await p.screenshot({ path: `ts-day-${dev}.png` });
-    // להציג מה שהושלם: כבוי = המשימה שבוצעה נעלמת
+    // "הצג משימות שבוצעו" כבוי = מה שבוצע נעלם
     await pick('לו״ז'); await p.waitForSelector('.cal-aday');
-    if (dev === '390') await p.locator('.gc-menu-btn').click(); // בטלפון: בתפריט
-    await p.getByLabel('להציג מה שהושלם').uncheck(); await p.waitForTimeout(200);
-    check(await p.locator('.cal-ag', { hasText: 'לשלוח לזוג את הלו״ז הסופי' }).count() === 0, `${tag} "להציג מה שהושלם" כבוי: מה שהושלם לא מוצג`);
-    await p.getByLabel('להציג מה שהושלם').check();
+    if (mob) await p.locator('.gc-menu-btn').click();
+    await p.getByLabel('הצג משימות שבוצעו').uncheck(); await p.waitForTimeout(200);
+    if (mob) await p.locator('.gc-drawer [aria-label=סגירה]').click();
+    check(await p.locator('.sch-card', { hasText: 'לשלוח לזוג את הלו״ז הסופי' }).count() === 0, `${tag} "הצג משימות שבוצעו" כבוי: מה שבוצע לא מוצג`);
+    if (mob) await p.locator('.gc-menu-btn').click();
+    await p.getByLabel('הצג משימות שבוצעו').check();
     check(errs.length === 0, `${tag} בלי שגיאות JS ${errs.join('|')}`);
     await ctx.close();
   }
