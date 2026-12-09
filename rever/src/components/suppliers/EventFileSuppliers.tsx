@@ -53,10 +53,14 @@ export function EventFileSuppliers() {
     <Fold id="event-file-suppliers" title={<>📂 {groups.length} ספקים מתיקי האירוע שעוד לא בקטלוג</>} summary="להוסיף בלחיצה">
       <div className="efs" data-testid="event-file-suppliers">
         <label className="row efs-all">
-          <input type="checkbox" checked={allOn} onChange={(e) => setChecked(e.target.checked ? new Set(groups.map((g) => g.key)) : new Set())} /> לסמן הכל
+          <span className="chk-hit">
+            <input type="checkbox" checked={allOn} onChange={(e) => setChecked(e.target.checked ? new Set(groups.map((g) => g.key)) : new Set())} />
+          </span>
+          לסמן הכל
         </label>
         {groups.map((g) => (
           <div key={g.key} className="efs-row" data-orphan={g.name}>
+            <label className="chk-hit efs-chk">
             <input
               type="checkbox"
               aria-label={`לסמן: ${g.name}`}
@@ -68,6 +72,7 @@ export function EventFileSuppliers() {
                 return n;
               })}
             />
+            </label>
             <span className="efs-nm">
               <b>{g.name}</b>
               <small className="muted">
