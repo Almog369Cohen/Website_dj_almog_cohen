@@ -1072,8 +1072,8 @@ ok("מצב מנהל: רק קוד של 6-8 ספרות (קוד ישן בן 4 = ל�
   assert.match(call({ action: "login", staff_id: "am4", pin: "4321" }).error, /קוד שגוי/);
 });
 ok("שגיאות: רק הודעות של המערכת (err_) מגיעות למסך; כל תקלה אחרת = הודעה כללית בלי פרטים", () => {
-  assert.equal(call({ action: "nope", token: gal }).error, "פעולה לא מוכרת"); // שלנו
-  assert.equal(call({ action: "upsert", token: gal, table: "leads", row: null }).error, "חסר מזהה");
+  assert.equal(call({ action: "nope", token: gal }).error, "הפעולה לא מוכרת. רעננו את הדף (אולי יש גרסה חדשה) ונסו שוב"); // שלנו
+  assert.equal(call({ action: "upsert", token: gal, table: "leads", row: null }).error, "משהו השתבש בשמירה. רעננו ונסו שוב");
   // תקלה פנימית (TypeError בתוך הקוד): גוף בקשה null
   const r = call(null);
   assert.equal(r.error, "משהו השתבש. רעננו את הדף ונסו שוב");
