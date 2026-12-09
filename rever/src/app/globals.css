@@ -825,7 +825,7 @@ h2.row > *{min-width:0}
 /* ── נגישות: פוקוס מקלדת גלוי בכל מקום (WCAG 2.4.7 / 2.4.11) + "דלג לתוכן" ── */
 :focus-visible{outline:2px solid #8a6420;outline-offset:2px}
 main:focus-visible,main:focus{outline:none} /* היעד של "דלג לתוכן": הפוקוס עובר, בלי מסגרת סביב כל הדף */
-.skip-link{position:fixed;top:8px;inset-inline-start:8px;z-index:1000;background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-weight:700;text-decoration:none;transform:translateY(-200%)}
+.skip-link{position:fixed;top:8px;inset-inline-start:8px;z-index:1000;background:var(--text);color:#fff;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font-weight:700;text-decoration:none;transform:translateY(-200%)}
 .skip-link:focus,.skip-link:focus-visible{transform:none}
 /* viewport-fit=cover: אייפון לרוחב — התוכן לא נכנס מתחת לחריץ; שדות 16px גם בחלונות (iOS לא עושה זום) */
 @media screen and (max-width:900px){
