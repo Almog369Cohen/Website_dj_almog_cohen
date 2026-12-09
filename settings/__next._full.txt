@@ -4,44 +4,46 @@
 5:"static/chunks/7560b520-7b69fcb9183722fe.js"
 6:"static/chunks/8218-59093554b298ba61.js"
 7:"static/chunks/4809-bd278a350b57b9fe.js"
-8:"static/chunks/7820-997e9a1e0c941304.js"
-9:"static/chunks/1988-4261af99cd18b7b8.js"
-a:"static/chunks/8619-4e148dcf1346da44.js"
-b:"static/chunks/9808-6ee3394b60cc6bf8.js"
-c:"static/chunks/6119-a0412065d278b4c4.js"
-d:"static/chunks/5430-0d45d246a1b434cd.js"
-e:"static/chunks/app/(staff)/layout-66c11d9d429e5012.js"
-f:I[6490,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","6119","$c","5430","$d","9191","$e"],"AuthProvider"]
-10:I[7820,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","6119","$c","5430","$d","9191","$e"],"StoreProvider"]
-11:I[6818,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","6119","$c","5430","$d","9191","$e"],"default"]
-12:I[3148,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","6119","$c","5430","$d","9191","$e"],"AppUpdate"]
-16:I[4693,[],"ClientPageRoot"]
-17:"static/chunks/8406-1e1d554af38fdb82.js"
-18:"static/chunks/7277-6944090fa8150c2b.js"
-19:"static/chunks/app/(staff)/settings/page-8dca771a2d0f4a9f.js"
-1a:I[4350,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","5430","$d","8406","$17","7277","$18","8492","$19"],"default"]
-1d:I[4437,[],"OutletBoundary"]
-1e:"$Sreact.suspense"
-20:"ViewportBoundary"
-21:I[4437,[],"$20"]
-23:"MetadataBoundary"
-24:I[4437,[],"$23"]
-26:I[4868,[],"default",1]
+8:"static/chunks/7820-046e2fc00967e730.js"
+9:"static/chunks/1988-b71b663c28c958b2.js"
+a:"static/chunks/8619-669b47af56d1e59e.js"
+b:"static/chunks/9808-ddda81d0f90f2e19.js"
+c:"static/chunks/6119-6bbed285623faafc.js"
+d:"static/chunks/347-ee645c37fff34c9c.js"
+e:"static/chunks/9434-978f33b05fa6596e.js"
+f:"static/chunks/1509-afc0ba77e9d621ba.js"
+10:"static/chunks/app/(staff)/layout-fce33a1027424b7b.js"
+11:I[6490,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","6119","$c","347","$d","9434","$e","1509","$f","9191","$10"],"AuthProvider"]
+12:I[7820,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","6119","$c","347","$d","9434","$e","1509","$f","9191","$10"],"StoreProvider"]
+13:I[8457,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","6119","$c","347","$d","9434","$e","1509","$f","9191","$10"],"default"]
+14:I[3148,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","6119","$c","347","$d","9434","$e","1509","$f","9191","$10"],"AppUpdate"]
+18:I[4693,[],"ClientPageRoot"]
+19:"static/chunks/4576-f433d5869c348495.js"
+1a:"static/chunks/app/(staff)/settings/page-03d3b1db9b04d3eb.js"
+1b:I[4350,["5124","$5","8218","$6","4809","$7","7820","$8","1988","$9","8619","$a","9808","$b","347","$d","9434","$e","4576","$19","1509","$f","8492","$1a"],"default"]
+1e:I[4437,[],"OutletBoundary"]
+1f:"$Sreact.suspense"
+21:"ViewportBoundary"
+22:I[4437,[],"$21"]
+24:"MetadataBoundary"
+25:I[4437,[],"$24"]
+27:I[4868,[],"default",1]
 :HL["/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
-:HL["/_next/static/css/71df594ea54825d2.css","style"]
-:HL["/_next/static/css/9d7536053b34c24d.css","style"]
+:HL["/_next/static/css/c0ad3e339ff9d52d.css","style"]
+:HL["/_next/static/css/2bc6e2285c944531.css","style"]
 :HL["/_next/static/css/cbdea021c7ae0f17.css","style"]
-:HL["/_next/static/css/672bd3134bef9d27.css","style"]
-14:X
-15:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","$L16",null,{"Component":"$1a","serverProvidedParams":{"searchParams":{},"params":{},"promises":["$@1b","$@1c"]}}],[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/cbdea021c7ae0f17.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/_next/static/css/672bd3134bef9d27.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","$L1d",null,{"children":["$","$1e",null,{"name":"Next.MetadataOutlet","children":"$@1f"}]}]]}],"p":false,"v":null}}]]
-13:[["children",{"s":"settings","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L2",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L3",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$14"},"c":"$Q15"}]]
-4:[["children",{"s":"(staff)","h":512,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/9d7536053b34c24d.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","$Lf",null,{"children":[["$","$L10",null,{"children":["$","$L11",null,{"children":["$","$L2",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L3",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":"$0:t:t:d:r:props:children:1:props:children:props:children:props:notFound:0:1:props:style","children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":"$0:t:t:d:r:props:children:1:props:children:props:children:props:notFound:0:1:props:children:props:children:1:props:style","children":404}],["$","div",null,{"style":"$0:t:t:d:r:props:children:1:props:children:props:children:props:notFound:0:1:props:children:props:children:2:props:style","children":["$","h2",null,{"style":"$0:t:t:d:r:props:children:1:props:children:props:children:props:notFound:0:1:props:children:props:children:2:props:children:props:style","children":"This page could not be found."}]}]]}]}]],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}],["$","$L12",null,{}]]}]]}],"p":false,"v":null},"c":"$Q13"}]]
-0:{"P":null,"c":["","settings"],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/71df594ea54825d2.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"he","dir":"rtl","className":"__variable_63ea13 __variable_bc1b38","children":["$","body",null,{"children":["$","$L2",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L3",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}]]}],"p":false,"v":null},"c":"$Q4"},"h":{"r":["$","$1","h",{"children":[null,["$","$L21",null,{"children":"$L22"}],["$","$L24",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$1e",null,{"name":"Next.Metadata","children":"$L25"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$26",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","l":"$undefined","p":"$undefined","d":"$undefined","b":"ojQMb0Xp88GHzCjLVce5c"}
-14:C
-1b:{}
-1c:"$15:0:1:d:r:props:children:0:props:serverProvidedParams:params"
-22:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#14171f"}]]
-27:I[2112,[],"IconMark"]
-1f:null
-25:[["$","title","0",{"children":"רבר הפקות · ניהול"}],["$","meta","1",{"name":"description","content":"ניהול לידים, יומן, אירועים, הודעות וכספים"}],["$","meta","2",{"name":"application-name","content":"רבר הפקות"}],["$","link","3",{"rel":"manifest","href":"/manifest.webmanifest","crossOrigin":"$undefined"}],["$","meta","4",{"name":"referrer","content":"no-referrer"}],["$","meta","5",{"name":"robots","content":"noindex"}],["$","meta","6",{"name":"apple-mobile-web-app-capable","content":"yes"}],["$","meta","7",{"name":"format-detection","content":"telephone=no"}],["$","meta","8",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","9",{"name":"apple-mobile-web-app-title","content":"רבר"}],["$","meta","10",{"name":"apple-mobile-web-app-status-bar-style","content":"black"}],["$","link","11",{"rel":"icon","href":"/icons/favicon-32.png","sizes":"32x32","type":"image/png"}],["$","link","12",{"rel":"icon","href":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}],["$","link","13",{"rel":"apple-touch-icon","href":"/icons/apple-touch-icon.png","sizes":"180x180"}],["$","$L27","14",{}]]
+:HL["/_next/static/css/0809eacaab97867f.css","style"]
+:HL["/_next/static/css/0e0a325cd62f65c0.css","style"]
+16:X
+17:[["children",{"s":"__PAGE__","h":512,"d":{"r":["$","$1","c",{"children":[["$","$L18",null,{"Component":"$1b","serverProvidedParams":{"searchParams":{},"params":{},"promises":["$@1c","$@1d"]}}],[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/cbdea021c7ae0f17.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","1",{"rel":"stylesheet","href":"/_next/static/css/0809eacaab97867f.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}],["$","link","2",{"rel":"stylesheet","href":"/_next/static/css/0e0a325cd62f65c0.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","$L1e",null,{"children":["$","$1f",null,{"name":"Next.MetadataOutlet","children":"$@20"}]}]]}],"p":false,"v":null}}]]
+15:[["children",{"s":"settings","h":512,"d":{"r":["$","$1","c",{"children":[null,["$","$L2",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L3",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":"$undefined","forbidden":"$undefined","unauthorized":"$undefined"}]]}],"p":false,"v":"$16"},"c":"$Q17"}]]
+4:[["children",{"s":"(staff)","h":512,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/2bc6e2285c944531.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","$L11",null,{"children":[["$","$L12",null,{"children":["$","$L13",null,{"children":["$","$L2",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L3",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":"$0:t:t:d:r:props:children:1:props:children:props:children:props:notFound:0:1:props:style","children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":"$0:t:t:d:r:props:children:1:props:children:props:children:props:notFound:0:1:props:children:props:children:1:props:style","children":404}],["$","div",null,{"style":"$0:t:t:d:r:props:children:1:props:children:props:children:props:notFound:0:1:props:children:props:children:2:props:style","children":["$","h2",null,{"style":"$0:t:t:d:r:props:children:1:props:children:props:children:props:notFound:0:1:props:children:props:children:2:props:children:props:style","children":"This page could not be found."}]}]]}]}]],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}],["$","$L14",null,{}]]}]]}],"p":false,"v":null},"c":"$Q15"}]]
+0:{"P":null,"c":["","settings"],"q":"","i":false,"t":{"t":{"s":"","h":528,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/css/c0ad3e339ff9d52d.css","precedence":"next","crossOrigin":"$undefined","nonce":"$undefined"}]],["$","html",null,{"lang":"he","dir":"rtl","className":"__variable_63ea13 __variable_bc1b38","children":["$","body",null,{"children":["$","$L2",null,{"parallelRouterKey":"children","error":"$undefined","errorStyles":"$undefined","errorScripts":"$undefined","template":["$","$L3",null,{}],"templateStyles":"$undefined","templateScripts":"$undefined","notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]],"forbidden":"$undefined","unauthorized":"$undefined"}]}]}]]}],"p":false,"v":null},"c":"$Q4"},"h":{"r":["$","$1","h",{"children":[null,["$","$L22",null,{"children":"$L23"}],["$","$L25",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$1f",null,{"name":"Next.Metadata","children":"$L26"}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":false,"v":null}},"m":"$undefined","G":["$27",[]],"S":true,"r":"$undefined","s":"$undefined","a":"$undefined","l":"$undefined","p":"$undefined","d":"$undefined","b":"Gc-Bt2P2FVNBnyD68dGId"}
+16:C
+1c:{}
+1d:"$17:0:1:d:r:props:children:0:props:serverProvidedParams:params"
+23:[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1, viewport-fit=cover"}],["$","meta","2",{"name":"theme-color","content":"#14171f"}]]
+28:I[2112,[],"IconMark"]
+20:null
+26:[["$","title","0",{"children":"רבר הפקות · ניהול"}],["$","meta","1",{"name":"description","content":"ניהול לידים, יומן, אירועים, הודעות וכספים"}],["$","meta","2",{"name":"application-name","content":"רבר הפקות"}],["$","link","3",{"rel":"manifest","href":"/manifest.webmanifest","crossOrigin":"$undefined"}],["$","meta","4",{"name":"referrer","content":"no-referrer"}],["$","meta","5",{"name":"robots","content":"noindex"}],["$","meta","6",{"name":"apple-mobile-web-app-capable","content":"yes"}],["$","meta","7",{"name":"format-detection","content":"telephone=no"}],["$","meta","8",{"name":"mobile-web-app-capable","content":"yes"}],["$","meta","9",{"name":"apple-mobile-web-app-title","content":"רבר"}],["$","meta","10",{"name":"apple-mobile-web-app-status-bar-style","content":"black"}],["$","link","11",{"rel":"icon","href":"/icons/favicon-32.png","sizes":"32x32","type":"image/png"}],["$","link","12",{"rel":"icon","href":"/icons/icon-192.png","sizes":"192x192","type":"image/png"}],["$","link","13",{"rel":"apple-touch-icon","href":"/icons/apple-touch-icon.png","sizes":"180x180"}],["$","$L28","14",{}]]
