@@ -37,6 +37,10 @@ import {
   priceBands,
   supplierFilterDefs,
   supplierMeetings,
+  orphanEventSuppliers,
+  backfillSupplierId,
+  parsePastedSuppliers,
+  catOf,
 } from "../src/lib/suppliersCatalog";
 import { activeCount, applyFilters, countBy, type FilterState } from "../src/lib/filters";
 import type { CatalogSupplier, DB, EventPlan, FileDoc, Lead } from "../src/lib/types";
@@ -198,6 +202,40 @@ const run = (q: string, s: FilterState, prices = true) => filterSuppliers(SUP, q
     assert.deepEqual(m.last.map((x) => x.id), ["4", "5", "6"]);
     assert.deepEqual(supplierMeetings([it("a", "פגישה עם רון", now)], "רון", "2026-01-01"), { next: [], last: [] }); // שם קצר מ-4: לא מחפשים
     assert.deepEqual(supplierMeetings([it("a", "Studio(1) day", now)], "studio(1)", "2026-01-01").next.length, 1); // תווים מיוחדים בשם
+  });
+
+  await ok("ספקים מתיקי האירוע שעוד לא בקטלוג: בלי supplier_id ובלי ספק תואם; לפי שם (גם גרש שונה); סוג מהתפקיד; בכמה אירועים", () => {
+    const db = mkDb();
+    db.event_plans[0].suppliers = JSON.stringify([
+      ...JSON.parse(db.event_plans[0].suppliers!),
+      { id: "o1", category: "other", role: "איפור ושיער", name: "מירב איפור", phone: "050-9" },
+      { id: "o2", category: "dj", role: "DJ", name: "די ג'יי אלף" }, // גרש רגיל מול ׳ בקטלוג: אותו ספק, לא חסר
+      { id: "o3", category: "photo", role: "צילום", name: "סטודיו דלת" }, // בקטלוג כצילום: אותו ספק
+      { id: "o4", category: "video", role: "וידאו", name: "סטודיו גימל" }, // השם בקטלוג (צילום): חיבור בלבד
+    ]);
+    db.event_plans[1].suppliers = JSON.stringify([...JSON.parse(db.event_plans[1].suppliers!), { id: "o5", category: "makeup", name: " מירב  איפור " }]);
+    db.event_plans[2].suppliers = JSON.stringify([{ id: "o6", category: "makeup", name: "מירב איפור" }]); // L3 בוטל: לא נספר
+    const g = orphanEventSuppliers(db);
+    assert.deepEqual(g.map((x) => [x.name, x.category, x.events, x.phone ?? null, x.match?.id ?? null]), [["מירב איפור", "makeup", 2, "050-9", null], ["סטודיו גימל", "video", 1, null, "C"]]);
+    assert.deepEqual(g[0].refs, [{ planId: "L1", itemId: "o1" }, { planId: "L2", itemId: "o5" }]);
+    const ch = backfillSupplierId(db.event_plans, g[0].refs, { id: "NEW", category: "makeup" });
+    assert.deepEqual(ch.map((c) => c.id), ["L1", "L2"]);
+    const o1 = JSON.parse(ch[0].suppliers).find((x: R) => x.id === "o1");
+    assert.deepEqual([o1.supplier_id, o1.category, o1.name], ["NEW", "makeup", "מירב איפור"]); // "אחר" → הסוג של הספק
+    assert.equal(JSON.parse(ch[0].suppliers).length, JSON.parse(db.event_plans[0].suppliers!).length); // שאר השורות נשארות
+    assert.deepEqual(catOf({ category: "other", role: "הסעות לאורחים" }), "transport");
+  });
+
+  await ok("הדבקת רשימה: שם · טלפון · קטגוריה בכל סדר ומפריד; כפול בקטלוג / בהדבקה מדולג; אותו טלפון = 'קיים כבר'", () => {
+    let i = 0;
+    const r = parsePastedSuppliers(["סטודיו אור · 050-2223333 · צילום", "פרחי השדה, 052-4445555, פרחים", "054 111 2222\tהסעות הצפון\tהסעות", "די ג׳יי בית - 050-555-0000", "", "סטודיו אור · צילום", "די ג׳יי אלף · DJ", "חדש 1 · +972 50 123 4567"].join("\n"), SUP, () => "p" + ++i);
+    assert.deepEqual(r.add.map((s) => [s.name, s.category, s.phone ?? null, s.dupOf ?? null]), [
+      ["סטודיו אור", "photo", "050-2223333", null],
+      ["פרחי השדה", "flowers", "052-4445555", null],
+      ["הסעות הצפון", "transport", "054 111 2222", null],
+      ["חדש 1", "other", "+972 50 123 4567", "די ג׳יי אלף"],
+    ]);
+    assert.deepEqual(r.skipped, ["די ג׳יי בית - 050-555-0000", "סטודיו אור · צילום", "די ג׳יי אלף · DJ"]); // בקטלוג (dj) / כפול בהדבקה
   });
 
   await ok("איחוד (TS): שדות ריקים מתמלאים, הערות של שניהם, כל ההפניות עוברות; ביטול מחזיר הכל בדיוק", () => {

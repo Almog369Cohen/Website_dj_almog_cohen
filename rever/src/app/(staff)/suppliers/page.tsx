@@ -7,15 +7,18 @@ import { Fold } from "@/components/Fold";
 import { MoreActions } from "@/components/MoreActions";
 import { FilterBar } from "@/components/FilterBar";
 import { activeCount, applyFilters, type FilterState } from "@/lib/filters";
+import { EventFileSuppliers } from "@/components/suppliers/EventFileSuppliers";
 import { AddSupplier, AddToEvent, MergeSuppliers, SupplierCard, SupplierDrawer, SuppliersTable } from "@/components/suppliers/SupplierParts";
 import { buildSuppliers } from "@/lib/catalog";
 import { fetchSheet, parseCsv } from "@/lib/sheets";
-import { todayYmd } from "@/lib/format";
+import { todayYmd, uid } from "@/lib/format";
 import {
   AVAIL_KEY,
   availLabel,
   availOf,
   availPreset,
+  cleanSupplier,
+  parsePastedSuppliers,
   catalogBase,
   DEFAULT_PREFS,
   eventStats,
@@ -220,6 +223,8 @@ export default function SuppliersPage() {
         )}
       </div>
 
+      <EventFileSuppliers />
+
       {undo && (
         <div className="banner sp-undo" role="status">
           🔗 {undo.other.name} אוחד לתוך {undo.keep.name}
@@ -312,6 +317,9 @@ function ImportModal({ onClose }: { onClose(): void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [preview, setPreview] = useState<ReturnType<typeof buildSuppliers> | null>(null);
+  // הדבקה: ספק בכל שורה, "שם · טלפון · קטגוריה"
+  const [paste, setPaste] = useState("");
+  const pasted = useMemo(() => (paste.trim() ? parsePastedSuppliers(paste, db.suppliers, () => "sp_" + uid()) : null), [paste, db.suppliers]);
   const load = async (rows: Promise<string[][]> | string[][]) => {
     setBusy(true);
     setErr("");
@@ -370,6 +378,41 @@ function ImportModal({ onClose }: { onClose(): void }) {
           </button>
         </div>
       )}
+      <details className="as-more imp-paste" open={!!paste}>
+        <summary>📋 או הדבקה של רשימה</summary>
+        <p className="muted" style={{ fontSize: 14 }}>
+          ספק בכל שורה: <b>שם · טלפון · קטגוריה</b> (אפשר גם פסיק או טאב, ובכל סדר)
+        </p>
+        <textarea rows={5} aria-label="הדבקת רשימת ספקים" placeholder={"סטודיו אור · 050-1234567 · צילום\nפרחי השדה, 052-7654321, פרחים"} value={paste} onChange={(e) => setPaste(e.target.value)} />
+        {pasted && (
+          <div className="imp-prev" data-testid="paste-preview">
+            <b>{pasted.add.length} ספקים חדשים</b>
+            {pasted.skipped.length > 0 && <span className="muted"> · {pasted.skipped.length} דולגו (בלי שם או כבר בקטלוג)</span>}
+            <div className="sup-preview">
+              {pasted.add.slice(0, 8).map((s) => (
+                <div key={s.id}>
+                  {SUPPLIER_CATEGORIES.find((c) => c.id === s.category)?.icon} {s.name} {s.phone && <span className="muted" dir="ltr">{s.phone}</span>}
+                  {s.dupOf && <span className="tag t-gold"> קיים כבר: {s.dupOf}</span>}
+                </div>
+              ))}
+              {pasted.add.length > 8 && <div className="muted">ועוד {pasted.add.length - 8}…</div>}
+            </div>
+            <button
+              className="btn pri"
+              style={{ marginTop: 10 }}
+              disabled={!pasted.add.length || busy}
+              onClick={async () => {
+                setBusy(true);
+                for (const { dupOf: _d, ...s } of pasted.add) await save("suppliers", cleanSupplier(s));
+                toast(`נוספו ${pasted.add.length} ספקים`);
+                onClose();
+              }}
+            >
+              הוספה לקטלוג ({pasted.add.length})
+            </button>
+          </div>
+        )}
+      </details>
     </Modal>
   );
 }

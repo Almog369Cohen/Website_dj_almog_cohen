@@ -68,7 +68,7 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
     const labels = await p.locator('.sc .sc-id small').allInnerTexts();
     check(shown === chipN && labels.length === shown && labels.every((t) => t.startsWith('צילום')), `${tag} סינון לפי סוג: צילום (${chipN}) = ${shown} כרטיסים, כולם צילום`);
     if (mobile) check(await p.locator('.fold[data-fold="type-photo"]').count() === 1, `${tag} קיבוץ לפי סוג (טלפון): כותרת "צילום" מתקפלת`);
-    else check(await p.locator('.sc-grid > .sc-ghead[data-group=photo]').count() === 1 && await p.locator('.fold').count() === 0, `${tag} קיבוץ לפי סוג (מחשב): תווית "צילום" ברשת אחת, בלי אקורדיון`);
+    else check(await p.locator('.sc-grid > .sc-ghead[data-group=photo]').count() === 1 && await p.locator('.fold[data-fold^="type-"]').count() === 0, `${tag} קיבוץ לפי סוג (מחשב): תווית "צילום" ברשת אחת, בלי אקורדיון`);
     check((await p.locator('.fb-adv i').innerText()) === '1' && (await p.locator('.fb-tag').innerText()).includes('צילום'), `${tag} מונה סינונים פעילים (1) ותגית "סוג: צילום"`);
     // שני סוגים = או
     const dj = p.locator('.fb-chips .fl', { hasText: 'DJ' });
@@ -208,6 +208,31 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
       await p.locator('.sp-undo .btn').click(); await p.waitForTimeout(400);
       d = await db(p);
       check(!d.suppliers.find((s) => s.id === 'synDup').merged_into, `${tag} ביטול איחוד: הספק חזר`);
+
+      // ספקים מתיקי האירוע שעוד לא בקטלוג (מ"שירן ועומר" בדמו): הוספה = ספק בקטלוג + חיבור השורה באירוע
+      const efs = p.locator('[data-fold="event-file-suppliers"]');
+      check(await efs.count() === 1 && /ספקים מתיקי האירוע שעוד לא בקטלוג/.test(await efs.locator('summary').innerText()), `${tag} פאנל "ספקים מתיקי האירוע שעוד לא בקטלוג"`);
+      if (!(await efs.getAttribute('open'))) await efs.locator('summary').click();
+      const row = efs.locator('.efs-row[data-orphan="מירב איפור ושיער"]');
+      check(await row.count() === 1 && (await row.locator('select').inputValue()) === 'makeup', `${tag} "מירב איפור ושיער" מוצע, סוג לפי התפקיד: איפור ושיער`);
+      check(await efs.locator('.efs-row[data-orphan="די ג\'יי לדוגמה"]').count() === 0, `${tag} "די ג'יי לדוגמה" (גרש שונה מהקטלוג) לא מוצע שוב`);
+      await shot(p, `event-file-suppliers-${dev}`);
+      await row.locator('.btn').click(); await p.waitForTimeout(500);
+      d = await db(p);
+      const meirav = d.suppliers.find((s) => s.name === 'מירב איפור ושיער');
+      const s5 = JSON.parse(d.event_plans.find((x) => x.id === 'l3').suppliers).find((x) => x.id === 's5');
+      check(meirav && meirav.category === 'makeup' && s5.supplier_id === meirav.id && s5.show_client === true, `${tag} נוסף לקטלוג ומחובר באירוע (supplier_id), "הזוג רואה" לא השתנה`);
+      check(await efs.locator('.efs-row[data-orphan="מירב איפור ושיער"]').count() === 0, `${tag} הספק יצא מהפאנל`);
+
+      // ייבוא: הדבקה של רשימה
+      await p.locator('.top .btn', { hasText: 'ייבוא' }).click();
+      const imp = p.locator('.modal');
+      await imp.locator('.imp-paste summary').click();
+      await imp.locator('.imp-paste textarea').fill('הסעות הבדיקה · 053-9990001 · הסעות\nפרחי הבדיקה, 053-9990002, פרחים\nספק בדיקה 5');
+      check((await imp.locator('[data-testid=paste-preview]').innerText()).includes('2 ספקים חדשים'), `${tag} הדבקה: תצוגה מקדימה (2 חדשים, אחד כבר בקטלוג)`);
+      await imp.locator('[data-testid=paste-preview] .btn.pri').click(); await p.waitForTimeout(500);
+      d = await db(p);
+      check(d.suppliers.some((s) => s.name === 'הסעות הבדיקה' && s.category === 'transport' && s.phone === '053-9990001') && d.suppliers.some((s) => s.name === 'פרחי הבדיקה' && s.category === 'flowers'), `${tag} הדבקה: נוספו לקטלוג עם סוג וטלפון`);
     } else {
       // 44px מגע בטלפון, טקסט 14px ומעלה
       const small = await p.evaluate(() => [...document.querySelectorAll('.sp-page button, .sp-page a.ib, .sp-page a.btn, .sp-page select, .sp-page input:not([type=checkbox]), .sp-page a.sc-ig')]
