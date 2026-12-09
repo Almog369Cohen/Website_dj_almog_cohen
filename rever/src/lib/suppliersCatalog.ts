@@ -3,7 +3,7 @@
  * פונקציות טהורות: הדף, הדמו (LocalRepo) והבדיקות (tests/suppliers-catalog.test.ts) משתמשים באותו קוד.
  * האיחוד בשרת רץ ב-Code.gs (supplierMerge_ / supplierUnmerge_) ו-mergeSuppliers כאן חייב להחזיר אותה תוצאה (בדיקת השוואה).
  */
-import type { CatalogSupplier, DB, Lead, MoneyItem, Supplier } from "./types";
+import type { CatalogSupplier, DB, EventPlan, Lead, MoneyItem, Supplier } from "./types";
 import { SUPPLIER_CATEGORIES } from "./types";
 import { categoryId, instagramHandle, isSame } from "./catalog";
 import { applyFilters, type FilterDef, type FilterState } from "./filters";
@@ -522,4 +522,126 @@ export function supplierMeetings<T extends { title: string; start: string }>(ite
   const next = hits.filter((i) => i.start >= nowIso).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 3);
   const last = hits.filter((i) => i.start < nowIso).sort((a, b) => b.start.localeCompare(a.start)).slice(0, 3);
   return { next, last };
+}
+
+/* ───── מילוי הקטלוג: ספקים מתיקי האירוע שעוד לא בקטלוג, והדבקה של רשימה ───── */
+
+/** שם להשוואה: רישיות, רווחים, וגרש / גרשיים בכל צורה (' ׳ ` ״ ") */
+export const nameKey = (s: unknown) => norm(s).replace(/[׳'`´’]/g, "'").replace(/[״"“”]/g, '"');
+/** סוג לשורה של ספק באירוע: הקטגוריה שלה, ואם "אחר" / חסר: לפי התפקיד (למשל "איפור ושיער") */
+export const catOf = (x: Pick<Supplier, "category" | "role">) => (x.category && x.category !== "other" ? x.category : x.role ? categoryId(x.role) : x.category || "other");
+
+export interface OrphanGroup {
+  key: string;
+  name: string;
+  category: string;
+  phone?: string;
+  /** מספר האירועים שהספק מופיע בהם */
+  events: number;
+  /** השורות בספקי האירוע (לחיבור: supplier_id) */
+  refs: { planId: string; itemId: string }[];
+  /** ספק בקטלוג עם אותו שם (גם אם בסוג אחר): מחברים אליו במקום ליצור כפול */
+  match?: CatalogSupplier;
+}
+
+/**
+ * ספקים ברשימות הספקים של האירועים (event_plans.suppliers) בלי supplier_id ובלי ספק תואם בקטלוג (שם + סוג, כמו isSame).
+ * מקובצים לפי השם (nameKey): הסוג והטלפון הנפוצים ביותר, ובכמה אירועים הופיע. ספק שהשם שלו כבר בקטלוג: match (לחיבור בלבד).
+ * אירועים של לידים שבוטלו / בארכיון לא נספרים.
+ */
+export function orphanEventSuppliers(db: Pick<DB, "leads" | "event_plans" | "suppliers">): OrphanGroup[] {
+  const live = new Set(db.leads.filter((l) => !(l as { deleted_at?: string }).deleted_at && !l.archived_at && l.status !== "lost").map((l) => l.id));
+  const catalog = db.suppliers.filter((s) => !isMerged(s));
+  const byName = new Map<string, CatalogSupplier[]>();
+  for (const s of catalog) byName.set(nameKey(s.name), [...(byName.get(nameKey(s.name)) ?? []), s]);
+  const groups = new Map<string, { names: Map<string, number>; cats: Map<string, number>; phones: Map<string, number>; plans: Set<string>; refs: { planId: string; itemId: string }[] }>();
+  const bump = (m: Map<string, number>, k?: string) => k && m.set(k, (m.get(k) ?? 0) + 1);
+  for (const p of db.event_plans) {
+    if (!live.has(p.id)) continue;
+    for (const x of parseList<Supplier>(p.suppliers)) {
+      if (!x || typeof x !== "object" || x.supplier_id || !String(x.name ?? "").trim()) continue;
+      const k = nameKey(x.name);
+      // כבר בקטלוג באותו שם ואותו סוג: זה "אותו ספק" (isSame), לא חסר
+      if ((byName.get(k) ?? []).some((s) => s.category === (x.category ?? "other") || s.category === catOf(x))) continue;
+      const g = groups.get(k) ?? { names: new Map<string, number>(), cats: new Map<string, number>(), phones: new Map<string, number>(), plans: new Set<string>(), refs: [] as { planId: string; itemId: string }[] };
+      bump(g.names, String(x.name).trim());
+      bump(g.cats, catOf(x));
+      bump(g.phones, x.phone?.trim());
+      g.plans.add(p.id);
+      g.refs.push({ planId: p.id, itemId: x.id });
+      groups.set(k, g);
+    }
+  }
+  const top = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return [...groups.entries()]
+    .map(([key, g]) => {
+      const category = top(g.cats) ?? "other";
+      const match = (byName.get(key) ?? [])[0];
+      return { key, name: top(g.names)!, category, phone: top(g.phones), events: g.plans.size, refs: g.refs, ...(match ? { match } : {}) };
+    })
+    .sort((a, b) => b.events - a.events || a.name.localeCompare(b.name, "he"));
+}
+
+/** חיבור השורות בספקי האירוע לספק בקטלוג (supplier_id; וסוג אם חסר). מחזיר רק כרטיסים שהשתנו */
+export function backfillSupplierId(plans: Pick<EventPlan, "id" | "suppliers">[], refs: { planId: string; itemId: string }[], s: Pick<CatalogSupplier, "id" | "category">): { id: string; suppliers: string }[] {
+  const by = new Map<string, Set<string>>();
+  for (const r of refs) by.set(r.planId, (by.get(r.planId) ?? new Set()).add(r.itemId));
+  const out: { id: string; suppliers: string }[] = [];
+  for (const p of plans) {
+    const ids = by.get(p.id);
+    if (!ids) continue;
+    let hit = false;
+    const next = parseList<Supplier>(p.suppliers).map((x) => {
+      if (!x || !ids.has(x.id) || x.supplier_id) return x;
+      hit = true;
+      return { ...x, supplier_id: s.id, ...(x.category && x.category !== "other" ? {} : { category: s.category }) };
+    });
+    if (hit) out.push({ id: p.id, suppliers: JSON.stringify(next) });
+  }
+  return out;
+}
+
+/**
+ * הדבקה: ספק בכל שורה, "שם · טלפון · קטגוריה" (מפרידים: · | ; טאב, פסיק או " - "). הסדר לא משנה:
+ * שדה עם 7 ספרות ומעלה = טלפון, שדה שמזוהה כסוג = קטגוריה (אם הוא לא השם), הראשון שנשאר = שם.
+ * כפול (אותו שם + סוג כבר בקטלוג / בהדבקה) = מדלגים; אותו טלפון = מסומן "קיים כבר".
+ */
+export function parsePastedSuppliers(text: string, existing: CatalogSupplier[], newId: () => string) {
+  const add: (CatalogSupplier & { dupOf?: string })[] = [];
+  const skipped: string[] = [];
+  const live = existing.filter((s) => !isMerged(s));
+  const seen = new Set(live.map((s) => nameKey(s.name) + "|" + s.category));
+  const names = new Set(live.map((s) => nameKey(s.name)));
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const parts = line.split(/\s*[·|;\t,]\s*|\s+[-–]\s+/).map((x) => x.trim()).filter(Boolean);
+    let phone: string | undefined, cat: string | undefined;
+    const rest: string[] = [];
+    for (const f of parts) {
+      if (!phone && f.replace(/\D/g, "").length >= 7 && /^[\d\s()+\-.]+$/.test(f)) phone = f;
+      else if (!cat && rest.length && categoryId(f) !== "other") cat = categoryId(f);
+      else if (!cat && rest.length && /^(אחר|other)$/i.test(f)) cat = "other";
+      else rest.push(f);
+    }
+    const name = rest.join(" ").slice(0, 80);
+    if (!name) {
+      skipped.push(line);
+      continue;
+    }
+    const category = cat ?? categoryId(name);
+    const k = nameKey(name) + "|" + category;
+    // בלי קטגוריה בשורה ושם שכבר בקטלוג (בכל סוג): אותו ספק
+    if (seen.has(k) || (!cat && names.has(nameKey(name)))) {
+      skipped.push(line);
+      continue;
+    }
+    seen.add(k);
+    names.add(nameKey(name));
+    const s: CatalogSupplier & { dupOf?: string } = { id: newId(), category, name, ...(phone ? { phone } : {}), active: true };
+    const d = findDuplicates(s, existing)[0];
+    if (d) s.dupOf = d.s.name;
+    add.push(s);
+  }
+  return { add, skipped };
 }
