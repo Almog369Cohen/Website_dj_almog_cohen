@@ -76,7 +76,7 @@ export function LeadBulkBar({ selected, total, onAll, onClear, onDone }: { selec
         }}
       >
         <option value="">מצב טיפול…</option>
-        <option value="-">חדש</option>
+        <option value="-">בלי מצב טיפול</option>
         {statuses.map((s) => (
           <option key={s} value={s}>
             {s}
