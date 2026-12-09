@@ -121,18 +121,22 @@ const seed = (p) => p.evaluate((LS) => {
   // פולואפ בתוך הטבלה
   await p.goto(B + '/leads'); await p.waitForSelector('.lg-tr');
   await p.locator('input.search').fill('');
-  const fu = p.locator('.lg-tr').first().locator('input.inline-date');
-  await fu.fill('2030-01-15'); await p.waitForTimeout(400);
-  check(p.url().endsWith('/leads') && /נשמר/.test(await p.locator('.toast').innerText().catch(() => '')), 'עריכת פולואפ בתוך הטבלה + "✓ נשמר"');
-  // סינון: צ'יפ סטאטוס (עם מספר), ושני ערכים באותו שדה = או
-  const chip = (t) => p.locator('.fb-chips .fl', { hasText: t }).first();
-  const nFollow = Number((await chip('פולו אפ').locator('i').innerText()).replace(/\D/g, ''));
-  const nNA = Number((await chip('לא זמין').locator('i').innerText()).replace(/\D/g, ''));
-  await chip('פולו אפ').click(); await p.waitForTimeout(200);
-  const c1 = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
-  await chip('לא זמין').click(); await p.waitForTimeout(200);
+  // תא פולואפ = תג / "+ פולואפ" (לא שדה תאריך). לחיצה = חלון הפולואפ, בלי לעבור דף
+  const firstName = await p.locator('.lg-tr').first().locator('.lg-name b').innerText();
+  await p.locator('.lg-tr').first().locator('.fu-cell').click();
+  await p.locator('.modal .fu-quick').getByRole('button', { name: 'שבוע', exact: true }).click(); await p.waitForTimeout(400); // נשמר מיד
+  const fuSet = await p.evaluate(({ LS, n }) => !!JSON.parse(localStorage.getItem(LS)).leads.find((l) => l.name === n)?.next_followup, { LS, n: firstName });
+  check(p.url().endsWith('/leads') && fuSet, 'פולואפ מתוך הטבלה (חלון, בלי לעבור דף)');
+  // סינון: סטאטוס טיפול מהסינון המתקדם (עם מספר), ושני ערכים באותו שדה = או
+  await p.locator('.fb-adv').click();
+  const opt = (t) => p.locator('.fb-f[data-fkey=status] button', { hasText: t }).first();
+  const nFollow = Number((await opt('פולו אפ').locator('i').innerText()).replace(/\D/g, ''));
+  const nNA = Number((await opt('לא זמין').locator('i').innerText()).replace(/\D/g, ''));
+  await opt('פולו אפ').click(); await p.waitForTimeout(200);
+  await opt('לא זמין').click(); await p.waitForTimeout(200);
+  await p.locator('.fb-foot .btn.pri').click(); await p.waitForTimeout(200);
   const c2 = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
-  check(c1 === nFollow && c2 === nFollow + nNA, `צ'יפים: "פולו אפ" ${c1}, + "לא זמין" = ${c2} (או)`);
+  check(c2 === nFollow + nNA, `סטאטוס "פולו אפ" (${nFollow}) או "לא זמין" (${nNA}) = ${c2}`);
   check(await p.locator('.fb-tag').count() === 1 && (await p.locator('.fb-adv i').innerText()) === '1', 'סינון פעיל מוצג + מונה "1" על "סינון מתקדם"');
   // סינון מתקדם מכותרת העמודה: תאריך מועדף במרץ 2027 (וגם = AND)
   await p.locator('.lg-th[data-key=preferred_date] .lg-filter').click();
@@ -146,7 +150,7 @@ const seed = (p) => p.evaluate((LS) => {
   check(c3 > 0 && c3 < c2 && show.includes(String(c3)), `סטאטוס וגם תאריך מועדף במרץ: ${c3} ("${show}")`);
   if (OUT) await p.screenshot({ path: `${OUT}/leads-filters-1280.png` });
   // תצוגה שמורה: שמירה, ניקוי, החלה; נשארת אחרי רענון
-  await p.getByRole('button', { name: /⭐ תצוגות/ }).click();
+  await p.getByRole('button', { name: /תצוגות/ }).click();
   check(await p.locator('.lv-share input').isEnabled(), 'מנהל (גל): "לשתף עם הצוות" פעיל (עובד: מושבת, והשרת דוחה: tests/lead-filters.test.ts)');
   await p.locator('.lv-name input').fill('פולואפ מרץ');
   await p.locator('.lv-save .btn.pri').click(); await p.waitForTimeout(200);
@@ -154,7 +158,7 @@ const seed = (p) => p.evaluate((LS) => {
   await p.locator('.fb-clear').click(); await p.waitForTimeout(200);
   const all = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
   await p.reload(); await p.waitForSelector('.lg-tr');
-  await p.getByRole('button', { name: /⭐ תצוגות/ }).click();
+  await p.getByRole('button', { name: /תצוגות/ }).click();
   await p.locator('.lv-apply', { hasText: 'פולואפ מרץ' }).click(); await p.waitForTimeout(300);
   const c4 = Number((await p.locator('.lg-count').innerText()).replace(/\D/g, ''));
   check(all > c3 && c4 === c3, `תצוגה שמורה: נקה הכל → ${all}, החלת "פולואפ מרץ" אחרי רענון → ${c4}`);
@@ -173,7 +177,9 @@ const seed = (p) => p.evaluate((LS) => {
   check(await q.locator('.lg-wrap').count() === 0, 'טלפון: בלי טבלה שגוללת לרוחב');
   const cards = await q.locator('.lg-cards .lead-card').count();
   check(cards <= 60, `טלפון: ${cards} כרטיסים ב-DOM (עוד נטענים בגלילה)`);
+  await q.locator('.top .mact-t').click(); // בטלפון המיון מתחת ל-⋯
   await q.locator('select[aria-label=מיון]').selectOption('name:1'); await q.waitForTimeout(300);
+  await q.keyboard.press('Escape');
   const mc1 = await q.locator('.lg-cards .lead-card b').first().innerText();
   check(mc1.length > 0, `טלפון: מיון לפי שם ("${mc1.trim()}")`);
   await q.locator('.fb-adv').click();

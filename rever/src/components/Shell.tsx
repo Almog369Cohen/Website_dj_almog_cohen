@@ -1,4 +1,7 @@
 "use client";
+import { useSystemHealth } from "./SystemHealth";
+import { ConfirmHost } from "./ui";
+import { askConfirm } from "@/lib/confirm";
 import { useOfficeLive } from "@/lib/live";
 import { SaveStatus } from "./SaveStatus";
 import Link from "next/link";
@@ -22,7 +25,7 @@ import { LabelsProvider, T, useLabelEdit } from "./Labels";
  */
 // הטקסטים לפי מפתח (src/lib/labels.ts). הלוגיקה (נתיב, הרשאה) לא תלויה בטקסט
 const NAV: { href: string; e: string; label: LabelKey; perm?: Perm; match?: string[] }[] = [
-  { href: "/today", e: "🏠", label: "nav.today" },
+  { href: "/today", e: "☀️", label: "nav.today" },
   { href: "/tasks", e: "✅", label: "nav.tasks" },
   { href: "/leads", e: "👥", label: "nav.leads" },
   { href: "/calendar", e: "📅", label: "nav.calendar" },
@@ -32,14 +35,49 @@ const NAV: { href: string; e: string; label: LabelKey; perm?: Perm; match?: stri
   { href: "/finance", e: "🔒", label: "nav.finance", perm: "vault", match: ["/balance"] },
   { href: "/settings", e: "⚙️", label: "nav.settings", perm: "settings" },
 ];
-/** בטלפון (<900px): סרגל תחתון עם 4 לשוניות + "☰ עוד" (שאר המסכים והתנתקות). במחשב: התפריט בצד */
-const TABS: { href: string; e: string; label: string }[] = [
-  { href: "/today", e: "☀️", label: "היום" },
-  { href: "/leads", e: "👥", label: "לידים" },
-  { href: "/calendar", e: "📅", label: "יומן" },
-  { href: "/tasks", e: "✅", label: "משימות" },
+/**
+ * בטלפון (<900px): סרגל תחתון עם 5 לשוניות + "☰ עוד" (שאר המסכים והתנתקות). במחשב: התפריט בצד.
+ * אותם שמות בשניהם (labels: nav.*, אפשר לערוך בהגדרות). אירועים = עבודה יומית, ולכן בסרגל (6 × ~65px ב-390)
+ */
+const TABS: { href: string; e: string; label: LabelKey }[] = [
+  { href: "/today", e: "☀️", label: "nav.today" },
+  { href: "/leads", e: "👥", label: "nav.leads" },
+  { href: "/events", e: "📋", label: "nav.events" },
+  { href: "/calendar", e: "📅", label: "nav.calendar" },
+  { href: "/tasks", e: "✅", label: "nav.tasks" },
 ];
 const inTabs = (href: string) => TABS.some((t) => t.href === href);
+
+/** הודעות הבדיקה של הדפדפן ("Please fill out this field") בעברית, בכל טופס במערכת */
+function useHebrewValidation() {
+  useEffect(() => {
+    const msg = (el: HTMLInputElement) => {
+      const v = el.validity;
+      if (v.valueMissing) return el.type === "checkbox" ? "צריך לסמן" : el.tagName === "SELECT" ? "צריך לבחור" : "צריך למלא את השדה הזה";
+      if (v.typeMismatch) return el.type === "email" ? "כתובת מייל לא תקינה" : el.type === "url" ? "קישור לא תקין (צריך להתחיל ב-https://)" : "ערך לא תקין";
+      if (v.rangeUnderflow) return `לפחות ${el.min}`;
+      if (v.rangeOverflow) return `עד ${el.max}`;
+      if (v.tooShort) return `לפחות ${el.minLength} תווים`;
+      if (v.patternMismatch) return el.title || "ערך לא תקין";
+      if (v.badInput) return "ערך לא תקין";
+      return "";
+    };
+    const onInvalid = (e: Event) => {
+      const el = e.target as HTMLInputElement;
+      if (!el || typeof el.setCustomValidity !== "function") return;
+      el.setCustomValidity("");
+      if (!el.validity.valid) el.setCustomValidity(msg(el));
+    };
+    const onInput = (e: Event) => {
+      const el = e.target as HTMLInputElement;
+      if (el && typeof el.setCustomValidity === "function") el.setCustomValidity("");
+    };
+    document.addEventListener("invalid", onInvalid, true);
+    document.addEventListener("input", onInput, true);
+    document.addEventListener("change", onInput, true);
+    return () => (document.removeEventListener("invalid", onInvalid, true), document.removeEventListener("input", onInput, true), document.removeEventListener("change", onInput, true));
+  }, []);
+}
 
 /** המקלדת פתוחה בטלפון (שדה טקסט בפוקוס / המסך התכווץ): הסרגל והכפתור הצף מתחבאים */
 function useKeyboardOpen() {
@@ -62,6 +100,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   useOfficeLive(); // מישהו שמר ברשימה: מתרעננים בלי לחכות לדקה
   const { db, settings, mode, toastMsg, toastUndo, dismissToast, error, ready, me, can, reload } = useStore();
+  const healthRed = useSystemHealth();
+  const [avOpen, setAvOpen] = useState(false); // "מצב המערכת": נקודה אדומה ליד ⚙️ (מנהלים)
   const pull = usePullSheet();
   const pulled = useRef(false);
   // משיכה אוטומטית של לידים חדשים מהגיליון, פעם אחת בכל כניסה
@@ -75,6 +115,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [path]);
   const kb = useKeyboardOpen();
+  useHebrewValidation();
   const [searching, setSearching] = useState(false);
   useSearchShortcut(useCallback(() => setSearching(true), []));
   const onSupabase = /\/functions\/v1\/rever-api/.test(sheetsUrl() ?? ""); // שרת ה-Edge (rever-api) מדבר כמו הגיליון, אבל הנתונים ב-Supabase
@@ -88,10 +129,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <h3>אין חיבור כרגע</h3>
           <p className="muted">לא הצלחנו לטעון את הנתונים. בדקו את האינטרנט ונסו שוב. שינויים שעשיתם ועוד לא נשמרו שמורים במכשיר, ויישלחו לבד כשהחיבור יחזור.</p>
           <button className="btn pri" style={{ width: "100%" }} onClick={() => reload()}>
-            נסה שוב
+            ניסיון חוזר
           </button>
         </div>
-        <SaveStatus />
+          <SaveStatus />
       </div>
     );
   if (!me)
@@ -107,6 +148,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </div>
     );
 
+  const health = healthRed;
   const due = db.leads.filter((l) => !["won", "lost"].includes(l.status) && isDueToday(l.next_followup)).length;
   const navItem = NAV.find((n) => isOn(path, n));
   // מאזן (בתוך הכספת): מנהלים בלבד, גם למי שיש לו הרשאת כספים
@@ -134,11 +176,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <span className="e" aria-hidden="true">{n.e}</span>
               <T k={n.label} />
               {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
+              {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
             </Link>
           ))}
           <div className="foot">
-            {mode === "demo" && <span className="mode">מצב דמו · הנתונים נשמרים בדפדפן</span>}
-            {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגוגל שיטס"}</span>}
+            {mode === "demo" && <span className="mode">גרסת הדגמה · השינויים נשמרים רק במכשיר הזה</span>}
+            {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגיליון גוגל"}</span>}
             <div className="userbox">
               <div className="av">{initials(me.name)}</div>
               <div style={{ minWidth: 0 }}>
@@ -154,15 +197,47 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className="mobilebar">
             <div className="logo">{(settings.business_name || "R").trim()[0]}</div>
             <b>{settings.business_name}</b>
-            <span className="ml muted">{me.name}</span>
-            <button className="btn sm mb-search" onClick={() => setSearching(true)} aria-label="חיפוש בכל המערכת">
-              🔍
-            </button>
-            <button className="btn sm" onClick={lock}>
-              {mode === "demo" ? "החלפה ⇄" : "התנתקות"}
+            <span className="ml" />
+            {/* בלידים יש חיפוש בדף עצמו: בלי שני 🔍 */}
+            {(!path.startsWith("/leads") || path.startsWith("/leads/view")) && (
+              <button className="btn sm mb-search" onClick={() => setSearching(true)} aria-label="חיפוש בכל המערכת">
+                🔍
+              </button>
+            )}
+            {/* אווטאר: גיליון עם "החלפת עובד" / "התנתקות מהמכשיר" (לא התנתקות בלחיצה אחת) */}
+            <button type="button" className="mb-av" aria-label={`${me.name}: החלפת עובד / התנתקות`} aria-expanded={avOpen} onClick={() => setAvOpen(true)} data-testid="mb-avatar">
+              <span className="av">{initials(me.name)}</span>
             </button>
           </div>
-          {error && <div className="banner err">לא הצלחתי לטעון נתונים: {error}</div>}
+          {avOpen && (
+            <div className="av-back" onClick={() => setAvOpen(false)}>
+              <div className="av-sheet" role="dialog" aria-label="חשבון" onClick={(e) => e.stopPropagation()}>
+                <div className="av-who">
+                  <span className="av">{initials(me.name)}</span>
+                  <b>{me.name}</b>
+                </div>
+                <button type="button" className="av-item" onClick={() => (setAvOpen(false), void lock())}>
+                  ⇄ החלפת עובד
+                </button>
+                {mode !== "demo" && (
+                  <button
+                    type="button"
+                    className="av-item danger"
+                    onClick={async () => {
+                      setAvOpen(false);
+                      if (await askConfirm({ title: "להתנתק מהמכשיר?", body: `המכשיר לא יזכור את ${me.name}. בכניסה הבאה צריך את הקוד האישי.`, verb: "התנתקות" })) void lock();
+                    }}
+                  >
+                    ⎋ התנתקות מהמכשיר
+                  </button>
+                )}
+                <button type="button" className="av-item" onClick={() => setAvOpen(false)}>
+                  סגירה
+                </button>
+              </div>
+            </div>
+          )}
+          {error && <div className="banner err">לא הצלחנו לטעון נתונים: {error}</div>}
           {blocked ? (
             <div className="card empty">
               {navItem?.perm === "vault" ? "🔒 הכספת פתוחה רק למי שקיבל הרשאת \"כספת\". גל או ליאל יכולים לפתוח אותה בהגדרות." : navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}
@@ -182,13 +257,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {TABS.map((t) => (
           <Link key={t.href} href={t.href} className={"tab-i" + (path.startsWith(t.href) ? " on" : "")} aria-current={path.startsWith(t.href) ? "page" : undefined}>
             <span className="e" aria-hidden="true">{t.e}</span>
-            {t.label}
+            <span className="tab-l">
+              <T k={t.label} />
+            </span>
             {t.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
           </Link>
         ))}
         <button type="button" className={"tab-i" + (NAV.some((n) => !inTabs(n.href) && isOn(path, n)) ? " on" : "")} aria-expanded={more} onClick={() => setMore((x) => !x)}>
           <span className="e" aria-hidden="true">☰</span>
           עוד
+          {health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
         </button>
       </nav>
       {/* בכרטיס ליד / אירוע אין ＋ צף: הוא הסתיר את כפתור השליחה ושורות בלו"ז (יש פעולות בכרטיס עצמו) */}
@@ -202,6 +280,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <Link key={n.href} href={n.href} className={"more-item" + (isOn(path, n) ? " on" : "")} onClick={() => setMore(false)}>
                   <span className="e" aria-hidden="true">{n.e}</span>
                   <T k={n.label} />
+                  {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
                 </Link>
               ))}
             <button type="button" className="more-item" onClick={() => (setMore(false), lock())}>
@@ -212,6 +291,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <SaveStatus />
+      <ConfirmHost />
       {toastMsg && (
         <div className={"toast" + (toastUndo ? " has-undo" : "")} role="status">
           <span>{toastMsg}</span>

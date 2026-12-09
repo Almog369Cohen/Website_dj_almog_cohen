@@ -49,7 +49,7 @@ const NEWC = "newc@group.calendar.google.com", PROD = "prod@group.calendar.googl
   const G = makeGoogleMock();
   const sb = pgSupabase(counting as never, { maxRows: 1000 });
   const api = makeHandler(pgSupabase(pg), CODE, () => {});
-  const gcal = makeGcal(sb, CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "c", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, log: () => {} });
+  const gcal = makeGcal(sb, CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "c", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, unsafeTwoWayForTests: true, log: () => {} });
   const post = async (body: object) => (await api(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
   const gpost = async (body: object): Promise<R> => (await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal", { method: "POST", body: JSON.stringify(body) }))).json();
   const sync = async (o: { allowDeletes?: boolean; full?: boolean } = {}) => (await gcal.sync("test", o)) as R;

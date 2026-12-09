@@ -8,8 +8,8 @@ import { Modal } from "./ui";
 const COLOR_NAMES: Record<string, string> = { green: "ירוק", violet: "סגול", orange: "כתום", blue: "כחול", red: "אדום", gold: "זהב", teal: "טורקיז", pink: "ורוד", gray: "אפור" };
 
 /**
- * קטגוריות צבע ביומן: נשמרות בהגדרות העסק (מאסטר בלבד). הקבועות (אירוע, פגישה, פולואפ, משימות) אפשר לשנות, לא למחוק.
- * מחיקת קטגוריה: הפריטים שלה עוברים לקטגוריה שבוחרים; קטגוריה שמחוברת ליומן Google = מעבירים את החיבור או מפסיקים לסנכרן במפורש.
+ * קטגוריות צבע ביומן: נשמרות בהגדרות העסק (מנהל בלבד). הקבועות (אירוע, פגישה, פולואפ, משימות) אפשר לשנות, לא למחוק.
+ * מחיקת קטגוריה: הפריטים שלה עוברים לקטגוריה שבוחרים; קטגוריה שמחוברת ליומן גוגל = מעבירים את החיבור או מפסיקים לסנכרן במפורש.
  * שינוי שם / צבע לא נוגע בחיבור (המזהה נשאר).
  */
 export function CategoriesModal({ onClose }: { onClose(): void }) {
@@ -45,8 +45,8 @@ export function CategoriesModal({ onClose }: { onClose(): void }) {
               ))}
             </div>
             {c.gcal_calendar_id && (
-              <span className="muted" style={{ fontSize: 12 }} title="מסונכרן עם יומן Google (בוחרים בהגדרות → חיבור יומן Google)">
-                ↔ {c.gcal_calendar_name || "יומן Google"}
+              <span className="muted" style={{ fontSize: 12 }} title="מסונכרן עם יומן גוגל (בוחרים בהגדרות → חיבור יומן גוגל)">
+                ↔ {c.gcal_calendar_name || "יומן גוגל"}
               </span>
             )}
             {builtin(c.id) ? (
@@ -72,7 +72,7 @@ export function CategoriesModal({ onClose }: { onClose(): void }) {
           <b>מחיקת &quot;{target.label}&quot;</b>
           {target.gcal_calendar_id && (
             <>
-              <span>הקטגוריה מחוברת ליומן Google &quot;{target.gcal_calendar_name || target.gcal_calendar_id}&quot;:</span>
+              <span>הקטגוריה מחוברת ליומן גוגל &quot;{target.gcal_calendar_name || target.gcal_calendar_id}&quot;:</span>
               <label className="row" style={{ gap: 6 }}>
                 <input type="radio" name="link" checked={del.link === "move"} disabled={!freeForLink.length} onChange={() => setDel({ ...del, link: "move", to: freeForLink[0]?.id ?? del.to })} />
                 להעביר את החיבור לקטגוריה:
@@ -120,7 +120,7 @@ export function CategoriesModal({ onClose }: { onClose(): void }) {
         </button>
       )}
       <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
-        שינוי שם או צבע לא משנה את החיבור ליומן Google. ↔ = הקטגוריה מסונכרנת עם יומן ב-Google (הבחירה בהגדרות → &quot;חיבור יומן Google&quot;).
+        שינוי שם או צבע לא משנה את החיבור ליומן גוגל. ↔ = הקטגוריה מסונכרנת עם יומן בגוגל (הבחירה בהגדרות → &quot;חיבור יומן גוגל&quot;).
       </p>
       <div className="mfoot">
         <button

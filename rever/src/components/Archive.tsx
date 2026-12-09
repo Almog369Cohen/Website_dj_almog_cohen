@@ -1,5 +1,7 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import type { RecycleItem } from "@/lib/repo";
@@ -15,7 +17,7 @@ export function useArchive() {
   const canArchive = can("delete");
   const isAdmin = me?.role === "admin";
   const archive = async (l: Lead) => {
-    if (!confirm(`להעביר את ${l.name} לארכיון?\n\nהליד ייעלם מכל הרשימות (לידים, אירועים, יומן). אפשר לשחזר מהארכיון בכל רגע, ושום דבר לא נמחק.`)) return false;
+    if (!(await askConfirm({ title: `להעביר את ${l.name} לארכיון?`, body: "הליד ייעלם מכל הרשימות (לידים, אירועים, יומן). אפשר לשחזר מהארכיון בכל רגע, ושום דבר לא נמחק.", verb: "העברה לארכיון" }))) return false;
     const ok = await updateLead(l, { archived_at: new Date().toISOString() });
     if (ok === false) return false;
     await log(l.id, "status", "הועבר לארכיון");
@@ -45,13 +47,13 @@ export function useArchive() {
       .filter(Boolean)
       .map((x) => "• " + x)
       .join("\n");
-    // מול השרת: לסל המחזור ל-30 יום (מנהל משחזר). במצב מקומי: מחיקה מיידית
-    const msg = recycle
-      ? `למחוק את ${l.name}?\n\nהליד יעבור לסל המחזור ל-30 יום, ואז יימחק לצמיתות עם:\n${what}\n\nעד אז מנהל יכול לשחזר מסל המחזור (בארכיון).`
-      : `מחיקה סופית של ${l.name}\n\nיימחקו לצמיתות:\n${what}\n\nאין דרך לשחזר.`;
-    if (!confirm(msg)) return false;
+    // מול השרת: ל"נמחקו לאחרונה" ל-30 יום (מנהל משחזר). במצב מקומי: מחיקה מיידית
+    const body = recycle
+      ? `הליד יעבור ל"נמחקו לאחרונה" ל-30 יום, ואז יימחק לצמיתות עם:\n${what}\n\nעד אז מנהל יכול לשחזר מסל המחזור (בארכיון).`
+      : `יימחקו לצמיתות:\n${what}\n\nאין דרך לשחזר.`;
+    if (!(await askConfirm({ title: recycle ? `למחוק את ${l.name}?` : `מחיקה סופית של ${l.name}?`, body, verb: recycle ? "מחיקה" : "מחיקה סופית" }))) return false;
     await remove("leads", l.id);
-    if (recycle) toast(`${l.name} עבר לסל המחזור`);
+    if (recycle) toast(`${l.name} עבר ל"נמחקו לאחרונה"`);
     return true;
   };
   return { canArchive, isAdmin, archive, restore, deleteForever };
@@ -97,7 +99,7 @@ export function RecycleBin() {
       setDays(r.days);
       setErr(null);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(friendlyError(e));
     }
   }, [recycle]);
   useEffect(() => {
@@ -105,7 +107,7 @@ export function RecycleBin() {
   }, [refresh]);
   if (!recycle || me?.role !== "admin") return null;
   const act = async (it: RecycleItem, what: "restore" | "purge") => {
-    if (what === "purge" && !confirm(`למחוק את ${it.name} לצמיתות עכשיו?\n\nהליד וכל מה ששייך לו יימחקו. אין דרך לשחזר.`)) return;
+    if (what === "purge" && !(await askConfirm({ title: `למחוק את ${it.name} לצמיתות עכשיו?`, body: "הליד וכל מה ששייך לו יימחקו. אין דרך לשחזר.", verb: "מחיקה סופית" }))) return;
     setBusy(it.id);
     try {
       await (what === "restore" ? recycle.restore(it.id) : recycle.purge(it.id));
@@ -113,7 +115,7 @@ export function RecycleBin() {
       await refresh();
       if (what === "restore") await reload(); // הליד ומה ששייך לו חוזרים למסך
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e));
+      toast(friendlyError(e));
     } finally {
       setBusy(null);
     }
@@ -121,7 +123,7 @@ export function RecycleBin() {
   const left = (at: string) => Math.max(0, days - Math.floor((Date.now() - new Date(at).getTime()) / 864e5));
   return (
     <div className="card" style={{ marginTop: 12 }}>
-      <h2>🗑️ סל מחזור</h2>
+      <h2>🗑️ נמחקו לאחרונה (30 יום)</h2>
       <p className="muted" style={{ fontSize: 13.5, marginBottom: 8 }}>
         לידים שנמחקו או אוחדו עם ליד כפול. נשמרים {days} יום ואז נמחקים לצמיתות. רק מנהלים רואים את הסל.
       </p>

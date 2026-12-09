@@ -1,8 +1,12 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { SupplierLayoutDefault } from "@/components/SupplierLayoutPicker";
-import { Fold } from "@/components/Fold";
+import { askConfirm } from "@/lib/confirm";
+import { Fold, useFolds } from "@/components/Fold";
+import { AccJump, useNarrow } from "@/components/SectionJump";
+import { SystemHealthCard, healthSummary, useSystemHealth } from "@/components/SystemHealth";
 import { SUPPLIER_LAYOUTS, resolveLayout } from "@/lib/supplierView";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Settings } from "@/lib/types";
 import { Field, FieldLabel } from "@/components/ui";
@@ -21,6 +25,11 @@ import ImportSheet from "@/components/ImportSheet";
 import { relDay } from "@/lib/format";
 import type { DB } from "@/lib/types";
 
+const SECTION_IDS = ["system", "team", "connections", "custom", "business", "maintenance"];
+/** פתוח כברירת מחדל: מצב המערכת וצוות (בטלפון צוות סגור). המכשיר זוכר מה פתחת */
+const SETTINGS_FOLDS: Record<string, boolean> = { system: true, team: true, connections: false, custom: false, business: false, maintenance: false };
+const SETTINGS_FOLDS_PHONE: Record<string, boolean> = { ...SETTINGS_FOLDS, team: false };
+
 export default function SettingsPage() {
   const { db, allDb, settings, save, mode, resetDemo, cleanDemo, restoreDemo, toast, me } = useStore();
   const [importing, setImporting] = useState(false);
@@ -32,47 +41,86 @@ export default function SettingsPage() {
   const set = (p: Partial<Settings>) => setF((x) => ({ ...x, ...p }));
   const live = onServer(); // המערכת האמיתית: בלי שום פרט טכני על המסך
 
+  // חלקים מקופלים בסדר קבוע, עם שורת קיצורים דביקה (AccJump). בטלפון "צוות" סגור. קישור עם # פותח את החלק וגולל אליו
+  const narrow = useNarrow();
+  const admin = me?.role === "admin";
+  const SECTIONS = [
+    { id: "system", label: "מצב המערכת", show: admin },
+    { id: "team", label: "צוות והרשאות", show: true },
+    { id: "connections", label: "חיבורים", show: true },
+    { id: "custom", label: "התאמות", show: admin },
+    { id: "business", label: "פרטי העסק", show: true },
+    { id: "maintenance", label: "תחזוקה ואבטחה", show: true },
+  ].filter((x) => x.show);
+  const folds = useFolds(narrow ? SETTINGS_FOLDS_PHONE : SETTINGS_FOLDS);
+  const openSection = useCallback(
+    (id: string, smooth = true) => {
+      folds.set(id, true);
+      history.replaceState(null, "", "#" + id);
+      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-fold="${id}"]`)?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" })));
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [folds.set],
+  );
+  useEffect(() => {
+    if (!folds.ready) return;
+    const read = () => {
+      const h = window.location.hash.slice(1);
+      if (SECTION_IDS.includes(h)) openSection(h, false);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folds.ready]);
+  const health = useSystemHealth();
+  const fold = (id: string) => ({ id, lazy: true, open: folds.isOpen(id), onToggle: (o: boolean) => folds.set(id, o) });
+
   return (
     <>
       <div className="top">
         <div>
           <h1>הגדרות</h1>
-          <div className="sub">צוות והרשאות, פרטי העסק וחיבורים</div>
+          <div className="sub">מצב המערכת, צוות, חיבורים והתאמות</div>
         </div>
       </div>
-      {/* אקורדיון: הצוות פתוח, השאר סגורים (נזכר לכל דפדפן) */}
-      <Fold id="team" title="👥 צוות והרשאות" summary={`${db.members.filter((m) => m.active).length} פעילים`} defaultOpen>
+      <AccJump items={SECTIONS.map((x) => ({ id: x.id, label: x.label, on: folds.isOpen(x.id) }))} onJump={(id) => openSection(id)} />
+      {admin && (
+        <Fold {...fold("system")} title={<>🩺 מצב המערכת{health.red && <span className="nav-red" aria-hidden="true" />}</>} summary={healthSummary(health.rows)}>
+          <div className="card">
+            <SystemHealthCard />
+          </div>
+        </Fold>
+      )}
+      <Fold {...fold("team")} title="👥 צוות והרשאות" summary={`${db.members.filter((m) => m.active).length} פעילים`}>
         <Team />
       </Fold>
-      {me?.role === "admin" && (
-        <Fold id="labels" title="✏️ טקסטים במערכת" summary="שמות בתפריט, בלשוניות ובדף הזוג">
+      <Fold {...fold("connections")} title="🔗 חיבורים" summary={live ? "Google · גיליון · תיקי אירוע · גיבוי" : "מצב דמו"}>
+        {live ? (
+          <>
+            <GcalSettings />
+            <BackupSettings />
+          </>
+        ) : (
+          <DemoConnections origin={origin} onImport={() => setImporting(true)} />
+        )}
+      </Fold>
+      {admin && (
+        <Fold {...fold("custom")} title="🎛 התאמות" summary="טקסטים, מצבי טיפול, משימות, תצוגות">
           <LabelsSettings />
-        </Fold>
-      )}
-      {me?.role === "admin" && (
-        <Fold id="lead-statuses" title="סטאטוס טיפול (לידים)" summary="הרשימה בעמודת הסטאטוס">
           <LeadStatusesSettings />
-        </Fold>
-      )}
-      {me?.role === "admin" && (
-        <Fold id="task-template" title="🔁 משימות לכל אירוע" summary="נוצרות לבד כשאירוע נסגר">
           <TaskTemplateSettings />
+          <div className="card" style={{ marginBottom: 20 }}>
+            <h2>🤝 תצוגת ספקים לזוג</h2>
+            <SupplierLayoutDefault />
+          </div>
+          <TaskViewSettings />
+          {/* חיבור ChatGPT מוסתר עד שאלמוג יחבר את רבר (הקוד נשאר: AiKeys.tsx). להחזרה: NEXT_PUBLIC_REVER_AI=1 */}
+          {process.env.NEXT_PUBLIC_REVER_AI === "1" && <AiKeysSettings />}
         </Fold>
       )}
-      {me?.role === "admin" && (
-        <Fold id="supplier-layout" title="🤝 תצוגת ספקים לזוג" summary={SUPPLIER_LAYOUTS.find((x) => x.id === resolveLayout(undefined, sheet?.supplier_layout))?.label}>
-          <SupplierLayoutDefault />
-        </Fold>
-      )}
-      {me?.role === "admin" && <TaskViewSettings />}
-      {/* חיבור ChatGPT מוסתר עד שאלמוג יחבר את רבר (הקוד נשאר: AiKeys.tsx). להחזרה: NEXT_PUBLIC_REVER_AI=1 */}
-      {process.env.NEXT_PUBLIC_REVER_AI === "1" && <AiKeysSettings />}
-      <GcalSettings />
-      <BackupSettings />
-      <LogoutAll />
-      {me?.role === "admin" && <ClientErrorsSettings />}
-      <div className="grid2" style={{ alignItems: "start" }}>
-        <form
+      <Fold {...fold("business")} title="🏷 פרטי העסק" summary={f.business_name}>
+                <form
           className="card form"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -103,27 +151,105 @@ export default function SettingsPage() {
             <label className="radio">
               <input type="radio" checked={f.whatsapp_mode === "webhook"} onChange={() => set({ whatsapp_mode: "webhook" })} />
               <span>
-                <b>שליחה אוטומטית דרך Make</b>
-                <span className="muted"> · Make מעביר ל-WhatsApp API / ManyChat. כולל תזמון.</span>
+                <b>שליחה אוטומטית</b>
+                <span className="muted"> · ההודעה יוצאת לבד, בלי לפתוח וואטסאפ. כולל תזמון.</span>
               </span>
             </label>
           </div>}
           {!live && f.whatsapp_mode === "webhook" && (
-            <Field label="כתובת Webhook של Make" full>
-              <input
-                dir="ltr"
-                value={f.make_webhook_url ?? ""}
-                onChange={(e) => set({ make_webhook_url: e.target.value || undefined })}
-                placeholder="https://hook.eu1.make.com/…"
-              />
-            </Field>
+            <details className="full" data-tech>
+              <summary>פרטים טכניים</summary>
+              <Field label="כתובת Webhook של Make" full>
+                <input
+                  dir="ltr"
+                  value={f.make_webhook_url ?? ""}
+                  onChange={(e) => set({ make_webhook_url: e.target.value || undefined })}
+                  placeholder="https://hook.eu1.make.com/…"
+                />
+              </Field>
+            </details>
           )}
           <div className="mfoot full">
             <button className="btn pri">שמירה</button>
           </div>
         </form>
+      </Fold>
+      <Fold {...fold("maintenance")} title="🛠 תחזוקה ואבטחה" summary="גיבוי ידני, התנתקות מכל המכשירים, תקלות">
+        <LogoutAll />
+        {admin && <ClientErrorsSettings />}
+          <div className="card">
+            <h2>💾 הנתונים</h2>
+            {mode === "demo" && (
+              <p className="muted" style={{ fontSize: 13.5, lineHeight: 1.6, marginBottom: 10 }}>
+                כרגע הנתונים נשמרים בדפדפן של המכשיר הזה בלבד. מומלץ לשמור גיבוי פעם ביום.
+              </p>
+            )}
+            <div className="row" style={{ flexWrap: "wrap" }}>
+              <button
+                className="btn sm"
+                onClick={() => {
+                  const blob = new Blob([JSON.stringify(allDb, null, 1)], { type: "application/json" });
+                  const a = document.createElement("a");
+                  a.href = URL.createObjectURL(blob);
+                  a.download = `rever-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                  a.click();
+                  URL.revokeObjectURL(a.href);
+                }}
+              >
+                ⬇ {live ? "הורדת גיבוי" : "שמירת גיבוי"}
+              </button>
+              {restoreDemo && !live && (
+                <label className="btn sm" style={{ cursor: "pointer" }}>
+                  ⬆ שחזור מגיבוי
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f || !(await askConfirm({ title: "לשחזר מהגיבוי?", body: "השחזור מחליף את כל הנתונים הנוכחיים.", verb: "שחזור" }))) return;
+                      try {
+                        await restoreDemo(JSON.parse(await f.text()) as DB);
+                      } catch (x) {
+                        toast("השחזור נכשל: " + friendlyError(x));
+                      }
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+            {mode === "demo" && cleanDemo && resetDemo && (
+              <div className="danger-zone" role="group" aria-labelledby="danger-zone-h">
+                <h3 id="danger-zone-h">⚠️ אזור מסוכן</h3>
+                <p className="muted">מוחק נתונים. אין ביטול.</p>
+                <div className="row" style={{ flexWrap: "wrap" }}>
+                <button
+                  className="btn sm danger"
+                  onClick={async () => (await askConfirm({ title: "למחוק את כל נתוני הדוגמה?", body: "לידים, יומן וכספים יימחקו כדי להתחיל לעבוד עם נתונים אמיתיים. הצוות, הקודים והתבניות נשארים.", verb: "מחיקה" })) && cleanDemo()}
+                >
+                  🧹 התחלה נקייה לעבודה אמיתית
+                </button>
+                <button className="btn sm danger" onClick={async () => (await askConfirm({ title: "להחזיר את נתוני הדוגמה?", body: "כל מה שהוזן יימחק.", verb: "החזרה" })) && resetDemo()}>
+                  החזרת נתוני דוגמה
+                </button>
+                </div>
+              </div>
+            )}
+          </div>
+      </Fold>
+      {importing && <ImportSheet onClose={() => setImporting(false)} />}
+    </>
+  );
+}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+/** חיבורים במצב דמו / שרת ישן (במערכת האמיתית: יומן Google, גיליון, תיקי אירוע וגיבוי בכרטיסים משלהם) */
+function DemoConnections({ origin, onImport }: { origin: string; onImport(): void }) {
+  const { db, settings, save, mode } = useStore();
+  const sheet = db.settings[0];
+  const live = false;
+  const setImporting = (_: boolean) => onImport();
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div className="card">
             <h2>חיבורים</h2>
             <div className="field">
@@ -132,9 +258,9 @@ export default function SettingsPage() {
                 {live ? (
                   <span className="tag t-green">מחוברת ✓</span>
                 ) : mode === "supabase" ? (
-                  <span className="tag t-green">Supabase מחובר</span>
+                  <span className="tag t-green">השרת מחובר</span>
                 ) : mode === "sheets" ? (
-                  <span className="tag t-green">{/\/functions\/v1\/rever-api/.test(sheetsUrl() ?? "") ? "השרת מחובר" : "גוגל שיטס מחובר"}</span>
+                  <span className="tag t-green">{/\/functions\/v1\/rever-api/.test(sheetsUrl() ?? "") ? "השרת מחובר" : "גיליון גוגל מחובר"}</span>
                 ) : (
                   <span className="tag t-gold">מצב דמו (דפדפן)</span>
                 )}
@@ -144,9 +270,9 @@ export default function SettingsPage() {
               <span>וואטסאפ</span>
               <b>
                 {settings.whatsapp_mode === "webhook" && settings.make_webhook_url ? (
-                  <span className="tag t-green">{live ? "שליחה אוטומטית" : "דרך Make"}</span>
+                  <span className="tag t-green">שליחה אוטומטית</span>
                 ) : (
-                  <span className="tag t-gray">{live ? "נפתח עם הודעה מוכנה" : "קישור wa.me"}</span>
+                  <span className="tag t-gray">נפתח עם הודעה מוכנה</span>
                 )}
               </b>
             </div>
@@ -169,7 +295,12 @@ export default function SettingsPage() {
           <div className="card">
             <h2>קליטת לידים אוטומטית</h2>
             <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
-              ב-Make: תרחיש שמקבל ליד מ-Meta Lead Ads / ManyChat / טופס באתר, ושולח בקשת POST לכתובת הזו. הליד נכנס למערכת עם פולואפ להיום.
+              לידים מפייסבוק, מאינסטגרם או מטופס באתר נכנסים לבד, עם פולואפ להיום.
+            </p>
+            <details data-tech>
+            <summary>פרטים טכניים</summary>
+            <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
+              ב-Make: תרחיש שמקבל ליד מ-Meta Lead Ads / ManyChat / טופס באתר, ושולח בקשת POST לכתובת הזו.
             </p>
             <div className="f" style={{ marginTop: 10 }}>
               <FieldLabel>כתובת</FieldLabel>
@@ -182,12 +313,13 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
   "event_type": "חתונה", "event_date": "2027-09-09",
   "guests": 280, "source": "פייסבוק" }`}
             </pre>
-            {!supabase() && <div className="banner" style={{ marginTop: 10 }}>זמין אחרי חיבור Supabase (במצב דמו אין שרת לשמור אליו).</div>}
+            </details>
+            {!supabase() && <div className="banner" style={{ marginTop: 10 }}>זמין אחרי חיבור לשרת (במצב דמו אין שרת לשמור אליו).</div>}
           </div>
           )}
 
           {!live && <div className="card">
-            <h2>📗 גוגל שיטס</h2>
+            <h2>📗 גיליון גוגל</h2>
             {sheet?.sheet_url ? (
               <>
                 <div className="field">
@@ -225,68 +357,6 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
             )}
           </div>}
 
-          <div className="card">
-            <h2>💾 הנתונים</h2>
-            {mode === "demo" && (
-              <p className="muted" style={{ fontSize: 13.5, lineHeight: 1.6, marginBottom: 10 }}>
-                כרגע הנתונים נשמרים בדפדפן של המכשיר הזה בלבד. מומלץ לשמור גיבוי פעם ביום.
-              </p>
-            )}
-            <div className="row" style={{ flexWrap: "wrap" }}>
-              <button
-                className="btn sm"
-                onClick={() => {
-                  const blob = new Blob([JSON.stringify(allDb, null, 1)], { type: "application/json" });
-                  const a = document.createElement("a");
-                  a.href = URL.createObjectURL(blob);
-                  a.download = `rever-backup-${new Date().toISOString().slice(0, 10)}.json`;
-                  a.click();
-                  URL.revokeObjectURL(a.href);
-                }}
-              >
-                ⬇ {live ? "הורדת גיבוי" : "שמירת גיבוי"}
-              </button>
-              {restoreDemo && !live && (
-                <label className="btn sm" style={{ cursor: "pointer" }}>
-                  ⬆ שחזור מגיבוי
-                  <input
-                    type="file"
-                    accept=".json,application/json"
-                    hidden
-                    onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f || !confirm("השחזור מחליף את כל הנתונים הנוכחיים. להמשיך?")) return;
-                      try {
-                        await restoreDemo(JSON.parse(await f.text()) as DB);
-                      } catch (x) {
-                        toast("השחזור נכשל: " + (x instanceof Error ? x.message : x));
-                      }
-                    }}
-                  />
-                </label>
-              )}
-            </div>
-            {mode === "demo" && cleanDemo && resetDemo && (
-              <div className="danger-zone" role="group" aria-labelledby="danger-zone-h">
-                <h3 id="danger-zone-h">⚠️ אזור מסוכן</h3>
-                <p className="muted">מוחק נתונים. אין ביטול.</p>
-                <div className="row" style={{ flexWrap: "wrap" }}>
-                <button
-                  className="btn sm danger"
-                  onClick={() => confirm("למחוק את כל נתוני הדוגמה (לידים, יומן, כספים) ולהתחיל לעבוד עם נתונים אמיתיים? הצוות, הקודים והתבניות נשארים.") && cleanDemo()}
-                >
-                  🧹 התחלה נקייה לעבודה אמיתית
-                </button>
-                <button className="btn sm danger" onClick={() => confirm("להחזיר את נתוני הדוגמה? כל מה שהוזן יימחק.") && resetDemo()}>
-                  החזרת נתוני דוגמה
-                </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-      {importing && <ImportSheet onClose={() => setImporting(false)} />}
-    </>
+    </div>
   );
 }

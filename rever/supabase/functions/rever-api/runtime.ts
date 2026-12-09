@@ -96,7 +96,7 @@ export function createRuntime(source: string, deps: Deps) {
   const shim = `
 ;var __need = function (t) { if (__store().tables[t] === undefined) { var e = new Error("__need:" + t); e.code = "need"; e.mine = true; throw e; } };
 readTable_ = function (t) {
-  if (!TABLES[t]) throw err_("טבלה לא קיימת");
+  if (!TABLES[t]) throw err_("משהו השתבש בשמירה. רעננו ונסו שוב");
   __need(t);
   return (__store().tables[t] || []).map(function (r) {
     var o = {};

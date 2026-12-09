@@ -1,5 +1,6 @@
 "use client";
 import { useTaskDone } from "./TaskSheet";
+import { askConfirm } from "@/lib/confirm";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -176,7 +177,7 @@ function TaskModal({ t, withLead, onClose }: { t: TeamTask; withLead: boolean; o
               type="button"
               className="btn danger ml"
               onClick={async () => {
-                if (!confirm("למחוק את המשימה?")) return;
+                if (!(await askConfirm({ title: "למחוק את המשימה?", body: t.title, verb: "מחיקה" }))) return;
                 await remove("tasks", t.id);
                 onClose();
               }}

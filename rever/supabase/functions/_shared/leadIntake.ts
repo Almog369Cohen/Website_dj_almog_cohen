@@ -9,7 +9,7 @@ import { deps } from "../rever-api/deps.ts";
 import {
   FB_FIELDS, LOCATION_TYPES, REGIONS, SHEET_FIELDS, DEFAULT_LEAD_STATUSES, QUESTIONNAIRE,
   normHeader, parseDay, parseInquiry, phoneKey, splitKnown, statusFromHandling,
-  dupList, okList, namesCompatible, maybeSameWedding, sameWeddingReason, datesConflict, nameTokens, emailKey, dayKey,
+  dupList, okList, normHandling, namesCompatible, maybeSameWedding, sameWeddingReason, datesConflict, nameTokens, emailKey, dayKey,
 } from "./leadSheet.ts";
 
 export interface ParsedRow { tab: "q" | "fb"; tabName: string; row: number; data: Record<string, string> }
@@ -23,7 +23,7 @@ const MULTI = { regions: REGIONS, location_types: LOCATION_TYPES };
 
 /** השוואת כותרות: בלי רווחים, שורות חדשות, סימני פיסוק וגרשיים */
 const hkey = (h) => normHeader(h).replace(/[\s"'״׳?!.:()\-–_]/g, "");
-const Q_HEADERS = new Map(SHEET_FIELDS.map((f) => [hkey(f.label), f.key]));
+const Q_HEADERS = new Map(SHEET_FIELDS.flatMap((f) => [[hkey(f.label), f.key], ...(f.sheet ? [[hkey(f.sheet), f.key]] : [])]));
 const FB_HEADERS = new Map([
   ["שם", "name"], ["שםהזוג", "name"], ["טלפון", "phone"], ["מייל", "email"], ["אימייל", "email"],
   ["תאריך", "inquiry_at"], ["תאריךפניה", "inquiry_at"], ["סטאטוס", "fb_status"], ["סטטוס", "fb_status"],
@@ -67,7 +67,8 @@ export function parseTabs(sheets: { name: string; rows: unknown[][] }[]) {
 const empty = (v) => v === undefined || v === null || String(v).trim() === "";
 const sha = (s: string) => deps.sha256(s).map((b: number) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 
-const isUrl = (v) => /^https?:\/\/\S+$/i.test(String(v ?? "").trim());
+/** קישור שנשמר במערכת: רק https:// (כמו HTTPS_URL ב-Code.gs) */
+const isUrl = (v) => /^https:\/\/\S+$/i.test(String(v ?? "").trim());
 const FILE_LABEL = "לינק לתיק אירוע";
 
 /**
@@ -101,7 +102,7 @@ export function planLeads(parsed: Parsed, members: { id?: unknown; name?: unknow
       const t = String(d.event_file_url).trim();
       delete d.event_file_url;
       let where = "בהערות";
-      if (DEFAULT_LEAD_STATUSES.includes(t) && empty(d.handling_status)) (d.handling_status = t), (where = "בסטאטוס טיפול");
+      if (DEFAULT_LEAD_STATUSES.includes(t) && empty(d.handling_status)) (d.handling_status = t), (where = "במצב טיפול");
       else if (QUESTIONNAIRE.includes(t) && empty(d.questionnaire_status)) (d.questionnaire_status = t), (where = "בשאלון");
       else d.notes = empty(d.notes) ? `${FILE_LABEL}: ${t}` : `${d.notes}\n${FILE_LABEL}: ${t}`;
       ex(r, `"${FILE_LABEL}" עם טקסט ולא קישור (נשמר ${where})`);
@@ -111,12 +112,21 @@ export function planLeads(parsed: Parsed, members: { id?: unknown; name?: unknow
       ex(r, `"שאלון" עם קישור: נשמר ב"${FILE_LABEL}"`);
       delete d.questionnaire_status;
     }
+    // כל שדה קישור (*_url): רק https://. אחר (http://, טקסט) לא נשמר כקישור: עובר להערות + חריג בדוח
+    for (const k of Object.keys(d).filter((k) => k.endsWith("_url"))) {
+      if (empty(d[k]) || isUrl(d[k])) continue;
+      const t = String(d[k]).trim();
+      delete d[k];
+      d.notes = empty(d.notes) ? `${FILE_LABEL}: ${t}` : `${d.notes}\n${FILE_LABEL}: ${t}`;
+      ex(r, `קישור לא תקין (צריך להתחיל ב-https://): נשמר בהערות`);
+    }
     for (const k of ["email", "call_notes", "event_file_url", "preferred_date", "guests_text", "guest_list_status", "liked_locations", "attractions", "notes", "venue_closed", "venue", "venue_min", "fb_status", "questionnaire_status", "khalif_notes"]) {
       if (!empty(d[k])) x[k] = d[k];
     }
+    if (d.handling_status) d.handling_status = normHandling(d.handling_status);
     if (d.handling_status) {
       x.handling_status = d.handling_status;
-      if (!DEFAULT_LEAD_STATUSES.includes(d.handling_status)) ex(r, `סטאטוס טיפול שלא ברשימה: "${d.handling_status}" (נשמר, אפשר להוסיף בהגדרות)`);
+      if (!DEFAULT_LEAD_STATUSES.includes(d.handling_status)) ex(r, `מצב טיפול שלא ברשימה: "${d.handling_status}" (נשמר, אפשר להוסיף בהגדרות)`);
     }
     if (d.assigned_to) {
       const m = memberOf(d.assigned_to);

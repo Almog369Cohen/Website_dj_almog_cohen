@@ -1,7 +1,9 @@
 "use client";
 import { closingChoice } from "@/lib/money";
+import { askConfirm } from "@/lib/confirm";
+import { NewLeadForm } from "./NewLeadForm";
 import { guestsMid, parsePreferred } from "@/lib/preferredDate";
-import { H_LOST, H_WON } from "@/lib/leadSheet";
+import { H_LOST, H_WON, handlingOf, leadStatuses, normHandling, statusFromHandling } from "@/lib/leadSheet";
 import { UnlockModal, useAdminMode } from "./AdminMode";
 import { FeeFields } from "./ProductionFee";
 import { LiveText } from "./ui";
@@ -10,7 +12,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Field, Modal } from "./ui";
 import type { CalendarItem, CalendarKind, Lead } from "@/lib/types";
-import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES } from "@/lib/types";
+import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES, statusLabel } from "@/lib/types";
 import { calendarCats, isManualWedding } from "@/lib/agenda";
 import { fromLocalInput, nis, toLocalInput, todayYmd, uid } from "@/lib/format";
 
@@ -18,7 +20,12 @@ const num = (v: string) => (v === "" ? undefined : Number(v));
 
 /* ---------------- ליד ---------------- */
 export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => void; onSaved?: (l: Lead) => void }) {
-  const { db, save, log, can, me } = useStore();
+  // ליד חדש: הטופס האחד (NewLeadForm, גם בכפתור ＋). כאן: עריכה
+  if (!lead) return <NewLeadForm onClose={onClose} onSaved={onSaved} />;
+  return <LeadEdit lead={lead} onClose={onClose} onSaved={onSaved} />;
+}
+function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void; onSaved?: (l: Lead) => void }) {
+  const { db, save, log, can, me, settings } = useStore();
   const [f, setF] = useState<Lead>(
     lead ?? {
       id: uid(),
@@ -28,7 +35,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
       source: "פייסבוק",
       status: "new",
       created_at: new Date().toISOString(),
-      next_followup: new Date().toISOString(),
+      next_followup: (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 10, 0, 0).toISOString(); })(), // מחר ב-10:00
       followup_note: "לשלוח הודעת היכרות",
       assigned_to: me?.id, // מי מטפל: מי שפתח את הליד (אפשר לשנות)
     },
@@ -48,7 +55,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
-          if (f.status === "lost" && lead?.status !== "lost" && !confirm("לסמן כלא רלוונטי? אם נשלח לזוג קישור, הוא יפסיק לעבוד.")) return;
+          if (f.status === "lost" && lead?.status !== "lost" && !(await askConfirm({ title: "לסמן כלא רלוונטי?", body: "אם נשלח לזוג קישור, הוא יפסיק לעבוד.", verb: "לא רלוונטי" }))) return;
           setBusy(true);
           setErr("");
           // נכשל: החלון נשאר פתוח עם מה שהוקלד, ושמירה חוזרת משתמשת באותו מזהה (בלי כפילות)
@@ -64,7 +71,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
           <LiveText {...lt("name")} required value={f.name} onChange={(v) => set({ name: v })} autoComplete="name" placeholder="למשל: דנה ויובל" />
         </Field>
         <Field label="טלפון *">
-          <LiveText {...lt("phone")} required value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" type="tel" inputMode="tel" autoComplete="tel" />
+          <LiveText {...lt("phone")} value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" type="tel" inputMode="tel" autoComplete="tel" />
         </Field>
         <Field label="אימייל">
           <LiveText {...lt("email")} type="email" autoComplete="email" value={f.email ?? ""} onChange={(v) => set({ email: v || undefined })} dir="ltr" />
@@ -104,13 +111,22 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
               ))}
           </select>
         </Field>
-        <Field label="סטטוס">
-          <select value={f.status} onChange={(e) => set({ status: e.target.value as Lead["status"] })}>
-            {STATUSES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
+        <Field label="מצב טיפול">
+          <select
+            value={handlingOf(f)}
+            onChange={(e) => {
+              const h = normHandling(e.target.value);
+              set({ handling_status: h || undefined, status: statusFromHandling(h) });
+            }}
+          >
+            <option value="">חדש</option>
+            {[...leadStatuses(settings), ...(handlingOf(f) && !leadStatuses(settings).includes(handlingOf(f)) ? [handlingOf(f)] : [])]
+              .filter((h) => h !== H_WON || f.status === "won")
+              .map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
           </select>
         </Field>
         {can("prices") && (
@@ -150,20 +166,36 @@ export function followupLabel(iso: string, now = new Date()) {
   return `${when} ${hm}`;
 }
 
-/** פולואפ: צ'יפ אחד = נשמר מיד (10:00) עם "ביטול"; תאריך אחר / הערה = למטה. בטלפון גיליון מלמטה */
+/** מה קרה בשיחה (לא חובה): נרשם בהיסטוריה כשיחה וקובע "קשר אחרון". "לא ענו" מסמן גם "עוד יומיים" */
+export const FOLLOW_OUTCOMES = [
+  { id: "answered", label: "📞 ענו", log: "שיחה: ענו" },
+  { id: "no_answer", label: "📵 לא ענו", log: "שיחה: לא ענו", days: 2 },
+  { id: "call_back", label: "🔁 ביקשו לחזור", log: "שיחה: ביקשו לחזור" },
+  { id: "lost", label: "✕ לא רלוונטי", log: "שיחה: לא רלוונטי" },
+] as const;
+
+/** פולואפ: צ'יפ אחד = נשמר מיד (10:00) עם "ביטול"; תאריך אחר / הערה = למטה. בטלפון גיליון מלמטה. למעלה: מה קרה בשיחה */
 export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { updateLead, toast } = useStore();
+  const { updateLead, toast, log } = useStore();
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(10, 0, 0, 0);
   const [when, setWhen] = useState(toLocalInput(lead.next_followup ?? tomorrow.toISOString()));
   const [note, setNote] = useState(lead.followup_note ?? "");
-  const prev = { next_followup: lead.next_followup, followup_note: lead.followup_note };
+  const [outcome, setOutcome] = useState<(typeof FOLLOW_OUTCOMES)[number]["id"] | "">("");
+  const [lost, setLost] = useState(false);
+  const prev = { next_followup: lead.next_followup, followup_note: lead.followup_note, last_contact: lead.last_contact };
+  /** תוצאת השיחה: נרשמת מיד ("שיחה" בהיסטוריה) וקובעת "קשר אחרון" */
+  const logOutcome = async (o: (typeof FOLLOW_OUTCOMES)[number]) => {
+    setOutcome(o.id);
+    await log(lead.id, "call", o.log);
+    await updateLead(lead, { last_contact: new Date().toISOString() });
+  };
   const commit = async (iso: string, n = note) => {
-    const next = { ...lead, next_followup: iso, followup_note: n || undefined };
-    await updateLead(lead, { next_followup: iso, followup_note: n || undefined });
+    const patch = { next_followup: iso, followup_note: n || undefined };
+    await updateLead(lead, patch);
     onClose();
-    toast(`נקבע ל${followupLabel(iso)}`, { undo: () => void updateLead(next, prev) });
+    toast(`נקבע ל${followupLabel(iso)}`, { undo: () => void updateLead({ ...lead, ...patch }, prev) });
   };
   const quick = (days: number) => {
     const d = new Date();
@@ -172,8 +204,30 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
     return d.toISOString();
   };
   const cur = lead.next_followup ? new Date(lead.next_followup).getTime() : 0;
+  if (lost) return <LostModal lead={lead} onClose={onClose} />;
   return (
     <Modal title={`פולואפ: ${lead.name}`} onClose={onClose} sheet>
+      <div className="row fu-outcome" style={{ flexWrap: "wrap", gap: 6, marginBottom: 8 }} role="group" aria-label="מה קרה בשיחה">
+        <span className="muted">מה קרה?</span>
+        {FOLLOW_OUTCOMES.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            className={"chip" + (outcome === o.id ? " on" : "")}
+            aria-pressed={outcome === o.id}
+            disabled={!!outcome && outcome !== o.id}
+            onClick={async () => {
+              if (outcome === o.id) return; // נרשם כבר
+              await logOutcome(o);
+              if (o.id === "lost") return setLost(true); // הסיבה
+              if ("days" in o) return void commit(quick(o.days), note || "לא ענו, לנסות שוב"); // נשמר מיד, עם ביטול
+              if (o.id === "call_back" && !note) setNote("ביקשו שנחזור אליהם");
+            }}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
       <div className="fu-quick" role="group" aria-label="מתי (נשמר מיד)">
         {(
           [
@@ -205,10 +259,10 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
         <button
           className="btn"
           onClick={async () => {
-            const cleared = { ...lead, next_followup: undefined, followup_note: undefined, pending_message: undefined };
-            await updateLead(lead, { next_followup: undefined, followup_note: undefined, pending_message: undefined });
+            const patch = { next_followup: undefined, followup_note: undefined, pending_message: undefined };
+            await updateLead(lead, patch);
             onClose();
-            toast("בלי פולואפ", { undo: () => void updateLead(cleared, { ...prev, pending_message: lead.pending_message }) });
+            toast("בלי פולואפ", { undo: () => void updateLead({ ...lead, ...patch }, { ...prev, pending_message: lead.pending_message }) });
           }}
         >
           ללא פולואפ
@@ -250,17 +304,17 @@ export function CalendarModal({
   const fromGoogleRO = !!item && item.source === "google" && db.settings[0]?.gcal_read_only !== false;
   const locked = wedding || fromGoogleRO;
   return (
-    <Modal title={item ? (wedding ? "יום חתונה מיומן Google" : fromGoogleRO ? "מיומן Google" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
+    <Modal title={item ? (wedding ? "יום חתונה מיומן גוגל" : fromGoogleRO ? "מיומן גוגל" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
       {item && (
         <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
           {wedding
-            ? "ⓖ נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו ב-Google; המערכת לא משנה אותו"
+            ? "נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו בגוגל; המערכת לא משנה אותו"
             : fromGoogleRO
-              ? "ⓖ מגיע מיומן Google – עורכים שם"
+              ? "מגיע מיומן גוגל – עורכים שם"
               : item.source === "google"
-                ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google"
+                ? "מגוגל: שינוי כאן מתעדכן גם ביומן גוגל"
                 : db.settings[0]?.gcal_read_only !== false
-                  ? "רק במערכת (לא נשלח ליומן Google)"
+                  ? "רק במערכת (לא נשלח ליומן גוגל)"
                   : "מהמערכת"}
         </div>
       )}
@@ -286,8 +340,8 @@ export function CalendarModal({
         <Field label="סוג">
           <select value={f.kind} onChange={(e) => set({ kind: e.target.value as CalendarKind })}>
             <option value="meeting">פגישה</option>
-            <option value="event">אירוע</option>
-            <option value="followup">תזכורת / פולואפ</option>
+            <option value="event">יום אירוע</option>
+            <option value="followup">תזכורת</option>
           </select>
         </Field>
         <Field label="קטגוריה (צבע ביומן)">
@@ -402,7 +456,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           const ok = await updateLead(lead, patch);
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
-          await log(lead.id, "status", 'סטטוס שונה ל"נסגר"');
+          await log(lead.id, "status", `שלב שונה ל"${statusLabel("won")}"`);
           setDone(true);
         }}
       >
@@ -472,7 +526,7 @@ export function LostModal({ lead, onClose }: { lead: Lead; onClose: () => void }
           const ok = await updateLead(lead, { status: "lost", handling_status: H_LOST, lost_reason: reason || undefined });
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
-          await log(lead.id, "status", `סטטוס שונה ל"לא רלוונטי"${reason ? ` (${reason})` : ""}`);
+          await log(lead.id, "status", `שלב שונה ל"${statusLabel("lost")}"${reason ? ` (${reason})` : ""}`);
           onClose();
         }}
       >

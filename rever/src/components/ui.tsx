@@ -2,6 +2,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { lockHolder, useLive } from "@/lib/live";
+import { registerConfirmHost, type ConfirmOpts, type PendingConfirm } from "@/lib/confirm";
+export { askConfirm, type ConfirmOpts } from "@/lib/confirm";
 import type { LeadStatus } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
 
@@ -135,6 +137,41 @@ export function Modal({ title, onClose, children, sheet }: { title: string; onCl
       </div>
     </Layer>
   );
+}
+
+/**
+ * חלון אישור אחד לכל המערכת (במקום confirm של הדפדפן): הכותרת = הפעולה, שורה עם התוצאה (ומספרים),
+ * כפתור פעולה (אדום כשזה הורס / מוחק) ו"ביטול" שמקבל את הפוקוס, כך ש-Enter לא מאשר בטעות. שימוש: askConfirm (src/lib/confirm.ts)
+ */
+export function ConfirmDialog({ title, body, verb, danger = true, onConfirm, onCancel }: ConfirmOpts & { onConfirm(): void; onCancel(): void }) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+  return (
+    <Modal title={title} onClose={onCancel}>
+      <div className="confirm-dlg" role="alertdialog" aria-label={title}>
+        {body && <div className="confirm-body">{body}</div>}
+        <div className="mfoot">
+          <button type="button" className={"btn " + (danger ? "danger solid" : "pri")} onClick={onConfirm} data-testid="confirm-yes">
+            {verb}
+          </button>
+          <button type="button" className="btn" ref={cancel} onClick={onCancel} data-testid="confirm-no">
+            ביטול
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export function ConfirmHost() {
+  const [q, setQ] = useState<PendingConfirm | null>(null);
+  useEffect(() => {
+    registerConfirmHost((p) => setQ((cur) => (cur ? (p.resolve(false), cur) : p))); // אחד בכל פעם
+    return () => registerConfirmHost(null);
+  }, []);
+  if (!q) return null;
+  const done = (ok: boolean) => (q.resolve(ok), setQ(null));
+  return <ConfirmDialog {...q} onConfirm={() => done(true)} onCancel={() => done(false)} />;
 }
 
 export function Field({ label, full, children }: { label: string; full?: boolean; children: React.ReactNode }) {

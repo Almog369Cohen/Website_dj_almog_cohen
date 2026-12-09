@@ -70,7 +70,7 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
           </button>
         </div>
         <div className="sp-list" id="sp-list" role={flat.length ? "listbox" : undefined} aria-label="תוצאות החיפוש" ref={list}>
-          {!q.trim() && <div className="sp-empty">מקלידים שם, טלפון, מייל, ספק או משימה. ⌘K / Ctrl+K פותח את החיפוש מכל מסך.</div>}
+          {!q.trim() && <div className="sp-empty">מקלידים שם, טלפון, מייל, ספק או משימה.<span className="desk-only"> ⌘K / Ctrl+K פותח את החיפוש מכל מסך.</span></div>}
           {q.trim() && !flat.length && <div className="sp-empty">לא נמצא כלום עבור &quot;{q}&quot;. אפשר לנסות חלק מהשם או מהטלפון.</div>}
           {groups.map((g) => (
             <div key={g.type} className="sp-g" role="group" aria-labelledby={`sp-g-${g.type}`}>
@@ -90,6 +90,11 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
                   </button>
                 );
               })}
+              {g.type === "lead" && g.total > g.hits.length && (
+                <button className="sp-all link" onClick={() => (onClose(), router.push(`/leads?q=${encodeURIComponent(q.trim())}`))}>
+                  הצגת כל {g.total.toLocaleString("he-IL")} בלידים →
+                </button>
+              )}
             </div>
           ))}
         </div>

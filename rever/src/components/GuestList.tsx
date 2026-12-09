@@ -1,5 +1,7 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { useMemo, useRef, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import type { Guest, GuestRsvp, GuestSide } from "@/lib/types";
 import { buildGuests, exportName, exportRows, GUEST_SHEET, guestSummary, importMessage, pickGuestSheet, RSVP, SIDES, SUMMARY_SHEET, summaryRows, toCsv } from "@/lib/guests";
 import { parseCsv } from "@/lib/sheets";
@@ -91,7 +93,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
       setMsg({ ok: true, text: ok });
       return true;
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : "השמירה נכשלה. נסו שוב" });
+      setMsg({ ok: false, text: friendlyError(e) });
       return false;
     } finally {
       setBusy(false);
@@ -107,7 +109,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
       if (r.missingName) return setMsg({ ok: false, text: "לא מצאנו עמודת שם. בשורה הראשונה צריכה להיות כותרת \"שם\"" });
       setPreview(r);
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : "לא הצלחנו לקרוא את הקובץ" });
+      setMsg({ ok: false, text: friendlyError(e) });
     } finally {
       if (file.current) file.current.value = "";
     }
@@ -336,7 +338,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
                   type="button"
                   disabled={busy}
                   onClick={async () => {
-                    if (!confirm(`למחוק את ${edit.name}?`)) return;
+                    if (!(await askConfirm({ title: `למחוק את ${edit.name}?`, body: "המוזמן יימחק מרשימת המוזמנים של האירוע.", verb: "מחיקה" }))) return;
                     if (await run({ upserts: [], deletes: [edit.id] }, "נמחק")) setEdit(null);
                   }}
                 >

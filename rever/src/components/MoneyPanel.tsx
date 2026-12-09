@@ -1,6 +1,7 @@
 "use client";
 import { suggestPlan } from "@/lib/paymentPlan";
 import { Fold } from "./Fold";
+import { askConfirm } from "@/lib/confirm";
 import { CommitInput, FieldLabel, IconButton } from "./ui";
 import { useCardLabels } from "./cardTable";
 import { useState } from "react";
@@ -190,7 +191,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                     {showCost && (
                       <td className="am-col">
                         {i.cost_paid ? (
-                          <button className="tag t-green" title={`${PAY_METHODS[i.cost_paid.method]} · ${shortDate(i.cost_paid.date)}`} onClick={() => confirm("לבטל את הסימון ששולם לספק?") && setItem(i.id, { cost_paid: undefined })}>
+                          <button className="tag t-green" title={`${PAY_METHODS[i.cost_paid.method]} · ${shortDate(i.cost_paid.date)}`} onClick={async () => (await askConfirm({ title: "לבטל את הסימון ששולם לספק?", body: "התשלום לספק יחזור להיות פתוח.", verb: "ביטול הסימון" })) && setItem(i.id, { cost_paid: undefined })}>
                             ✓ {nis(i.cost_paid.amount)}
                           </button>
                         ) : i.cost ? (
@@ -347,7 +348,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                           עריכה
                         </button>
                       )}
-                      <IconButton size="sm" tone="danger" label={`הסרת ${p.name}`} onClick={() => (!p.paid || confirm("השורה מסומנת כשולמה. למחוק בכל זאת?")) && savePlan(m.plan.filter((x) => x.id !== p.id))} />
+                      <IconButton size="sm" tone="danger" label={`הסרת ${p.name}`} onClick={async () => (!p.paid || (await askConfirm({ title: `למחוק את "${p.name}"?`, body: "השורה מסומנת כשולמה. היא תימחק מתוכנית התשלומים.", verb: "מחיקה" }))) && savePlan(m.plan.filter((x) => x.id !== p.id))} />
                     </div>
                   </td>
                 </tr>

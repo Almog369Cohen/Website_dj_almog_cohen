@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     if (!me) return NextResponse.json({ error: "לא מחובר" }, { status: 401 });
     const { staff_id, pin, old_pin } = await req.json();
     if (typeof staff_id !== "string" || !validPin(pin)) return NextResponse.json({ error: "קוד של 6-8 ספרות" }, { status: 400 });
-    if (me.role !== "admin" && staff_id !== me.id) return NextResponse.json({ error: "רק מנהלים" }, { status: 403 });
+    if (me.role !== "admin" && staff_id !== me.id) return NextResponse.json({ error: "רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל" }, { status: 403 });
     const db = adminDb();
     const { data: m } = await db.from("members").select("id,pin_hash,pin_ver").eq("id", staff_id).maybeSingle();
     if (!m) return NextResponse.json({ error: "העובד לא נמצא" }, { status: 404 });

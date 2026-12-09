@@ -1,5 +1,7 @@
 "use client";
+import { friendlyError } from "./errors";
 import { handlingOf } from "./leadSheet";
+import type { BulkItem, BulkResult } from "./leadBulk";
 import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
 import { sameValue } from "./merge";
 import { applyOp, diffOps, type Op, type Row } from "../../supabase/functions/rever-api/patchOps";
@@ -46,6 +48,8 @@ interface Store {
   /** "משימות שוטפות": התצוגה שלי (נשמרת אצלי בשרת, עוברת בין מכשירים). "" = ברירת המחדל של הצוות */
   setMyTaskView(v: TaskView | ""): Promise<void>;
   calDone?: (id: string, done: boolean) => Promise<void>;
+  /** כמה לידים בבת אחת; מחזיר את הערכים הקודמים (לביטול). undefined = לא זמין במצב הזה */
+  leadsBulk?: (items: BulkItem[], note: string) => Promise<BulkResult>;
   log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
   setStatus(lead: Lead, status: LeadStatus): Promise<void>;
   updateLead(lead: Lead, patch: Partial<Lead>): Promise<boolean | void>;
@@ -152,7 +156,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const drop = new Set([...fresh.map((r) => r.id), ...(deleted[t] ?? [])]);
           (next as unknown as Record<string, unknown[]>)[t] = [...((prev[t] ?? []) as { id: string }[]).filter((r) => !drop.has(r.id)), ...fresh];
         }
-        // ליד שנמחק / עבר לסל המחזור: גם מה ששייך לו יורד מהמסך
+        // ליד שנמחק / עבר ל"נמחקו לאחרונה": גם מה ששייך לו יורד מהמסך
         const goneLeads = new Set(deleted.leads ?? []);
         if (goneLeads.size)
           for (const t of TABLES) {
@@ -164,7 +168,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       repo.synced?.(data);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(friendlyError(e));
     } finally {
       setReady(true);
     }
@@ -309,7 +313,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
         if (code !== "rejected") {
           // השרת דחה (הרשאה / ערך לא תקין): נשאר באדום עם הסבר, עד "נסה שוב" או "בטל"
-          unsent.current.set(key, { ...u, error: e instanceof Error ? e.message : String(e) });
+          unsent.current.set(key, { ...u, error: friendlyError(e) });
           persistOutbox();
         }
         return false;
@@ -484,7 +488,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         writes.current = Promise.allSettled([writes.current, w]);
         await w;
       } catch (e) {
-        toast("המחיקה נכשלה: " + (e instanceof Error ? e.message : e));
+        toast("המחיקה נכשלה: " + friendlyError(e));
         load();
       }
     },
@@ -515,7 +519,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           patchLocal({ client_tasks_rev: r.rev });
         } catch (e) {
           tasksGen.current++;
-          toast("המשימות לא נשמרו: " + (e instanceof Error ? e.message : e));
+          toast("המשימות לא נשמרו: " + friendlyError(e));
           await load();
         }
       };
@@ -577,6 +581,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [load],
   );
+  const leadsBulkFn = useCallback(
+    async (items: BulkItem[], note: string) => {
+      pending.current++;
+      writeSeq.current++;
+      try {
+        return await repoRef.current!.leadsBulk!(items, note, { id: me?.id ?? "", canDelete: memberCan(me, "delete") });
+      } finally {
+        pending.current--;
+        await load();
+      }
+    },
+    [load, me],
+  );
   const calDoneFn = useCallback(
     async (id: string, done: boolean) => {
       pending.current++;
@@ -606,7 +623,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         writes.current = Promise.allSettled([writes.current, w]);
         await w;
       } catch (e) {
-        toast("התצוגה לא נשמרה: " + (e instanceof Error ? e.message : e));
+        toast("התצוגה לא נשמרה: " + friendlyError(e));
       }
     },
     [staffId, toast],
@@ -623,9 +640,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const setStatus = useCallback(
     async (lead: Lead, status: LeadStatus) => {
       if (lead.status === status) return;
-      // סטאטוס הטיפול (כמו בגיליון) הולך יחד: פגישה ביומן = "נקבעה פגישה" וכו'
+      // מצב הטיפול (כמו בגיליון) הולך יחד: פגישה ביומן = "נקבעה פגישה" וכו'
       await updateLead(lead, { status, handling_status: handlingOf({ status }) || undefined });
-      await log(lead.id, "status", `סטטוס שונה ל"${statusLabel(status)}"`);
+      await log(lead.id, "status", `שלב שונה ל"${statusLabel(status)}"`);
     },
     [updateLead, log],
   );
@@ -657,6 +674,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       supplierMerge: repoRef.current?.supplierMerge ? supMergeFn : undefined,
       setMyTaskView,
       calDone: repoRef.current?.calDone ? calDoneFn : undefined,
+      leadsBulk: repoRef.current?.leadsBulk ? leadsBulkFn : undefined,
       log,
       setStatus,
       updateLead,
@@ -707,7 +725,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, log, setStatus, updateLead, toast, toastMsg, toastUndo, dismissToast, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, leadsBulkFn, log, setStatus, updateLead, toast, toastMsg, toastUndo, dismissToast, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { useEffect, useState } from "react";
 import { onServer, sheetsCall } from "@/lib/repo";
 import { Fold } from "./Fold";
@@ -19,7 +20,7 @@ function List() {
   useEffect(() => {
     sheetsCall<{ errors: ClientErrorRow[] }>("client_errors")
       .then((r) => setRows(r.errors))
-      .catch((e) => setErr(e instanceof Error ? e.message : "לא הצלחתי לטעון"));
+      .catch((e) => setErr(friendlyError(e)));
   }, []);
   if (err) return <div className="banner err" role="alert">{err}</div>;
   if (!rows) return <p className="muted">טוען…</p>;

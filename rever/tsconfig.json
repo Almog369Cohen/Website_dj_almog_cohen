@@ -42,6 +42,7 @@
     "supabase/functions/rever-api/index.ts",
     "supabase/functions/rever-mcp/index.ts",
     "supabase/functions/rever-gcal/index.ts",
-    "supabase/functions/rever-backup/index.ts"
+    "supabase/functions/rever-backup/index.ts",
+    "scripts/edge-loader.template.ts"
   ]
 }

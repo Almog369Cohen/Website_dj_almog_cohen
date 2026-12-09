@@ -29,10 +29,11 @@
 @media (max-width:900px){
   /* סרגל תחתון: היום · לידים · יומן · משימות · עוד (התפריט בצד מוסתר) */
   .side{display:none!important}
-  .tabbar{display:flex;position:fixed;bottom:0;right:0;left:0;z-index:40;background:var(--side,#14171f);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:2px;transition:transform .2s}
+  .tabbar{display:flex;position:fixed;bottom:0;right:0;left:0;z-index:40;background:var(--side,#14171f);padding:6px 4px calc(6px + env(safe-area-inset-bottom));gap:1px;transition:transform .2s}
   .tabbar.kb{transform:translateY(110%)}
   .tab-i{flex:1;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;color:#b9bfca;font-size:12.5px;font-weight:500;background:none;border:none;font-family:inherit;position:relative;cursor:pointer}
   .tab-i .e{font-size:20px;line-height:1}
+  .tab-l{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
   .tab-i.on{background:#262b36;color:#fff;font-weight:700}
   .tab-i .cnt{position:absolute;top:2px;left:calc(50% - 22px);background:var(--red);color:#fff;font-size:10px;font-weight:700;padding:0 5px;border-radius:20px}
   .main{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
@@ -55,7 +56,7 @@
   .main :is(label.radio,label.row,.cal-done-toggle,.ck-label,.file-name,.tt-title,button.r,a.r){display:inline-flex;align-items:center}
   .main .sup-row{display:flex;align-items:center}
   /* כל כפתור (חוץ מתאי לוח השנה הצפוף) וקישור שעומד לבד */
-  .main button:not(.num):not(.ev):not(.tg-ev):not(.sm):not(.chip):not(.fl):not(.cal-chip):not(.acc-jump-b):not(.seg button){min-height:44px;min-width:44px}
+  .main button:not(.num):not(.ev):not(.tg-ev):not(.sm):not(.chip):not(.fl):not(.cal-chip):not(.acc-jump-b):not(.seg button):not(.gc-dense){min-height:44px;min-width:44px}
   .main :is(a.link,a.cat-link,a.muted){display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
   .switch{width:46px;height:44px}
   .switch span{inset:9px 0}
@@ -81,7 +82,7 @@
 /* אקורדיון (Fold.tsx): כותרת + שורת סיכום, נפתח בלחיצה. בכל הרוחבים */
 .fold>.fold-h{list-style:none;display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;user-select:none}
 .fold>.fold-h::-webkit-details-marker{display:none}
-.fold-t{font-size:18px;font-weight:800;white-space:nowrap}
+.fold-t{font-size:18px;font-weight:800;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .fold-sum{flex:1;min-width:0;color:var(--muted);font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fold-chev{margin-inline-start:auto;color:var(--muted);font-size:18px;transition:transform .2s}
 .fold[open]>.fold-h .fold-chev{transform:rotate(180deg)}
@@ -182,4 +183,54 @@
   .main .fold-sub .fold-body{max-width:none}
   .main .field{max-width:1100px}
   .leadgrid{grid-template-columns:minmax(0,1100px) minmax(380px,1fr) minmax(300px,440px)}
+}
+
+/* טופס קצר: כותרת וכפתורים דביקים, שגיאות בעברית מתחת לשדה */
+.modal.qa{padding-top:0;padding-bottom:0}
+.qa>h3{position:sticky;top:0;z-index:2;background:#fff;margin:0 -24px;padding:20px 24px 10px;border-bottom:1px solid var(--line)}
+.qa>.mfoot{position:sticky;bottom:0;z-index:2;background:#fff;margin:0 -24px;padding:12px 24px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.qa-err{color:var(--red);font-weight:600;font-size:13px}
+.qa-warn{color:#8a6420;font-weight:600;font-size:13px}
+.qa [aria-invalid=true]{border-color:var(--red)!important}
+.qa-more{border:1px dashed var(--line);border-radius:12px;padding:4px 12px}
+.qa-more summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--muted);font-size:14px}
+.qa-more[open]{display:grid;gap:10px;padding-bottom:12px}
+
+/* יומן בטלפון: חודש = נקודות צבע לכל פריט (לחיצה = רשימת היום); קטגוריות וסינון מאחורי כפתור */
+.ev-dot{display:block;width:8px;height:8px;border-radius:50%;background:var(--c,#9aa1ad)}
+.ev .ev-tm{font-variant-numeric:tabular-nums}
+
+/* יומן שבוע במחשב: עמודת יום לפחות 220px; כשאין מקום, הלוח גולל לרוחב בתוך הכרטיס (לא הדף) */
+.tg.tg-week{overflow-x:auto}
+.tg.tg-week>.tg-head,.tg.tg-week>.tg-all,.tg.tg-week>.tg-body{min-width:var(--tg-min)}
+
+/* רמזי מקלדת (⌘K וכו') רק במחשב */
+@media (max-width:900px){.desk-only{display:none!important}}
+/* כרטיס ליד בטלפון: סרגל הפעולות התחתון במקום כפתור ה-+ (לא שני כפתורים צפים) */
+body.has-lead-bar .fab,body.has-lead-bar .fab-menu{display:none}
+
+/* ── מסך הבית: עמודה רחבה לפעולות, צרה ליומן; בלי מתיחה; ריק = שורה אחת ── */
+.today-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start;margin-bottom:20px}
+.today-main,.today-side,.today-stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.today-stack{margin-bottom:16px}
+.today-main>*>.card,.today-side>*>.card,.today-stack .today-main>*>.card{margin:0}
+.card.today-empty{margin:0;padding-block:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.today-empty b{color:var(--text)}
+.today-more{align-self:flex-start;margin-top:6px}
+.today-extra{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.today-group-h{display:flex;align-items:center;font-weight:700;color:var(--muted);margin:2px 0 4px}
+.today-row{justify-content:space-between;padding:6px 0;border-top:1px solid var(--line2);gap:8px}
+/* שורת "נופלים בין הכיסאות": מידע בשטח הפנוי + פעולות בשורה (בטלפון ⋯) */
+.ag.stuck{flex-wrap:nowrap}
+.ag.stuck .stuck-body{flex:1 1 auto}
+.lead-info{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.stuck-body .lead-info span{display:inline-flex;color:var(--muted)}
+.lead-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:55%}
+.lead-acts .danger-ish{color:var(--red)}
+.ag.stuck>.tm{font-size:20px}
+.today-group-h .link{margin-inline-start:auto}
+@media (max-width:900px){
+  .ag.stuck{flex-wrap:wrap}
+  .lead-acts{max-width:none;flex-wrap:nowrap;flex-basis:100%;justify-content:flex-start;padding-inline-start:42px}
+  .stuck-body .lead-info{display:none}
 }

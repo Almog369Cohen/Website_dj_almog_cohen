@@ -34,7 +34,10 @@ export const LEAD_SOURCES = ["שאלון", "פייסבוק"];
 export type SheetKind = "text" | "long" | "url" | "phone" | "email" | "status" | "member" | "multi" | "choice" | "date";
 export interface SheetField {
   key: string;
+  /** מה שרואים במסך (בלשון הצוות) */
   label: string;
+  /** כותרת העמודה בגיליון של ליאל, כשהיא שונה מ-label (הייבוא מזהה את שתיהן) */
+  sheet?: string;
   kind: SheetKind;
   options?: string[];
   /** רשימה פתוחה: אפשר גם ערך חופשי */
@@ -45,7 +48,7 @@ export interface SheetField {
 export const SHEET_FIELDS: SheetField[] = [
   { key: "inquiry_at", label: "תאריך פניה", kind: "text" },
   { key: "name", label: "שם הזוג", kind: "text" },
-  { key: "handling_status", label: "סטאטוס טיפול", kind: "status" },
+  { key: "handling_status", label: "מצב טיפול", sheet: "סטאטוס טיפול", kind: "status" },
   { key: "assigned_to", label: "בטיפול של", kind: "member" },
   { key: "call_notes", label: "הערות שיחה", kind: "long" },
   { key: "event_file_url", label: "לינק לתיק אירוע", kind: "url" },
@@ -55,11 +58,11 @@ export const SHEET_FIELDS: SheetField[] = [
   { key: "guests_text", label: "כמות מוזמנים", kind: "choice", options: GUEST_RANGES, free: true },
   { key: "regions", label: "איזורים מועדפים לאולם", kind: "multi", options: REGIONS },
   { key: "location_types", label: "סוג לוקיישן מועדף", kind: "multi", options: LOCATION_TYPES },
-  { key: "guest_list_status", label: "עשו רשימת מוזמנים?", kind: "choice", options: GUEST_LIST },
-  { key: "liked_locations", label: "לוקיישנים ספציפיים שראיתי ואהבתי", kind: "long" },
-  { key: "attractions", label: "אטרקציות שאני רוצה", kind: "long" },
+  { key: "guest_list_status", label: "יש רשימת מוזמנים?", sheet: "עשו רשימת מוזמנים?", kind: "choice", options: GUEST_LIST },
+  { key: "liked_locations", label: "לוקיישנים שהזוג ראה ואהב", sheet: "לוקיישנים ספציפיים שראיתי ואהבתי", kind: "long" },
+  { key: "attractions", label: "אטרקציות שהזוג רוצה", sheet: "אטרקציות שאני רוצה", kind: "long" },
   { key: "notes", label: "הערות", kind: "long" },
-  { key: "venue_closed", label: "סגרתם אולם", kind: "choice", options: YES_NO },
+  { key: "venue_closed", label: "סגרו אולם?", sheet: "סגרתם אולם", kind: "choice", options: YES_NO },
   { key: "venue", label: "שם האולם", kind: "text" },
   { key: "event_date", label: "תאריך חתונה", kind: "date" },
   { key: "venue_min", label: "מינימום אולם", kind: "text" },
@@ -68,7 +71,7 @@ export const SHEET_FIELDS: SheetField[] = [
 /** "טופס מיידי פייסבוק": שדות נוספים על אותו ליד */
 export const FB_FIELDS: SheetField[] = [
   { key: "source", label: "מקור", kind: "choice", options: LEAD_SOURCES, free: true },
-  { key: "fb_status", label: "סטאטוס פייסבוק", kind: "choice", options: FB_STATUSES, free: true },
+  { key: "fb_status", label: "סטטוס פייסבוק", sheet: "סטאטוס פייסבוק", kind: "choice", options: FB_STATUSES, free: true },
   { key: "questionnaire_status", label: "שאלון", kind: "choice", options: QUESTIONNAIRE, free: true },
   { key: "khalif_notes", label: "הערות כליף", kind: "long" },
 ];
@@ -87,20 +90,32 @@ export function leadStatuses(settings?: { lead_statuses?: string }): string[] {
   return DEFAULT_LEAD_STATUSES;
 }
 
+/** סטאטוס טיפול מנורמל: בלי רווחים כפולים / בקצוות (מהגיליון מגיע גם "פולו  אפ " ו"נשלח תיק אירוע ללקוח " כערכים שונים) */
+export const normHandling = (h?: string | null) => String(h ?? "").replace(/[\s\u00a0]+/g, " ").trim();
+
 /** הסטאטוס הפנימי (לוגיקה: אירוע, פולואפים, ארכיון) לפי סטאטוס הטיפול. ריק = חדש */
 export function statusFromHandling(h?: string): LeadStatus {
-  const s = (h ?? "").trim();
+  const s = normHandling(h);
   if (!s) return "new";
   if (s === H_WON) return "won";
   if (s === H_LOST) return "lost";
-  if (s === "נשלח תיק אירוע ללקוח") return "quote";
+  if (s.startsWith("נשלח תיק אירוע")) return "quote"; // כל הגרסאות ("…ללקוח", "…לזוג", "…במייל")
   if (s.includes("פגישה")) return "meeting";
   return "talk";
 }
 
+/**
+ * השלב בצנרת (6 כרטיסי מסך הבית) של ליד: נגזר מסטאטוס הטיפול (הרשימה האחת שרואים בכל מקום), כדי שהכרטיס, הסינון "שלב"
+ * והטבלה יראו אותו דבר גם בליד מיובא שהסטאטוס הפנימי שלו לא עודכן. בלי סטאטוס טיפול: הסטאטוס הפנימי
+ */
+export function stageOf(l: { handling_status?: string; status?: string }): LeadStatus {
+  return l.handling_status ? statusFromHandling(l.handling_status) : ((l.status as LeadStatus) || "new");
+}
+
 /** סטאטוס הטיפול שמוצג. ליד ישן בלי סטאטוס טיפול: לפי הסטאטוס הפנימי */
 export function handlingOf(l: { handling_status?: string; status?: string }): string {
-  if (l.handling_status) return l.handling_status;
+  const h = normHandling(l.handling_status);
+  if (h) return h;
   return ({ new: "", talk: "פולו אפ", meeting: "נקבעה פגישה", quote: "נשלח תיק אירוע ללקוח", won: H_WON, lost: H_LOST } as Record<string, string>)[l.status ?? ""] ?? "";
 }
 

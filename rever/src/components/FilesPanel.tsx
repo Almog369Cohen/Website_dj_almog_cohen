@@ -1,5 +1,7 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { IconButton } from "./ui";
+import { askConfirm } from "@/lib/confirm";
 import { useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { downloadAll, downloadFile, fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
@@ -12,7 +14,9 @@ const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", receip
  * מסמכים של אירוע או של ספק: קבצים שהועלו (Supabase Storage) או קישורים (Drive/PDF).
  * כל הצוות רואה ומוסיף; מחיקה: מי שהעלה, או מי שיש לו הרשאת מחיקה. הזוג לא מקבל קבצים.
  */
-export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zipName = "מסמכים" }: { leadId?: string; supplierId?: string; title?: React.ReactNode; zipName?: string }) {
+/** formOnDemand: הטופס (העלאה / קישור) נפתח רק בלחיצה על "+ קובץ" (כרטיס ספק: פחות גובה, וכפתור צף לא מסתיר אותו) */
+export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zipName = "מסמכים", formOnDemand = false }: { leadId?: string; supplierId?: string; title?: React.ReactNode; zipName?: string; formOnDemand?: boolean }) {
+  const [formOpen, setFormOpen] = useState(!formOnDemand);
   const { db, me, save, remove, can, toast } = useStore();
   // חוזה / הצעה / קבלה: רק עם הרשאת מחירים (השרת בודק; כאן רק לא מציעים)
   const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((k) => !SENSITIVE_FILE_KINDS.includes(k) || can("prices") || me?.role === "admin");
@@ -41,7 +45,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
               try {
                 await downloadAll(list, zipName);
               } catch (x) {
-                toast(x instanceof Error ? x.message : "ההורדה נכשלה");
+                toast(friendlyError(x));
               }
               setZipping(false);
             }}
@@ -54,13 +58,13 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
       {list.map((f) => (
         <div key={f.id} className="file-row">
           <span className="file-ic">{ICON[f.kind] ?? "📎"}</span>
-          <button className="file-name" onClick={() => openFile(f).catch((e) => toast(e.message))}>
+          <button className="file-name" onClick={() => openFile(f).catch((e) => toast(friendlyError(e)))}>
             {f.name}
             {f.url && !f.path && <small className="muted"> · קישור</small>}
           </button>
           <span className="tag t-gray">{FILE_KINDS[f.kind] ?? "אחר"}</span>
           {f.path && (
-            <button className="btn sm" aria-label={`הורדה: ${f.name}`} title="הורדה" onClick={() => downloadFile(f).catch((e) => toast(e.message))}>
+            <button className="btn sm" aria-label={`הורדה: ${f.name}`} title="הורדה" onClick={() => downloadFile(f).catch((e) => toast(friendlyError(e)))}>
               ⬇ הורדה
             </button>
           )}
@@ -68,10 +72,17 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
             {[who(f.uploaded_by), f.created_at ? shortDate(f.created_at) : "", fileSize(f.size)].filter(Boolean).join(" · ")}
           </small>
           {(can("delete") || f.uploaded_by === me?.id) && (
-            <IconButton size="sm" tone="danger" label={`מחיקת ${f.name}`} onClick={() => confirm(`למחוק את "${f.name}"?`) && remove("files", f.id)} />
+            <IconButton size="sm" tone="danger" label={`מחיקת ${f.name}`} onClick={async () => (await askConfirm({ title: `למחוק את "${f.name}"?`, body: "הקובץ יימחק מהמערכת.", verb: "מחיקה" })) && remove("files", f.id)} />
           )}
         </div>
       ))}
+      {!formOpen && (
+        <button className="btn file-open" onClick={() => setFormOpen(true)}>
+          + קובץ
+        </button>
+      )}
+      {formOpen && (
+      <>
       <div className="file-add">
         <select aria-label="סוג מסמך" value={kind} onChange={(e) => setKind(e.target.value as FileKind)}>
           {kinds.map((k) => (
@@ -101,7 +112,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
                   await add({ name: file.name.slice(0, 120), path, size: file.size });
                   toast("הקובץ הועלה ✓");
                 } catch (x) {
-                  toast(x instanceof Error ? x.message : "ההעלאה נכשלה");
+                  toast(friendlyError(x));
                 } finally {
                   setBusy(false);
                 }
@@ -126,6 +137,8 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
         </button>
       </form>
       {!canUpload && <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>העלאת קבצים זמינה כשהמערכת מחוברת לשרת. בינתיים: קישור ל-Drive או ל-PDF.</p>}
+      </>
+      )}
     </div>
   );
 }

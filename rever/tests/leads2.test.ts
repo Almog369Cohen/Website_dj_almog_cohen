@@ -6,6 +6,12 @@ import type { Lead } from "../src/lib/types";
 import { applyFilters } from "../src/lib/filters";
 import { leadFilterDefs } from "../src/lib/leadFilters";
 import { sortRows } from "../src/lib/leadsGrid";
+import { ageDays, dayKey, isDormant, needsFollow, nextWorkdays, planFollowups, PER_OWNER_DAY } from "../src/lib/followPlan";
+import { applyBulkLocal } from "../src/lib/leadBulk";
+import { handlingOf, normHandling, statusFromHandling } from "../src/lib/leadSheet";
+import { globalSearch } from "../src/lib/globalSearch";
+import { sourceStats } from "../src/lib/sourceStats";
+import { samePhone } from "../src/components/NewLeadForm";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
@@ -41,6 +47,94 @@ ok("תאריך מועדף: סינון לפי חפיפה, מיון לפי תחי�
   assert.deepEqual(applyFilters(leads, defs, { pref_past: true }).map((l) => l.id), ["old"]);
   const sorted = sortRows(leads, { key: "preferred_date", dir: 1 }, [{ key: "preferred_date", kind: "text" }], () => undefined).map((l) => l.id);
   assert.deepEqual(sorted, ["old", "oldLost", "sum", "aug", "day", "none"]);
+});
+
+ok("פולואפ נגזר: צריך פולואפ = פתוח בלי פולואפ; רדום = חדש / שיחה מעל 120 יום (לא בתור); סגורים לא", () => {
+  const now = new Date("2026-12-09T09:00:00"); // רביעי
+  const fresh = L("f", { inquiry_at: "2026-12-01" });
+  const old = L("o", { inquiry_at: "2026-05-01", status: "talk", handling_status: "פולו אפ" });
+  const oldMeeting = L("m", { inquiry_at: "2026-05-01", status: "meeting", handling_status: "נקבעה פגישה" });
+  const withFu = L("w", { next_followup: "2026-12-10T08:00:00Z" });
+  const lost = L("x", { status: "lost", handling_status: "לא רלוונטי" });
+  assert.equal(ageDays(fresh, now), 8);
+  assert.deepEqual([fresh, old, oldMeeting, withFu, lost].map((l) => [needsFollow(l, now), isDormant(l, now)]), [[true, false], [false, true], [true, false], [false, false], [false, false]]);
+});
+
+ok("המתכנן: ≤30 יום = מחר 10:00; פגישה = בעוד יומיים; 31–120 = 10 ימי עבודה, עד 10 למטפל ביום; שישי-שבת לא; טהור", () => {
+  const now = new Date("2026-12-10T09:00:00"); // חמישי → מחר = ראשון
+  const leads = [
+    L("fresh", { inquiry_at: "2026-12-01", assigned_to: "a" }),
+    L("meet", { inquiry_at: "2026-10-01", status: "meeting", handling_status: "נקבעה פגישה", assigned_to: "a" }),
+    ...Array.from({ length: 130 }, (_, i) => L("s" + String(i).padStart(3, "0"), { inquiry_at: "2026-09-15", assigned_to: i % 2 ? "a" : "b", status: "talk", handling_status: "פולו אפ" })),
+    L("dorm", { inquiry_at: "2026-01-01", status: "talk" }),
+    L("has", { next_followup: "2026-12-20T08:00:00Z" }),
+  ];
+  const p = planFollowups(leads, now);
+  const at = (id: string) => new Date(p.items.find((i) => i.id === id)!.at);
+  assert.equal(dayKey(at("fresh")), "2026-12-13"); // ראשון
+  assert.equal(at("fresh").getHours(), 10);
+  assert.equal(dayKey(at("meet")), "2026-12-13"); // +2 = שבת → ראשון
+  assert.ok(!p.items.some((i) => i.id === "dorm" || i.id === "has"));
+  assert.equal(p.dormant, 1);
+  const work = new Set(nextWorkdays(now, 10).map(dayKey));
+  for (const i of p.items.filter((x) => x.rule === "spread")) assert.ok(work.has(dayKey(new Date(i.at))), "רק ימי עבודה");
+  for (const days of Object.values(p.byOwnerDay)) for (const c of Object.values(days)) assert.ok(c <= PER_OWNER_DAY, String(c));
+  // 65 למטפל, 10 ימים × 10 = מקום ל-100 (פחות מה שכבר נקבע ל-a בראשון)
+  assert.equal(p.overflow, 0);
+  assert.equal(p.items.length, 2 + 130);
+  assert.deepEqual(planFollowups(leads, now), p, "אותו קלט = אותה תוכנית");
+  // יותר מהמקום: נשאר בחוץ, לא נדחס
+  const many = Array.from({ length: 120 }, (_, i) => L("z" + i, { inquiry_at: "2026-09-15", assigned_to: "c", status: "talk" }));
+  assert.equal(planFollowups(many, now).overflow, 20);
+});
+
+ok("פעולה על כמה לידים (מקומי, כמו בשרת): ערכים קודמים לביטול, שורה בהיסטוריה, בלי 'אירוע נסגר', ארכיון רק עם הרשאה", () => {
+  const db = { leads: [L("a", { assigned_to: "m1" }), L("b", { next_followup: "2026-12-01T08:00:00Z" })], activities: [], members: [{ id: "m1" }, { id: "m2" }] } as never as import("../src/lib/types").DB;
+  const r = applyBulkLocal(db, [{ id: "a", set: { assigned_to: "m2", handling_status: "לא רלוונטי" } }, { id: "b", set: { next_followup: "2026-12-11T08:00:00Z" } }], "בדיקה", { id: "m1", canDelete: false }, () => Math.random().toString(36));
+  assert.equal(r.changed, 2);
+  assert.deepEqual(db.leads[0].status, "lost");
+  assert.equal(db.activities.length, 2);
+  applyBulkLocal(db, r.prev, "", { id: "m1", canDelete: false }, () => "x");
+  assert.deepEqual([db.leads[0].assigned_to, db.leads[0].handling_status ?? "", db.leads[0].status, db.leads[1].next_followup], ["m1", "", "new", "2026-12-01T08:00:00Z"]);
+  assert.throws(() => applyBulkLocal(db, [{ id: "a", set: { handling_status: "אירוע נסגר" } }], "", { id: "m1", canDelete: true }, () => "x"), /סגירת אירוע/);
+  assert.throws(() => applyBulkLocal(db, [{ id: "a", set: { archived_at: "2026-12-09T00:00:00Z" } }], "", { id: "m1", canDelete: false }, () => "x"), /ארכיון/);
+});
+
+ok("normHandling: רווחים כפולים / בקצוות; כל 'נשלח תיק אירוע…' = שלב הצעה", () => {
+  assert.equal(normHandling("  פולו   אפ "), "פולו אפ");
+  assert.equal(handlingOf({ handling_status: "נשלח תיק אירוע ללקוח " }), "נשלח תיק אירוע ללקוח");
+  assert.deepEqual(["נשלח תיק אירוע ללקוח", "נשלח תיק אירוע לזוג", "נשלח  תיק אירוע במייל", "בוצעה פגישה", "לא רלוונטי "].map(statusFromHandling), ["quote", "quote", "quote", "meeting", "lost"]);
+});
+
+ok("חיפוש (⌘K + רשימה): 972 = 0, גרש / גרשיים בכל הצורות, טלפון של איש קשר נוסף, סטאטוס, אזור, תאריך מועדף; ספק לפי איש קשר", () => {
+  const leads = [L("a", { name: "מור ואבי", phone: "052-1234567", contacts: JSON.stringify([{ id: "c", name: "אמא", phone: "054-7654321" }]), handling_status: "נקבעה פגישה", regions: JSON.stringify(["צפון"]), preferred_date: "אוגוסט 27" }), L("b", { name: "שי׳ ודנה", phone: "0500000002" })];
+  const db = { leads, suppliers: [{ id: "s1", name: "צלם בדוי", contact_name: "רונן", category: "צילום" }], calendar_items: [], tasks: [], members: [] } as never;
+  const ids = (q: string) => globalSearch(db, q).flatMap((g) => g.hits.map((h) => h.id));
+  assert.deepEqual(ids("+972521234567"), ["a"]);
+  assert.deepEqual(ids("0547654321"), ["a"], "טלפון של איש קשר נוסף");
+  assert.deepEqual(ids("נקבעה פגישה"), ["a"]);
+  assert.deepEqual(ids("צפון"), ["a"]);
+  assert.deepEqual(ids("אוגוסט"), ["a"]);
+  assert.deepEqual(ids("שי'"), ["b"], "גרש ישר מוצא גרש עברי");
+  assert.deepEqual(ids("רונן"), ["s1"]);
+  const idx = searchIndex(leads);
+  assert.ok(matches(idx, "a", "972-52-123-4567"));
+});
+
+ok("מקורות: לידים → פגישה → נסגר, אחוזים, 'מדגם קטן' מתחת ל-30", () => {
+  const leads = [
+    ...Array.from({ length: 40 }, (_, i) => L("q" + i, { source: "שאלון", status: i < 10 ? "meeting" : i < 12 ? "won" : "talk", handling_status: i < 10 ? "נקבעה פגישה" : i < 12 ? "אירוע נסגר" : "פולו אפ" })),
+    ...Array.from({ length: 5 }, (_, i) => L("f" + i, { source: "פייסבוק", status: i === 0 ? "won" : "lost", handling_status: i === 0 ? "אירוע נסגר" : "לא רלוונטי" })),
+  ];
+  const r = sourceStats(leads);
+  assert.deepEqual(r.map((x) => [x.source, x.n, x.meeting, x.won, x.wonPct, x.small]), [["שאלון", 40, 12, 2, 5, false], ["פייסבוק", 5, 1, 1, 20, true]]);
+});
+
+ok("ליד חדש: כפילות לפי טלפון בכל הלידים (גם לא רלוונטי / בארכיון / איש קשר נוסף), בכל כתיב", () => {
+  const leads = [L("x", { phone: "+972-52-111-2222", status: "lost", handling_status: "לא רלוונטי" }), L("y", { phone: "0500000000", contacts: JSON.stringify([{ id: "c", name: "אבא", phone: "053-3334444" }]), archived_at: "2026-01-01" })];
+  assert.deepEqual(samePhone(leads, "052 1112222").map((l) => l.id), ["x"]);
+  assert.deepEqual(samePhone(leads, "0533334444").map((l) => l.id), ["y"]);
+  assert.deepEqual(samePhone(leads, "05"), []);
 });
 
 console.log(`\n${n} בדיקות לידים (סבב 2) עברו`);

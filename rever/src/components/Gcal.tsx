@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { onServer, sheetsToken, sheetsUrl, fetchWithTimeout } from "@/lib/repo";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
@@ -21,6 +22,8 @@ interface GcalStatus {
   /** בטיחות: מצב ניסיון קבוע, יומן ניסיון, מחיקות שנעצרו, תוצאת הבדיקה האחרונה */
   dry_run?: boolean;
   read_only?: boolean;
+  /** חיבור ישן עם הרשאת כתיבה בגוגל: כדאי לחבר מחדש (הכל ממילא קריאה בלבד) */
+  wide_scope?: boolean;
   test_cal?: string | null;
   held?: number;
   held_detail?: { cal: string; name: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[];
@@ -56,7 +59,7 @@ const summary = (r: GcalStatus["last_result"]) => {
   return `מגוגל: ${n(r.pulled)} שינויים · לגוגל: ${n(r.pushed)} שינויים${r.read_only ? ` · קריאה בלבד: ${r.not_sent ?? 0} פריטים לא נשלחו לגוגל` : ""}${r.conflicts?.length ? ` · ${r.conflicts.length} התנגשויות` : ""}`;
 };
 
-/** הגדרות → "🔗 חיבור יומן Google" (מנהלים, במערכת האמיתית): מצב, סנכרון אחרון, סנכרן עכשיו, ניתוק */
+/** הגדרות → "🔗 חיבור יומן גוגל" (מנהלים, במערכת האמיתית): מצב, סנכרון אחרון, סנכרן עכשיו, ניתוק */
 export function GcalSettings() {
   const { me, toast, refreshAll } = useStore();
   const [st, setSt] = useState<GcalStatus | null>(null);
@@ -74,7 +77,7 @@ export function GcalSettings() {
     load();
     const back = new URLSearchParams(window.location.search).get("gcal");
     if (back) {
-      const msg: Record<string, string> = { connected: "יומן Google חובר ✓ מצב ניסיון דלוק: לחצו \"בדיקה בלי לשנות\", ואז כבו אותו כדי לסנכרן באמת", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב" };
+      const msg: Record<string, string> = { connected: "יומן גוגל חובר ✓ מצב ניסיון דלוק: לחצו \"בדיקה בלי לשנות\", ואז כבו אותו כדי לסנכרן באמת", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב", wrong_account: "החשבון הזה לא מורשה. התחברו עם חשבון הגוגל של רבר" };
       toast(msg[back] ?? back);
       window.history.replaceState(null, "", window.location.pathname);
       if (back === "connected") setTimeout(load, 1500);
@@ -93,14 +96,15 @@ export function GcalSettings() {
     load();
   };
   return (
-    <div className="card" style={{ marginBottom: 20 }}>
-      <h2>🔗 חיבור יומן Google</h2>
+    <>
+    <div className="card" style={{ marginBottom: 20 }} id="gcal-card">
+      <h2>🔗 חיבור יומן גוגל</h2>
       {!st ? (
         <p className="muted">{err || "טוען…"}</p>
       ) : (
         <>
           <p className="muted" style={{ fontSize: 13.5 }}>
-            סנכרון בשני הכיוונים כל 5 דקות, רק עם היומנים שבוחרים כאן: כל יומן ב-Google = קטגוריה במערכת (בצבע של היומן). פגישה מהמערכת נכתבת ליומן של הקטגוריה שלה, ותאריכי חתונה של אירועים סגורים ליומן של &quot;אירוע&quot;. יומנים שלא נבחרו (אישיים, ימי הולדת): לא נוגעים בהם.
+            קריאה מיומן גוגל כל 5 דקות, רק מהיומנים שבוחרים כאן: כל יומן בגוגל = קטגוריה במערכת (בצבע של היומן). המערכת לא כותבת ולא מוחקת כלום בגוגל. יומנים שלא נבחרו (אישיים, ימי הולדת): לא נוגעים בהם.
           </p>
           <div className="field">
             <span>מצב</span>
@@ -114,13 +118,28 @@ export function GcalSettings() {
           )}
           {st.connected && st.last_result && <div className="muted" style={{ fontSize: 13 }}>{summary(st.last_result)}</div>}
           {st.error && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{st.error}</div>}
-          {!st.configured && <div className="banner" style={{ marginTop: 8 }}>חסרים פרטי החיבור של Google בשרת (מדריך: docs/GOOGLE-CALENDAR.md).</div>}
+          {st.connected && st.wide_scope && (
+            <div className="banner" role="note" style={{ marginTop: 8 }} data-testid="gcal-wide-scope">
+              כדאי לחבר מחדש כדי לצמצם הרשאות{" "}
+              <button
+                className="btn sm"
+                disabled={!!busy || !st.configured}
+                onClick={async () => {
+                  if (!(await askConfirm({ title: "לחבר מחדש את יומן גוגל?", body: "החיבור הנוכחי יבוטל, ותתבקשו לאשר שוב בגוגל (הרשאות קריאה בלבד). ההגדרות נשמרות.", verb: "חיבור מחדש", danger: false }))) return;
+                  run("reconnect", async () => {
+                    const r = await gcalCall<{ url: string }>("gcal_reconnect");
+                    window.location.href = r.url;
+                  });
+                }}
+              >
+                {busy === "reconnect" ? "פותח את גוגל…" : "חיבור מחדש"}
+              </button>
+            </div>
+          )}
+          {!st.configured && <div className="banner" style={{ marginTop: 8 }}>החיבור ליומן גוגל עוד לא הוגדר בשרת. צריך לפנות למי שהקים את המערכת.</div>}
           {err && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
           {st.connected && <GcalCalendars onSaved={load} />}
           {st.connected && <GcalSafety st={st} busy={busy} run={run} />}
-          {st.connected && st.intake && <SheetIntake s={st.intake} busy={busy} run={run} />}
-          {st.connected && st.events_import && <EventFilesImport s={st.events_import} busy={busy} run={run} />}
-          <DupRecheck busy={busy} run={run} />
           <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
             {!st.connected ? (
               <button
@@ -133,7 +152,7 @@ export function GcalSettings() {
                   })
                 }
               >
-                {busy === "connect" ? "פותח את Google…" : "חיבור יומן Google"}
+                {busy === "connect" ? "פותח את גוגל…" : "חיבור יומן גוגל"}
               </button>
             ) : (
               <>
@@ -153,11 +172,11 @@ export function GcalSettings() {
                 <button
                   className="btn danger"
                   disabled={!!busy}
-                  onClick={() => {
-                    if (!confirm("לנתק את יומן Google? הסנכרון ייעצר. מה שכבר ביומנים נשאר.")) return;
+                  onClick={async () => {
+                    if (!(await askConfirm({ title: "לנתק את יומן גוגל?", body: "הסנכרון ייעצר. מה שכבר ביומנים נשאר.", verb: "ניתוק" }))) return;
                     run("disconnect", async () => {
                       await gcalCall("gcal_disconnect");
-                      toast("יומן Google נותק");
+                      toast("יומן גוגל נותק");
                     });
                   }}
                 >
@@ -169,6 +188,21 @@ export function GcalSettings() {
         </>
       )}
     </div>
+    {/* כל חלק בכרטיס משלו (בתוך "חיבורים" בהגדרות): לידים מהגיליון, תיקי אירוע, "אולי כפול" */}
+    {st?.connected && st.intake && (
+      <div className="card conn-card" id="sheet-intake" style={{ marginBottom: 20 }}>
+        <SheetIntake s={st.intake} busy={busy} run={run} />
+      </div>
+    )}
+    {st?.connected && st.events_import && (
+      <div className="card conn-card" id="event-files" style={{ marginBottom: 20 }}>
+        <EventFilesImport s={st.events_import} busy={busy} run={run} />
+      </div>
+    )}
+    <div className="card conn-card" id="dup-recheck" style={{ marginBottom: 20 }}>
+      <DupRecheck busy={busy} run={run} />
+    </div>
+    </>
   );
 }
 
@@ -185,13 +219,13 @@ export function GcalSyncButton() {
     <button
       className="btn"
       disabled={busy}
-      title="סנכרון עם יומן Google"
+      title="סנכרון עם יומן גוגל"
       onClick={async () => {
         setBusy(true);
         try {
           await gcalCall("gcal_sync");
           await refreshAll();
-          toast("היומן סונכרן עם Google ✓");
+          toast("היומן סונכרן עם גוגל ✓");
         } catch (e) {
           toast((e as Error).message);
         }
@@ -299,26 +333,13 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
     <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
       <b>🛡️ בטיחות</b>
       <label className="row" style={{ gap: 6, marginTop: 6, fontSize: 14, fontWeight: 600 }}>
-        <input
-          type="checkbox"
-          checked={st.read_only !== false}
-          disabled={!!busy}
-          onChange={(e) => {
-            const on = e.target.checked;
-            if (!on && !confirm("לכבות 'קריאה בלבד'?\n\nמעכשיו המערכת תכתוב ותמחק ביומני Google של רבר.")) return;
-            run("ro", async () => {
-              await gcalCall("gcal_read_only_save", on ? { read_only: true } : { read_only: false, confirm: true });
-              await refreshAll();
-              toast(on ? "קריאה בלבד מגוגל: דלוק" : "המערכת תכתוב ליומני Google מהסנכרון הבא");
-            });
-          }}
-        />
-        קריאה בלבד מגוגל (מומלץ)
+        <input type="checkbox" checked disabled readOnly />
+        קריאה בלבד מגוגל (קבוע)
       </label>
       <p className="muted" style={{ fontSize: 13 }}>
         {st.read_only !== false
-          ? "מגוגל למערכת בלבד: המערכת לא כותבת ולא מוחקת כלום ביומני Google. פריטים מגוגל (ⓖ) עורכים בגוגל; מה שנוצר כאן נשאר רק במערכת."
-          : "סנכרון בשני הכיוונים: המערכת כותבת ומוחקת ביומני Google."}
+          ? "מגוגל למערכת בלבד: המערכת לא כותבת ולא מוחקת כלום ביומני גוגל. פריטים מגוגל עורכים בגוגל; מה שנוצר כאן נשאר רק במערכת."
+          : "סנכרון בשני הכיוונים: המערכת כותבת ומוחקת ביומני גוגל."}
       </p>
       <p className="muted" style={{ fontSize: 13 }}>
         יותר מ-{st.max_deletes ?? 25} מחיקות, או יותר מ-50 אירועים חדשים בגוגל, בבת אחת, נעצרים עד שמנהל מאשר (בסנכרון האמיתי הראשון זה צפוי). מערכת או יומן שחזרו ריקים לא גורמים למחיקה.
@@ -344,8 +365,8 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
         <button
           className="btn danger sm"
           disabled={!!busy}
-          onClick={() => {
-            if (!confirm(`לאשר ${st.held} פעולות שהסנכרון עצר (מחיקות / אירועים חדשים)?\n\nכדאי קודם "בדיקה בלי לשנות" ולוודא שזה מכוון.`)) return;
+          onClick={async () => {
+            if (!(await askConfirm({ title: `לאשר ${st.held} פעולות שהסנכרון עצר?`, body: "מחיקות / אירועים חדשים. כדאי קודם \"בדיקה בלי לשנות\" ולוודא שזה מכוון.", verb: "אישור" }))) return;
             run("allow", async () => {
               await gcalCall("gcal_sync", { allow_deletes: true });
               await refreshAll();
@@ -419,7 +440,7 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
         כל 5 דקות המערכת קוראת את הגיליון (בלי לשנות בו כלום) ומכניסה לידים חדשים. אותו טלפון עם שם מתאים מתאחד לליד הקיים; שם אחר מסומן &quot;⚠️ אולי כפול&quot;. יותר מ-{s.max} חדשים בבת אחת נעצרים.
       </p>
       <div className="field" style={{ flexWrap: "wrap", minWidth: 0 }}>
-        <span>הגיליון (כתובת או מזהה)</span>
+        <span>קישור לגיליון</span>
         <input dir="ltr" style={{ maxWidth: "100%", minWidth: 0, flex: 1 }} value={sheet} onChange={(e) => setSheet(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" />
       </div>
       <div className="field" style={{ flexWrap: "wrap", minWidth: 0 }}>
@@ -438,8 +459,8 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
             <button
               className="btn sm"
               disabled={!!busy}
-              onClick={() => {
-                if (!confirm("לסמן את כל השורות שבגיליון עכשיו כ'נקראו'? מעכשיו ייכנסו רק שורות חדשות. לידים לא נוצרים.")) return;
+              onClick={async () => {
+                if (!(await askConfirm({ title: "לסמן את כל השורות שבגיליון כ'נקראו'?", body: "מעכשיו ייכנסו רק שורות חדשות. לידים לא נוצרים.", verb: "סימון", danger: false }))) return;
                 run("intake-mark", async () => {
                   const r = await gcalCall<{ marked: number }>("gcal_intake_mark_all");
                   toast(`${r.marked} שורות סומנו כנקראו ✓`);
@@ -452,8 +473,8 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
               <button
                 className="btn sm danger"
                 disabled={!!busy}
-                onClick={() => {
-                  if (!confirm(`להכניס ${s.held} לידים חדשים בבת אחת?`)) return;
+                onClick={async () => {
+                  if (!(await askConfirm({ title: `להכניס ${s.held} לידים חדשים בבת אחת?`, body: "הם נעצרו כי היו יותר מדי בבת אחת.", verb: "הכנסה", danger: false }))) return;
                   run("intake-allow", async () => {
                     await gcalCall("gcal_intake_run", { allow: true });
                     await refreshAll();

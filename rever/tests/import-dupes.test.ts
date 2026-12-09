@@ -97,7 +97,7 @@ const book = writeXlsxBook([
     assert.deepEqual(JSON.parse(l.contacts).map((c: R) => [c.name, c.phone]), [["נוגה", "050-9000004"]]);
     assert.equal(l.handling_status, "נקבעה פגישה"); // המאוחר
     assert.equal(l.status, "meeting");
-    assert.match(l.history.join("\n"), /סטאטוס טיפול: "פולו אפ" → "נקבעה פגישה"/);
+    assert.match(l.history.join("\n"), /מצב טיפול: "פולו אפ" → "נקבעה פגישה"/);
     assert.equal(l.call_notes, "שיחה א\n---\nשיחה ב");
     assert.equal(l.event_file_url, "https://example.com/file/4");
     assert.equal(l.inquiry_at, "2025-01-04 10:00"); // הראשון
@@ -123,7 +123,7 @@ const book = writeXlsxBook([
     assert.deepEqual([h.event_file_url, h.questionnaire_status], ["https://example.com/file/fb", undefined]);
     assert.equal(one("עומרי וטליה").questionnaire_status, "נשלח טופס שאלון");
     const ex = plan.exceptions.map((x: R) => x.what).join("\n");
-    assert.match(ex, /"לינק לתיק אירוע" עם טקסט ולא קישור \(נשמר בסטאטוס טיפול\)/);
+    assert.match(ex, /"לינק לתיק אירוע" עם טקסט ולא קישור \(נשמר במצב טיפול\)/);
     assert.match(ex, /"לינק לתיק אירוע" עם טקסט ולא קישור \(נשמר בהערות\)/);
     assert.match(ex, /"שאלון" עם קישור/);
   });

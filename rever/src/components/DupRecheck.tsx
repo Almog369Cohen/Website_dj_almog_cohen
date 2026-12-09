@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
 import { gcalCall } from "./Gcal";
@@ -36,8 +37,8 @@ export function DupRecheck({ busy, run }: { busy: string; run: (what: string, fn
           <button
             className="btn sm pri"
             disabled={!!busy}
-            onClick={() => {
-              if (!confirm(`להסיר את הסימון "אולי כפול" מ-${c.leads_changed} לידים שכבר לא נראים כפולים?\n\nשום ליד לא מתאחד ולא נמחק, ואפשר לבטל אחר כך.`)) return;
+            onClick={async () => {
+              if (!(await askConfirm({ title: `להסיר את הסימון "אולי כפול" מ-${c.leads_changed} לידים?`, body: "הם כבר לא נראים כפולים לפי הכלל החדש. שום ליד לא מתאחד ולא נמחק, ואפשר לבטל אחר כך.", verb: "הסרת הסימון", danger: false }))) return;
               run("dup-confirm", async () => {
                 await gcalCall("dup_recheck", { confirm: true });
                 toast(`הסימון הוסר מ-${c.leads_changed} לידים ✓`);
@@ -53,8 +54,8 @@ export function DupRecheck({ busy, run }: { busy: string; run: (what: string, fn
           <button
             className="btn sm"
             disabled={!!busy}
-            onClick={() => {
-              if (!confirm(`להחזיר את הסימונים כמו שהיו לפני הניקוי (${c.undo!.n} לידים)?`)) return;
+            onClick={async () => {
+              if (!(await askConfirm({ title: "להחזיר את הסימונים כמו שהיו?", body: `${c.undo!.n} לידים יחזרו להיות מסומנים "אולי כפול".`, verb: "החזרה", danger: false }))) return;
               run("dup-undo", async () => {
                 const r = await gcalCall<{ restored: number }>("dup_recheck", { undo: true });
                 toast(`הסימונים הוחזרו ל-${r.restored} לידים ✓`);

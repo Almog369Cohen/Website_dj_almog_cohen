@@ -69,16 +69,18 @@ const lsDb = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS)
 
     // ── כרטיס ליד: פולואפ בראש, "בוצע" / "דחה", הודעה מקופלת בטלפון, בלי ＋ צף ──
     await p.goto(B + '/leads/view?id=l1');
-    const strip = p.locator('[data-testid=fu-strip]');
+    // הפולואפ בתקציר מתחת לשם (LeadHero), עם "✓ בוצע" / "↻ דחה"
+    const strip = p.locator('.lead-hero');
     await strip.waitFor();
     const sb = await strip.boundingBox();
     check(sb.y < (phone ? 420 : 400), `[${dev}] כרטיס ליד: הפולואפ הבא בראש הכרטיס (y=${Math.round(sb.y)})`);
     check(!(await p.locator('.fab').count()) || !(await p.locator('.fab').isVisible()), `[${dev}] כרטיס ליד: בלי ＋ צף`);
     if (phone) {
-      check(!(await p.locator('textarea.compose').count()), `[${dev}] טלפון: חלון ההודעה מקופל`);
+      check(!(await p.locator('textarea.compose').isVisible()), `[${dev}] טלפון: חלון ההודעה סגור (גיליון)`);
       await p.locator('.lead-bar button.wa').click();
       await p.waitForTimeout(400);
-      check(await p.locator('textarea.compose').isVisible(), `[${dev}] "וואטסאפ" בפס פותח את חלון ההודעה`);
+      check(await p.locator('#wa.wa-sheet.open textarea.compose').isVisible(), `[${dev}] "וואטסאפ" בפס פותח את חלון ההודעה כגיליון מלמטה`);
+      await p.locator('.wa-close').click();
       check(await p.locator('details[data-fold="details"]').evaluate((d) => !d.open), `[${dev}] טלפון: פרטי הליד מקופלים`);
     } else check(await p.locator('textarea.compose').isVisible(), `[${dev}] מחשב: חלון ההודעה פתוח`);
 
@@ -103,7 +105,7 @@ const lsDb = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS)
     // "✓ בוצע" בראש הכרטיס מנקה את הפולואפ
     await strip.getByRole('button', { name: /בוצע/ }).click();
     await p.waitForTimeout(300);
-    check(!(await lsDb(p)).leads.find((l) => l.id === 'l1').next_followup && (await strip.innerText()).includes('אין פולואפ'), `[${dev}] "✓ בוצע": הפולואפ נוקה`);
+    check(!(await lsDb(p)).leads.find((l) => l.id === 'l1').next_followup && !(await strip.getByTestId('hero-fu').count()) && (await strip.innerText()).includes('פולואפ:'), `[${dev}] "✓ בוצע": הפולואפ נוקה (בתקציר: מחר / 3 ימים / שבוע)`);
     await p.locator('.toast.has-undo').getByRole('button', { name: 'ביטול' }).click();
     await p.waitForTimeout(300);
     check((await lsDb(p)).leads.find((l) => l.id === 'l1').next_followup === before, `[${dev}] "ביטול" אחרי "בוצע": הפולואפ חזר`);

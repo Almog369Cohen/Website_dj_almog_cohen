@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { onServer, sheetsCall } from "@/lib/repo";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
@@ -36,7 +37,7 @@ export function AiKeysSettings() {
     <div className="card" style={{ marginBottom: 20 }}>
       <h2>🤖 חיבור ל-ChatGPT</h2>
       <p className="muted" style={{ fontSize: 13.5 }}>
-        מפתח אישי שמחבר את ChatGPT שלך למערכת: חיפוש לידים, עדכון סטאטוס והערות, משימות ולו&quot;ז. כל שינוי נרשם בשמך עם &quot;(AI)&quot;.
+        מפתח אישי שמחבר את ChatGPT שלך למערכת: חיפוש לידים, עדכון מצב טיפול והערות, משימות ולו״ז. כל שינוי נרשם בשמך עם &quot;(AI)&quot;.
         בלי מחירים, תשלומים, מחיקה או שליחת הודעות. החלפת הקוד האישי מבטלת את המפתחות.
       </p>
       {fresh && (
@@ -82,7 +83,7 @@ export function AiKeysSettings() {
             className="btn sm danger"
             disabled={busy}
             onClick={async () => {
-              if (!confirm("לבטל את המפתח? ChatGPT יפסיק לגשת למערכת עד שתיצרו מפתח חדש.")) return;
+              if (!(await askConfirm({ title: "לבטל את המפתח?", body: "ChatGPT יפסיק לגשת למערכת עד שתיצרו מפתח חדש.", verb: "ביטול המפתח" }))) return;
               setBusy(true);
               await run("ai_key_revoke", { id: k.id });
               setBusy(false);

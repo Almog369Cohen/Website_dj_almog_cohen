@@ -1,11 +1,14 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { onServer, sheetsCall } from "@/lib/repo";
 import { useAuth } from "@/lib/auth";
+import { unsentCount, UNSENT_WARNING } from "@/lib/logout";
 
 /** "התנתקות מכל המכשירים": כל הכניסות של העובד (גם "זכור את המכשיר") מפסיקות לעבוד, כולל במכשיר הזה */
 export function LogoutAll() {
-  const { lock } = useAuth();
+  const { lockAfterLogoutAll, staffId } = useAuth();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!onServer()) return null;
@@ -22,14 +25,19 @@ export function LogoutAll() {
         className="btn danger"
         disabled={busy}
         onClick={async () => {
-          if (!confirm("להתנתק מכל המכשירים (גם מהמכשיר הזה)?")) return;
+          if (!(await askConfirm({ title: "להתנתק מכל המכשירים?", body: "גם מהמכשיר הזה. בכל מכשיר צריך להיכנס מחדש עם הקוד.", verb: "התנתקות מכולם" }))) return;
+          let n = 0;
+          try {
+            n = unsentCount(localStorage, staffId);
+          } catch {}
+          if (n && !(await askConfirm({ title: "יש שינויים שעוד לא נשמרו", body: UNSENT_WARNING(n), verb: "התנתקות בכל זאת" }))) return;
           setBusy(true);
           setErr("");
           try {
             await sheetsCall("logout_all");
-            lock();
+            await lockAfterLogoutAll(); // השרת כבר ניתק; על שינויים שלא נשמרו כבר שאלנו
           } catch (e) {
-            setErr(e instanceof Error ? e.message : "לא הצלחתי");
+            setErr(friendlyError(e));
           } finally {
             setBusy(false);
           }

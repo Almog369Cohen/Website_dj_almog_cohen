@@ -54,7 +54,7 @@ export default function EventsPage() {
       <div className="top">
         <div>
           <h1>אירועים</h1>
-          <div className="sub">כל אירוע שנסגר מקבל כרטיס אירוע: לו"ז, ספקים וצ'קליסט הכנה</div>
+          <div className="sub">כל אירוע שנסגר מקבל כרטיס אירוע: לו״ז, ספקים וצ'קליסט הכנה</div>
         </div>
         <span className="seg ml">
           <button className={!past ? "on" : ""} onClick={() => setPast(false)}>
@@ -209,7 +209,7 @@ export default function EventsPage() {
                       </div>
                       <div className="muted" style={{ fontSize: 13, marginTop: 8, textAlign: "right" }}>
                         {pct === 100 ? "✓ הכל מוכן" : "חסר: " + missing.map((c) => c.label).join(" · ")}
-                        {" · "}לו"ז: {v.timeline.length ? `${v.timeline.length} שורות` : "אין"} · ספקים: {v.suppliers.filter((s) => s.confirmed).length}/{v.suppliers.length}
+                        {" · "}לו״ז: {v.timeline.length ? `${v.timeline.length} שורות` : "אין"} · ספקים: {v.suppliers.filter((s) => s.confirmed).length}/{v.suppliers.length}
                       </div>
                     </>
                   )}

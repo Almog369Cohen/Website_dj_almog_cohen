@@ -1,5 +1,6 @@
 "use client";
 import "./taskboard.css";
+import { askConfirm } from "@/lib/confirm";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
@@ -67,7 +68,7 @@ export function TaskBoard() {
     <div className="tb">
       <div className="top">
         <div>
-          <h1>✅ משימות שוטפות</h1>
+          <h1>✅ משימות</h1>
           <div className="sub">כל המשימות של הצוות: לאירועים ומשימות כלליות</div>
         </div>
       </div>
@@ -192,7 +193,7 @@ function StaleGroup({ list, open }: { list: TeamTask[]; open(t: TeamTask): void 
         className="btn sm danger"
         disabled={busy}
         onClick={async () => {
-          if (!confirm(`לסמן את כל ${list.length} המשימות כבוצעו?`)) return;
+          if (!(await askConfirm({ title: `לסמן את כל ${list.length} המשימות כבוצעו?`, body: "אפשר לבטל מיד אחרי.", verb: "סימון כבוצעו", danger: false }))) return;
           setBusy(true);
           const prev = list.map((t) => ({ ...t }));
           for (const t of list) await save("tasks", { ...t, status: "done" }, t);
@@ -296,7 +297,7 @@ function QuickAdd({ view }: { view: TaskView }) {
       }}
     >
       <div className="tb-add-line">
-        <input className="search tb-add-title" placeholder="+ משימה חדשה… (Enter להוספה)" aria-label="משימה חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+        <input className="search tb-add-title" placeholder="+ משימה חדשה…" aria-label="משימה חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
         <button className="btn pri" disabled={!title.trim()}>
           הוספה
         </button>
@@ -695,7 +696,7 @@ export function TaskViewSettings() {
   if (!cur) return null;
   return (
     <div className="card">
-      <h2>✅ משימות שוטפות: תצוגת ברירת מחדל לצוות</h2>
+      <h2>✅ משימות: תצוגת ברירת מחדל לצוות</h2>
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
         <select
           aria-label="תצוגת ברירת מחדל לצוות"

@@ -3,7 +3,7 @@
  * כללי: לא יודע כלום על לידים. כל רשימה מגדירה את השדות שלה (ראו src/lib/leadFilters.ts).
  */
 export type FilterKind = "multi" | "date" | "bool";
-export interface FilterOption { value: string; label: string }
+export interface FilterOption { value: string; label: string; /** כותרת קבוצה במסנן המתקדם (למשל השלב) */ group?: string }
 export interface FilterDef<T> {
   key: string;
   label: string;
@@ -12,6 +12,8 @@ export interface FilterDef<T> {
   get: (row: T) => string | string[] | number | [number, number] | boolean;
   /** multi: הערכים האפשריים (אם אין: מחושב מהשורות) */
   options?: FilterOption[];
+  /** לא מוצג בסינון המתקדם (עדיין עובד מקישור / צ'יפ מהיר) */
+  hidden?: boolean;
 }
 export interface DateRange { from?: string; to?: string }
 export type FilterValue = string[] | DateRange | boolean;

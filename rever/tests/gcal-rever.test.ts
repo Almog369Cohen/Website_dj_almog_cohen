@@ -47,7 +47,7 @@ const FAMILY = "family@group.calendar.google.com", HOLI = "holidays@group.v.cale
   const G = makeGoogleMock("https://google.test", "rever");
   const errors: unknown[] = [];
   const api = makeHandler(pgSupabase(pg), CODE, (e) => errors.push(e), {});
-  const gcal = makeGcal(pgSupabase(pg), CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "cron-secret-xyz", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, log: (e) => errors.push(e) });
+  const gcal = makeGcal(pgSupabase(pg), CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "cron-secret-xyz", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, unsafeTwoWayForTests: true, log: (e) => errors.push(e) });
   const post = async (body: object) => (await api(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
   const gpost = async (body: object) => (await (await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal", { method: "POST", body: JSON.stringify(body) }))).json()) as R;
   const q = async (sql: string, p: unknown[] = []) => (await pg.query<R>(sql, p)).rows;

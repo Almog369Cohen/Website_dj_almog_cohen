@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeHandler } from "../supabase/functions/rever-api/handler.ts";
-import { makeGcal, readOnly } from "../supabase/functions/rever-gcal/gcal.ts";
+import { makeGcal, readOnly, SCOPE, wideScope } from "../supabase/functions/rever-gcal/gcal.ts";
 import { makeGoogleMock } from "./gcal-mock";
 import { freshPg } from "./pg";
 import { pgSupabase } from "./pg-supabase";
@@ -71,7 +71,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.deepEqual(nonGet().slice(before), [], "נשלחה כתיבה לגוגל");
     assert.deepEqual([r.read_only, r.pushed], [true, { created: 0, updated: 0, deleted: 0 }]);
     assert.equal(r.pulled.created, 2, JSON.stringify({ ...r, plan: undefined }));
-    assert.ok(r.not_sent >= 1 + 1 + 4, `לא נשלחו: ${r.not_sent}`); // פגישה + חתונה + 4 משימות הפקה
+    assert.ok(r.not_sent >= 1 + 1, `לא נשלחו: ${r.not_sent}`); // פגישה + חתונה (משימות לא נשלחות לגוגל בכלל)
     assert.match(String((await gpost({ action: "gcal_status", token: gal })).last_result?.not_sent), /^\d+$/);
     assert.equal(G.events(PROD).length, 0);
     assert.equal(G.events(NEWC).length, 1, "רק מה שהאדם יצר");
@@ -107,8 +107,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   await ok("פריט ⓖ נעול בשרת: עריכה / מחיקה נדחות (גם למנהל), עם 'מגיע מיומן Google – עורכים שם'", async () => {
     const g = (await q("select * from calendar_items where source = 'google'"))[0];
     for (const token of [gal, arad]) {
-      assert.match((await post({ action: "upsert", token, table: "calendar_items", row: { id: g.id, kind: g.kind, title: "שונה במערכת", start: new Date(g.start).toISOString(), cat: g.cat } })).error, /מגיע מיומן Google – עורכים שם/);
-      assert.match((await post({ action: "remove", token, table: "calendar_items", id: g.id })).error, /מגיע מיומן Google – עורכים שם/);
+      assert.match((await post({ action: "upsert", token, table: "calendar_items", row: { id: g.id, kind: g.kind, title: "שונה במערכת", start: new Date(g.start).toISOString(), cat: g.cat } })).error, /מגיע מיומן גוגל: עורכים אותו בגוגל/);
+      assert.match((await post({ action: "remove", token, table: "calendar_items", id: g.id })).error, /מגיע מיומן גוגל: עורכים אותו בגוגל/);
     }
     assert.equal((await q("select title from calendar_items where id = $1", [g.id]))[0].title, g.title);
   });
@@ -129,32 +129,75 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.deepEqual([after.title, !!after.done_at], ["להזמין תאורה והגברה", true]);
     assert.deepEqual(nonGet().slice(before), [], "לא נכתב לגוגל");
     // עדיין נעול לעריכה רגילה; ביטול ההושלם עובד
-    assert.match((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: t.id, kind: "meeting", title: "x", start: new Date(t.start).toISOString(), cat: t.cat } })).error, /עורכים שם/);
+    assert.match((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: t.id, kind: "meeting", title: "x", start: new Date(t.start).toISOString(), cat: t.cat } })).error, /עורכים אותו בגוגל/);
     assert.ok((await post({ action: "cal_done", token: gal, id: t.id, done: false })).ok);
     assert.equal((await q("select done_at from calendar_items where id = $1", [t.id]))[0].done_at, null);
     assert.match((await post({ action: "cal_done", token: gal, id: "nope", done: true })).error, /לא נמצא/);
   });
 
-  await ok("כיבוי: רק מנהל, רק עם אישור מפורש; אחרי כיבוי חוזר הסנכרון בשני הכיוונים, ⓖ ניתן לעריכה; הדלקה מחדש נועלת שוב", async () => {
+  await ok("כיבוי 'קריאה בלבד': נדחה תמיד ('המערכת מחוברת לקריאה בלבד'); גם '0' ישן במסד לא מכבה: אפס קריאות שאינן GET, וה-'0' מתוקן", async () => {
     assert.match((await gpost({ action: "gcal_read_only_save", token: arad, read_only: false, confirm: true })).error, /רק מנהלים/);
-    assert.match((await gpost({ action: "gcal_read_only_save", token: gal, read_only: false })).error, /אישור מפורש/);
-    assert.equal((await gpost({ action: "gcal_status", token: gal })).read_only, true);
-    assert.ok((await gpost({ action: "gcal_read_only_save", token: gal, read_only: false, confirm: true })).ok);
-    assert.deepEqual([(await gpost({ action: "gcal_status", token: gal })).read_only, await flag(arad)], [false, false]);
-    const before = nonGet().length;
-    const r = await sync();
-    assert.ok(r.pushed.created >= 1 + 1 + 3, JSON.stringify(r.pushed)); // פגישה + חתונה + משימות הפקה פתוחות
-    assert.ok(nonGet().slice(before).length > 0);
-    assert.equal(r.read_only, false);
-    assert.ok(G.events(PROD).some((e) => String(e.summary).includes("זוג סינתטי")));
-    const g = (await q("select * from calendar_items where source = 'google'"))[0];
-    assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: g.id, kind: g.kind, title: "שונה במערכת", start: new Date(g.start).toISOString(), cat: g.cat } })).ok);
+    assert.equal((await gpost({ action: "gcal_read_only_save", token: gal, read_only: false, confirm: true })).error, "המערכת מחוברת לקריאה בלבד");
+    assert.equal((await gpost({ action: "gcal_read_only_save", token: gal, read_only: false })).error, "המערכת מחוברת לקריאה בלבד");
     assert.ok((await gpost({ action: "gcal_read_only_save", token: gal, read_only: true })).ok);
-    assert.equal(await flag(gal), true);
-    assert.match((await post({ action: "remove", token: gal, table: "calendar_items", id: g.id })).error, /עורכים שם/);
-    const b2 = nonGet().length;
-    await sync();
-    assert.deepEqual(nonGet().slice(b2), [], "חזר לקריאה בלבד");
+    // מצב ישן במסד: gcal_read_only = '0' (לפני הנעילה). בייצור זה לא משנה כלום
+    await pg.query("insert into app_config (key, value) values ('gcal_read_only', '0') on conflict (key) do update set value = '0'");
+    assert.equal(await flag(gal), false); // Code.gs עוד קורא '0'…
+    G.human.create(NEWC, { summary: "עוד פגישה", start: { dateTime: day(6) + "T10:00:00Z" }, end: { dateTime: day(6) + "T11:00:00Z" } });
+    assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: "m9", kind: "meeting", title: "מקומית", start: new Date(Date.now() + 5 * 86400000).toISOString(), cat: "new_client" } })).ok);
+    assert.ok((await post({ action: "upsert", token: gal, table: "tasks", row: { id: "tk9", title: "משימה עם תאריך", due: day(3), status: "open" } })).ok);
+    const before = nonGet().length, sb = G.sheetLog.length;
+    const r = await sync();
+    assert.deepEqual(nonGet().slice(before), [], "נשלחה כתיבה לגוגל");
+    assert.ok(G.sheetLog.slice(sb).every((l) => l.method === "GET"));
+    assert.deepEqual([r.read_only, r.pushed], [true, { created: 0, updated: 0, deleted: 0 }]);
+    assert.equal((await gpost({ action: "gcal_status", token: gal })).read_only, true);
+    assert.equal((await q("select value from app_config where key = 'gcal_read_only'"))[0].value, "1", "ה-'0' הישן תוקן");
+    assert.equal(await flag(gal), true); // …ואחרי הסנכרון גם Code.gs והמסכים: קריאה בלבד
+    assert.match((await post({ action: "remove", token: gal, table: "calendar_items", id: (await q("select id from calendar_items where source = 'google' limit 1"))[0].id })).error, /עורכים אותו בגוגל/);
+  });
+
+  await ok("שום מסלול בקוד לא כותב לגוגל: הקוד של הפריסה לא מפעיל את המנוע הדו-כיווני; כל כתיבה (POST/PATCH/PUT/DELETE) נחסמת לפני שליחה", async () => {
+    const idx = readFileSync(new URL("../supabase/functions/rever-gcal/index.ts", import.meta.url), "utf8");
+    assert.ok(!/unsafeTwoWayForTests/.test(idx), "index.ts לא מפעיל כתיבה");
+    const src = readFileSync(new URL("../supabase/functions/rever-gcal/gcal.ts", import.meta.url), "utf8");
+    assert.ok(!/taskBody|taskOnCalendar/.test(src), "דחיפת משימות לגוגל הוסרה");
+    // מסלולי ה-fetch: רק token / revoke (OAuth), וכל השאר דרך gcall (שחוסם כל מה שאינו GET)
+    const fetches = [...src.matchAll(/await f\(([^,]+),/g)].map((m) => m[1].trim());
+    assert.deepEqual([...new Set(fetches)].sort(), ["G.token", "`${G.revoke}?token=${enc(String(j.refresh_token))}`", "`${G.revoke}?token=${enc(token)}`", "base + path"].sort());
+    // בפועל: גם עם '0' במסד + אישור מחיקות + ריצה מלאה + קליטת לידים: אפס בקשות שאינן GET (יומן וגיליונות)
+    await pg.query("update app_config set value = '0' where key = 'gcal_read_only'");
+    assert.ok((await post({ action: "remove", token: gal, table: "calendar_items", id: "m9" })).ok); // מחיקה מקומית: בדו-כיווני הייתה נמחקת בגוגל
+    const before = nonGet().length, sb = G.sheetLog.length;
+    for (let i = 0; i < 100; i++) if (!("busy" in (await gcal.sync("x", { allowDeletes: true, full: true })))) break;
+    await gcal.intake.run("x");
+    assert.deepEqual(nonGet().slice(before), []);
+    assert.ok(G.sheetLog.slice(sb).every((l) => l.method === "GET"));
+  });
+
+  await ok("הרשאות Google: קריאה בלבד ב-SCOPE; חיבור ישן (הרשאה רחבה / לא ידועה) = 'כדאי לחבר מחדש'; חיבור מחדש מבטל את הישן ושומר את המצב", async () => {
+    assert.equal(SCOPE, "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly");
+    assert.ok(!/\.owned|auth\/calendar(\s|$)|calendar\.events(\s|$)/.test(SCOPE));
+    assert.equal(wideScope(undefined), true);
+    assert.equal(wideScope("https://www.googleapis.com/auth/calendar"), true);
+    assert.equal(wideScope(SCOPE), false);
+    assert.equal(wideScope(SCOPE.split(" ").reverse().join(" ") + " openid"), false);
+    const st0 = await gpost({ action: "gcal_status", token: gal });
+    assert.equal(st0.wide_scope, true); // הדמה של גוגל החזירה הרשאה רחבה בחיבור הראשון
+    const ui = readFileSync(new URL("../src/components/Gcal.tsx", import.meta.url), "utf8");
+    assert.match(ui, /st\.wide_scope[\s\S]*כדאי לחבר מחדש כדי לצמצם הרשאות[\s\S]*gcal_reconnect/);
+    assert.match((await gpost({ action: "gcal_reconnect", token: arad })).error, /רק מנהלים/);
+    const dryBefore = (await gpost({ action: "gcal_status", token: gal })).dry_run;
+    const rc = await gpost({ action: "gcal_reconnect", token: gal });
+    assert.ok(rc.ok && G.isRevoked(), "החיבור הישן בוטל בגוגל");
+    const u = new URL(rc.url);
+    assert.equal(u.searchParams.get("scope"), SCOPE);
+    assert.equal(u.searchParams.get("include_granted_scopes"), null, "לא מצרפים הרשאות ישנות");
+    G.setGrantScope(SCOPE);
+    const res = await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/auth/callback?" + new URLSearchParams({ code: "good-code", state: u.searchParams.get("state")! }), { method: "GET" }));
+    assert.match(res.headers.get("location") ?? "", /gcal=connected/);
+    const st1 = await gpost({ action: "gcal_status", token: gal });
+    assert.deepEqual([st1.connected, st1.wide_scope, st1.dry_run], [true, false, dryBefore]); // אותו חשבון: מצב הניסיון לא נדלק מחדש
   });
 
   assert.deepEqual(errors, [], String(errors[0]));

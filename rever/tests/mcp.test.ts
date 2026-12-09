@@ -23,7 +23,7 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
   const pings: { topic: string; payload: R }[] = [];
   const realtime = { url: "https://rt.test", anonKey: "anon", broadcast: async (topic: string, _e: string, payload: R) => void pings.push({ topic, payload }) };
   const MCP_URL = "https://p.test/functions/v1/rever-mcp";
-  const api = makeHandler(pgSupabase(pg), CODE, (e) => console.error("api:", e), { realtime, mcpUrl: MCP_URL });
+  const api = makeHandler(pgSupabase(pg), CODE, (e) => console.error("api:", e), { realtime, mcpUrl: MCP_URL, mcpEnabled: true });
   const errors: unknown[] = [];
   const mcp = makeMcp(pgSupabase(pg), CODE, { realtime, log: (e) => errors.push(e) });
   const post = async (body: object) => (await api(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
@@ -129,7 +129,7 @@ const MONEY = /"(price|cost|cost_paid|paid|amount|money_items|money_plan|payment
     assert.deepEqual([row.handling_status, row.status, row.call_notes, row.assigned_to, JSON.parse(row.regions)], ["נקבעה פגישה", "meeting", "נקבעה פגישה ליום ראשון", "liel", ["צפון", "ירושלים"]]);
     assert.equal(row.updated_by, "ליאל (AI)");
     const acts = await q("select * from activities where lead_id = 'L2' order by at");
-    assert.ok(acts.some((a) => /^🤖 ליאל \(AI\) עדכן דרך ChatGPT: .*סטאטוס טיפול → נקבעה פגישה/.test(a.text) && a.by === "liel"), JSON.stringify(acts.map((a) => a.text)));
+    assert.ok(acts.some((a) => /^🤖 ליאל \(AI\) עדכן דרך ChatGPT: .*מצב טיפול → נקבעה פגישה/.test(a.text) && a.by === "liel"), JSON.stringify(acts.map((a) => a.text)));
     assert.ok(pings.some((p) => p.topic.startsWith("card:") && p.payload.by === "ליאל (AI)"));
   });
 

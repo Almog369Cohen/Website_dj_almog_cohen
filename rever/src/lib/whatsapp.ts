@@ -1,14 +1,15 @@
 import type { CalendarItem, Lead, Settings } from "./types";
 import { cleanPhone, relDay, shortDate } from "./format";
 
-/** ממלא תבנית: {שם} {תאריך} {אירוע} {עסק} {בעלים} {פגישה} {מחיר} */
+/** ממלא תבנית: {שם} {תאריך} {אירוע} {עסק} {השם שלי} {פגישה} {מחיר} */
 export function fillTemplate(body: string, lead: Lead, settings: Settings, meeting?: CalendarItem) {
   const map: Record<string, string> = {
     "שם": lead.name,
     "תאריך": lead.event_date ? shortDate(lead.event_date) : "התאריך שלכם",
     "אירוע": lead.event_type || "אירוע",
     "עסק": settings.business_name || "",
-    "בעלים": settings.owner_name || "",
+    "השם שלי": settings.owner_name || "",
+    "בעלים": settings.owner_name || "", // השם הישן של {השם שלי}: תבניות ישנות ממשיכות לעבוד
     "פגישה": meeting ? `${relDay(meeting.start)}${meeting.location ? ", " + meeting.location : ""}` : "בפגישה שקבענו",
     "מחיר": lead.price ? "₪" + lead.price.toLocaleString("he-IL") : "",
   };
@@ -44,10 +45,10 @@ export async function sendWhatsApp(
           lead_id: lead.id,
         }),
       });
-      if (!res.ok) return { ok: false, via: "webhook", error: `Make החזיר ${res.status}` };
+      if (!res.ok) return { ok: false, via: "webhook", error: "השליחה האוטומטית לא עבדה. אפשר לשלוח ידנית" };
       return { ok: true, via: "webhook" };
-    } catch (e) {
-      return { ok: false, via: "webhook", error: e instanceof Error ? e.message : String(e) };
+    } catch {
+      return { ok: false, via: "webhook", error: "השליחה האוטומטית לא עבדה (אין חיבור?). אפשר לשלוח ידנית" };
     }
   }
   window.open(waLink(lead.phone, text), "_blank", "noopener");

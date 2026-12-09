@@ -21,7 +21,7 @@ const monthsAgo = (n: number, dd = 10) => {
 
 export const DEFAULT_TEMPLATES: Template[] = [
   { id: "t1", sort: 1, name: "👋 הודעת היכרות", description: "לליד חדש, בפעם הראשונה",
-    body: "היי {שם}! 🎉 כאן {בעלים} מ{עסק}. ראינו שהשארתם פרטים ל{אירוע} ב-{תאריך}, מזל טוב! מתי נוח לכם לשיחה קצרה?" },
+    body: "היי {שם}! 🎉 כאן {השם שלי} מ{עסק}. ראינו שהשארתם פרטים ל{אירוע} ב-{תאריך}, מזל טוב! מתי נוח לכם לשיחה קצרה?" },
   { id: "t2", sort: 2, name: "🔁 פולואפ: לא ענו", description: "אחרי 2 ימים בלי תשובה",
     body: "היי {שם} 😊 רק מוודאת שההודעה הקודמת הגיעה. נשמח לשמוע על ה{אירוע} ולהתאים לכם הצעה. מתאים לכם לדבר מחר בערב?" },
   { id: "t3", sort: 3, name: "📅 אישור פגישה", description: "יום לפני הפגישה, עם שעה ומקום",
@@ -70,7 +70,7 @@ export function demoDB(): DB {
     activities: [
       { id: "a1", lead_id: "l1", kind: "created", text: "ליד חדש נכנס מפייסבוק", at: at(-1, 20) },
       { id: "a2", lead_id: "l2", by: "m-liel", kind: "status", text: "נשלחה הצעת מחיר ₪20,000", at: at(-3, 12) },
-      { id: "a3", lead_id: "l3", by: "m-gal", kind: "status", text: 'סטטוס שונה ל"נסגר"', at: at(-45) },
+      { id: "a3", lead_id: "l3", by: "m-gal", kind: "status", text: 'שלב שונה ל"לקוח סגור"', at: at(-45) },
       { id: "a4", lead_id: "l3", by: "m-gal", kind: "payment", text: "💳 נרשם תשלום: מקדמה ₪10,000 (העברה)", at: at(-45) },
     ],
     guests: [

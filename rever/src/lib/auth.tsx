@@ -1,5 +1,7 @@
 "use client";
+import { friendlyError } from "./errors";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { demoMembers, errorCode, sheetsCall, sheetsToken, sheetsUrl, supabase } from "./repo";
 
 /** מזהה העובד מתוך האסימון שבמכשיר (בלי לבדוק חתימה: רק כדי להציג את המסך כשאין חיבור. השרת בודק בכל בקשה) */
@@ -14,17 +16,20 @@ function tokenStaff(t: string | null): string | null {
 import type { Member } from "./types";
 import { initials } from "./format";
 import { installErrorReporting } from "./errorReport";
+import { clearStaffDevice, DEVICE_TOKEN_PREFIX, unsentCount, UNSENT_WARNING } from "./logout";
 
 /**
  * כניסה בשני שלבים:
  * 1. המכשיר מחובר לחשבון הגוגל של העסק (פעם אחת).
- * 2. כל עובד בוחר את עצמו ומקיש קוד אישי. גל וליאל = קוד מאסטר.
+ * 2. כל עובד בוחר את עצמו ומקיש קוד אישי. גל וליאל = קוד מנהל.
  */
 interface Auth {
   staffId: string;
   demo: boolean;
-  /** החלפת עובד: חוזרים למסך הקוד */
-  lock(): Promise<void>;
+  /** התנתקות / החלפת עובד: חוזרים למסך הקוד. false = העובד בחר להישאר (יש שינויים שלא נשמרו). אפשר לחבר ישר ל-onClick */
+  lock(): Promise<boolean>;
+  /** אחרי "התנתקות מכל המכשירים" (השרת כבר ניתק): מנקים את המכשיר בלי לשאול */
+  lockAfterLogoutAll(): Promise<boolean>;
   /** ניתוק המכשיר מחשבון הגוגל */
   signOutGoogle(): Promise<void>;
 }
@@ -45,8 +50,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const checkStaff = useCallback(async () => {
     if (demo) {
       let id: string | null = null;
+      // דמו: נזכר במכשיר (כמו "זכור" במערכת האמיתית), כדי שלשונית חדשה / אפליקציה מהמסך הבית לא יבקשו קוד שוב
       try {
-        id = sessionStorage.getItem(DEMO_KEY);
+        id = localStorage.getItem(DEMO_KEY) ?? sessionStorage.getItem(DEMO_KEY);
       } catch {}
       const ok = id && demoMembers().some((m) => m.id === id && m.active);
       setStaffId(ok ? id : null);
@@ -101,19 +107,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [sb, demo, sheets, checkStaff]);
 
-  const lock = async () => {
+  /**
+   * התנתקות. opts.already: השרת כבר ניתק (למשל "התנתקות מכל המכשירים"), אז לא שולחים logout.
+   * opts.force: בלי לשאול על שינויים שלא נשמרו. מחזיר false אם העובד בחר להישאר
+   */
+  const doLock = async (opts: { already?: boolean; force?: boolean } = {}): Promise<boolean> => {
     if (demo) {
       try {
         sessionStorage.removeItem(DEMO_KEY);
+        localStorage.removeItem(DEMO_KEY);
       } catch {}
     } else if (sheets) {
+      if (staffId && !opts.force) {
+        let n = 0;
+        try {
+          n = unsentCount(localStorage, staffId);
+        } catch {}
+        if (n && !(await askConfirm({ title: "יש שינויים שעוד לא נשמרו", body: UNSENT_WARNING(n), verb: "התנתקות בכל זאת" }))) return false;
+      }
+      // האסימון של המכשיר הזה בלבד נחסם בשרת (מכשירים אחרים של העובד נשארים מחוברים). כישלון (אין רשת) לא עוצר את ההתנתקות
+      if (!opts.already && sheetsToken.get()) await sheetsCall("logout").catch(() => {});
+      const handle = deviceStaff.get();
       sheetsToken.set(null);
       deviceStaff.set(null); // התנתקות: המכשיר לא זוכר יותר
+      try {
+        if (staffId) clearStaffDevice(localStorage, staffId, handle); // "מכשיר מוכר" + שינויים שלא נשמרו
+        else if (handle) deviceToken.set(handle, null);
+      } catch {}
     }
     else await fetch("/api/session", { method: "DELETE", credentials: "same-origin" });
     setStaffId(null);
     setStage("pick");
+    return true;
   };
+
+  const lock = () => doLock();
 
   if (stage === "loading") return <div className="empty">טוען…</div>;
   if (stage === "google") return <GoogleLogin />;
@@ -126,7 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         onDone={(id) => {
           if (demo) {
             try {
-              sessionStorage.setItem(DEMO_KEY, id);
+              localStorage.setItem(DEMO_KEY, id);
             } catch {}
           }
           setStaffId(id);
@@ -138,9 +166,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       />
     );
   return (
-    <Ctx.Provider value={{ staffId, demo, lock, signOutGoogle: async () => {
-          await lock();
-          await sb?.auth.signOut();
+    <Ctx.Provider value={{ staffId, demo, lock, lockAfterLogoutAll: () => doLock({ already: true, force: true }), signOutGoogle: async () => {
+          if (await lock()) await sb?.auth.signOut();
         } }}>
       {children}
     </Ctx.Provider>
@@ -191,7 +218,7 @@ type Staff = Pick<Member, "id" | "name" | "has_pin">;
 /** העובד שהמכשיר זוכר ("זכור את המכשיר הזה"): נפתח ישר מסך הקוד שלו. "זה לא אני" / "התנתקות" מוחקים */
 const DEVICE_KEY = "rever-device-staff";
 /** מכשיר מוכר: אסימון מהשרת אחרי "זכור", לכל עובד. עוקף את ההשהיה אחרי טעויות של אחרים (עדיין צריך את הקוד) */
-const DEVICE_TOKEN_KEY = "rever-device-token:";
+const DEVICE_TOKEN_KEY = DEVICE_TOKEN_PREFIX;
 export const deviceToken = {
   get: (handle: string): string | null => {
     try {
@@ -203,6 +230,7 @@ export const deviceToken = {
   set: (handle: string, t: string | null | undefined) => {
     try {
       if (t) localStorage.setItem(DEVICE_TOKEN_KEY + handle, t);
+      else localStorage.removeItem(DEVICE_TOKEN_KEY + handle);
     } catch {}
   },
 };
@@ -243,6 +271,8 @@ function StaffPicker({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [remember, setRemember] = useState(true);
+  /** קוד ישן (פחות מ-6 ספרות): חייבים להחליף לפני שהמערכת נפתחת. האסימון נשמר רק אחרי ההחלפה */
+  const [mustChange, setMustChange] = useState<{ token: string; id: string; old: string; handle: string; device?: string } | null>(null);
 
   // לינק אישי (?u=<מזהה>) או עובד שהמכשיר זוכר: ישר למסך הקוד שלו (הלינק לבד לא נותן גישה: הקוד חובה)
   const pickInitial = (list: Staff[]) => {
@@ -272,7 +302,7 @@ function StaffPicker({
     if (sheets) {
       sheetsCall<{ staff: Staff[]; setup: boolean }>("staff")
         .then((d) => (setStaff(d.staff), setSetup(d.setup), pickInitial(d.staff)))
-        .catch((e) => setErr(e.message));
+        .catch((e) => setErr(friendlyError(e)));
       return;
     }
     fetch("/api/staff", { headers: { Authorization: `Bearer ${token}` } })
@@ -282,7 +312,7 @@ function StaffPicker({
         setStaff(d.staff);
         setSetup(d.setup);
       })
-      .catch((e) => setErr(e.message));
+      .catch((e) => setErr(friendlyError(e)));
   }, [demo, sheets, token]);
 
   const submit = async (code: string) => {
@@ -297,7 +327,8 @@ function StaffPicker({
       }
       if (sheets) {
         // sel.id = הידית מהשרת (לא המזהה); המזהה האמיתי חוזר אחרי כניסה
-        const r = await sheetsCall<{ token: string; id?: string; device?: string }>("login", { staff_id: sel.id, pin: code, remember, device: deviceToken.get(sel.id) ?? undefined });
+        const r = await sheetsCall<{ token: string; id?: string; device?: string; pin_change?: boolean }>("login", { staff_id: sel.id, pin: code, remember, device: deviceToken.get(sel.id) ?? undefined });
+        if (r.pin_change) return setMustChange({ token: r.token, id: r.id ?? sel.id, old: code, handle: sel.id, device: r.device });
         sheetsToken.set(r.token);
         deviceStaff.set(remember ? sel.id : null);
         deviceToken.set(sel.id, r.device);
@@ -313,7 +344,7 @@ function StaffPicker({
       if (!r.ok) throw new Error(d.error);
       onDone(sel.id);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(friendlyError(e));
       setPin("");
     } finally {
       setBusy(false);
@@ -326,6 +357,8 @@ function StaffPicker({
     setPin(next);
     if (next.length === 4 && demo) submit(next);
   };
+
+  if (mustChange) return <ForcePinChange {...mustChange} remember={remember} onDone={onDone} />;
 
   // הגדרה ראשונה (אין עובדים)
   if (setup)
@@ -343,7 +376,7 @@ function StaffPicker({
                 deviceStaff.set(d.id);
                 return onDone(d.id);
               } catch (x) {
-                return setErr(x instanceof Error ? x.message : String(x));
+                return setErr(friendlyError(x));
               }
             }
             const r = await fetch("/api/staff", {
@@ -359,9 +392,9 @@ function StaffPicker({
         >
           <div className="logo big">ר</div>
           <h3>הגדרה ראשונה</h3>
-          <p className="muted">יוצרים את המנהל הראשון עם קוד מאסטר. אחר כך מוסיפים את שאר הצוות בהגדרות.</p>
+          <p className="muted">יוצרים את המנהל הראשון עם קוד מנהל. אחר כך מוסיפים את שאר הצוות בהגדרות.</p>
           <input className="search" style={{ width: "100%" }} placeholder="שם (למשל: גל)" value={name} onChange={(e) => setName(e.target.value)} required />
-          <input className="search" style={{ width: "100%" }} placeholder="קוד מאסטר (6-8 ספרות)" inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} required minLength={demo ? 4 : 6} maxLength={8} />
+          <input className="search" style={{ width: "100%" }} placeholder="קוד מנהל (6-8 ספרות)" inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} required minLength={demo ? 4 : 6} maxLength={8} />
           {err && <div className="banner err">{err}</div>}
           <button className="btn pri" style={{ width: "100%" }}>יצירה וכניסה</button>
         </form>
@@ -439,6 +472,48 @@ function StaffPicker({
         )}
         {demo && <div className="banner" style={{ fontSize: 12.5 }}>מצב דמו · קודים: גל 1111 · ליאל 2222 · ארד 3333 · ספיר 4444</div>}
       </div>
+    </div>
+  );
+}
+
+/** קוד ישן וקצר: מסך החלפת קוד לפני שהמערכת נפתחת (השרת מחזיר pin_change בכניסה) */
+function ForcePinChange({ token, id, old, handle, device, remember, onDone }: { token: string; id: string; old: string; handle: string; device?: string; remember: boolean; onDone: (id: string) => void }) {
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="loginwrap">
+      <form
+        className="modal logincard"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          if (!/^\d{6,8}$/.test(pin)) return setErr("הקוד החדש צריך להיות 6-8 ספרות");
+          if (pin !== pin2) return setErr("שני הקודים לא זהים");
+          setBusy(true);
+          setErr("");
+          try {
+            const r = await sheetsCall<{ token?: string }>("set_pin", { token, staff_id: id, pin, old_pin: old });
+            sheetsToken.set(r.token ?? null);
+            deviceStaff.set(remember ? handle : null);
+            deviceToken.set(handle, device);
+            onDone(id);
+          } catch (x) {
+            setErr(x instanceof Error ? x.message : String(x));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <div className="logo big">ר</div>
+        <h3>צריך להחליף קוד</h3>
+        <p className="muted">הקוד שלך קצר מדי. בחרו קוד חדש של 6-8 ספרות כדי להמשיך.</p>
+        <input className="search" style={{ width: "100%" }} placeholder="קוד חדש (6-8 ספרות)" inputMode="numeric" type="password" autoComplete="new-password" autoFocus value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} required minLength={6} maxLength={8} aria-label="קוד חדש" />
+        <input className="search" style={{ width: "100%" }} placeholder="שוב, לאימות" inputMode="numeric" type="password" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, "").slice(0, 8))} required minLength={6} maxLength={8} aria-label="הקוד החדש שוב" />
+        {err && <div className="banner err" role="alert">{err}</div>}
+        <button className="btn pri" style={{ width: "100%" }} disabled={busy}>{busy ? "שומר…" : "שמירה וכניסה"}</button>
+      </form>
     </div>
   );
 }

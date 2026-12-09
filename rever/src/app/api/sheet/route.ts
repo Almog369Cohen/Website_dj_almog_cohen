@@ -12,16 +12,16 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "כתובת לא תקינה" }, { status: 400 });
   }
   if (u.protocol !== "https:" || u.hostname !== "docs.google.com" || !u.pathname.startsWith("/spreadsheets/")) {
-    return NextResponse.json({ error: "מותר רק קישור של Google Sheets" }, { status: 400 });
+    return NextResponse.json({ error: "מותר רק קישור לגיליון גוגל" }, { status: 400 });
   }
   try {
     const r = await fetch(u.toString(), { redirect: "follow", cache: "no-store" });
     const text = await r.text();
     if (!r.ok || /^\s*<!DOCTYPE html/i.test(text)) {
-      return NextResponse.json({ error: 'הגיליון לא משותף. בגוגל שיטס: שיתוף ← "כל מי שיש לו את הקישור" ← צפייה' }, { status: 403 });
+      return NextResponse.json({ error: 'הגיליון לא משותף. בגיליון גוגל: שיתוף ← "כל מי שיש לו את הקישור" ← צפייה' }, { status: 403 });
     }
     return new NextResponse(text.slice(0, 5_000_000), { headers: { "Content-Type": "text/csv; charset=utf-8" } });
   } catch {
-    return NextResponse.json({ error: "לא הצלחתי להגיע לגיליון" }, { status: 502 });
+    return NextResponse.json({ error: "לא הצלחנו להגיע לגיליון" }, { status: 502 });
   }
 }
