@@ -1,6 +1,6 @@
 :HL["/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
-:HL["/_next/static/css/865c1bcc837a880b.css","style"]
+:HL["/_next/static/css/71df594ea54825d2.css","style"]
 :HL["/_next/static/css/9d7536053b34c24d.css","style"]
 :HL["/_next/static/css/20f10c31fd19231d.css","style"]
 :HL["/_next/static/css/c7e54639277686b1.css","style"]
@@ -9,4 +9,4 @@
 3:[["children",{"s":"view","h":96,"c":"$Q4"}]]
 2:[["children",{"s":"events","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
-0:{"b":"deSIE2hWhRfaPEMEIVAYg","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"ojQMb0Xp88GHzCjLVce5c","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
