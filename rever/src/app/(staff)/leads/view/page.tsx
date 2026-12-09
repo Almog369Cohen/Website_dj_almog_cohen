@@ -1,5 +1,6 @@
 "use client";
 import { IconButton } from "@/components/ui";
+import { askConfirm } from "@/lib/confirm";
 import { MoreActions } from "@/components/MoreActions";
 import { LeadHero, LostBanner } from "@/components/LeadHero";
 import { isLost } from "@/lib/leadList";
@@ -469,7 +470,7 @@ function Contacts({ l }: { l: Lead }) {
                 </a>
               </>
             )}
-            <IconButton size="sm" tone="danger" label={`הסרת ${c.name}`} onClick={() => confirm(`להסיר את ${c.name}?`) && saveList(list.filter((x) => x.id !== c.id))} />
+            <IconButton size="sm" tone="danger" label={`הסרת ${c.name}`} onClick={async () => (await askConfirm({ title: `להסיר את ${c.name}?`, body: "איש הקשר יירד מהליד.", verb: "הסרה" })) && saveList(list.filter((x) => x.id !== c.id))} />
           </span>
         </div>
       ))}

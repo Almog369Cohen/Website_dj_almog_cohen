@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import { Modal } from "./ui";
 import { dayKey, isDormant, nextWorkdays, planFollowups, SPREAD_DAYS } from "@/lib/followPlan";
@@ -111,7 +112,7 @@ export function FollowPlanner({ onClose, onDone }: { onClose(): void; onDone(u: 
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  if (!confirm(`לסמן ${dormant.length} לידים רדומים כ"לא רלוונטי"?\n\nאפשר לבטל מיד אחרי, וכל ליד אפשר להחזיר לטיפול.`)) return;
+                  if (!(await askConfirm({ title: `לסמן ${dormant.length} לידים רדומים כ"לא רלוונטי"?`, body: "אפשר לבטל מיד אחרי, וכל ליד אפשר להחזיר לטיפול.", verb: "לא רלוונטי" }))) return;
                   const r = await leadsBulk(dormant.map((l) => ({ id: l.id, set: { handling_status: H_LOST, lost_reason: l.lost_reason || "רדום: אין מענה מעל 120 יום" } })), "💤 סומן לא רלוונטי (רדום מעל 120 יום)");
                   onDone({ label: `${r.changed} לידים רדומים סומנו "לא רלוונטי"`, prev: r.prev });
                   onClose();
@@ -130,7 +131,7 @@ export function FollowPlanner({ onClose, onDone }: { onClose(): void; onDone(u: 
             disabled={busy || !plan.items.length}
             onClick={() =>
               run(async () => {
-                if (!confirm(`לקבוע פולואפ ל-${plan.items.length} לידים?`)) return;
+                if (!(await askConfirm({ title: `לקבוע פולואפ ל-${plan.items.length} לידים?`, body: "רק במערכת (לא בגוגל). אפשר לבטל מיד אחרי.", verb: "קביעה", danger: false }))) return;
                 // בקשה לכל יום (שורה בהיסטוריה עם היום של הליד)
                 const byDay = new Map<string, BulkItem[]>();
                 for (const i of plan.items) {

@@ -1,5 +1,6 @@
 "use client";
 import { DateSuggest } from "@/components/DateSuggest";
+import { askConfirm } from "@/lib/confirm";
 import { MoreActions } from "@/components/MoreActions";
 import { CardLive, typingText, useCardLive, useLive } from "@/lib/live";
 import Link from "next/link";
@@ -762,8 +763,8 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
               <button
                 className="btn sm danger ml"
                 disabled={busy}
-                onClick={() =>
-                  confirm("מי שנכנס ינותק מיד, והקישור הישן יפסיק לעבוד. להנפיק קישור וקוד חדשים?") &&
+                onClick={async () =>
+                  (await askConfirm({ title: "להנפיק קישור וקוד חדשים לזוג?", body: "מי שנכנס ינותק מיד, והקישור הישן יפסיק לעבוד. צריך לשלוח לזוג את החדשים.", verb: "הנפקה" })) &&
                   access({ portal_code: newPortalCode(), portal_code_ver: ver + 1, portal_token: newPortalToken() }).then(() => (toast("נוצרו קישור וקוד חדשים. צריך לשלוח אותם לזוג"), refresh()))
                 }
               >

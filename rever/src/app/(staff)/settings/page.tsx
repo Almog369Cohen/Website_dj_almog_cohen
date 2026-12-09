@@ -1,5 +1,6 @@
 "use client";
 import { SupplierLayoutDefault } from "@/components/SupplierLayoutPicker";
+import { askConfirm } from "@/lib/confirm";
 import { Fold, useFolds } from "@/components/Fold";
 import { AccJump, useNarrow } from "@/components/SectionJump";
 import { SystemHealthCard, healthSummary, useSystemHealth } from "@/components/SystemHealth";
@@ -202,7 +203,7 @@ export default function SettingsPage() {
                     hidden
                     onChange={async (e) => {
                       const f = e.target.files?.[0];
-                      if (!f || !confirm("השחזור מחליף את כל הנתונים הנוכחיים. להמשיך?")) return;
+                      if (!f || !(await askConfirm({ title: "לשחזר מהגיבוי?", body: "השחזור מחליף את כל הנתונים הנוכחיים.", verb: "שחזור" }))) return;
                       try {
                         await restoreDemo(JSON.parse(await f.text()) as DB);
                       } catch (x) {
@@ -220,11 +221,11 @@ export default function SettingsPage() {
                 <div className="row" style={{ flexWrap: "wrap" }}>
                 <button
                   className="btn sm danger"
-                  onClick={() => confirm("למחוק את כל נתוני הדוגמה (לידים, יומן, כספים) ולהתחיל לעבוד עם נתונים אמיתיים? הצוות, הקודים והתבניות נשארים.") && cleanDemo()}
+                  onClick={async () => (await askConfirm({ title: "למחוק את כל נתוני הדוגמה?", body: "לידים, יומן וכספים יימחקו כדי להתחיל לעבוד עם נתונים אמיתיים. הצוות, הקודים והתבניות נשארים.", verb: "מחיקה" })) && cleanDemo()}
                 >
                   🧹 התחלה נקייה לעבודה אמיתית
                 </button>
-                <button className="btn sm danger" onClick={() => confirm("להחזיר את נתוני הדוגמה? כל מה שהוזן יימחק.") && resetDemo()}>
+                <button className="btn sm danger" onClick={async () => (await askConfirm({ title: "להחזיר את נתוני הדוגמה?", body: "כל מה שהוזן יימחק.", verb: "החזרה" })) && resetDemo()}>
                   החזרת נתוני דוגמה
                 </button>
                 </div>

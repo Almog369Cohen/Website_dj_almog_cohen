@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { onServer, sheetsToken, sheetsUrl, fetchWithTimeout } from "@/lib/repo";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
@@ -123,8 +124,8 @@ export function GcalSettings() {
               <button
                 className="btn sm"
                 disabled={!!busy || !st.configured}
-                onClick={() => {
-                  if (!confirm("לחבר מחדש את יומן Google?\n\nהחיבור הנוכחי יבוטל, ותתבקשו לאשר שוב בגוגל (הרשאות קריאה בלבד). ההגדרות נשמרות.")) return;
+                onClick={async () => {
+                  if (!(await askConfirm({ title: "לחבר מחדש את יומן Google?", body: "החיבור הנוכחי יבוטל, ותתבקשו לאשר שוב בגוגל (הרשאות קריאה בלבד). ההגדרות נשמרות.", verb: "חיבור מחדש", danger: false }))) return;
                   run("reconnect", async () => {
                     const r = await gcalCall<{ url: string }>("gcal_reconnect");
                     window.location.href = r.url;
@@ -171,8 +172,8 @@ export function GcalSettings() {
                 <button
                   className="btn danger"
                   disabled={!!busy}
-                  onClick={() => {
-                    if (!confirm("לנתק את יומן Google? הסנכרון ייעצר. מה שכבר ביומנים נשאר.")) return;
+                  onClick={async () => {
+                    if (!(await askConfirm({ title: "לנתק את יומן Google?", body: "הסנכרון ייעצר. מה שכבר ביומנים נשאר.", verb: "ניתוק" }))) return;
                     run("disconnect", async () => {
                       await gcalCall("gcal_disconnect");
                       toast("יומן Google נותק");
@@ -364,8 +365,8 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
         <button
           className="btn danger sm"
           disabled={!!busy}
-          onClick={() => {
-            if (!confirm(`לאשר ${st.held} פעולות שהסנכרון עצר (מחיקות / אירועים חדשים)?\n\nכדאי קודם "בדיקה בלי לשנות" ולוודא שזה מכוון.`)) return;
+          onClick={async () => {
+            if (!(await askConfirm({ title: `לאשר ${st.held} פעולות שהסנכרון עצר?`, body: "מחיקות / אירועים חדשים. כדאי קודם \"בדיקה בלי לשנות\" ולוודא שזה מכוון.", verb: "אישור" }))) return;
             run("allow", async () => {
               await gcalCall("gcal_sync", { allow_deletes: true });
               await refreshAll();
@@ -458,8 +459,8 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
             <button
               className="btn sm"
               disabled={!!busy}
-              onClick={() => {
-                if (!confirm("לסמן את כל השורות שבגיליון עכשיו כ'נקראו'? מעכשיו ייכנסו רק שורות חדשות. לידים לא נוצרים.")) return;
+              onClick={async () => {
+                if (!(await askConfirm({ title: "לסמן את כל השורות שבגיליון כ'נקראו'?", body: "מעכשיו ייכנסו רק שורות חדשות. לידים לא נוצרים.", verb: "סימון", danger: false }))) return;
                 run("intake-mark", async () => {
                   const r = await gcalCall<{ marked: number }>("gcal_intake_mark_all");
                   toast(`${r.marked} שורות סומנו כנקראו ✓`);
@@ -472,8 +473,8 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
               <button
                 className="btn sm danger"
                 disabled={!!busy}
-                onClick={() => {
-                  if (!confirm(`להכניס ${s.held} לידים חדשים בבת אחת?`)) return;
+                onClick={async () => {
+                  if (!(await askConfirm({ title: `להכניס ${s.held} לידים חדשים בבת אחת?`, body: "הם נעצרו כי היו יותר מדי בבת אחת.", verb: "הכנסה", danger: false }))) return;
                   run("intake-allow", async () => {
                     await gcalCall("gcal_intake_run", { allow: true });
                     await refreshAll();

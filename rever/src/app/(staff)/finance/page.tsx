@@ -8,6 +8,7 @@ import { VaultGate } from "@/components/AdminMode";
 import { MONTHS, nis, shortDate } from "@/lib/format";
 import { byMonth, duePays, moneyOf } from "@/lib/money";
 import { pipeline } from "@/lib/leads";
+import { kpiValue, moneyCoverage } from "@/lib/moneyCoverage";
 import { waLink } from "@/lib/whatsapp";
 
 /**
@@ -37,6 +38,9 @@ function FinancePageInner() {
   const maxMonth = Math.max(1, ...months.map((m) => m.total));
   const pipe = pipeline(db.leads);
   const quotes = db.leads.filter((l) => l.status === "quote").sort((a, b) => (b.price ?? 0) - (a.price ?? 0));
+  // כיסוי: כמה אירועים סגורים באמת עם סכום. ₪0 שנובע מחוסר בנתונים לא מוצג כעובדה
+  const cov = moneyCoverage(won);
+  const k = (value: number) => kpiValue(cov, nis(value));
   const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
 
   return (
@@ -49,21 +53,51 @@ function FinancePageInner() {
         </div>
       </div>
 
+      {cov.low && (
+        <div className="card cov-card" data-testid="money-coverage">
+          <h2>📉 רוב האירועים עוד בלי סכום</h2>
+          <p>
+            <b>{cov.won}</b> אירועים סגורים · <b>{cov.withTotal}</b> עם סכום · <b>{cov.withPlan}</b> עם תוכנית תשלומים
+          </p>
+          <p className="muted" style={{ fontSize: 13.5 }}>
+            לכן הסכומים למעלה מסומנים &quot;—&quot; ולא ₪0. אפשר למלא אותם מתיקי האירוע (ייבוא), או ידנית לכל אירוע.{" "}
+            <Link className="link" href="/settings#connections">
+              לייבוא תיקי האירוע ←
+            </Link>
+          </p>
+          <h3 style={{ marginTop: 10 }}>אירועים בלי סכום ({cov.missing.length})</h3>
+          <ul className="cov-list">
+            {cov.missing.slice(0, 50).map((l) => (
+              <li key={l.id}>
+                <span>
+                  <b>{l.name}</b> <small className="muted">{l.event_date ? shortDate(l.event_date) : "בלי תאריך"}</small>
+                </span>
+                <Link className="btn sm" href={`/events/view?id=${encodeURIComponent(l.id)}#payments`}>
+                  + סכום
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {cov.missing.length > 50 && <p className="muted">ועוד {cov.missing.length - 50}…</p>}
+        </div>
+      )}
       <div className="kpis">
         <div className="kpi">
           <div className="l">סה״כ באירועים סגורים</div>
-          <div className="v">{nis(total)}</div>
-          <small>{won.length} אירועים</small>
+          <div className="v">{k(total).v}</div>
+          <small>
+            {won.length} אירועים{k(total).note ? ` · ${k(total).note}` : ""}
+          </small>
         </div>
         <div className="kpi">
           <div className="l">שולם</div>
-          <div className="v" style={{ color: "var(--green)" }}>{nis(paid)}</div>
-          <small>{total ? Math.round((paid / total) * 100) : 0}% מהסכום</small>
+          <div className="v" style={{ color: k(paid).v === "—" ? undefined : "var(--green)" }}>{k(paid).v}</div>
+          <small>{k(paid).v === "—" ? k(paid).note : `${total ? Math.round((paid / total) * 100) : 0}% מהסכום`}</small>
         </div>
         <div className="kpi">
           <div className="l">נותר לגבייה</div>
-          <div className="v">{nis(Math.max(0, total - paid))}</div>
-          <small>{rows.filter((r) => r.m.remaining > 0).length} לקוחות עם יתרה</small>
+          <div className="v">{k(Math.max(0, total - paid)).v}</div>
+          <small>{k(total).v === "—" ? k(total).note : `${rows.filter((r) => r.m.remaining > 0).length} לקוחות עם יתרה`}</small>
         </div>
         <div className="kpi">
           <div className="l">מגיע בשבועיים</div>
@@ -102,10 +136,10 @@ function FinancePageInner() {
                       <div className="muted" style={{ fontSize: 13 }}>{l.event_type}</div>
                     </td>
                     <td className="num">{shortDate(l.event_date)}</td>
-                    <td className="num">{nis(m.total)}</td>
-                    <td className="num" style={{ color: "var(--green)" }}>{nis(m.paid)}</td>
+                    <td className="num">{m.total > 0 ? nis(m.total) : <span className="muted" title="עוד לא הוזן סכום">— + סכום</span>}</td>
+                    <td className="num" style={{ color: "var(--green)" }}>{m.total > 0 || m.paid > 0 ? nis(m.paid) : "—"}</td>
                     <td className="num">
-                      <b className={m.remaining > 0 ? "late" : ""}>{nis(m.remaining)}</b>
+                      <b className={m.remaining > 0 ? "late" : ""}>{m.total > 0 ? nis(m.remaining) : "—"}</b>
                       {m.late > 0 && <div className="late" style={{ fontSize: 12 }}>{m.late} באיחור</div>}
                     </td>
                     <td style={{ minWidth: 90 }}>

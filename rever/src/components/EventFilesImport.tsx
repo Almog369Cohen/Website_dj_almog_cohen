@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
 import { gcalCall } from "./Gcal";
@@ -96,8 +97,8 @@ export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy
         <button
           className="btn sm pri"
           disabled={!!busy}
-          onClick={() => {
-            if (!confirm(cur?.mode === "write" ? "להמשיך את הייבוא?" : "לייבא את תיקי האירוע למערכת? אפשר לבטל את כל הייבוא אחר כך.")) return;
+          onClick={async () => {
+            if (!(await askConfirm(cur?.mode === "write" ? { title: "להמשיך את הייבוא?", verb: "המשך", danger: false } : { title: "לייבא את תיקי האירוע למערכת?", body: "אפשר לבטל את כל הייבוא אחר כך.", verb: "ייבוא", danger: false }))) return;
             go("ev-write", { dry: false, confirm: true, restart: cur?.mode !== "write" });
           }}
         >
@@ -112,8 +113,8 @@ export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy
           <button
             className="btn sm danger"
             disabled={!!busy}
-            onClick={() => {
-              if (!confirm("לבטל את כל הייבוא האחרון? מה שנוצר יימחק ומה שעודכן יחזור (חוץ ממה שנערך מאז).")) return;
+            onClick={async () => {
+              if (!(await askConfirm({ title: "לבטל את כל הייבוא האחרון?", body: "מה שנוצר יימחק ומה שעודכן יחזור (חוץ ממה שנערך מאז).", verb: "ביטול הייבוא" }))) return;
               run("ev-undo", async () => {
                 const r = await gcalCall<{ restored: number; kept_edited: number; leads: number }>("gcal_events_import_undo", { confirm: true });
                 toast(`הייבוא בוטל ✓ ${r.leads} כרטיסים נמחקו, ${r.restored} עדכונים הוחזרו${r.kept_edited ? `, ${r.kept_edited} נשארו (נערכו מאז)` : ""}`);

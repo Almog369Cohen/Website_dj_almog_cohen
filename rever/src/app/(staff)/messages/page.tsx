@@ -8,7 +8,7 @@ import { Field, Modal } from "@/components/ui";
 const VARS = ["{שם}", "{תאריך}", "{אירוע}", "{פגישה}", "{מחיר}", "{עסק}", "{בעלים}"];
 
 export default function MessagesPage() {
-  const { db, save, remove, can } = useStore();
+  const { db, save, remove, can, toast } = useStore();
   const canEdit = can("templates");
   const [edit, setEdit] = useState<Template | null>(null);
   const [opened, setOpened] = useState<Template | undefined>(); // התבנית כפי שהייתה כשנפתחה (חדשה: אין)
@@ -71,8 +71,11 @@ export default function MessagesPage() {
                   type="button"
                   className="btn danger"
                   onClick={async () => {
+                    // מחיקה מיד, עם "ביטול" ל-6 שניות (התבנית חוזרת בדיוק כמו שהייתה)
+                    const gone = db.templates.find((t) => t.id === edit.id)!;
                     await remove("templates", edit.id);
                     setEdit(null);
+                    toast(`התבנית "${gone.name}" נמחקה`, { ms: 6000, undo: () => void save("templates", gone) });
                   }}
                 >
                   מחיקה

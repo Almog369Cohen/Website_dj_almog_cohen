@@ -1,5 +1,6 @@
 "use client";
 import { CommitArea, CommitInput } from "./ui";
+import { askConfirm } from "@/lib/confirm";
 import { useEffect, useRef, useState } from "react";
 import type { EventPlan } from "@/lib/types";
 import { checkItems, checkLate, checkOps, isDone, readiness, todayISO, CHECK_LIMITS, type CheckItem, type CheckSection, type PlanView } from "@/lib/events";
@@ -62,7 +63,7 @@ export function Checklist({ v, fresh, savePlan }: { v: PlanView; fresh: () => Pl
                     onToggle={() => toggle(id)}
                     onChange={(patch) => savePlan(checkOps.update(fresh(), id, patch))}
                     onMove={() => (savePlan(checkOps.move(fresh(), id, it.section === "before" ? "after" : "before")), setOpen(null))}
-                    onRemove={() => confirm(`למחוק את "${it.label}"?`) && (savePlan(checkOps.remove(fresh(), id)), setOpen(null))}
+                    onRemove={async () => (await askConfirm({ title: `למחוק את "${it.label}"?`, body: "הפריט יירד מהצ'קליסט של האירוע.", verb: "מחיקה" })) && (savePlan(checkOps.remove(fresh(), id)), setOpen(null))}
                   />
                 );
               }}

@@ -31,6 +31,7 @@ function synth() {
     const ctx = await br.newContext({ viewport: vp, deviceScaleFactor: 1, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: dev === '390', hasTouch: dev === '390' });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     p.on('dialog', (d) => d.type() === 'prompt' ? d.accept('') : d.accept());
+    await p.addInitScript(() => { new MutationObserver(() => document.querySelector('[data-testid=confirm-yes]')?.click()).observe(document, { childList: true, subtree: true }); }); // חלון האישור של המערכת (askConfirm): מאשרים
     await p.goto(B + '/');
     await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { askConfirm } from "@/lib/confirm";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { VaultTabs } from "@/components/VaultTabs";
@@ -321,7 +322,7 @@ function ExpenseModal({ exp, isNew, onClose }: { exp: Expense; isNew: boolean; o
               type="button"
               className="btn danger ml"
               onClick={async () => {
-                if (!confirm("למחוק את ההוצאה?")) return;
+                if (!(await askConfirm({ title: "למחוק את ההוצאה?", body: "ההוצאה תירד מהמאזן.", verb: "מחיקה" }))) return;
                 await remove("expenses", exp.id);
                 onClose();
               }}

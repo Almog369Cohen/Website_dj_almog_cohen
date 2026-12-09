@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { askConfirm } from "@/lib/confirm";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { uid } from "@/lib/format";
@@ -47,7 +48,7 @@ export function NewLeadForm({ onClose, onSaved }: { onClose(): void; onSaved?(l:
   const ok = !!name.trim() && phoneKey(phone).length >= 9 && !!source;
   const submit = async () => {
     if (!ok || busy) return;
-    if (dups.length && !confirm(`יש כבר ליד עם הטלפון הזה (${dups[0].name}). ליצור ליד נוסף בכל זאת?`)) return;
+    if (dups.length && !(await askConfirm({ title: "ליצור ליד נוסף עם אותו טלפון?", body: `כבר קיים: ${dups[0].name}.`, verb: "יצירה בכל זאת", danger: false }))) return;
     setBusy(true);
     setErr("");
     const now = new Date();

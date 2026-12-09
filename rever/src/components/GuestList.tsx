@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import type { Guest, GuestRsvp, GuestSide } from "@/lib/types";
 import { buildGuests, exportName, exportRows, GUEST_SHEET, guestSummary, importMessage, pickGuestSheet, RSVP, SIDES, SUMMARY_SHEET, summaryRows, toCsv } from "@/lib/guests";
 import { parseCsv } from "@/lib/sheets";
@@ -336,7 +337,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
                   type="button"
                   disabled={busy}
                   onClick={async () => {
-                    if (!confirm(`למחוק את ${edit.name}?`)) return;
+                    if (!(await askConfirm({ title: `למחוק את ${edit.name}?`, body: "המוזמן יימחק מרשימת המוזמנים של האירוע.", verb: "מחיקה" }))) return;
                     if (await run({ upserts: [], deletes: [edit.id] }, "נמחק")) setEdit(null);
                   }}
                 >

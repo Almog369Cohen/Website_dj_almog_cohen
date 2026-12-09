@@ -1,5 +1,6 @@
 "use client";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { demoMembers, errorCode, sheetsCall, sheetsToken, sheetsUrl, supabase } from "./repo";
 
 /** מזהה העובד מתוך האסימון שבמכשיר (בלי לבדוק חתימה: רק כדי להציג את המסך כשאין חיבור. השרת בודק בכל בקשה) */
@@ -119,7 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           n = unsentCount(localStorage, staffId);
         } catch {}
-        if (n && !confirm(UNSENT_WARNING(n))) return false;
+        if (n && !(await askConfirm({ title: "יש שינויים שעוד לא נשמרו", body: UNSENT_WARNING(n), verb: "התנתקות בכל זאת" }))) return false;
       }
       // האסימון של המכשיר הזה בלבד נחסם בשרת (מכשירים אחרים של העובד נשארים מחוברים). כישלון (אין רשת) לא עוצר את ההתנתקות
       if (!opts.already && sheetsToken.get()) await sheetsCall("logout").catch(() => {});

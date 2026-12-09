@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
 import { H_LOST, H_WON, leadStatuses } from "@/lib/leadSheet";
@@ -22,7 +23,7 @@ export function LeadBulkBar({ selected, total, onAll, onClear, onDone }: { selec
   const n = selected.length;
   if (!n || !leadsBulk) return null;
   const run = async (what: string, set: BulkItem["set"] | ((l: Lead) => BulkItem["set"]), note: string) => {
-    if (!confirm(`${what} ל-${n} לידים?`)) return;
+    if (!(await askConfirm({ title: `${what} ל-${n} לידים?`, body: "שורה בהיסטוריה לכל ליד. אפשר לבטל מיד אחרי.", verb: what.replace(/^"|"$/g, "") }))) return;
     setBusy(true);
     try {
       const r = await leadsBulk(selected.map((l) => ({ id: l.id, set: typeof set === "function" ? set(l) : set })), note);

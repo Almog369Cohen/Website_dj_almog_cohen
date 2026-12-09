@@ -1,5 +1,7 @@
 "use client";
 import { useSystemHealth } from "./SystemHealth";
+import { ConfirmHost } from "./ui";
+import { askConfirm } from "@/lib/confirm";
 import { useOfficeLive } from "@/lib/live";
 import { SaveStatus } from "./SaveStatus";
 import Link from "next/link";
@@ -63,7 +65,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   useOfficeLive(); // מישהו שמר ברשימה: מתרעננים בלי לחכות לדקה
   const { db, settings, mode, toastMsg, toastUndo, dismissToast, error, ready, me, can, reload } = useStore();
-  const healthRed = useSystemHealth(); // "מצב המערכת": נקודה אדומה ליד ⚙️ (מנהלים)
+  const healthRed = useSystemHealth();
+  const [avOpen, setAvOpen] = useState(false); // "מצב המערכת": נקודה אדומה ליד ⚙️ (מנהלים)
   const pull = usePullSheet();
   const pulled = useRef(false);
   // משיכה אוטומטית של לידים חדשים מהגיליון, פעם אחת בכל כניסה
@@ -93,7 +96,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             נסה שוב
           </button>
         </div>
-        <SaveStatus />
+          <SaveStatus />
       </div>
     );
   if (!me)
@@ -158,14 +161,43 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className="mobilebar">
             <div className="logo">{(settings.business_name || "R").trim()[0]}</div>
             <b>{settings.business_name}</b>
-            <span className="ml muted">{me.name}</span>
+            <span className="ml" />
             <button className="btn sm mb-search" onClick={() => setSearching(true)} aria-label="חיפוש בכל המערכת">
               🔍
             </button>
-            <button className="btn sm" onClick={lock}>
-              {mode === "demo" ? "החלפה ⇄" : "התנתקות"}
+            {/* אווטאר: גיליון עם "החלפת עובד" / "התנתקות מהמכשיר" (לא התנתקות בלחיצה אחת) */}
+            <button type="button" className="mb-av" aria-label={`${me.name}: החלפת עובד / התנתקות`} aria-expanded={avOpen} onClick={() => setAvOpen(true)} data-testid="mb-avatar">
+              <span className="av">{initials(me.name)}</span>
             </button>
           </div>
+          {avOpen && (
+            <div className="av-back" onClick={() => setAvOpen(false)}>
+              <div className="av-sheet" role="dialog" aria-label="חשבון" onClick={(e) => e.stopPropagation()}>
+                <div className="av-who">
+                  <span className="av">{initials(me.name)}</span>
+                  <b>{me.name}</b>
+                </div>
+                <button type="button" className="av-item" onClick={() => (setAvOpen(false), void lock())}>
+                  ⇄ החלפת עובד
+                </button>
+                {mode !== "demo" && (
+                  <button
+                    type="button"
+                    className="av-item danger"
+                    onClick={async () => {
+                      setAvOpen(false);
+                      if (await askConfirm({ title: "להתנתק מהמכשיר?", body: `המכשיר לא יזכור את ${me.name}. בכניסה הבאה צריך את הקוד האישי.`, verb: "התנתקות" })) void lock();
+                    }}
+                  >
+                    ⎋ התנתקות מהמכשיר
+                  </button>
+                )}
+                <button type="button" className="av-item" onClick={() => setAvOpen(false)}>
+                  סגירה
+                </button>
+              </div>
+            </div>
+          )}
           {error && <div className="banner err">לא הצלחתי לטעון נתונים: {error}</div>}
           {blocked ? (
             <div className="card empty">
@@ -218,6 +250,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <SaveStatus />
+      <ConfirmHost />
       {toastMsg && (
         <div className={"toast" + (toastUndo ? " has-undo" : "")} role="status">
           <span>{toastMsg}</span>

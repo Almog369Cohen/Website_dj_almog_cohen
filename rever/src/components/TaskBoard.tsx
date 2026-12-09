@@ -1,5 +1,6 @@
 "use client";
 import "./taskboard.css";
+import { askConfirm } from "@/lib/confirm";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
@@ -192,7 +193,7 @@ function StaleGroup({ list, open }: { list: TeamTask[]; open(t: TeamTask): void 
         className="btn sm danger"
         disabled={busy}
         onClick={async () => {
-          if (!confirm(`לסמן את כל ${list.length} המשימות כבוצעו?`)) return;
+          if (!(await askConfirm({ title: `לסמן את כל ${list.length} המשימות כבוצעו?`, body: "אפשר לבטל מיד אחרי.", verb: "סימון כבוצעו", danger: false }))) return;
           setBusy(true);
           const prev = list.map((t) => ({ ...t }));
           for (const t of list) await save("tasks", { ...t, status: "done" }, t);

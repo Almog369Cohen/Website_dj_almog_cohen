@@ -79,6 +79,7 @@ async function drag(p, cardSel, colSel, touch) {
     const ctx = await br.newContext({ viewport: vp, deviceScaleFactor: 2, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: dev === '390', hasTouch: dev === '390' });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     p.on('dialog', (d) => d.accept());
+    await p.addInitScript(() => { new MutationObserver(() => document.querySelector('[data-testid=confirm-yes]')?.click()).observe(document, { childList: true, subtree: true }); }); // חלון האישור של המערכת (askConfirm): מאשרים
     const tag = `[${dev}]`;
     await p.goto(B + '/');
     await p.locator('.staffbtn', { hasText: 'גל' }).first().click();

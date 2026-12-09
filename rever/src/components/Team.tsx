@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import { PERMS } from "@/lib/types";
 import type { Member, Role } from "@/lib/types";
@@ -181,17 +182,42 @@ export default function Team() {
                     )}
                   </td>
                   <td>
-                    {m.id !== me?.id && (
-                      <button
-                        className="btn sm danger"
-                        onClick={async () => {
-                          if (admin && admins.length <= 1) return toast("חייב להישאר לפחות מאסטר אחד");
-                          if (confirm(`להסיר את ${m.name}?`)) await remove("members", m.id);
-                        }}
-                      >
-                        הסרה
-                      </button>
-                    )}
+                    {m.id !== me?.id &&
+                      (() => {
+                        // השבתה (active=false) במקום מחיקה: ההיסטוריה ("מי עשה") נשארת. מחיקה אמיתית רק בלי לידים ובלי משימות
+                        const nLeads = db.leads.filter((l) => l.assigned_to === m.id).length;
+                        const nTasks = db.tasks.filter((t) => t.assignee === m.id && t.status !== "done").length;
+                        return (
+                          <span className="row" style={{ gap: 4, flexWrap: "wrap" }}>
+                            {m.active && (
+                              <button
+                                className="btn sm danger"
+                                onClick={async () => {
+                                  if (admin && admins.length <= 1) return toast("חייב להישאר לפחות מאסטר אחד");
+                                  if (!(await askConfirm({ title: `להשבית את ${m.name}?`, body: `${m.name} לא יוכל/תוכל להיכנס. ${nLeads} לידים ו-${nTasks} משימות פתוחות נשארים משויכים, וההיסטוריה נשמרת. אפשר להפעיל שוב בכל רגע.`, verb: "השבתה" }))) return;
+                                  await update(m, { active: false });
+                                  toast(`${m.name} הושבת/ה`);
+                                }}
+                              >
+                                השבתה
+                              </button>
+                            )}
+                            {!m.active && (
+                              <button
+                                className="btn sm danger"
+                                disabled={nLeads > 0 || nTasks > 0}
+                                title={nLeads || nTasks ? `אי אפשר למחוק: ${nLeads} לידים ו-${nTasks} משימות משויכים. מעבירים אותם קודם` : undefined}
+                                onClick={async () => {
+                                  if (!(await askConfirm({ title: `למחוק את ${m.name} לצמיתות?`, body: "0 לידים ו-0 משימות משויכים. ההיסטוריה תציג \"עובד שהוסר\". אין ביטול.", verb: "מחיקה" }))) return;
+                                  await remove("members", m.id);
+                                }}
+                              >
+                                מחיקה{nLeads || nTasks ? ` (${nLeads} לידים · ${nTasks} משימות)` : ""}
+                              </button>
+                            )}
+                          </span>
+                        );
+                      })()}
                   </td>
                 </tr>
               );

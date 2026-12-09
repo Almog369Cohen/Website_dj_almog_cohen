@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
 import type { RecycleItem } from "@/lib/repo";
@@ -15,7 +16,7 @@ export function useArchive() {
   const canArchive = can("delete");
   const isAdmin = me?.role === "admin";
   const archive = async (l: Lead) => {
-    if (!confirm(`להעביר את ${l.name} לארכיון?\n\nהליד ייעלם מכל הרשימות (לידים, אירועים, יומן). אפשר לשחזר מהארכיון בכל רגע, ושום דבר לא נמחק.`)) return false;
+    if (!(await askConfirm({ title: `להעביר את ${l.name} לארכיון?`, body: "הליד ייעלם מכל הרשימות (לידים, אירועים, יומן). אפשר לשחזר מהארכיון בכל רגע, ושום דבר לא נמחק.", verb: "העברה לארכיון" }))) return false;
     const ok = await updateLead(l, { archived_at: new Date().toISOString() });
     if (ok === false) return false;
     await log(l.id, "status", "הועבר לארכיון");
@@ -46,10 +47,10 @@ export function useArchive() {
       .map((x) => "• " + x)
       .join("\n");
     // מול השרת: לסל המחזור ל-30 יום (מנהל משחזר). במצב מקומי: מחיקה מיידית
-    const msg = recycle
-      ? `למחוק את ${l.name}?\n\nהליד יעבור לסל המחזור ל-30 יום, ואז יימחק לצמיתות עם:\n${what}\n\nעד אז מנהל יכול לשחזר מסל המחזור (בארכיון).`
-      : `מחיקה סופית של ${l.name}\n\nיימחקו לצמיתות:\n${what}\n\nאין דרך לשחזר.`;
-    if (!confirm(msg)) return false;
+    const body = recycle
+      ? `הליד יעבור לסל המחזור ל-30 יום, ואז יימחק לצמיתות עם:\n${what}\n\nעד אז מנהל יכול לשחזר מסל המחזור (בארכיון).`
+      : `יימחקו לצמיתות:\n${what}\n\nאין דרך לשחזר.`;
+    if (!(await askConfirm({ title: recycle ? `למחוק את ${l.name}?` : `מחיקה סופית של ${l.name}?`, body, verb: recycle ? "מחיקה" : "מחיקה סופית" }))) return false;
     await remove("leads", l.id);
     if (recycle) toast(`${l.name} עבר לסל המחזור`);
     return true;
@@ -105,7 +106,7 @@ export function RecycleBin() {
   }, [refresh]);
   if (!recycle || me?.role !== "admin") return null;
   const act = async (it: RecycleItem, what: "restore" | "purge") => {
-    if (what === "purge" && !confirm(`למחוק את ${it.name} לצמיתות עכשיו?\n\nהליד וכל מה ששייך לו יימחקו. אין דרך לשחזר.`)) return;
+    if (what === "purge" && !(await askConfirm({ title: `למחוק את ${it.name} לצמיתות עכשיו?`, body: "הליד וכל מה ששייך לו יימחקו. אין דרך לשחזר.", verb: "מחיקה סופית" }))) return;
     setBusy(it.id);
     try {
       await (what === "restore" ? recycle.restore(it.id) : recycle.purge(it.id));

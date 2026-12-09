@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { onServer, sheetsCall } from "@/lib/repo";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
@@ -82,7 +83,7 @@ export function AiKeysSettings() {
             className="btn sm danger"
             disabled={busy}
             onClick={async () => {
-              if (!confirm("לבטל את המפתח? ChatGPT יפסיק לגשת למערכת עד שתיצרו מפתח חדש.")) return;
+              if (!(await askConfirm({ title: "לבטל את המפתח?", body: "ChatGPT יפסיק לגשת למערכת עד שתיצרו מפתח חדש.", verb: "ביטול המפתח" }))) return;
               setBusy(true);
               await run("ai_key_revoke", { id: k.id });
               setBusy(false);

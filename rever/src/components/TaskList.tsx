@@ -1,5 +1,6 @@
 "use client";
 import { FieldLabel } from "./ui";
+import { askConfirm } from "@/lib/confirm";
 import { useEffect, useRef, useState } from "react";
 import "./tasklist.css";
 import {
@@ -323,7 +324,7 @@ function Editor({ task, isNew, partners, onClose, onSave, onDelete }: { task: Cl
         </div>
         <div className="tk-btns">
           {!isNew && (
-            <button type="button" className="tk-del" onClick={() => confirm("למחוק את המשימה?") && onDelete()}>
+            <button type="button" className="tk-del" onClick={async () => (await askConfirm({ title: "למחוק את המשימה?", verb: "מחיקה" })) && onDelete()}>
               מחיקה
             </button>
           )}

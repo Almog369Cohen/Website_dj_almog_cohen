@@ -1,5 +1,6 @@
 "use client";
 import { closingChoice } from "@/lib/money";
+import { askConfirm } from "@/lib/confirm";
 import { NewLeadForm } from "./NewLeadForm";
 import { guestsMid, parsePreferred } from "@/lib/preferredDate";
 import { H_LOST, H_WON, handlingOf, leadStatuses, normHandling, statusFromHandling } from "@/lib/leadSheet";
@@ -54,7 +55,7 @@ function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void;
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
-          if (f.status === "lost" && lead?.status !== "lost" && !confirm("לסמן כלא רלוונטי? אם נשלח לזוג קישור, הוא יפסיק לעבוד.")) return;
+          if (f.status === "lost" && lead?.status !== "lost" && !(await askConfirm({ title: "לסמן כלא רלוונטי?", body: "אם נשלח לזוג קישור, הוא יפסיק לעבוד.", verb: "לא רלוונטי" }))) return;
           setBusy(true);
           setErr("");
           // נכשל: החלון נשאר פתוח עם מה שהוקלד, ושמירה חוזרת משתמשת באותו מזהה (בלי כפילות)

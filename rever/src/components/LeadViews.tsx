@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import { uid as newId } from "@/lib/format";
 import { MAX_VIEWS, sanitizeLeadViews, type LeadView } from "@/lib/leadFilters";
@@ -102,7 +103,7 @@ export function LeadViews({ filters, prefs, onApply }: { filters: FilterState; p
                       className="btn sm danger"
                       aria-label={`מחיקת התצוגה ${v.name}`}
                       onClick={async () => {
-                        if (!confirm(`למחוק את התצוגה "${v.name}"${v.shared ? " לכל הצוות" : ""}?`)) return;
+                        if (!(await askConfirm({ title: `למחוק את התצוגה "${v.name}"?`, body: v.shared ? "התצוגה תימחק לכל הצוות." : "התצוגה תימחק רק אצלך.", verb: "מחיקה" }))) return;
                         if (v.shared) (await writeShared(shared.filter((x) => x.id !== v.id))) && toast("✓ נמחקה");
                         else writeMine(mine.filter((x) => x.id !== v.id)), toast("✓ נמחקה");
                       }}
