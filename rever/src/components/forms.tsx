@@ -184,16 +184,14 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
   const [outcome, setOutcome] = useState<(typeof FOLLOW_OUTCOMES)[number]["id"] | "">("");
   const [lost, setLost] = useState(false);
   const prev = { next_followup: lead.next_followup, followup_note: lead.followup_note, last_contact: lead.last_contact };
-  /** תוצאת השיחה (אם נבחרה): שורת "שיחה" בהיסטוריה + קשר אחרון */
-  const logOutcome = async (): Promise<Partial<Lead>> => {
-    const o = FOLLOW_OUTCOMES.find((x) => x.id === outcome);
-    if (!o) return {};
-    await log(lead.id, "call", o.log + (note && o.id !== "answered" ? ` · ${note}` : ""));
-    return { last_contact: new Date().toISOString() };
+  /** תוצאת השיחה: נרשמת מיד ("שיחה" בהיסטוריה) וקובעת "קשר אחרון" */
+  const logOutcome = async (o: (typeof FOLLOW_OUTCOMES)[number]) => {
+    setOutcome(o.id);
+    await log(lead.id, "call", o.log);
+    await updateLead(lead, { last_contact: new Date().toISOString() });
   };
   const commit = async (iso: string, n = note) => {
-    const extra = await logOutcome();
-    const patch = { next_followup: iso, followup_note: n || undefined, ...extra };
+    const patch = { next_followup: iso, followup_note: n || undefined };
     await updateLead(lead, patch);
     onClose();
     toast(`נקבע ל${followupLabel(iso)}`, { undo: () => void updateLead({ ...lead, ...patch }, prev) });
@@ -216,14 +214,12 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
             type="button"
             className={"chip" + (outcome === o.id ? " on" : "")}
             aria-pressed={outcome === o.id}
+            disabled={!!outcome && outcome !== o.id}
             onClick={async () => {
-              if (o.id === "lost") {
-                await log(lead.id, "call", o.log);
-                await updateLead(lead, { last_contact: new Date().toISOString() });
-                return setLost(true);
-              }
-              setOutcome(outcome === o.id ? "" : o.id);
-              if ("days" in o) setWhen(toLocalInput(quick(o.days)));
+              if (outcome === o.id) return; // נרשם כבר
+              await logOutcome(o);
+              if (o.id === "lost") return setLost(true); // הסיבה
+              if ("days" in o) return void commit(quick(o.days), note || "לא ענו, לנסות שוב"); // נשמר מיד, עם ביטול
               if (o.id === "call_back" && !note) setNote("ביקשו שנחזור אליהם");
             }}
           >
@@ -262,8 +258,7 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
         <button
           className="btn"
           onClick={async () => {
-            const extra = await logOutcome();
-            const patch = { next_followup: undefined, followup_note: undefined, pending_message: undefined, ...extra };
+            const patch = { next_followup: undefined, followup_note: undefined, pending_message: undefined };
             await updateLead(lead, patch);
             onClose();
             toast("בלי פולואפ", { undo: () => void updateLead({ ...lead, ...patch }, { ...prev, pending_message: lead.pending_message }) });

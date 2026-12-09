@@ -1,5 +1,7 @@
 /* FilterBar: חיפוש · צ'יפים · סינון מתקדם (לוח במחשב, חלונית מלמטה בטלפון) */
-.fb{display:grid;gap:8px;margin-bottom:10px}
+.fb{display:grid;gap:8px;margin-bottom:10px;grid-template-columns:minmax(0,1fr)}
+/* שורת צ׳יפים נגללת לא מרחיבה את העמוד (פריט grid: min-width אוטומטי) */
+.fb>*{min-width:0}
 .fb-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .fb-search{flex:1;min-width:200px}
 .fb-adv i,.fl i{font-style:normal}

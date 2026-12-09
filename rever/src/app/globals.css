@@ -945,3 +945,7 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 @media screen and (max-width:900px){
   .seg.tb-views,.tb-day>.tb-filters,.acc-jump{-webkit-mask-image:linear-gradient(to left,transparent 0,#000 28px);mask-image:linear-gradient(to left,transparent 0,#000 28px)}
 }
+
+/* טלפון / דסקטופ: מה מוצג איפה (גלובלי: גם FilterBar במסכים אחרים משתמש בזה) */
+.show-narrow,.show-narrow-flex{display:none!important}
+@media (max-width:900px){.hide-narrow,.hide-narrow-flex{display:none!important}.show-narrow{display:inline!important}.show-narrow-flex{display:inline-flex!important}}

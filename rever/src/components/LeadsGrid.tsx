@@ -505,7 +505,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
           <div
             key={l.id}
             className={"lead-card lc2 click" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")}
-            aria-selected={sel ? sel.has(l.id) : undefined}
+            data-picked={sel?.has(l.id) ? "1" : undefined}
             onPointerDown={() => startPress(l.id)}
             onPointerUp={endPress}
             onPointerLeave={endPress}
@@ -519,6 +519,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
           >
             <div className="lc2-l1">
               <b className="lc2-name">{l.name}</b> <DupBadge l={l} />
+              {sel?.has(l.id) && <span className="sr-only">(נבחר)</span>}
               {isOpenLead(l) ? (
                 <button type="button" className={"tag s-" + l.status + " lc2-pill"} onClick={(e) => (e.stopPropagation(), setSheet({ kind: "status", l }))}>
                   {handlingOf(l) || (age <= 30 ? "חדש" : "ללא סטטוס")} ▾
