@@ -28,6 +28,13 @@ export function LeadViews({ filters, prefs, onApply }: { filters: FilterState; p
   useEffect(() => setMine(readMine(uid)), [uid]);
   const row = db.settings[0] ?? settings;
   const shared = sanitizeLeadViews(row?.lead_views).map((v) => ({ ...v, shared: true }));
+  // 4 תצוגות מוכנות לכל הצוות (קריאה בלבד, לא נשמרות): מה שעושים כל בוקר
+  const presets: (LeadView & { preset: true })[] = [
+    { id: "p-today", name: "צריך לחזור היום", filters: { followup: ["late", "today"] }, preset: true },
+    { id: "p-new", name: "חדשים שלא טופלו", filters: { fresh: true, status: ["-"] }, preset: true },
+    { id: "p-meet", name: "פגישות שלא נסגרו", filters: { pipe: ["meeting"] }, preset: true },
+    { id: "p-mine", name: "שלי פתוחים", filters: { owner: [uid] }, preset: true },
+  ];
   const [name, setName] = useState("");
   const [share, setShare] = useState(false);
   const writeMine = (list: LeadView[]) => {
@@ -64,7 +71,14 @@ export function LeadViews({ filters, prefs, onApply }: { filters: FilterState; p
               <span className="muted">סינון + מיון + עמודות בלחיצה אחת</span>
             </div>
             <div className="lv-list">
-              {!mine.length && !shared.length && <div className="muted lv-empty">עוד אין תצוגות. מסננים וממיינים כמו שנוח, ושומרים למטה עם שם.</div>}
+              {presets.map((v) => (
+                <div key={v.id} className="lv-row">
+                  <button className="lv-apply" onClick={() => (onApply(v), setOpen(false), toast(`תצוגה: ${v.name}`))}>
+                    <b>{v.name}</b>
+                    <small className="muted">מוכנה</small>
+                  </button>
+                </div>
+              ))}
               {[...shared, ...mine].map((v) => (
                 <div key={(v.shared ? "s:" : "m:") + v.id} className="lv-row">
                   <button className="lv-apply" onClick={() => (onApply(v), setOpen(false), toast(`תצוגה: ${v.name}`))}>

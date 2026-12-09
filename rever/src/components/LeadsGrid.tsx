@@ -1,13 +1,16 @@
 "use client";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
-import { SHEET_FIELDS, listOf, type SheetField } from "@/lib/leadSheet";
+import { H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFromHandling, type SheetField } from "@/lib/leadSheet";
 import { HandlingSelect, OwnerSelect } from "./LeadSheet";
+import { FollowupModal } from "./forms";
 import { DupBadge } from "./Dupes";
 import { ClosedTag, PreferredChip } from "./LeadActions";
 import { isOpenLead } from "@/lib/leadList";
+import { ageDays } from "@/lib/followPlan";
 import { isOverdue, relDay, shortDate } from "@/lib/format";
 import { NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
 import "./leadsGrid.css";
@@ -61,6 +64,18 @@ export function useGridPrefs() {
 }
 export type SetPrefs = (fn: (p: GridPrefs) => GridPrefs) => void;
 
+export function useMinWidth(px: number) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const m = matchMedia(`(min-width: ${px}px)`);
+    const f = () => setOn(m.matches);
+    f();
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, [px]);
+  return on;
+}
+
 export function useWide() {
   const [wide, setWide] = useState(true);
   useEffect(() => {
@@ -71,6 +86,29 @@ export function useWide() {
     return () => m.removeEventListener("change", on);
   }, []);
   return wide;
+}
+
+/** מיון בטלפון (בתפריט ⋯ של הרשימה; בדסקטופ: לחיצה על כותרת עמודה) */
+export function GridSortSelect({ prefs, setPrefs }: { prefs: GridPrefs; setPrefs: SetPrefs }) {
+  return (
+    <select
+      className="fl"
+      aria-label="מיון"
+      value={prefs.sort ? `${prefs.sort.key}:${prefs.sort.dir}` : ""}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setPrefs((p) => ({ ...p, sort: e.target.value ? { key: e.target.value.split(":")[0], dir: Number(e.target.value.split(":")[1]) as 1 | -1 } : null }))}
+    >
+      <option value="">מיון: פולואפ קרוב</option>
+      {GRID_FIELDS.filter((f) => !["url", "long"].includes(f.kind)).flatMap((f) => [
+        <option key={f.key + "1"} value={`${f.key}:1`}>
+          {f.label} {isDateColumn(f) ? "(ישן ← חדש)" : "(א ← ת)"}
+        </option>,
+        <option key={f.key + "-1"} value={`${f.key}:-1`}>
+          {f.label} {isDateColumn(f) ? "(חדש ← ישן)" : "(ת ← א)"}
+        </option>,
+      ])}
+    </select>
+  );
 }
 
 /** ערך תא (תצוגה): רשימה = מופרד בנקודה, תאריך = קצר */
@@ -91,37 +129,32 @@ export function openFollowup(l: Lead) {
   return <small className={late ? "late" : "muted"}>⏰ {relDay(l.next_followup, false)}</small>;
 }
 
-/** התאריך המקומי (YYYY-MM-DD) של פולואפ */
-const localDay = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(+d) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
-
-/** פולואפ בתוך הטבלה / הכרטיס: בוחרים יום (השעה נשמרת, ובלי שעה = 10:00) */
+/** פולואפ בטבלה / בכרטיס: תג יחסי ("מחר 10:00", "באיחור · אתמול") או "—". לחיצה = חלון הפולואפ (עם "מה קרה בשיחה") */
 function FollowupInput({ l }: { l: Lead }) {
-  const { updateLead, toast } = useStore();
+  const [open, setOpen] = useState(false);
   const closed = l.status === "won" || l.status === "lost";
   const late = !closed && isOverdue(l.next_followup);
   return (
-    <input
-      type="date"
-      className={"inline-date" + (late ? " late" : "")}
-      aria-label={`פולואפ: ${l.name}`}
-      title={l.next_followup ? relDay(l.next_followup) : "בלי פולואפ"}
-      value={localDay(l.next_followup)}
-      disabled={closed}
-      onClick={(e) => e.stopPropagation()}
-      onChange={async (e) => {
-        const v = e.target.value;
-        const prev = l.next_followup ? new Date(l.next_followup) : null;
-        const ok0 = prev && !Number.isNaN(+prev);
-        const hh = ok0 ? prev!.getHours() : 10, mm = ok0 ? prev!.getMinutes() : 0;
-        const next = v ? new Date(`${v}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00`).toISOString() : undefined;
-        const ok = await updateLead(l, { next_followup: next });
-        if (ok !== false) toast("✓ נשמר");
-      }}
-    />
+    <>
+      <button
+        type="button"
+        className={"fu-cell" + (l.next_followup && !closed ? " set" : "") + (late ? " late" : "")}
+        aria-label={`פולואפ: ${l.name}`}
+        title={l.followup_note || undefined}
+        disabled={closed}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
+      >
+        {closed ? "—" : l.next_followup ? `${late ? "⚠ " : ""}${relDay(l.next_followup)}` : <span className="muted">+ פולואפ</span>}
+      </button>
+      {open && (
+        <span onClick={(e) => e.stopPropagation()}>
+          <FollowupModal lead={l} onClose={() => setOpen(false)} />
+        </span>
+      )}
+    </>
   );
 }
 
@@ -161,28 +194,19 @@ export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty,
     },
     [selection, sorted],
   );
-  const cols = visibleColumns(prefs, GRID_FIELDS);
+  const xwide = useMinWidth(1600);
+  const cols0 = visibleColumns(prefs, GRID_FIELDS);
+  // מסך רחב (1600+): הערות השיחה כעמודה האחרונה שמתמלאת לרוחב (אם לא בחרו אותה בעצמם)
+  const notesCol = GRID_FIELDS.find((f) => f.key === "call_notes");
+  const cols = xwide && notesCol && !cols0.some((f) => f.key === "call_notes") ? [...cols0, notesCol] : cols0;
   const [menu, setMenu] = useState(false);
 
   return (
     <>
-      <div className="lg-bar">
+      <div className={"lg-bar" + (wide ? "" : " narrow")}>
         <span className="muted lg-count" aria-live="polite">
           {sorted.length.toLocaleString("he-IL")} לידים
         </span>
-        {!wide && (
-          <select className="fl" aria-label="מיון" value={prefs.sort ? `${prefs.sort.key}:${prefs.sort.dir}` : ""} onChange={(e) => setPrefs((p) => ({ ...p, sort: e.target.value ? { key: e.target.value.split(":")[0], dir: Number(e.target.value.split(":")[1]) as 1 | -1 } : null }))}>
-            <option value="">מיון: פולואפ קרוב</option>
-            {GRID_FIELDS.filter((f) => !["url", "long"].includes(f.kind)).flatMap((f) => [
-              <option key={f.key + "1"} value={`${f.key}:1`}>
-                {f.label} {isDateColumn(f) ? "(ישן ← חדש)" : "(א ← ת)"}
-              </option>,
-              <option key={f.key + "-1"} value={`${f.key}:-1`}>
-                {f.label} {isDateColumn(f) ? "(חדש ← ישן)" : "(ת ← א)"}
-              </option>,
-            ])}
-          </select>
-        )}
         {wide && (
           <>
             <span className="seg lg-density" role="group" aria-label="צפיפות">
@@ -233,7 +257,8 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
     return () => (el.removeEventListener("scroll", on), ro.disconnect(), cancelAnimationFrame(raf));
   }, []);
   const w = (f: Col) => live[f.key] ?? prefs.widths[f.key] ?? defaultWidth(f);
-  const template = cols.map((f) => w(f) + "px").join(" ");
+  // העמודה האחרונה מתמלאת עד הקצה (בלי רווח ריק בצד)
+  const template = cols.map((f, i) => (i === cols.length - 1 ? `minmax(${w(f)}px, 1fr)` : w(f) + "px")).join(" ");
   const total = cols.reduce((s, f) => s + w(f), 0);
   const { start, end, top, bottom } = windowRange(view.top, view.h, rowH, rows.length);
 
@@ -279,10 +304,43 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
+  // מקלדת: ↑/↓ בין שורות (שורה אחת בסדר הטאבים), Enter פותח, רווח בוחר
+  const [cur, setCur] = useState(0);
+  const focusRow = (i: number) => {
+    const el = box.current;
+    if (!el || !rows.length) return;
+    const n = Math.max(0, Math.min(rows.length - 1, i));
+    setCur(n);
+    const top = 44 + n * rowH;
+    if (top < el.scrollTop + 44) el.scrollTop = top - 44;
+    else if (top + rowH > el.scrollTop + el.clientHeight) el.scrollTop = top + rowH - el.clientHeight;
+    requestAnimationFrame(() => el.querySelector<HTMLElement>(`[data-i="${n}"]`)?.focus({ preventScroll: true }));
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (!t.classList.contains("lg-tr")) return; // בתוך שדה / רשימה נפתחת: המקשים שלו
+    const l = rows[cur];
+    if (e.key === "ArrowDown") (e.preventDefault(), focusRow(cur + 1));
+    else if (e.key === "ArrowUp") (e.preventDefault(), focusRow(cur - 1));
+    else if (e.key === "Home") (e.preventDefault(), focusRow(0));
+    else if (e.key === "End") (e.preventDefault(), focusRow(rows.length - 1));
+    else if (e.key === "Enter" && l) (e.preventDefault(), router.push(`/leads/view?id=${l.id}`));
+    else if (e.key === " " && l && toggle) (e.preventDefault(), toggle(l.id, e.shiftKey));
+  };
   const sortBy = (f: Col) => setPrefs((p) => ({ ...p, sort: p.sort?.key !== f.key ? { key: f.key, dir: 1 } : p.sort.dir === 1 ? { key: f.key, dir: -1 } : null }));
 
   return (
-    <div className={"card lg-wrap lg-" + prefs.density} ref={box} role="grid" aria-rowcount={rows.length + 1} aria-colcount={cols.length} style={{ ["--lg-cols" as string]: template, ["--lg-w" as string]: total + "px", ["--lg-h" as string]: rowH + "px" }}>
+    <div
+      className={"card lg-wrap lg-" + prefs.density}
+      ref={box}
+      role="grid"
+      aria-rowcount={rows.length + 1}
+      aria-colcount={cols.length}
+      tabIndex={-1}
+      onKeyDown={onKey}
+      // גובה = התוכן, עד מה שנשאר במסך (בלי קופסה ריקה ענקית כשיש מעט שורות)
+      style={{ ["--lg-cols" as string]: template, ["--lg-w" as string]: total + "px", ["--lg-h" as string]: rowH + "px", height: `min(calc(100vh - 250px), ${44 + Math.max(rows.length, 3) * rowH + 4}px)`, minHeight: Math.min(320, 44 + Math.max(rows.length, 3) * rowH + 4) }}
+    >
       <div className="lg-row lg-head" role="row" aria-rowindex={1}>
         {cols.map((f) => {
           const fk = COLUMN_FILTER[f.key];
@@ -311,7 +369,7 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
       </div>
       <div style={{ height: top }} aria-hidden="true" />
       {rows.slice(start, end).map((l, i) => (
-        <div key={l.id} className={"lg-row lg-tr" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")} aria-selected={sel ? sel.has(l.id) : undefined} role="row" aria-rowindex={start + i + 2} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+        <div key={l.id} data-i={start + i} tabIndex={start + i === cur ? 0 : -1} onFocus={() => setCur(start + i)} className={"lg-row lg-tr" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")} aria-selected={sel ? sel.has(l.id) : undefined} role="row" aria-rowindex={start + i + 2} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
           {cols.map((f) => (
             <Cell key={f.key} l={l} f={f} onWon={() => onWon(l)} onLost={() => onLost(l)} picked={sel?.has(l.id)} toggle={toggle} />
           ))}
@@ -341,7 +399,13 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
             onChange={() => {}}
           />
         )}
-        <b>{l.name}</b> <DupBadge l={l} /> {openFollowup(l)} {!isOpenLead(l) && <ClosedTag l={l} />}
+        {/* קישור אמיתי: ⌘ / Ctrl + לחיצה = לשונית חדשה */}
+        <Link className="lg-name" href={`/leads/view?id=${encodeURIComponent(l.id)}`} onClick={(e) => e.stopPropagation()} tabIndex={-1}>
+          <b>{l.name}</b>
+        </Link>{" "}
+        <DupBadge l={l} /> {openFollowup(l)}
+        {/* שורה שנייה: גיל הליד, או (ליד סגור בחיפוש) "לא רלוונטי · להחזיר לטיפול" */}
+        {isOpenLead(l) ? <AgeLine l={l} /> : <span className="lg-age lg-closed-line"><ClosedTag l={l} /></span>}
       </div>
     );
   if (f.kind === "status")
@@ -394,6 +458,13 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
   );
 }
 
+/** שורה שנייה בעמודת השם: "לפני 3 ימים". כתום: חדש, 2 ימים ומעלה, ועוד לא היה קשר */
+function AgeLine({ l }: { l: Lead }) {
+  const d = ageDays(l);
+  const stale = l.status === "new" && d >= 2 && !l.last_contact;
+  return <small className={"lg-age" + (stale ? " stale" : "")}>{d === 0 ? "היום" : d === 1 ? "אתמול" : `לפני ${d} ימים`}</small>;
+}
+
 /** טלפון: כרטיס לכל ליד (שם, סטאטוס, תאריך, הפעולה הבאה). 60 בכל פעם, עוד נטענים בגלילה */
 function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void; empty: React.ReactNode; sel?: Set<string>; toggle?: Toggle }) {
   const router = useRouter();
@@ -410,6 +481,10 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
     }, 500);
   };
   const endPress = () => press.current.t && clearTimeout(press.current.t);
+  const { db } = useStore();
+  const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  // עורכים בגיליון מלמטה (לא 3 רשימות בתוך כל כרטיס)
+  const [sheet, setSheet] = useState<null | { kind: "status" | "owner"; l: Lead }>(null);
   const [n, setN] = useState(60);
   const more = useRef<HTMLDivElement>(null);
   useEffect(() => setN(60), [rows]);
@@ -423,11 +498,13 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
   return (
     <div className="lg-cards">
       {rows.slice(0, n).map((l) => {
-        const sub = [cellText(l, "guests_text"), l.source].filter(Boolean).join(" · ");
+        const regions = listOf(l.regions);
+        const owner = db.members.find((m) => m.id === l.assigned_to);
+        const age = ageDays(l);
         return (
           <div
             key={l.id}
-            className={"lead-card click" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")}
+            className={"lead-card lc2 click" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")}
             aria-selected={sel ? sel.has(l.id) : undefined}
             onPointerDown={() => startPress(l.id)}
             onPointerUp={endPress}
@@ -440,43 +517,90 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
               router.push(`/leads/view?id=${l.id}`);
             }}
           >
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <b>
-                {l.name} <DupBadge l={l} />
-              </b>
-              <a className="ib" href={`tel:${l.phone}`} onClick={(e) => e.stopPropagation()} aria-label={`שיחה: ${l.name}`}>
+            <div className="lc2-l1">
+              <b className="lc2-name">{l.name}</b> <DupBadge l={l} />
+              {isOpenLead(l) ? (
+                <button type="button" className={"tag s-" + l.status + " lc2-pill"} onClick={(e) => (e.stopPropagation(), setSheet({ kind: "status", l }))}>
+                  {handlingOf(l) || (age <= 30 ? "חדש" : "ללא סטטוס")} ▾
+                </button>
+              ) : (
+                <ClosedTag l={l} />
+              )}
+            </div>
+            <div className="lc2-l2 muted">
+              {(l.preferred_date || l.event_date) && <PreferredChip l={l} />}
+              {(l.guests || l.guests_text) && <span>👥 {l.guests || l.guests_text}</span>}
+              {regions.length > 0 && (
+                <span>
+                  📍 {regions[0].replace(/\s*\(.*\)$/, "")}
+                  {regions.length > 1 ? ` +${regions.length - 1}` : ""}
+                </span>
+              )}
+              <span className={l.status === "new" && age >= 2 && !l.last_contact ? "lg-age stale" : ""}>{age === 0 ? "היום" : age === 1 ? "אתמול" : `לפני ${age} ימים`}</span>
+            </div>
+            <div className="lc2-l3" onClick={(e) => e.stopPropagation()}>
+              <FollowupInput l={l} />
+              <button type="button" className="lc2-owner" aria-label={`מטפל: ${owner?.name ?? "בלי מטפל"}`} title={owner?.name ?? "בלי מטפל"} onClick={() => setSheet({ kind: "owner", l })}>
+                {owner ? owner.name.slice(0, 1) : "?"}
+              </button>
+              <a className="ib" href={`tel:${l.phone}`} aria-label={`שיחה: ${l.name}`}>
                 📞
               </a>
+              <a className="ib" href={`${base}/leads/view?id=${encodeURIComponent(l.id)}#wa`} onClick={(e) => (e.preventDefault(), router.push(`/leads/view?id=${encodeURIComponent(l.id)}#wa`))} aria-label={`וואטסאפ: ${l.name}`}>
+                💬
+              </a>
             </div>
-            {!isOpenLead(l) && <ClosedTag l={l} />}
-            {(sub || l.preferred_date || l.event_date) && (
-              <div className="muted" style={{ fontSize: 14 }}>
-                <PreferredChip l={l} />
-                {sub && (l.preferred_date || l.event_date) ? " · " : ""}
-                {sub}
-              </div>
-            )}
-            {openFollowup(l)}
-            <div className="row lc-edit" onClick={(e) => e.stopPropagation()}>
-              <label className="lc-fu">
-                <span>מצב טיפול</span>
-                <HandlingSelect l={l} onWon={() => onWon(l)} onLost={() => onLost(l)} className="inline-select" />
-              </label>
-              <label className="lc-fu">
-                <span>מטפל</span>
-                <OwnerSelect l={l} className="inline-select" />
-              </label>
-              <label className="lc-fu">
-                <span>פולואפ</span>
-                <FollowupInput l={l} />
-              </label>
-            </div>
-            {l.call_notes && <div className="clip2">{l.call_notes}</div>}
           </div>
         );
       })}
+      {sheet && <PickSheet sheet={sheet} onClose={() => setSheet(null)} onWon={onWon} onLost={onLost} />}
       {n < rows.length && <div ref={more} className="muted lg-more">טוען עוד…</div>}
       {rows.length === 0 && <div className="empty">{empty}</div>}
+    </div>
+  );
+}
+
+/** גיליון בחירה מלמטה (טלפון): סטאטוס טיפול / מטפל */
+function PickSheet({ sheet, onClose, onWon, onLost }: { sheet: { kind: "status" | "owner"; l: Lead }; onClose(): void; onWon(l: Lead): void; onLost(l: Lead): void }) {
+  const { db, settings, updateLead, log } = useStore();
+  const l = sheet.l;
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, [onClose]);
+  const opts =
+    sheet.kind === "status"
+      ? [{ v: "", label: ageDays(l) <= 30 ? "חדש" : "ללא סטטוס" }, ...leadStatuses(settings).map((h) => ({ v: h, label: h }))]
+      : [...db.members.filter((m) => m.active !== false).map((m) => ({ v: m.id, label: m.name })), { v: "", label: "בלי מטפל" }];
+  const cur = sheet.kind === "status" ? handlingOf(l) : l.assigned_to ?? "";
+  const pick = async (v: string) => {
+    onClose();
+    if (sheet.kind === "owner") {
+      if (v === cur) return;
+      await updateLead(l, { assigned_to: v || undefined });
+      await log(l.id, "note", `שויך ל${db.members.find((m) => m.id === v)?.name ?? "בלי מטפל"}`);
+      return;
+    }
+    if (v === H_WON && l.status !== "won") return onWon(l);
+    if (v === H_LOST && l.status !== "lost") return onLost(l);
+    if (v === cur) return;
+    await updateLead(l, { handling_status: v || undefined, status: statusFromHandling(v) });
+    await log(l.id, "status", v ? `מצב טיפול: "${v}"` : "מצב הטיפול נוקה");
+  };
+  return (
+    <div className="pick-back" onClick={onClose}>
+      <div className="pick-sheet" role="dialog" aria-label={sheet.kind === "status" ? "סטאטוס טיפול" : "מטפל"} onClick={(e) => e.stopPropagation()}>
+        <b>
+          {sheet.kind === "status" ? "סטאטוס טיפול" : "מי מטפל"} · {l.name}
+        </b>
+        {opts.map((o) => (
+          <button key={o.v || "-"} className={"pick-opt" + (o.v === cur ? " on" : "")} onClick={() => pick(o.v)}>
+            {o.label}
+            {o.v === cur ? " ✓" : ""}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

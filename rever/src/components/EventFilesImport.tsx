@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
 import { gcalCall } from "./Gcal";
@@ -61,6 +61,10 @@ function Counts({ t, mode }: { t: Totals; mode: "dry" | "write" }) {
 export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy: string; run(what: string, fn: () => Promise<void>): Promise<void> }) {
   const { toast, refreshAll } = useStore();
   const [live, setLive] = useState<Progress | null>(null);
+  // הגיעו מ"ייבוא מהתיק" בכרטיס אירוע ריק / מרשימת האירועים
+  useEffect(() => {
+    if (location.hash === "#events-import") document.getElementById("events-import")?.scrollIntoView({ block: "start" });
+  }, []);
   const go = (what: string, payload: Record<string, unknown>) =>
     run(what, async () => {
       let r = await gcalCall<Progress & { ok: boolean }>("gcal_events_import", payload);
@@ -75,7 +79,7 @@ export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy
   const cur = live ?? s.running;
   const last = s.last;
   return (
-    <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
+    <div id="events-import" style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)", scrollMarginTop: 16 }}>
       <b>📁 ייבוא תיקי האירוע</b>
       <p className="muted" style={{ fontSize: 13 }}>
         קורא (בלי לשנות) את קבצי &quot;תיק אירוע&quot; שהקישור שלהם בעמודה &quot;לינק לתיק אירוע&quot;, ומכניס לכרטיס: ספקים ושורות כסף (העלות והרווח רק במצב מנהל), הגאנט כמשימות, מוזמנים ואנשי קשר. הכל מוסתר מהזוג. ממלא רק מה שריק, ולא מכפיל בהרצה חוזרת.

@@ -8,7 +8,8 @@ import "./filterBar.css";
  * כמה ערכים באותו שדה = או; שדות שונים = וגם (src/lib/filters.ts). במחשב: לוח מתחת לשורה. בטלפון: חלונית מלמטה עם "הצג N".
  * extra: כפתורים נוספים בשורה (תצוגות שמורות, ארכיון…). base: השורות לפני הסינון (למספרים).
  */
-export interface QuickChip { id: string; label: string; count?: number; on: boolean; toggle(): void; title?: string }
+/** covers: שדה הסינון שהצ'יפ מפעיל. כשהצ'יפ לחוץ, השדה לא מוצג שוב בשורת "סינונים פעילים" (וגם לא "קופצת" שורה) */
+export interface QuickChip { id: string; label: string; count?: number; on: boolean; toggle(): void; title?: string; covers?: string }
 
 export function FilterBar<T>({
   defs,
@@ -53,6 +54,8 @@ export function FilterBar<T>({
   const computed = useMemo(() => (totalOverride === undefined ? applyFilters(base, defs, state).length : totalOverride), [base, defs, state, totalOverride]);
   const total = computed;
   const qv = (state[quickKey ?? ""] as string[] | undefined) ?? [];
+  const covered = new Set((chips ?? []).filter((c) => c.on && c.covers).map((c) => c.covers!));
+  const tags = defs.filter((d) => isActive(state[d.key]) && !covered.has(d.key));
   const clearAll = () => (setState({}), setQ(""));
 
   return (
@@ -60,7 +63,9 @@ export function FilterBar<T>({
       <div className="fb-row">
         <input className="search fb-search" type="search" enterKeyHint="search" placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} aria-label={placeholder} />
         <button className={"fl fb-adv" + (n ? " on" : "")} aria-expanded={open} onClick={() => setOpen(!open)}>
-          🎚<span className="fb-lbl"> סינון מתקדם</span>{n ? <i>{n}</i> : null}
+          🎚 <span className="hide-narrow">סינון מתקדם</span>
+          <span className="show-narrow">סינון</span>
+          {n ? <i>{n}</i> : null}
         </button>
         {(n > 0 || q) && (
           <button className="fl fb-clear" onClick={clearAll}>
@@ -72,26 +77,24 @@ export function FilterBar<T>({
       <div className="fb-chips" role="group" aria-label="סינון מהיר">
         {chips?.map((c) => (
           <button key={c.id} className={"fl" + (c.on ? " on" : "")} aria-pressed={c.on} onClick={c.toggle} title={c.title}>
-            {c.label}
-            {c.count !== undefined && <i>{c.count}</i>}
+            <bdi>{c.label}</bdi>
+            {c.count !== undefined && <i>{c.count.toLocaleString("he-IL")}</i>}
           </button>
         ))}
         {quickDef?.options
           ?.filter((o) => (quickCounts.get(o.value) ?? 0) > 0 || qv.includes(o.value))
           .map((o) => (
             <button key={o.value} className={"fl" + (qv.includes(o.value) ? " on" : "")} aria-pressed={qv.includes(o.value)} onClick={() => setState(toggleValue(state, quickDef.key, o.value))}>
-              {o.label}
+              <bdi>{o.label}</bdi>
               <i>{quickCounts.get(o.value) ?? 0}</i>
             </button>
           ))}
       </div>
-      {n > 0 && (
+      {tags.length > 0 && (
         <div className="fb-active" aria-label="סינונים פעילים">
-          {defs
-            .filter((d) => isActive(state[d.key]))
-            .map((d) => (
+          {tags.map((d) => (
               <span key={d.key} className="fb-tag">
-                <b>{d.label}:</b> {describe(d, state[d.key])}
+                <b>{d.label}:</b> <bdi>{describe(d, state[d.key])}</bdi>
                 <button
                   aria-label={`הסרת הסינון: ${d.label}`}
                   onClick={() => {
@@ -139,7 +142,7 @@ function Advanced<T>({ defs, base, state, setState, total, noun, onClose, focusK
           <span className="muted">כמה בחירות באותו נושא: מראה כל אחת מהן. בכמה נושאים: רק מה שמתאים לכולם</span>
         </div>
         <div className="fb-fields">
-          {defs.map((d) => (
+          {defs.filter((d) => !d.hidden || isActive(state[d.key])).map((d) => (
             <Field key={d.key} d={d} base={base} defs={defs} state={state} setState={setState} focused={d.key === focusKey} />
           ))}
         </div>
@@ -166,11 +169,7 @@ function Field<T>({ d, base, defs, state, setState, focused }: { d: FilterDef<T>
     <fieldset className={"fb-f" + (focused ? " focus" : "")} data-fkey={d.key}>
       <legend>{d.label}</legend>
       {d.kind === "multi" &&
-        groupsOf(
-          (d.options ?? [...(counts?.keys() ?? [])].map((v) => ({ value: v, label: v })))
-            // בלי אפשרויות של 0 (חוץ ממה שכבר נבחר)
-            .filter((o) => (counts?.get(o.value) ?? 0) > 0 || (Array.isArray(state[d.key]) && (state[d.key] as string[]).includes(o.value))),
-        ).map(([group, opts]) => (
+        groupsOf(d.options ?? [...(counts?.keys() ?? [])].map((v) => ({ value: v, label: v }))).map(([group, opts]) => (
           <div key={group || "-"}>
             {group && <div className="muted">{group}</div>}
             <div className="fb-opts">
@@ -178,7 +177,7 @@ function Field<T>({ d, base, defs, state, setState, focused }: { d: FilterDef<T>
                 const on = Array.isArray(state[d.key]) && (state[d.key] as string[]).includes(o.value);
                 return (
                   <button key={o.value} className={"fl" + (on ? " on" : "")} aria-pressed={on} onClick={() => setState(toggleValue(state, d.key, o.value))}>
-                    {o.label}
+                    <bdi>{o.label}</bdi>
                     <i>{counts?.get(o.value) ?? 0}</i>
                   </button>
                 );

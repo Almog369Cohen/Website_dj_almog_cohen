@@ -8,6 +8,7 @@ import { EVENT_TYPES, SOURCES } from "@/lib/types";
 import { GUEST_RANGES } from "@/lib/leadSheet";
 import { matches, searchIndex } from "@/lib/leadsGrid";
 import { CalendarModal } from "./forms";
+import { NewLeadForm } from "./NewLeadForm";
 
 /**
  * כפתור ＋ צף (טלפון, מעל הסרגל התחתון, בצד של האגודל): ליד / משימה / פגישה / הערה.
@@ -91,140 +92,10 @@ function Sheet({ title, onClose, onSubmit, busy, ok, children, cta }: { title: s
   );
 }
 
-/** פולואפ ברירת מחדל לליד חדש: מחר ב-10:00 (לא "הערב ב-22:23") */
-export function defaultFollowup(now = new Date()) {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 10, 0, 0);
-  return d.toISOString();
-}
-
-/**
- * ליד חדש: אותו טופס קצר בטלפון ובמחשב. שם (חובה), טלפון, תאריך מועדף; "פרטים נוספים" מקופל.
- * בדיקה בעברית מתחת לשדה (לא הודעת הדפדפן באנגלית). אחרי שמירה נפתח כרטיס הליד.
- */
-export function QuickLead({ onClose, onSaved }: { onClose(): void; onSaved?(l: Lead): void }) {
-  const { db, save, log, me, toast } = useStore();
+function QuickLead({ onClose }: { onClose(): void }) {
   const router = useRouter();
-  const [f, setF] = useState({ name: "", phone: "", date: "", email: "", event_type: "חתונה", source: "ידני", guests: "", notes: "", assigned_to: me?.id ?? "" });
-  const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
-  const [more, setMore] = useState(false);
-  const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const digits = f.phone.replace(/\D/g, "");
-  const errName = !f.name.trim() ? "צריך שם (למשל: דנה ויובל)" : "";
-  const errPhone = f.phone.trim() && (digits.length < 9 || digits.length > 13) ? "מספר טלפון לא תקין (9–10 ספרות, למשל 050-1234567)" : "";
-  const errEmail = f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()) ? "כתובת מייל לא תקינה" : "";
-  const dup = digits.length >= 9 ? db.leads.find((l) => String(l.phone ?? "").replace(/\D/g, "").endsWith(digits.slice(-9))) : undefined;
-  const ok = !errName && !errPhone && !errEmail;
-  return (
-    <Sheet
-      title="👥 ליד חדש"
-      cta="שמירה ופתיחה"
-      ok={true}
-      busy={busy}
-      onClose={onClose}
-      onSubmit={async () => {
-        setTried(true);
-        if (!ok) return;
-        setBusy(true);
-        const now = new Date().toISOString();
-        const l: Lead = {
-          id: uid(),
-          name: f.name.trim(),
-          phone: f.phone.trim(),
-          event_type: f.event_type,
-          source: f.source,
-          status: "new",
-          created_at: now,
-          next_followup: defaultFollowup(),
-          followup_note: "לשלוח הודעת היכרות",
-          assigned_to: f.assigned_to || undefined,
-          ...(f.date ? { preferred_date: f.date.split("-").reverse().join("/") } : {}),
-          ...(f.email.trim() ? { email: f.email.trim() } : {}),
-          ...(f.guests ? { guests_text: f.guests } : {}),
-          ...(f.notes.trim() ? { notes: f.notes.trim() } : {}),
-        };
-        const saved = await save("leads", l);
-        setBusy(false);
-        if (saved === false) return;
-        await log(l.id, "created", `ליד חדש נוסף (${f.source})`);
-        toast("✓ נשמר");
-        onClose();
-        if (onSaved) onSaved(l);
-        else router.push(`/leads/view?id=${l.id}`);
-      }}
-    >
-      <label className="qa-f">
-        שם הזוג
-        <input autoFocus value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="למשל: דנה ויובל" maxLength={120} aria-invalid={tried && !!errName} />
-        {tried && errName && <small className="qa-err" role="alert">{errName}</small>}
-      </label>
-      <label className="qa-f">
-        טלפון (לא חובה)
-        <input type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={f.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="050-0000000" aria-invalid={!!errPhone && tried} />
-        {tried && errPhone && <small className="qa-err" role="alert">{errPhone}</small>}
-        {dup && <small className="qa-warn">⚠️ קיים כבר ליד עם הטלפון הזה: {dup.name}</small>}
-      </label>
-      <label className="qa-f">
-        תאריך מועדף (לא חובה)
-        <input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} />
-      </label>
-      <details className="qa-more" open={more} onToggle={(e) => setMore((e.currentTarget as HTMLDetailsElement).open)}>
-        <summary>פרטים נוספים (לא חובה)</summary>
-        <div className="qa-two">
-          <label className="qa-f">
-            סוג אירוע
-            <select value={f.event_type} onChange={(e) => set({ event_type: e.target.value })}>
-              {EVENT_TYPES.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </label>
-          <label className="qa-f">
-            מקור
-            <select value={f.source} onChange={(e) => set({ source: e.target.value })}>
-              {["ידני", ...SOURCES].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="qa-two">
-          <label className="qa-f">
-            בטיפול של
-            <select value={f.assigned_to} onChange={(e) => set({ assigned_to: e.target.value })}>
-              <option value="">בלי</option>
-              {db.members
-                .filter((m) => m.active)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label className="qa-f">
-            כמות מוזמנים
-            <select value={f.guests} onChange={(e) => set({ guests: e.target.value })}>
-              <option value="">—</option>
-              {GUEST_RANGES.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label className="qa-f">
-          מייל
-          <input type="email" inputMode="email" dir="ltr" value={f.email} onChange={(e) => set({ email: e.target.value })} />
-          {tried && errEmail && <small className="qa-err" role="alert">{errEmail}</small>}
-        </label>
-        <label className="qa-f">
-          הערות
-          <textarea rows={2} maxLength={2000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />
-        </label>
-      </details>
-      <small className="muted">פולואפ ראשון: מחר ב-10:00 (אפשר לשנות בכרטיס).</small>
-    </Sheet>
-  );
+  // אותו טופס כמו "+ ליד חדש" ברשימה (NewLeadForm)
+  return <NewLeadForm onClose={onClose} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />;
 }
 
 function LeadPicker({ value, onChange }: { value: string; onChange(id: string): void }) {

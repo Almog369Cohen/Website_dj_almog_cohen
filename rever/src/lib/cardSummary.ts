@@ -1,6 +1,6 @@
 import type { DB, Lead, TeamTask } from "./types";
 import type { PlanView } from "./events";
-import { byTime, checkItems, readiness } from "./events";
+import { byTime, daysUntil, eventProgress } from "./events";
 import { guestSummary } from "./guests";
 import { moneyOf } from "./money";
 import { parseTasks } from "./tasks";
@@ -42,10 +42,10 @@ export function eventSummaries(db: Pick<DB, "tasks" | "guests" | "files">, l: Le
   out.timeline = rows.length ? `${rows.length} שורות${first ? ` · מ-${first}` : ""}` : "עוד אין לו״ז";
   const closed = v.suppliers.filter((s) => s.confirmed).length;
   out.suppliers = v.suppliers.length ? `${v.suppliers.length} · ${closed} סגורים` : "עוד אין ספקים";
-  const checks = checkItems(v);
   const openTeam = db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done" && t.who !== "couple");
   const lateTeam = openTeam.filter((t) => t.due && t.due < o.today).length;
-  out.prep = `מוכנות ${readiness(v).pct}% · ${checks.filter((c) => c.done).length}/${checks.length} בצ'קליסט · ${openTeam.length} משימות פתוחות${lateTeam ? ` (${lateTeam} באיחור)` : ""}`;
+  // מספר מוכנות אחד (כמו ברשימה ובראש הכרטיס): eventProgress
+  out.prep = `${eventProgress(v, daysUntil(l.event_date)).label} · ${openTeam.length} משימות פתוחות${lateTeam ? ` (${lateTeam} באיחור)` : ""}`;
   const ct = parseTasks(v.plan.client_tasks);
   out.tasks = ct.length ? `${ct.length} · ${ct.filter((t) => t.done).length} הושלמו` : "עוד אין משימות לזוג";
   const g = guestSummary((db.guests ?? []).filter((x) => x.lead_id === l.id));
@@ -55,7 +55,8 @@ export function eventSummaries(db: Pick<DB, "tasks" | "guests" | "files">, l: Le
   if (o.prices) out.payments = moneyLine(l);
   const sec = sectionsOf(v.plan.portal_sections);
   const shown = Object.values(sec).filter(Boolean).length;
-  out.portal = `${v.plan.portal_enabled && v.plan.portal_token ? "פעיל" : "כבוי"} · ${shown} חלקים מוצגים`;
+  const active = !!(v.plan.portal_enabled && v.plan.portal_token);
+  out.portal = active && !shown ? "⚠ פעיל · הזוג יראה דף ריק" : `${active ? "פעיל" : "כבוי"} · ${shown} חלקים מוצגים`;
   return out;
 }
 

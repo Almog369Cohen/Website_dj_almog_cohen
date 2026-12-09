@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
-import { DEFAULT_LEAD_STATUSES, FB_FIELDS, H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFromHandling, type SheetField } from "@/lib/leadSheet";
+import { DEFAULT_LEAD_STATUSES, FB_FIELDS, H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, normHandling, statusFromHandling, type SheetField } from "@/lib/leadSheet";
+import { ageDays } from "@/lib/followPlan";
 import { CommitArea, CommitInput } from "@/components/ui";
 import { STATUSES } from "@/lib/types";
 
@@ -22,37 +23,20 @@ export function HandlingSelect({ l, onWon, onLost, className, style, emptyLabel 
       aria-label="מצב טיפול"
       onClick={(e) => e.stopPropagation()}
       onChange={async (e) => {
-        const h = e.target.value;
+        const h = normHandling(e.target.value);
         if (h === H_WON && l.status !== "won") return onWon();
         if (h === H_LOST && l.status !== "lost") return onLost();
         await updateLead(l, { handling_status: h || undefined, status: statusFromHandling(h) });
         await log(l.id, "status", h ? `מצב טיפול: "${h}"` : "מצב הטיפול נוקה");
       }}
     >
-      {/* רשימה אחת: סטאטוסי הטיפול מקובצים לפי השלב בצנרת (מה שכרטיסי מסך הבית סופרים). ריק = "חדש" */}
-      {STATUSES.map((st) => {
-        const items = [...list, ...(cur && !list.includes(cur) ? [cur] : [])].filter((s) => statusFromHandling(s) === st.id);
-        if (st.id === "new")
-          return (
-            <optgroup key={st.id} label={st.label}>
-              <option value="">{emptyLabel ?? st.label}</option>
-              {items.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </optgroup>
-          );
-        return items.length ? (
-          <optgroup key={st.id} label={st.label}>
-            {items.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </optgroup>
-        ) : null;
-      })}
+      {/* ריק: "חדש" רק בחודש הראשון, אחר כך "ללא סטטוס" (תצוגה בלבד) */}
+      <option value="">{emptyLabel ?? (ageDays(l) <= 30 ? "חדש" : "ללא סטטוס")}</option>
+      {[...list, ...(cur && !list.includes(cur) ? [cur] : [])].map((s) => (
+        <option key={s} value={s}>
+          {s}
+        </option>
+      ))}
     </select>
   );
 }

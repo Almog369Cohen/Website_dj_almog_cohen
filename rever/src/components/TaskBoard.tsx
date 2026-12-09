@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { TaskSheet, useTaskDone } from "./TaskSheet";
+import { assigneeHint, calTodos, ilDay, todoToTask } from "@/lib/calTodos";
 import { DAYS, initials, todayYmd, uid } from "@/lib/format";
 import {
   BUCKETS, COLUMNS, DAY_FILTERS, TASK_VIEWS, WHENS, addDays, assignTo, columnOf, dayFilter, dayStats, eventGroups, eventOptions,
-  isLate, moveToColumn, personColumns, quickTask, resolveView, sortByDue, timeGroups, weekStrip, withCouple,
+  isLate, moveToColumn, personColumns, quickTask, resolveView, sortByDue, splitStale, timeGroups, weekStrip, withCouple,
   type Column, type DayFilter, type When,
 } from "@/lib/taskBoard";
-import type { Lead, TaskView, TeamTask } from "@/lib/types";
+import type { CalendarItem, Lead, TaskView, TeamTask } from "@/lib/types";
 
 /**
  * "✅ משימות שוטפות": כל משימות הצוות בחמש תצוגות. כל עובד בוחר תצוגה, והיא נשמרת אצלו בשרת (עוברת בין מכשירים).
@@ -49,7 +50,8 @@ export function TaskBoard() {
   const [editing, setEditing] = useState<TeamTask | null>(null);
   const today = todayYmd();
   const view: TaskView = resolveView(me, settings, !!mobile);
-  const tasks = useMemo(() => withCouple(db.tasks, couple), [db.tasks, couple]);
+  // משימות פתוחות של אירועים שעברו לפני יותר מ-14 יום: לא בתצוגות, אלא בקבוצה סגורה למטה
+  const { active: tasks, stale } = useMemo(() => splitStale(withCouple(db.tasks, couple), db.leads, today), [db.tasks, db.leads, couple, today]);
   const coupleCount = db.tasks.filter((t) => t.who === "couple" && t.status !== "done").length;
   const put = useCallback((t: TeamTask) => save("tasks", t), [save]);
   const views = useRef<HTMLDivElement>(null);
@@ -92,6 +94,7 @@ export function TaskBoard() {
       {view === "event" && <EventView {...ctx} />}
       {view === "person" && <PersonView {...ctx} />}
       {view === "day" && <DayView {...ctx} />}
+      <StaleGroup list={stale} open={setEditing} />
       {editing && <TaskSheet task={editing} onClose={() => setEditing(null)} />}
     </div>
   );
@@ -168,6 +171,98 @@ function More({ list, render, page = PAGE }: { list: TeamTask[]; render(t: TeamT
         </button>
       )}
     </>
+  );
+}
+
+// ───── משימות של אירועים שעברו (מעל 14 יום): קבוצה סגורה + "לסגור את כולן" ─────
+function StaleGroup({ list, open }: { list: TeamTask[]; open(t: TeamTask): void }) {
+  const { db, save, toast } = useStore();
+  const [busy, setBusy] = useState(false);
+  if (!list.length) return null;
+  const today = todayYmd();
+  const leadName = (id?: string) => db.leads.find((l) => l.id === id)?.name ?? "";
+  return (
+    <details className="card tb-stale" data-testid="tb-stale">
+      <summary>
+        <span aria-hidden="true">🗂️</span> משימות של אירועים שעברו <span className="tb-cnt">{list.length}</span>
+      </summary>
+      <p className="muted tb-stale-p">משימות שעוד פתוחות באירועים שהסתיימו לפני יותר משבועיים. לא מופיעות ברשימות, כדי שלא יציפו אותן.</p>
+      <button
+        type="button"
+        className="btn sm danger"
+        disabled={busy}
+        onClick={async () => {
+          if (!confirm(`לסמן את כל ${list.length} המשימות כבוצעו?`)) return;
+          setBusy(true);
+          const prev = list.map((t) => ({ ...t }));
+          for (const t of list) await save("tasks", { ...t, status: "done" }, t);
+          setBusy(false);
+          toast(`נסגרו ${prev.length} משימות`, { undo: () => void Promise.all(prev.map((t) => save("tasks", t, { ...t, status: "done" }))) });
+        }}
+      >
+        לסגור את כולן
+      </button>
+      <More
+        list={list}
+        render={(t) => (
+          <div key={t.id} className="tb-row" onClick={() => open(t)}>
+            <span className="tb-title">{t.title}</span>
+            <span className="tb-ev">💍 {leadName(t.lead_id)}</span>
+            {t.due && <span className="tb-due">{dueLabel(t.due, today)}</span>}
+          </div>
+        )}
+      />
+    </details>
+  );
+}
+
+// ───── "מהיומן של ליאל": פריטי משימות מיומן Google (קריאה בלבד) ─────
+function CalTodos({ today }: { today: string }) {
+  const { db, calDone, save, toast, me } = useStore();
+  const [n, setN] = useState(5);
+  const list = calTodos(db.calendar_items, db.tasks, today);
+  if (!list.length || !calDone) return null;
+  const toTask = async (c: CalendarItem) => {
+    const t = todoToTask(c, db.members, { id: "tk_" + uid(), meId: me?.id, now: new Date().toISOString() });
+    await save("tasks", t);
+    toast("נוצרה משימת צוות ✓ (הפריט נשאר ביומן)");
+  };
+  return (
+    <details className="card tb-caltodos" open data-testid="cal-todos">
+      <summary>
+        <span aria-hidden="true">📅</span> מהיומן של ליאל <span className="tb-cnt">{list.length}</span>
+        <small className="muted"> · מיומן Google, לקריאה. ✓ נשמר רק ברבר</small>
+      </summary>
+      {list.slice(0, n).map((c) => {
+        const day = ilDay(c.start);
+        const who = assigneeHint(c.title, db.members);
+        return (
+          <div key={c.id} className="tb-row tb-calrow" data-cal={c.id}>
+            <label className="chk-hit">
+              <input
+                type="checkbox"
+                aria-label={"בוצע: " + c.title}
+                onChange={async () => {
+                  await calDone(c.id, true);
+                  toast(`✓ בוצע: ${c.title.length > 28 ? c.title.slice(0, 27) + "…" : c.title}`, { undo: () => void calDone(c.id, false) });
+                }}
+              />
+            </label>
+            <span className="tb-title tb-caltitle">{c.title}</span>
+            {day < today && <span className="tb-due late">⏰ {dueLabel(day, today)}</span>}
+            {who && <span className="tb-who-hint" title="רמז לפי השם בכותרת">👤 {db.members.find((m) => m.id === who)?.name}?</span>}
+            <button type="button" className="btn sm" onClick={() => void toTask(c)}>
+              להפוך למשימת צוות
+            </button>
+          </div>
+        );
+      })}
+      {list.length > n && (
+        <button className="link tb-more" onClick={() => setN(n + 15)}>
+          הצג עוד ({list.length - n})
+        </button>
+      )}
+    </details>
   );
 }
 
@@ -248,17 +343,29 @@ function ListView(c: ViewCtx) {
   const [showDone, setShowDone] = useState(false);
   const empty = BUCKETS.every((b) => !g[b.id].length);
   return (
+    <>
+    <CalTodos today={c.today} />
     <div className="card tb-list">
       {empty && <div className="muted tb-empty">אין משימות פתוחות 🎉</div>}
       {BUCKETS.map((b) =>
-        g[b.id].length ? (
+        !g[b.id].length ? null : b.id === "far" ? (
+          // מעל 30 יום: סגור כברירת מחדל
+          <details key={b.id} className={"tb-sec " + b.id} data-bucket={b.id}>
+            <summary>
+              <h3>
+                {b.label} <span className="tb-cnt">{g[b.id].length}</span> <small className="muted">· מעל 30 יום</small>
+              </h3>
+            </summary>
+            <More list={g[b.id]} render={(t) => <Row key={t.id} t={t} {...c} />} />
+          </details>
+        ) : (
           <section key={b.id} className={"tb-sec " + b.id} data-bucket={b.id}>
             <h3>
               {b.label} <span className="tb-cnt">{g[b.id].length}</span>
             </h3>
             <More list={g[b.id]} render={(t) => <Row key={t.id} t={t} {...c} />} />
           </section>
-        ) : null,
+        ),
       )}
       {done.length > 0 && (
         <button className="link tb-more" onClick={() => setShowDone(!showDone)}>
@@ -267,6 +374,7 @@ function ListView(c: ViewCtx) {
       )}
       {showDone && <More list={done} render={(t) => <Row key={t.id} t={t} {...c} />} />}
     </div>
+    </>
   );
 }
 
@@ -575,6 +683,7 @@ function DayView(c: ViewCtx) {
         {!list.length && <div className="muted tb-empty">{f === "mine" ? "אין לך משימות פתוחות כאן 🎉" : "אין משימות"}</div>}
         <More list={list} render={(t) => <Row key={t.id} t={t} {...c} />} />
       </div>
+      <CalTodos today={c.today} />
     </div>
   );
 }

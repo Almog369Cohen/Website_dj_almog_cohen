@@ -90,13 +90,16 @@ export function leadStatuses(settings?: { lead_statuses?: string }): string[] {
   return DEFAULT_LEAD_STATUSES;
 }
 
+/** סטאטוס טיפול מנורמל: בלי רווחים כפולים / בקצוות (מהגיליון מגיע גם "פולו  אפ " ו"נשלח תיק אירוע ללקוח " כערכים שונים) */
+export const normHandling = (h?: string | null) => String(h ?? "").replace(/[\s\u00a0]+/g, " ").trim();
+
 /** הסטאטוס הפנימי (לוגיקה: אירוע, פולואפים, ארכיון) לפי סטאטוס הטיפול. ריק = חדש */
 export function statusFromHandling(h?: string): LeadStatus {
-  const s = (h ?? "").trim();
+  const s = normHandling(h);
   if (!s) return "new";
   if (s === H_WON) return "won";
   if (s === H_LOST) return "lost";
-  if (s === "נשלח תיק אירוע ללקוח") return "quote";
+  if (s.startsWith("נשלח תיק אירוע")) return "quote"; // כל הגרסאות ("…ללקוח", "…לזוג", "…במייל")
   if (s.includes("פגישה")) return "meeting";
   return "talk";
 }
@@ -111,7 +114,8 @@ export function stageOf(l: { handling_status?: string; status?: string }): LeadS
 
 /** סטאטוס הטיפול שמוצג. ליד ישן בלי סטאטוס טיפול: לפי הסטאטוס הפנימי */
 export function handlingOf(l: { handling_status?: string; status?: string }): string {
-  if (l.handling_status) return l.handling_status;
+  const h = normHandling(l.handling_status);
+  if (h) return h;
   return ({ new: "", talk: "פולו אפ", meeting: "נקבעה פגישה", quote: "נשלח תיק אירוע ללקוח", won: H_WON, lost: H_LOST } as Record<string, string>)[l.status ?? ""] ?? "";
 }
 

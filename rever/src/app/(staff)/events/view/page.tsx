@@ -1,4 +1,5 @@
 "use client";
+import { DateSuggest } from "@/components/DateSuggest";
 import { MoreActions } from "@/components/MoreActions";
 import { CardLive, typingText, useCardLive, useLive } from "@/lib/live";
 import Link from "next/link";
@@ -19,7 +20,7 @@ import { TeamTasks } from "@/components/TeamTasks";
 import { FilesPanel } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
-import { AFTER_STEPS, CHECKS, byTime, daysUntil, planOf, planView, readiness, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
+import { AFTER_STEPS, CHECKS, byTime, daysUntil, eventProgress, planOf, planView, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
 import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, allocatePlan, clientPath, newPortalCode, newPortalToken, portalPath } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } from "@/lib/tasks";
@@ -69,7 +70,7 @@ const parse = <X,>(s: string | undefined, d: X): X => {
 };
 
 function EventCard({ l }: { l: Lead }) {
-  const { db, save, can, updateLead, log, toast, me, refreshCard } = useStore();
+  const { db, save, can, updateLead, log, toast, me, refreshCard, saveTasks } = useStore();
   const live = useCardLive(l.id); // מי עוד בכרטיס, מי מקליד, ונקישה כשמישהו שמר
   useAdminModeScope(); // מצב מנהל נסגר כשיוצאים מהכרטיס
   const [date, setDate] = useState("");
@@ -96,8 +97,9 @@ function EventCard({ l }: { l: Lead }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folds.ready]);
   const v = planOf(db, l);
-  const r = readiness(v);
   const days = daysUntil(l.event_date);
+  const r = eventProgress(v, days);
+  const pct = r.pct ?? 0;
   // הגרסה האחרונה של הכרטיס: שתי שמירות מהירות (למשל תאריך ואז הערה) לא דורסות זו את זו
   const latest = useRef(v.plan);
   const synced = useRef(v.plan);
@@ -204,11 +206,11 @@ function EventCard({ l }: { l: Lead }) {
         </div>
         <div className="ml" style={{ minWidth: 170 }}>
           <div className="row" style={{ justifyContent: "space-between", fontSize: 14, fontWeight: 600 }}>
-            <span>מוכנות</span>
-            <span>{r.pct}%</span>
+            <span>{r.phase === "after" ? "אחרי האירוע" : "מוכנות"}</span>
+            <span data-testid="ev-readiness">{r.phase === "empty" ? "—" : r.phase === "after" ? r.short : `${r.short} · ${r.done}/${r.total}`}</span>
           </div>
-          <div className="progress" style={{ width: "100%", height: 9, marginTop: 6 }}>
-            <span style={{ width: `${r.pct}%`, background: r.pct === 100 ? "var(--green)" : r.pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
+          <div className="progress" style={{ width: "100%", height: 9, marginTop: 6 }} aria-hidden="true">
+            <span style={{ width: `${pct}%`, background: pct === 100 ? "var(--green)" : pct >= 50 ? "var(--gold)" : "var(--orange)" }} />
           </div>
         </div>
         {can("portal") && (
@@ -228,6 +230,40 @@ function EventCard({ l }: { l: Lead }) {
         </MoreActions>
       </div>
 
+      {/* יום ראשון: אירוע שנסגר בלי תיק במערכת (רובם עדיין בדרייב) */}
+      {!v.exists && (
+        <div className="card ev-empty" data-testid="ev-empty-banner">
+          <div>
+            <b>האירוע עוד ריק</b>
+            <p className="muted">{l.event_file_url ? "יש לו תיק בדרייב שעוד לא יובא. אפשר לייבא ממנו, או להתחיל מתבנית." : "עוד אין לו״ז, צ׳קליסט או משימות לזוג. אפשר להתחיל מתבנית."}</p>
+          </div>
+          <div className="row ev-empty-a">
+            {l.event_file_url && (
+              <a className="btn" href={l.event_file_url} target="_blank" rel="noreferrer">
+                📂 פתיחת התיק בדרייב
+              </a>
+            )}
+            {l.event_file_url && me?.role === "admin" && (
+              <Link className="btn" href="/settings#events-import">
+                ⬇ ייבוא מהתיק
+              </Link>
+            )}
+            <button
+              type="button"
+              className="btn pri"
+              onClick={async () => {
+                // תבנית: לו"ז לפי סוג האירוע + הצ'קליסט הקבוע + רשימת משימות מוכנה לזוג. משימות הצוות נוצרות מתבנית המשימות (בהגדרות)
+                await savePlan({ timeline: JSON.stringify(timelineTemplate(l.event_type)), checklist: JSON.stringify({}) });
+                await saveTasks(l.id, starterTasks(l.event_type, l.event_date), []);
+                void log(l.id, "note", "האירוע התחיל מתבנית (לו״ז, צ׳קליסט ומשימות לזוג)");
+                toast("נוצר מתבנית ✓ אפשר לערוך הכל");
+              }}
+            >
+              ✨ להתחיל מתבנית
+            </button>
+          </div>
+        </div>
+      )}
       {!l.event_date && (
         <form
           className="banner nodate-banner row"
@@ -239,6 +275,7 @@ function EventCard({ l }: { l: Lead }) {
         >
           <b>⏳ עדיין אין תאריך</b>
           <span>עד שיהיה תאריך האירוע לא מופיע ביומן.</span>
+          <DateSuggest l={l} />
           <input type="date" aria-label="תאריך האירוע" value={date} onChange={(e) => setDate(e.target.value)} />
           <button className="btn sm pri" disabled={!date}>
             קביעת תאריך
@@ -249,8 +286,8 @@ function EventCard({ l }: { l: Lead }) {
       <AccJump current={current} items={TABS.filter((t) => t.show).map((t) => ({ id: t.id, label: <T k={`tab.${t.id}` as LabelKey} />, on: folds.isOpen(t.id) }))} onJump={(id) => openSection(id as Tab)} />
       {folds.ready &&
         TABS.filter((t) => t.show).map((t) => (
-          <Fold key={t.id} id={t.id} lazy title={<T k={`tab.${t.id}` as LabelKey} />} summary={summaries[t.id]} open={folds.isOpen(t.id)} onToggle={(o) => folds.set(t.id, o)}>
-            {t.id === "timeline" && <TimelineTab l={l} v={v} fresh={fresh} onChange={(x) => savePlan({ timeline: JSON.stringify(x) })} />}
+          <Fold key={t.id} id={t.id} lazy title={<T k={`tab.${t.id}` as LabelKey} />} summary={summaries[t.id]?.startsWith("⚠") ? <span className="fold-sum-warn">{summaries[t.id]}</span> : summaries[t.id]} open={folds.isOpen(t.id)} onToggle={(o) => folds.set(t.id, o)}>
+            {t.id === "timeline" && <TimelineTab l={l} v={v} fresh={fresh} onChange={(x) => savePlan({ timeline: JSON.stringify(x) })} onSent={() => !fresh().checklist.timeline && savePlan({ checklist: JSON.stringify({ ...fresh().checklist, timeline: true }) })} />}
             {t.id === "suppliers" && (
               <div className="acc-stack">
                 {/* בתוך החלק: ספקי האירוע פתוחים, הקטלוג והעלויות סגורים (נזכר לכל דפדפן) */}
@@ -340,7 +377,8 @@ function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
 }
 
 /* ---------------- לו״ז ---------------- */
-function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: () => PlanView; onChange: (t: TimelineItem[]) => void }) {
+/** onSent: "💬 שליחה לספקים" מסמנת בצ'קליסט "לו״ז סופי ... נשלח לספקים" */
+function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; fresh: () => PlanView; onChange: (t: TimelineItem[]) => void; onSent(): void }) {
   const { toast } = useStore();
   const live = useLive();
   const rows = [...v.timeline].sort(byTime);
@@ -353,7 +391,7 @@ function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: (
         <span className="r row" style={{ gap: 6 }}>
           {rows.length > 0 && (
             <>
-              <a className="btn sm wa-ic" href={waLink("", timelineText(l, v))} target="_blank" rel="noreferrer">
+              <a className="btn sm wa-ic" href={waLink("", timelineText(l, v))} target="_blank" rel="noreferrer" onClick={onSent}>
                 💬 שליחה לספקים
               </a>
               <button className="btn sm" onClick={() => copyText(timelineText(l, v)).then((ok) => toast(ok ? "הלו״ז הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
@@ -424,7 +462,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
   return (
     <div className="eventgrid">
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        <Fold id="ev-checklist" title="✅ צ'קליסט הכנה" summary={`${CHECKS.filter((c) => v.checklist[c.id]).length} מתוך ${CHECKS.length} בוצעו`} defaultOpen>
+        <Fold id="ev-checklist" title="✅ צ'קליסט הכנה" summary={eventProgress(v, daysUntil(l.event_date)).label} defaultOpen>
           <Checklist v={v} fresh={fresh} savePlan={savePlan} />
         </Fold>
         <Fold id="ev-team-tasks" title="📋 משימות צוות לאירוע" summary={`${db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done").length} פתוחות`}>
@@ -446,7 +484,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
               <button
                 key={k}
                 className={contract === k ? "on" : ""}
-                onClick={() => savePlan({ contract_status: k, ...(k === "signed" ? { checklist: JSON.stringify({ ...fresh().checklist, contract: true }) } : {}) })}
+                onClick={() => savePlan({ contract_status: k, checklist: JSON.stringify({ ...fresh().checklist, contract: k === "signed" }) })} // חוזה ⇔ צ'קליסט, בשני הכיוונים
               >
                 {label}
               </button>
@@ -634,6 +672,9 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const clientUrl = token ? base + clientPath(token) : ""; // הקישור האישי של הזוג
   const sections = sectionsOf(v.plan.portal_sections); // רק מה שהודלק במפורש (ברירת מחדל: הכל כבוי)
   const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
+  // אלמוג: כל החלקים כבויים כברירת מחדל. כל עוד לא נבחר כלום, לא שולחים לזוג קישור לדף ריק
+  const nothingShown = !Object.values(sections).some(Boolean);
+  const toSections = () => document.getElementById("portal-sections")?.scrollIntoView({ block: "start", behavior: "smooth" });
   // הודעה אחת: קישור + קוד, להעתקה או לשליחה בוואטסאפ (החלטת אלמוג: פשוט לזוג)
   const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם ואנשי הקשר.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
   // התצוגה המקדימה נטענת מחדש אחרי שהשמירה הסתיימה (לא לפי ניחוש זמן): כל מתג מתעדכן מיד
@@ -676,13 +717,27 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
                 <b dir="ltr" className="code">{code}</b>
               </div>
             </div>
+            {nothingShown && (
+              <div className="banner err portal-empty" role="alert" data-testid="portal-empty">
+                ⚠ הזוג יראה דף ריק ·{" "}
+                <button type="button" className="link" onClick={toSections}>
+                  לבחור מה מוצג
+                </button>
+              </div>
+            )}
             <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
-              <button className="btn" onClick={() => copyText(msg).then((ok) => toast(ok ? "ההודעה הועתקה. אפשר להדביק לזוג" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
+              <button className="btn" disabled={nothingShown} title={nothingShown ? "קודם לבחור מה הזוג רואה" : undefined} onClick={() => copyText(msg).then((ok) => toast(ok ? "ההודעה הועתקה. אפשר להדביק לזוג" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
                 📋 העתקת ההודעה לזוג
               </button>
-              <a className="btn wa" href={waLink(l.phone, msg)} target="_blank" rel="noreferrer">
-                💬 שליחה בוואטסאפ
-              </a>
+              {nothingShown ? (
+                <button type="button" className="btn wa" disabled title="קודם לבחור מה הזוג רואה">
+                  💬 שליחה בוואטסאפ
+                </button>
+              ) : (
+                <a className="btn wa" href={waLink(l.phone, msg)} target="_blank" rel="noreferrer">
+                  💬 שליחה בוואטסאפ
+                </a>
+              )}
               <a className="btn" href={url} target="_blank" rel="opener">
                 👁 לראות כמו הלקוח
               </a>
@@ -722,7 +777,9 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
             כדי שללקוח יופיעו כפתורי וואטסאפ ושיחה לאיש הקשר, הגדירו "טלפון לפניות לקוחות" בהגדרות.
           </div>
         )}
-        <h2 style={{ marginTop: 18 }}>מה הלקוח רואה</h2>
+        <h2 style={{ marginTop: 18 }} id="portal-sections" className={nothingShown && enabled ? "portal-sec-h empty" : "portal-sec-h"}>
+          מה הלקוח רואה{nothingShown && <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>עוד לא נבחר כלום</span>}
+        </h2>
         {PORTAL_SECTIONS.map((s) => (
           <div key={s.id} className="trow">
             <span>
