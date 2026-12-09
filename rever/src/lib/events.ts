@@ -10,7 +10,7 @@ export const CHECKS: { id: string; label: string }[] = [
   { id: "deposit", label: "מקדמה התקבלה" },
   { id: "meeting", label: "פגישת תיאום עם הלקוח" },
   { id: "suppliers", label: "ספקים סגורים ואישרו" },
-  { id: "timeline", label: "לו\"ז סופי, אושר מול הלקוח ונשלח לספקים" },
+  { id: "timeline", label: "לו״ז סופי, אושר מול הלקוח ונשלח לספקים" },
   { id: "venue", label: "תיאום עם האולם / המקום" },
   { id: "invoice", label: "חשבונית הופקה" },
   { id: "final_payment", label: "תשלום אחרון התקבל" },
@@ -25,7 +25,7 @@ export const AFTER_STEPS: { id: string; label: string }[] = [
 
 const T = (time: string, title: string, who = ""): TimelineItem => ({ id: uid(), time, title, who });
 
-/** תבניות לו"ז לפי סוג אירוע */
+/** תבניות לו״ז לפי סוג אירוע */
 export function timelineTemplate(eventType: string): TimelineItem[] {
   if (/מצווה/.test(eventType))
     return [T("17:30", "הגעת ספקים והקמה"), T("19:00", "צילומי משפחה"), T("19:30", "קבלת פנים"), T("20:30", "כניסה לאולם וברכות"), T("21:00", "מצגת / סרטון"), T("21:15", "הדלקת נרות"), T("21:45", "סט ריקודים"), T("23:30", "סיום ופירוק")];
@@ -198,10 +198,10 @@ export function readiness(v: PlanView) {
 export const daysUntil = (date?: string) =>
   date ? Math.ceil((new Date(date + "T00:00:00").getTime() - new Date(new Date().toDateString()).getTime()) / 86400000) : null;
 
-/** טקסט לו"ז לשליחה בוואטסאפ לספקים / לאיש קשר */
+/** טקסט לו״ז לשליחה בוואטסאפ לספקים / לאיש קשר */
 export function timelineText(lead: Lead, v: PlanView) {
   const lines = [
-    `📋 לו"ז ${lead.event_type}: ${lead.name}`,
+    `📋 לו״ז ${lead.event_type}: ${lead.name}`,
     `📅 ${shortDate(lead.event_date)}${lead.venue ? " · 📍 " + lead.venue : ""}`,
     "",
     ...[...v.timeline].sort(byTime).map((t) => `${t.time}  ${t.title}${t.who ? " (" + t.who + ")" : ""}`),
@@ -210,7 +210,7 @@ export function timelineText(lead: Lead, v: PlanView) {
   return lines.join("\n");
 }
 
-/** מיון לו"ז: אחרי חצות (00:00-05:59) בסוף */
+/** מיון לו״ז: אחרי חצות (00:00-05:59) בסוף */
 export const byTime = (a: TimelineItem, b: TimelineItem) => {
   const k = (t: string) => {
     const [h, m] = t.split(":").map(Number);

@@ -74,7 +74,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
     const back = l.db.leads.find((x: R) => x.id === "D01");
     assert.ok(back && back.archived_at);
     const c = await post({ action: "load_card", token: gal, id: "D01" });
-    assert.ok(c.activities.some((a: R) => a.id === "dn1") && c.activities.some((a: R) => /שוחזר מסל המחזור/.test(a.text)));
+    assert.ok(c.activities.some((a: R) => a.id === "dn1") && c.activities.some((a: R) => /שוחזר מ"נמחקו לאחרונה"/.test(a.text)));
     assert.ok(c.guests.some((g: R) => g.id === "dg1"));
   });
 
@@ -120,7 +120,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
   });
 
   await ok("מחיקה לצמיתות: רק מהסל ורק מנהל; אחרי 30 יום הסל מוחק לבד (הליד וכל מה ששייך לו)", async () => {
-    assert.match((await post({ action: "lead_purge", token: gal, id: "M01" })).error, /רק מסל המחזור/);
+    assert.match((await post({ action: "lead_purge", token: gal, id: "M01" })).error, /רק מ"נמחקו לאחרונה"/);
     assert.ok((await lead("P01", { archived_at: "2026-02-01T00:00:00Z" })).ok);
     assert.ok((await note("pn1", "P01")).ok);
     assert.ok((await post({ action: "remove", token: gal, table: "leads", id: "P01" })).ok);

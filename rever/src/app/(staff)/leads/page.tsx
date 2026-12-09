@@ -1,4 +1,5 @@
 "use client";
+import { MoreActions } from "@/components/MoreActions";
 import { QuickLead } from "@/components/QuickAdd";
 import { RecycleBin, useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
@@ -54,7 +55,7 @@ function Leads() {
   const fkey = `rever-lead-filters:${me?.id ?? "anon"}`;
   const [filters, setFiltersState] = useState<FilterState>(() => {
     // קישור עם ?status / ?owner (מסך הבית, גרסאות קודמות) גובר על מה שנשמר
-    // ?pipe = שלב בצנרת (כרטיסי מסך הבית), ?status = סטאטוס טיפול, ?owner = מטפל. אפשר לשתף את הכתובת
+    // ?pipe = שלב בצנרת (כרטיסי מסך הבית), ?status = מצב טיפול, ?owner = מטפל. אפשר לשתף את הכתובת
     const st = params.get("status"), ow = params.get("owner"), pp = params.get("pipe");
     if (st || ow || pp)
       return sanitizeLeadFilters(st === "dup" ? { dup: true } : { ...(pp ? { pipe: pp.split(",") } : {}), ...(st && st !== "all" ? { status: st.split(",") } : {}), ...(ow ? { owner: ow.split(",") } : {}) });
@@ -130,15 +131,18 @@ function Leads() {
             )}
           </div>
         </div>
-        {db.settings[0]?.sheet_url && !onServer() ? (
-          <button className="btn ml" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
-            {pulling ? "מושך…" : "🔄 משוך מהגיליון"}
-          </button>
-        ) : null}
+        {/* פעולות משניות: במחשב בשורה, בטלפון מאחורי "⋯" */}
         {!onServer() && (
-          <button className={"btn desk-only" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setImporting(true)}>
-            ⬇ ייבוא מגוגל שיטס
-          </button>
+          <MoreActions>
+            {db.settings[0]?.sheet_url ? (
+              <button className="btn ml" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
+                {pulling ? "מושך…" : "🔄 משיכה מהגיליון"}
+              </button>
+            ) : null}
+            <button className={"btn" + (db.settings[0]?.sheet_url ? "" : " ml")} onClick={() => setImporting(true)}>
+              ⬇ ייבוא מגיליון גוגל
+            </button>
+          </MoreActions>
         )}
         <button className={"btn pri dup-fab" + (onServer() ? " ml" : "")} onClick={() => setAdding(true)}>
           + ליד חדש

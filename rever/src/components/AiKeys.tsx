@@ -36,7 +36,7 @@ export function AiKeysSettings() {
     <div className="card" style={{ marginBottom: 20 }}>
       <h2>🤖 חיבור ל-ChatGPT</h2>
       <p className="muted" style={{ fontSize: 13.5 }}>
-        מפתח אישי שמחבר את ChatGPT שלך למערכת: חיפוש לידים, עדכון סטאטוס והערות, משימות ולו&quot;ז. כל שינוי נרשם בשמך עם &quot;(AI)&quot;.
+        מפתח אישי שמחבר את ChatGPT שלך למערכת: חיפוש לידים, עדכון מצב טיפול והערות, משימות ולו״ז. כל שינוי נרשם בשמך עם &quot;(AI)&quot;.
         בלי מחירים, תשלומים, מחיקה או שליחת הודעות. החלפת הקוד האישי מבטלת את המפתחות.
       </p>
       {fresh && (

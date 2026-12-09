@@ -5,7 +5,7 @@ import type { Template } from "@/lib/types";
 import { uid } from "@/lib/format";
 import { Field, Modal } from "@/components/ui";
 
-const VARS = ["{שם}", "{תאריך}", "{אירוע}", "{פגישה}", "{מחיר}", "{עסק}", "{בעלים}"];
+const VARS = ["{שם}", "{תאריך}", "{אירוע}", "{פגישה}", "{מחיר}", "{עסק}", "{השם שלי}"];
 
 export default function MessagesPage() {
   const { db, save, remove, can } = useStore();

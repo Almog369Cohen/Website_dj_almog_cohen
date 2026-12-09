@@ -38,7 +38,7 @@ export const lateText = (days: number) => (days === 1 ? "באיחור יום" : 
 export function eventSummaries(db: Pick<DB, "tasks" | "guests" | "files">, l: Lead, v: PlanView, o: { prices: boolean; today: string }) {
   const out: Record<string, string> = {};
   const rows = v.timeline.filter((t) => t.title || t.time);
-  const first = [...rows].filter((t) => t.time).sort(byTime)[0]?.time; // לפי סדר הערב (אחרי חצות = בסוף), כמו בלו"ז
+  const first = [...rows].filter((t) => t.time).sort(byTime)[0]?.time; // לפי סדר הערב (אחרי חצות = בסוף), כמו בלו״ז
   out.timeline = rows.length ? `${rows.length} שורות${first ? ` · מ-${first}` : ""}` : "עוד אין לו״ז";
   const closed = v.suppliers.filter((s) => s.confirmed).length;
   out.suppliers = v.suppliers.length ? `${v.suppliers.length} · ${closed} סגורים` : "עוד אין ספקים";

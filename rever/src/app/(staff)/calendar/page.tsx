@@ -34,7 +34,7 @@ const VIEWS: { id: CalView; label: string; icon: string }[] = [
   { id: "week", label: "שבוע", icon: "7" },
   { id: "month", label: "חודש", icon: "31" },
 ];
-/** אותיות הימים כמו ביומן Google בעברית */
+/** אותיות הימים כמו ביומן גוגל בעברית */
 const LETTERS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
 const SHORT_DAY = (d: Date) => (d.getDay() === 6 ? "שבת" : `יום ${LETTERS[d.getDay()]}׳`);
 const VIEW_KEY = "rever-cal-view";
@@ -120,8 +120,8 @@ export default function CalendarPage() {
     void toggleDone(a);
   };
   const editing = modal?.itemId ? db.calendar_items.find((c) => c.id === modal.itemId) : undefined;
-  // ⓖ = הגיע מיומן Google
-  const label = (a: AgendaItem) => (a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : "") + (a.src === "google" ? "ⓖ " : "") + a.title.replace(/^(פגישה|פולואפ): /, "");
+  // ⓖ = הגיע מיומן גוגל
+  const label = (a: AgendaItem) => (a.status === "done" ? "✓ " : a.status === "cancelled" ? "✕ " : "") + a.title.replace(/^(פגישה|פולואפ): /, "");
   const tip = (a: AgendaItem) => `${a.allDay ? "כל היום" : time(a.start)} · ${a.title}${a.status ? (a.status === "done" ? " · בוצע" : " · בוטל") : ""} · ${srcLabel(a)}`;
   const openList = (d: Date) => {
     setListFrom(new Date(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -208,7 +208,7 @@ export default function CalendarPage() {
         </button>
       ))}
       {items.some((a) => a.src === "google") && (
-        <span className="muted gc-gnote">{db.settings[0]?.gcal_read_only !== false ? "ⓖ = מיומן Google (עורכים שם) · השאר רק במערכת" : "ⓖ = מיומן Google"}</span>
+        <span className="muted gc-gnote">{db.settings[0]?.gcal_read_only !== false ? "פריטים מיומן גוגל עורכים בגוגל · השאר רק במערכת" : "חלק מהפריטים מסונכרנים עם יומן גוגל"}</span>
       )}
       <label className="cal-done-toggle">
         <input
@@ -274,7 +274,7 @@ export default function CalendarPage() {
           {!narrow && <GcalSyncButton />}
           {!narrow && viewTabs}
           {!narrow && !wide && (
-            <button className="btn pri" onClick={() => setModal({ date: ymd(view === "month" || view === "list" ? now : cursor) })}>
+            <button className="btn pri dup-fab" onClick={() => setModal({ date: ymd(view === "month" || view === "list" ? now : cursor) })}>
               + הוספה
             </button>
           )}
@@ -514,10 +514,13 @@ function AgRow({ a, cats, label, color, onItem, onCheck }: { a: AgendaItem; cats
       <div className="tm">{a.allDay ? <small>כל היום</small> : <span dir="ltr">{time(a.start)}<small className="tm-end">–{time(endOf(a).toISOString())}</small></span>}</div>
       <div className="bar" />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <b>{label(a)}</b>
+        <b>
+          {label(a)}
+          {a.src === "google" && <span className="tag t-gray"> גוגל</span>}
+        </b>
         <span>
           {cat.label}
-          {a.src === "google" ? " · ⓖ Google" : ""}
+          
           {a.sub && a.sub !== cat.label ? ` · ${a.sub}` : ""}
         </span>
         {a.desc && <span className="cal-desc">{a.desc}</span>}

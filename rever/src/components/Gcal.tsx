@@ -56,7 +56,7 @@ const summary = (r: GcalStatus["last_result"]) => {
   return `מגוגל: ${n(r.pulled)} שינויים · לגוגל: ${n(r.pushed)} שינויים${r.read_only ? ` · קריאה בלבד: ${r.not_sent ?? 0} פריטים לא נשלחו לגוגל` : ""}${r.conflicts?.length ? ` · ${r.conflicts.length} התנגשויות` : ""}`;
 };
 
-/** הגדרות → "🔗 חיבור יומן Google" (מנהלים, במערכת האמיתית): מצב, סנכרון אחרון, סנכרן עכשיו, ניתוק */
+/** הגדרות → "🔗 חיבור יומן גוגל" (מנהלים, במערכת האמיתית): מצב, סנכרון אחרון, סנכרן עכשיו, ניתוק */
 export function GcalSettings() {
   const { me, toast, refreshAll } = useStore();
   const [st, setSt] = useState<GcalStatus | null>(null);
@@ -74,7 +74,7 @@ export function GcalSettings() {
     load();
     const back = new URLSearchParams(window.location.search).get("gcal");
     if (back) {
-      const msg: Record<string, string> = { connected: "יומן Google חובר ✓ מצב ניסיון דלוק: לחצו \"בדיקה בלי לשנות\", ואז כבו אותו כדי לסנכרן באמת", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב" };
+      const msg: Record<string, string> = { connected: "יומן גוגל חובר ✓ מצב ניסיון דלוק: לחצו \"בדיקה בלי לשנות\", ואז כבו אותו כדי לסנכרן באמת", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב" };
       toast(msg[back] ?? back);
       window.history.replaceState(null, "", window.location.pathname);
       if (back === "connected") setTimeout(load, 1500);
@@ -94,13 +94,13 @@ export function GcalSettings() {
   };
   return (
     <div className="card" style={{ marginBottom: 20 }}>
-      <h2>🔗 חיבור יומן Google</h2>
+      <h2>🔗 חיבור יומן גוגל</h2>
       {!st ? (
         <p className="muted">{err || "טוען…"}</p>
       ) : (
         <>
           <p className="muted" style={{ fontSize: 13.5 }}>
-            סנכרון בשני הכיוונים כל 5 דקות, רק עם היומנים שבוחרים כאן: כל יומן ב-Google = קטגוריה במערכת (בצבע של היומן). פגישה מהמערכת נכתבת ליומן של הקטגוריה שלה, ותאריכי חתונה של אירועים סגורים ליומן של &quot;אירוע&quot;. יומנים שלא נבחרו (אישיים, ימי הולדת): לא נוגעים בהם.
+            סנכרון בשני הכיוונים כל 5 דקות, רק עם היומנים שבוחרים כאן: כל יומן בגוגל = קטגוריה במערכת (בצבע של היומן). פגישה מהמערכת נכתבת ליומן של הקטגוריה שלה, ותאריכי חתונה של אירועים סגורים ליומן של &quot;אירוע&quot;. יומנים שלא נבחרו (אישיים, ימי הולדת): לא נוגעים בהם.
           </p>
           <div className="field">
             <span>מצב</span>
@@ -114,7 +114,7 @@ export function GcalSettings() {
           )}
           {st.connected && st.last_result && <div className="muted" style={{ fontSize: 13 }}>{summary(st.last_result)}</div>}
           {st.error && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{st.error}</div>}
-          {!st.configured && <div className="banner" style={{ marginTop: 8 }}>חסרים פרטי החיבור של Google בשרת (מדריך: docs/GOOGLE-CALENDAR.md).</div>}
+          {!st.configured && <div className="banner" style={{ marginTop: 8 }}>החיבור ליומן גוגל עוד לא הוגדר בשרת. צריך לפנות למי שהקים את המערכת.</div>}
           {err && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
           {st.connected && <GcalCalendars onSaved={load} />}
           {st.connected && <GcalSafety st={st} busy={busy} run={run} />}
@@ -133,7 +133,7 @@ export function GcalSettings() {
                   })
                 }
               >
-                {busy === "connect" ? "פותח את Google…" : "חיבור יומן Google"}
+                {busy === "connect" ? "פותח את גוגל…" : "חיבור יומן גוגל"}
               </button>
             ) : (
               <>
@@ -154,10 +154,10 @@ export function GcalSettings() {
                   className="btn danger"
                   disabled={!!busy}
                   onClick={() => {
-                    if (!confirm("לנתק את יומן Google? הסנכרון ייעצר. מה שכבר ביומנים נשאר.")) return;
+                    if (!confirm("לנתק את יומן גוגל? הסנכרון ייעצר. מה שכבר ביומנים נשאר.")) return;
                     run("disconnect", async () => {
                       await gcalCall("gcal_disconnect");
-                      toast("יומן Google נותק");
+                      toast("יומן גוגל נותק");
                     });
                   }}
                 >
@@ -185,13 +185,13 @@ export function GcalSyncButton() {
     <button
       className="btn"
       disabled={busy}
-      title="סנכרון עם יומן Google"
+      title="סנכרון עם יומן גוגל"
       onClick={async () => {
         setBusy(true);
         try {
           await gcalCall("gcal_sync");
           await refreshAll();
-          toast("היומן סונכרן עם Google ✓");
+          toast("היומן סונכרן עם גוגל ✓");
         } catch (e) {
           toast((e as Error).message);
         }
@@ -305,11 +305,11 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
           disabled={!!busy}
           onChange={(e) => {
             const on = e.target.checked;
-            if (!on && !confirm("לכבות 'קריאה בלבד'?\n\nמעכשיו המערכת תכתוב ותמחק ביומני Google של רבר.")) return;
+            if (!on && !confirm("לכבות 'קריאה בלבד'?\n\nמעכשיו המערכת תכתוב ותמחק ביומני גוגל של רבר.")) return;
             run("ro", async () => {
               await gcalCall("gcal_read_only_save", on ? { read_only: true } : { read_only: false, confirm: true });
               await refreshAll();
-              toast(on ? "קריאה בלבד מגוגל: דלוק" : "המערכת תכתוב ליומני Google מהסנכרון הבא");
+              toast(on ? "קריאה בלבד מגוגל: דלוק" : "המערכת תכתוב ליומני גוגל מהסנכרון הבא");
             });
           }}
         />
@@ -317,8 +317,8 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
       </label>
       <p className="muted" style={{ fontSize: 13 }}>
         {st.read_only !== false
-          ? "מגוגל למערכת בלבד: המערכת לא כותבת ולא מוחקת כלום ביומני Google. פריטים מגוגל (ⓖ) עורכים בגוגל; מה שנוצר כאן נשאר רק במערכת."
-          : "סנכרון בשני הכיוונים: המערכת כותבת ומוחקת ביומני Google."}
+          ? "מגוגל למערכת בלבד: המערכת לא כותבת ולא מוחקת כלום ביומני גוגל. פריטים מגוגל עורכים בגוגל; מה שנוצר כאן נשאר רק במערכת."
+          : "סנכרון בשני הכיוונים: המערכת כותבת ומוחקת ביומני גוגל."}
       </p>
       <p className="muted" style={{ fontSize: 13 }}>
         יותר מ-{st.max_deletes ?? 25} מחיקות, או יותר מ-50 אירועים חדשים בגוגל, בבת אחת, נעצרים עד שמנהל מאשר (בסנכרון האמיתי הראשון זה צפוי). מערכת או יומן שחזרו ריקים לא גורמים למחיקה.
@@ -419,7 +419,7 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
         כל 5 דקות המערכת קוראת את הגיליון (בלי לשנות בו כלום) ומכניסה לידים חדשים. אותו טלפון עם שם מתאים מתאחד לליד הקיים; שם אחר מסומן &quot;⚠️ אולי כפול&quot;. יותר מ-{s.max} חדשים בבת אחת נעצרים.
       </p>
       <div className="field" style={{ flexWrap: "wrap", minWidth: 0 }}>
-        <span>הגיליון (כתובת או מזהה)</span>
+        <span>קישור לגיליון</span>
         <input dir="ltr" style={{ maxWidth: "100%", minWidth: 0, flex: 1 }} value={sheet} onChange={(e) => setSheet(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" />
       </div>
       <div className="field" style={{ flexWrap: "wrap", minWidth: 0 }}>

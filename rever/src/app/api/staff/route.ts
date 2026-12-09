@@ -18,7 +18,7 @@ export async function GET(req: Request) {
   }
 }
 
-/** הגדרה ראשונה: כשאין אף עובד, יוצרים מנהל ראשון עם קוד מאסטר. */
+/** הגדרה ראשונה: כשאין אף עובד, יוצרים מנהל ראשון עם קוד מנהל. */
 export async function POST(req: Request) {
   try {
     if (!(await verifyGoogle(req))) return NextResponse.json({ error: "החשבון הזה לא מורשה" }, { status: 403 });

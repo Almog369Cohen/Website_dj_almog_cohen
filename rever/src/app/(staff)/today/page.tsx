@@ -69,7 +69,7 @@ export default function TodayPage() {
   const myTasksDue = db.tasks.filter((t) => t.status !== "done" && t.who !== "couple" && t.due && t.due <= todayIso && (scope === "all" || t.assignee === me?.id));
   // "הבא בתור" (טלפון): פגישות, משימות ופולואפים של היום ברשימה אחת לפי שעה. באיחור קודם; בלי שעה בסוף
   const nextUp = [
-    ...due.map((l) => ({ key: "f" + l.id, at: isOverdue(l.next_followup) ? -1 : +new Date(l.next_followup!), icon: "📞", title: l.name, sub: (isOverdue(l.next_followup) ? "באיחור · " : "לחזור · ") + (l.followup_note || "לחזור ללקוח"), late: isOverdue(l.next_followup), href: `/leads/view?id=${l.id}`, tel: l.phone })),
+    ...due.map((l) => ({ key: "f" + l.id, at: isOverdue(l.next_followup) ? -1 : +new Date(l.next_followup!), icon: "👤", title: l.name, sub: (isOverdue(l.next_followup) ? "באיחור · " : "לחזור · ") + (l.followup_note || "לחזור ללקוח"), late: isOverdue(l.next_followup), href: `/leads/view?id=${l.id}`, tel: l.phone })),
     ...todayAgenda.filter((a) => !(a.kind === "followup" && a.lead_id && due.some((l) => l.id === a.lead_id))).map((a) => ({ key: "a" + a.key, at: a.allDay ? 0 : +new Date(a.start), icon: a.kind === "event" ? "💍" : a.kind === "meeting" ? "📅" : "⏰", title: a.title, sub: (a.allDay ? "כל היום" : time(a.start)) + (a.sub ? " · " + a.sub : ""), late: false, href: a.lead_id ? (a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`) : "/calendar", tel: undefined as string | undefined })),
     ...myTasksDue.map((t) => ({ key: "t" + t.id, at: t.due! < todayIso ? -1 : Infinity, icon: "✅", title: t.title, sub: (t.due! < todayIso ? "באיחור · " : "היום · ") + (nameOf(t.assignee) ?? "בלי אחראי"), late: t.due! < todayIso, href: "/tasks", tel: undefined })),
   ].sort((a, b) => a.at - b.at);
@@ -86,7 +86,7 @@ export default function TodayPage() {
             {settings.owner_name ? `, ${settings.owner_name}` : ""}
           </h1>
           <div className="sub">
-            יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} · {due.length} פולואפים להיום · {meetingsToday} פגישות
+            יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} · {meetingsToday} פגישות
           </div>
         </div>
         {db.settings[0]?.sheet_url && !onServer() && (
@@ -285,11 +285,11 @@ export default function TodayPage() {
       {(
         <div className="card">
           <h2>
-            <Link href="/tasks" style={{ color: "inherit" }}>
-              ✅ משימות שוטפות
+            <Link href="/events" style={{ color: "inherit" }}>
+              ⚠ אירועים שצריכים טיפול
             </Link>
-            <Link href="/tasks" className="r link">
-              לכל המשימות ←
+            <Link href="/events" className="r link">
+              לכל האירועים ←
             </Link>
           </h2>
           {!todos.length && (

@@ -1,4 +1,6 @@
 "use client";
+import { MoreActions } from "@/components/MoreActions";
+import { friendlyError } from "@/lib/errors";
 import { onServer } from "@/lib/repo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
@@ -128,14 +130,16 @@ export default function SuppliersPage() {
             {liveCount.toLocaleString("he-IL")} ספקים · מכאן מוסיפים ספק לאירוע ומציעים לזוג
           </div>
         </div>
-        <button className="btn ml" onClick={() => setImporting(true)}>
-          ⬇️ {onServer() ? "ייבוא מקובץ" : "ייבוא מגיליון"}
-        </button>
-        {admin && supplierMerge && (
-          <button className="btn" onClick={() => setMerging(true)}>
-            🔗 איחוד ספקים
+        <MoreActions>
+          <button className="btn ml" onClick={() => setImporting(true)}>
+            ⬇️ {onServer() ? "ייבוא מקובץ" : "ייבוא מגיליון"}
           </button>
-        )}
+          {admin && supplierMerge && (
+            <button className="btn" onClick={() => setMerging(true)}>
+              🔗 איחוד ספקים
+            </button>
+          )}
+        </MoreActions>
         <button className="btn pri sp-new" onClick={() => setAdding({ type: onlyType?.id })}>
           ＋ ספק
         </button>
@@ -174,7 +178,7 @@ export default function SuppliersPage() {
                 await supplierMerge?.("unmerge", { other: u.other.id });
                 toast(`האיחוד בוטל: ${u.other.name} חזר לקטלוג`);
               } catch (e) {
-                toast(e instanceof Error ? e.message : String(e));
+                toast(friendlyError(e));
               }
             }}
           >
@@ -186,7 +190,7 @@ export default function SuppliersPage() {
       {!rows.length ? (
         <div className="card empty sp-empty">
           {!liveCount ? (
-            <>עוד אין ספקים בקטלוג. מוסיפים ידנית או מייבאים {onServer() ? "מקובץ" : "מגוגל שיטס"}.</>
+            <>עוד אין ספקים בקטלוג. מוסיפים ידנית או מייבאים {onServer() ? "מקובץ" : "מגיליון גוגל"}.</>
           ) : onlyType && !filteredOut ? (
             <>עוד אין ספקים מסוג {onlyType.label}.</>
           ) : (
@@ -227,7 +231,7 @@ export default function SuppliersPage() {
   );
 }
 
-/** ייבוא מגוגל שיטס (קישור) או מקובץ CSV. שורה ראשונה = כותרות: שם, קטגוריה, אינסטגרם, טלפון, הערות */
+/** ייבוא מגיליון גוגל (קישור) או מקובץ CSV. שורה ראשונה = כותרות: שם, קטגוריה, אינסטגרם, טלפון, הערות */
 function ImportModal({ onClose }: { onClose(): void }) {
   const { db, save, toast } = useStore();
   const [url, setUrl] = useState("");
@@ -242,7 +246,7 @@ function ImportModal({ onClose }: { onClose(): void }) {
       if (p.missing.length) setErr('לא מצאתי עמודת "שם". השורה הראשונה צריכה להיות כותרות: שם, קטגוריה, אינסטגרם, טלפון, הערות');
       setPreview(p);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(friendlyError(e));
     } finally {
       setBusy(false);
     }
@@ -254,7 +258,7 @@ function ImportModal({ onClose }: { onClose(): void }) {
       </p>
       {!onServer() && (
         <div className="row" style={{ gap: 8, marginTop: 8 }}>
-          <input className="search" style={{ flex: 1, minWidth: 0 }} dir="ltr" placeholder="קישור לגוגל שיטס" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <input className="search" style={{ flex: 1, minWidth: 0 }} dir="ltr" placeholder="קישור לגיליון גוגל" value={url} onChange={(e) => setUrl(e.target.value)} />
           <button className="btn" disabled={busy || !url.trim()} onClick={() => load(fetchSheet(url))}>
             {busy ? "קורא…" : "קריאה"}
           </button>

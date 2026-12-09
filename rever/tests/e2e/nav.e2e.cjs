@@ -33,7 +33,7 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   // עוד
   await p.locator('.tabbar .tab-i', { hasText: 'עוד' }).click();
   const more = await p.locator('.more-sheet').innerText();
-  check(['ספקים', 'הודעות', 'כספת', 'הגדרות', 'החלפת עובד'].every((x) => more.includes(x)) && !more.includes('אירועים'), '"עוד": ספקים, הודעות, כספת, הגדרות, החלפת עובד');
+  check(['ספקים', 'תבניות הודעה', 'כספת', 'הגדרות', 'החלפת עובד'].every((x) => more.includes(x)) && !more.includes('אירועים'), '"עוד": ספקים, הודעות, כספת, הגדרות, החלפת עובד');
   if (OUT) await p.screenshot({ path: `${OUT}/more-390.png` });
   await p.locator('.more-sheet a', { hasText: 'ספקים' }).click(); await p.waitForURL(/suppliers/);
   check((await p.locator('.tabbar .tab-i', { hasText: 'עוד' }).getAttribute('class')).includes('on'), 'במסך מ"עוד": "עוד" מסומן');
@@ -59,7 +59,10 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   await p.locator('.qa .btn.pri').click();
   await p.waitForURL(/leads\/view/);
   check((await p.locator('h1').first().innerText()).includes('זוג בדיקה מהירה'), 'ליד נשמר ונפתח הכרטיס');
+  // בכרטיס ליד: סרגל הפעולות התחתון במקום הכפתור הצף
+  check(await p.locator('.lead-bar').isVisible() && !(await p.locator('.fab').isVisible()), 'כרטיס ליד: סרגל פעולות, בלי כפתור ＋ צף');
   // משימה
+  await p.goto(B + '/today'); await p.waitForSelector('.fab');
   await p.locator('.fab').click(); await p.locator('.fab-item', { hasText: 'משימה' }).click();
   check((await focused(p)).includes('הצעת מחיר'), 'משימה: פוקוס על הכותרת');
   await p.keyboard.type('משימה מהכפתור הצף'); await p.locator('.qa .btn.pri').click(); await p.waitForTimeout(400);

@@ -11,7 +11,7 @@ export const mimeByName = (name: string) => MIME[name.split(".").pop()?.toLowerC
 /** מעלה קובץ ל-Storage דרך כתובת חתומה מ-rever-api, ומחזיר את הנתיב לשמירה בשורת המסמך */
 export async function uploadFile(file: File, owner: { lead_id?: string; supplier_id?: string }, kind: string = "other"): Promise<string> {
   const r = await sheetsCall<{ upload_url?: string; path?: string; error?: string }>("file_upload_url", { ...owner, name: file.name, size: file.size, kind });
-  if (!r.upload_url || !r.path) throw new Error(r.error || "לא הצלחתי להתחיל העלאה");
+  if (!r.upload_url || !r.path) throw new Error(r.error || "לא הצלחנו להתחיל העלאה");
   const body = new FormData();
   body.append("cacheControl", "3600");
   // אייפון שולח לפעמים HEIC בלי סוג קובץ: קובעים לפי הסיומת (אחרת ה-Storage דוחה)
@@ -77,7 +77,7 @@ export async function downloadAll(files: FileDoc[], zipName: string) {
   };
   for (const f of files.filter((x) => x.path)) {
     const r = await fetch(await signedUrl(f));
-    if (!r.ok) throw new Error(`לא הצלחתי להוריד את "${f.name}"`);
+    if (!r.ok) throw new Error(`לא הצלחנו להוריד את "${f.name}"`);
     out[unique(f.name)] = new Uint8Array(await r.arrayBuffer());
   }
   const links = files.filter((x) => !x.path && x.url);

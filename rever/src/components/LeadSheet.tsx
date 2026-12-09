@@ -7,10 +7,10 @@ import { CommitArea, CommitInput } from "@/components/ui";
 import { STATUSES } from "@/lib/types";
 
 /**
- * סטאטוס טיפול (כמו בגיליון). "אירוע נסגר" / "לא רלוונטי" פותחים את החלון הקיים (תאריך + מטפל / סיבה);
+ * מצב טיפול (כמו בגיליון). "אירוע נסגר" / "לא רלוונטי" פותחים את החלון הקיים (תאריך + מטפל / סיבה);
  * השאר נשמרים מיד, יחד עם הסטאטוס הפנימי (statusFromHandling)
  */
-export function HandlingSelect({ l, onWon, onLost, className, style }: { l: Lead; onWon(): void; onLost(): void; className?: string; style?: React.CSSProperties }) {
+export function HandlingSelect({ l, onWon, onLost, className, style, emptyLabel }: { l: Lead; onWon(): void; onLost(): void; className?: string; style?: React.CSSProperties; /** מה רואים כשאין מצב טיפול (ברירת מחדל: שם השלב הראשון) */ emptyLabel?: string }) {
   const { settings, updateLead, log } = useStore();
   const cur = handlingOf(l);
   const list = leadStatuses(settings);
@@ -19,14 +19,14 @@ export function HandlingSelect({ l, onWon, onLost, className, style }: { l: Lead
       className={className}
       style={style}
       value={cur}
-      aria-label="סטאטוס טיפול"
+      aria-label="מצב טיפול"
       onClick={(e) => e.stopPropagation()}
       onChange={async (e) => {
         const h = e.target.value;
         if (h === H_WON && l.status !== "won") return onWon();
         if (h === H_LOST && l.status !== "lost") return onLost();
         await updateLead(l, { handling_status: h || undefined, status: statusFromHandling(h) });
-        await log(l.id, "status", h ? `סטאטוס טיפול: "${h}"` : "סטאטוס הטיפול נוקה");
+        await log(l.id, "status", h ? `מצב טיפול: "${h}"` : "מצב הטיפול נוקה");
       }}
     >
       {/* רשימה אחת: סטאטוסי הטיפול מקובצים לפי השלב בצנרת (מה שכרטיסי מסך הבית סופרים). ריק = "חדש" */}
@@ -35,7 +35,7 @@ export function HandlingSelect({ l, onWon, onLost, className, style }: { l: Lead
         if (st.id === "new")
           return (
             <optgroup key={st.id} label={st.label}>
-              <option value="">{st.label}</option>
+              <option value="">{emptyLabel ?? st.label}</option>
               {items.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -198,7 +198,7 @@ export function LeadSheetFields({ l, onWon, onLost }: { l: Lead; onWon(): void; 
   );
 }
 
-/** הגדרות: רשימת "סטאטוס טיפול" (שורה לכל סטאטוס). "אירוע נסגר" ו"לא רלוונטי" תמיד ברשימה */
+/** הגדרות: רשימת "מצב טיפול" (שורה לכל מצב). "אירוע נסגר" ו"לא רלוונטי" תמיד ברשימה */
 export function LeadStatusesSettings() {
   const { db, settings, save, toast } = useStore();
   const cur = leadStatuses(settings);
@@ -207,11 +207,11 @@ export function LeadStatusesSettings() {
   const missing = [H_WON, H_LOST].filter((x) => !list.includes(x));
   return (
     <div className="card" style={{ marginBottom: 20 }}>
-      <h2>סטאטוס טיפול (לידים)</h2>
+      <h2>מצב טיפול (לידים)</h2>
       <p className="muted" style={{ fontSize: 13.5 }}>
-        שורה לכל סטאטוס, כמו בגיליון. &quot;{H_WON}&quot; פותח כרטיס אירוע, ו&quot;{H_LOST}&quot; מוריד את הליד מהרשימה.
+        שורה לכל מצב, כמו בגיליון. &quot;{H_WON}&quot; פותח כרטיס אירוע, ו&quot;{H_LOST}&quot; מוריד את הליד מהרשימה.
       </p>
-      <textarea rows={Math.min(14, list.length + 2)} value={text} onChange={(e) => setText(e.target.value)} aria-label="סטאטוסי טיפול" style={{ width: "100%" }} />
+      <textarea rows={Math.min(14, list.length + 2)} value={text} onChange={(e) => setText(e.target.value)} aria-label="מצבי טיפול" style={{ width: "100%" }} />
       {missing.length > 0 && <div className="banner err" role="alert">חסר ברשימה: {missing.join(", ")}</div>}
       <div className="row" style={{ marginTop: 8 }}>
         <button
@@ -220,7 +220,7 @@ export function LeadStatusesSettings() {
           onClick={async () => {
             const row = db.settings[0] ?? settings;
             await save("settings", { ...row, lead_statuses: JSON.stringify(list) }, row);
-            toast("רשימת הסטאטוסים נשמרה");
+            toast("רשימת מצבי הטיפול נשמרה");
           }}
         >
           שמירה

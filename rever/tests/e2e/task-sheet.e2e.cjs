@@ -65,14 +65,17 @@ const D = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
     await p.keyboard.press('Escape');
     if (dev === '1280') await p.screenshot({ path: `ts-list-${dev}.png` });
     // יום: תיבת סימון בבלוק
-    await p.getByRole('tab', { name: 'יום' }).click(); await p.getByRole('button', { name: 'היום', exact: true }).click(); await p.getByRole('button', { name: 'הבא' }).click(); await p.waitForTimeout(300);
+    // בטלפון התצוגות בתפריט (כמו ☰ בגוגל)
+    const pick = async (name) => { if (dev === '390' && !(await p.locator('.gc-sheet').count())) await p.locator('.gc-menu-btn').click(); await p.getByRole('tab', { name, exact: true }).click(); };
+    await pick('יום'); await p.getByRole('button', { name: 'היום', exact: true }).click(); await p.getByRole('button', { name: 'הבא', exact: true }).click(); await p.waitForTimeout(300);
     const gchk = p.getByRole('checkbox', { name: 'הושלם: להזמין תאורה' });
     check(await gchk.getAttribute('aria-checked') === 'true', `${tag} יום: תיבת סימון בבלוק (ⓖ מסומן)`);
     await gchk.click(); await p.waitForTimeout(400);
     check(await p.getByRole('checkbox', { name: 'הושלם: להזמין תאורה' }).getAttribute('aria-checked') === 'false', `${tag} יום: ביטול סימון מהבלוק`);
     await p.screenshot({ path: `ts-day-${dev}.png` });
     // להציג מה שהושלם: כבוי = המשימה שבוצעה נעלמת
-    await p.getByRole('tab', { name: 'רשימה' }).click(); await p.waitForSelector('.cal-aday');
+    await pick('לו״ז'); await p.waitForSelector('.cal-aday');
+    if (dev === '390') await p.locator('.gc-menu-btn').click(); // בטלפון: בתפריט
     await p.getByLabel('להציג מה שהושלם').uncheck(); await p.waitForTimeout(200);
     check(await p.locator('.cal-ag', { hasText: 'לשלוח לזוג את הלו״ז הסופי' }).count() === 0, `${tag} "להציג מה שהושלם" כבוי: מה שהושלם לא מוצג`);
     await p.getByLabel('להציג מה שהושלם').check();

@@ -331,7 +331,7 @@ function Cell({ l, f, onWon, onLost }: { l: Lead; f: Col; onWon(): void; onLost(
       <div className="lg-td" role="gridcell">
         {l.event_file_url ? (
           <a className="link" href={l.event_file_url} target="_blank" rel="noopener noreferrer" onClick={stop}>
-            🔗 תיק
+            🔗 תיק אירוע
           </a>
         ) : null}
       </div>
@@ -379,7 +379,7 @@ function Cards({ rows, onWon, onLost, empty }: { rows: Lead[]; onWon(l: Lead): v
             )}
             <div className="row lc-edit" onClick={(e) => e.stopPropagation()}>
               <label className="lc-fu">
-                <span>סטאטוס</span>
+                <span>מצב טיפול</span>
                 <HandlingSelect l={l} onWon={() => onWon(l)} onLost={() => onLost(l)} className="inline-select" />
               </label>
               <label className="lc-fu">

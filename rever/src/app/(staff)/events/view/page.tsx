@@ -338,7 +338,7 @@ function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
   );
 }
 
-/* ---------------- לו"ז ---------------- */
+/* ---------------- לו״ז ---------------- */
 function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: () => PlanView; onChange: (t: TimelineItem[]) => void }) {
   const { toast } = useStore();
   const live = useLive();
@@ -355,7 +355,7 @@ function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: (
               <a className="btn sm wa" href={waLink("", timelineText(l, v))} target="_blank" rel="noreferrer">
                 💬 שליחה לספקים
               </a>
-              <button className="btn sm" onClick={() => copyText(timelineText(l, v)).then((ok) => toast(ok ? "הלו\"ז הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
+              <button className="btn sm" onClick={() => copyText(timelineText(l, v)).then((ok) => toast(ok ? "הלו״ז הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
                 📋 העתקה
               </button>
             </>
@@ -364,7 +364,7 @@ function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: (
       </h2>
       {rows.length === 0 ? (
         <div className="empty" style={{ padding: "18px 0" }}>
-          עוד אין לו"ז.{" "}
+          עוד אין לו״ז.{" "}
           <button className="link" onClick={() => onChange(timelineTemplate(l.event_type))}>
             להתחיל מתבנית של {l.event_type}
           </button>
@@ -425,7 +425,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
   return (
     <div className="eventgrid">
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        <Fold id="ev-checklist" title="✅ צ׳קליסט הכנה" summary={`${CHECKS.filter((c) => v.checklist[c.id]).length} מתוך ${CHECKS.length} בוצעו`} defaultOpen>
+        <Fold id="ev-checklist" title="✅ צ'קליסט הכנה" summary={`${CHECKS.filter((c) => v.checklist[c.id]).length} מתוך ${CHECKS.length} בוצעו`} defaultOpen>
           <Checklist v={v} fresh={fresh} savePlan={savePlan} />
         </Fold>
         <Fold id="ev-team-tasks" title="📋 משימות צוות לאירוע" summary={`${db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done").length} פתוחות`}>
@@ -757,7 +757,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
           </div>
         ))}
         <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-          מה שמסומן ✓ נקבע בצ'קליסט בלשונית "הכנה". ספקים, שורות לו"ז ומסמכים נבחרים בלשוניות שלהם (מתג "ללקוח").
+          מה שמסומן ✓ נקבע בצ'קליסט בלשונית "הכנה". ספקים, שורות לו״ז ומסמכים נבחרים בלשוניות שלהם (מתג "ללקוח").
         </div>
       </div>
 
@@ -826,7 +826,7 @@ function GuestsTab({ l }: { l: Lead }) {
         <T k="section.guests" />
         {linkOk ? (
           <span className="row ml" style={{ gap: 6 }}>
-            <button className="btn sm" onClick={() => copyText(guestMsg).then(() => toast("הקישור לרשימת המוזמנים הועתק ✓"), () => toast("לא הצלחתי להעתיק"))}>
+            <button className="btn sm" onClick={() => copyText(guestMsg).then(() => toast("הקישור לרשימת המוזמנים הועתק ✓"), () => toast("לא הצלחנו להעתיק"))}>
               📋 קישור לרשימת המוזמנים
             </button>
             <a className="btn sm wa" href={waLink(l.phone, guestMsg)} target="_blank" rel="noreferrer">

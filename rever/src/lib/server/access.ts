@@ -180,7 +180,7 @@ async function addActivity(me: Member, input: Record<string, unknown>): Promise<
   const { data: prev } = await db.from("activities").select("*").eq("id", String(input.id)).maybeSingle();
   if (prev) {
     if (prev.lead_id === lead && prev.kind === kind && String(prev.text) === text) return {};
-    if (me.role !== "admin") throw new Forbidden("רק מנהלים עורכים את ההיסטוריה");
+    if (me.role !== "admin") throw new Forbidden("רק מנהלים עורכים את ההיסטוריה. אפשר להוסיף הערה חדשה");
     const { error } = await db.from("activities").update({ kind, text }).eq("id", prev.id);
     if (error) throw new Error(error.message);
     return {};
@@ -252,10 +252,10 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     const { data: cur } = await db.from(table).select("id").eq("id", row.id).maybeSingle();
     if (!cur && (await isTombstoned(table, String(row.id)))) throw new Gone("הפריט נמחק (אולי במכשיר אחר). השינוי לא נשמר");
   }
-  if (FINANCE.includes(table) && !memberCan(me, "admin_mode")) throw new Forbidden("אין הרשאת כספים");
-  if (ADMIN_ONLY.includes(table) && me.role !== "admin") throw new Forbidden("רק מנהלים");
+  if (FINANCE.includes(table) && !memberCan(me, "admin_mode")) throw new Forbidden("רק מי שיש לו הרשאת כספים יכול לעשות את זה");
+  if (ADMIN_ONLY.includes(table) && me.role !== "admin") throw new Forbidden("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
   if (table === "templates" && !memberCan(me, "templates")) throw new Forbidden("אין הרשאה לערוך תבניות");
-  if ((table === "settings" || table === "members") && me.role !== "admin") throw new Forbidden("רק מנהלים");
+  if ((table === "settings" || table === "members") && me.role !== "admin") throw new Forbidden("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
 
   if (table === "leads") {
     // "אולי כפול": נקבע רק בייבוא ובפעולות שלו (חייב להתאים ל-Code.gs)
@@ -372,7 +372,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   if (resetLock) Object.assign(row, { portal_fails: 0, portal_locked_until: null });
   if (resetLock && only) only.add("portal_fails").add("portal_locked_until");
   if (table === "members") {
-    if (row.id === me.id && (row.role !== "admin" || row.active === false)) throw new Forbidden("אי אפשר להוריד לעצמך הרשאת מאסטר");
+    if (row.id === me.id && (row.role !== "admin" || row.active === false)) throw new Forbidden("אי אפשר להוריד לעצמך הרשאת מנהל");
     for (const k of ["can_prices", "can_finance", "can_delete", "can_templates", "can_portal", "active"]) row[k] = !!row[k];
     if (!["admin", "team"].includes(row.role as string)) row.role = "team";
   }
@@ -416,7 +416,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
   if (table === "guests") {
     // מחיקת מוזמן: עם הרשאת מחיקה, או מי שהוסיף אותו (חייב להתאים ל-remove_ ב-Code.gs)
     const { data: g0 } = await adminDb().from("guests").select("added_by").eq("id", id).maybeSingle();
-    if (!g0 || !(memberCan(me, "delete") || g0.added_by === me.name)) throw new Forbidden("אין הרשאה למחוק");
+    if (!g0 || !(memberCan(me, "delete") || g0.added_by === me.name)) throw new Forbidden("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
     const { error } = await adminDb().from("guests").delete().eq("id", id);
     if (error) throw dbError(error);
     await tombstone("guests", id, me.id);
@@ -425,11 +425,11 @@ export async function deleteRow(me: Member, table: Table, id: string) {
   if (table === "files") {
     const { fileAllowed } = await import("../files");
     const { data } = await adminDb().from("files").select("kind").eq("id", id).maybeSingle();
-    if (data && !fileAllowed(me, memberCan(me, "prices"), data.kind)) throw new Forbidden("אין הרשאה למחוק");
+    if (data && !fileAllowed(me, memberCan(me, "prices"), data.kind)) throw new Forbidden("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
   }
   if (table === "files" && !memberCan(me, "delete")) {
     const { data } = await adminDb().from("files").select("uploaded_by").eq("id", id).maybeSingle();
-    if (data?.uploaded_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
+    if (data?.uploaded_by !== me.id) throw new Forbidden("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
     const { error } = await adminDb().from("files").delete().eq("id", id);
     if (error) throw dbError(error);
     return;
@@ -437,7 +437,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
   if (table === "tasks" && !memberCan(me, "delete")) {
     // משימת צוות: מי שיצר אותה יכול למחוק גם בלי הרשאת מחיקה
     const { data } = await adminDb().from("tasks").select("created_by").eq("id", id).maybeSingle();
-    if (data?.created_by !== me.id) throw new Forbidden("אין הרשאה למחוק");
+    if (data?.created_by !== me.id) throw new Forbidden("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
     const { error } = await adminDb().from("tasks").delete().eq("id", id);
     if (error) throw dbError(error);
     await tombstone("tasks", id, me.id);
@@ -461,7 +461,7 @@ export async function deleteRow(me: Member, table: Table, id: string) {
             : table === "activities"
               ? me.role === "admin" // היסטוריה: רק מנהלים מוחקים (חייב להתאים ל-Code.gs)
               : memberCan(me, "delete");
-  if (!ok) throw new Forbidden("אין הרשאה למחוק");
+  if (!ok) throw new Forbidden("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
   if (table === "members") {
     const { data } = await adminDb().from("members").select("id").eq("role", "admin").eq("active", true);
     if ((data ?? []).length <= 1 && data?.[0]?.id === id) throw new Forbidden("חייב להישאר מנהל אחד");
@@ -599,7 +599,7 @@ export async function staffGuestsSave(me: Member, leadId: unknown, input: { upse
   const dels = Array.isArray(input.deletes) ? input.deletes.map(String) : [];
   if (dels.length && !memberCan(me, "delete")) {
     const { data } = await adminDb().from("guests").select("id,added_by").in("id", dels);
-    if (dels.some((id) => (data ?? []).find((g: { id: string; added_by?: string }) => g.id === id)?.added_by !== me.name)) throw new Forbidden("אין הרשאה למחוק");
+    if (dels.some((id) => (data ?? []).find((g: { id: string; added_by?: string }) => g.id === id)?.added_by !== me.name)) throw new Forbidden("אין הרשאה למחוק את זה. אפשר לבקש ממנהל");
   }
   return saveGuestBatch(String(lead.id), input, me.name);
 }

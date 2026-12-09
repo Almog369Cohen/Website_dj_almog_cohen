@@ -23,7 +23,7 @@ const MULTI = { regions: REGIONS, location_types: LOCATION_TYPES };
 
 /** השוואת כותרות: בלי רווחים, שורות חדשות, סימני פיסוק וגרשיים */
 const hkey = (h) => normHeader(h).replace(/[\s"'״׳?!.:()\-–_]/g, "");
-const Q_HEADERS = new Map(SHEET_FIELDS.map((f) => [hkey(f.label), f.key]));
+const Q_HEADERS = new Map(SHEET_FIELDS.flatMap((f) => [[hkey(f.label), f.key], ...(f.sheet ? [[hkey(f.sheet), f.key]] : [])]));
 const FB_HEADERS = new Map([
   ["שם", "name"], ["שםהזוג", "name"], ["טלפון", "phone"], ["מייל", "email"], ["אימייל", "email"],
   ["תאריך", "inquiry_at"], ["תאריךפניה", "inquiry_at"], ["סטאטוס", "fb_status"], ["סטטוס", "fb_status"],
@@ -101,7 +101,7 @@ export function planLeads(parsed: Parsed, members: { id?: unknown; name?: unknow
       const t = String(d.event_file_url).trim();
       delete d.event_file_url;
       let where = "בהערות";
-      if (DEFAULT_LEAD_STATUSES.includes(t) && empty(d.handling_status)) (d.handling_status = t), (where = "בסטאטוס טיפול");
+      if (DEFAULT_LEAD_STATUSES.includes(t) && empty(d.handling_status)) (d.handling_status = t), (where = "במצב טיפול");
       else if (QUESTIONNAIRE.includes(t) && empty(d.questionnaire_status)) (d.questionnaire_status = t), (where = "בשאלון");
       else d.notes = empty(d.notes) ? `${FILE_LABEL}: ${t}` : `${d.notes}\n${FILE_LABEL}: ${t}`;
       ex(r, `"${FILE_LABEL}" עם טקסט ולא קישור (נשמר ${where})`);
@@ -116,7 +116,7 @@ export function planLeads(parsed: Parsed, members: { id?: unknown; name?: unknow
     }
     if (d.handling_status) {
       x.handling_status = d.handling_status;
-      if (!DEFAULT_LEAD_STATUSES.includes(d.handling_status)) ex(r, `סטאטוס טיפול שלא ברשימה: "${d.handling_status}" (נשמר, אפשר להוסיף בהגדרות)`);
+      if (!DEFAULT_LEAD_STATUSES.includes(d.handling_status)) ex(r, `מצב טיפול שלא ברשימה: "${d.handling_status}" (נשמר, אפשר להוסיף בהגדרות)`);
     }
     if (d.assigned_to) {
       const m = memberOf(d.assigned_to);

@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 /**
  * "⚠️ אולי כפול": ליד שהייבוא סימן (אותו טלפון עם שם אחר, או שם דומה עם טלפון אחר).
  * חתונה יכולה להגיע מכמה אנשי קשר: "אותה חתונה – לאחד" (השני נכנס לאנשי הקשר עם תפקיד) או "חתונות שונות" (לא יסומן שוב).
@@ -47,7 +48,7 @@ export function DupPanel({ l }: { l: Lead }) {
       await leadDup("dismiss", { keep: l.id, other: o.id });
       toast("סומן: חתונות שונות. לא יסומן שוב");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "לא נשמר");
+      toast(friendlyError(e));
     } finally {
       setBusy("");
     }
@@ -117,7 +118,7 @@ function MergeModal({ l, other, onClose }: { l: Lead; other: Lead; onClose: () =
             toast("אוחד לכרטיס אחד ✓");
             onClose();
           } catch (x) {
-            setErr(x instanceof Error ? x.message : "לא אוחד");
+            setErr(friendlyError(x));
           } finally {
             setBusy(false);
           }

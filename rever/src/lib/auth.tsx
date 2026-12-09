@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "./errors";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { demoMembers, errorCode, sheetsCall, sheetsToken, sheetsUrl, supabase } from "./repo";
 
@@ -17,7 +18,7 @@ import { initials } from "./format";
 /**
  * כניסה בשני שלבים:
  * 1. המכשיר מחובר לחשבון הגוגל של העסק (פעם אחת).
- * 2. כל עובד בוחר את עצמו ומקיש קוד אישי. גל וליאל = קוד מאסטר.
+ * 2. כל עובד בוחר את עצמו ומקיש קוד אישי. גל וליאל = קוד מנהל.
  */
 interface Auth {
   staffId: string;
@@ -272,7 +273,7 @@ function StaffPicker({
     if (sheets) {
       sheetsCall<{ staff: Staff[]; setup: boolean }>("staff")
         .then((d) => (setStaff(d.staff), setSetup(d.setup), pickInitial(d.staff)))
-        .catch((e) => setErr(e.message));
+        .catch((e) => setErr(friendlyError(e)));
       return;
     }
     fetch("/api/staff", { headers: { Authorization: `Bearer ${token}` } })
@@ -282,7 +283,7 @@ function StaffPicker({
         setStaff(d.staff);
         setSetup(d.setup);
       })
-      .catch((e) => setErr(e.message));
+      .catch((e) => setErr(friendlyError(e)));
   }, [demo, sheets, token]);
 
   const submit = async (code: string) => {
@@ -313,7 +314,7 @@ function StaffPicker({
       if (!r.ok) throw new Error(d.error);
       onDone(sel.id);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(friendlyError(e));
       setPin("");
     } finally {
       setBusy(false);
@@ -343,7 +344,7 @@ function StaffPicker({
                 deviceStaff.set(d.id);
                 return onDone(d.id);
               } catch (x) {
-                return setErr(x instanceof Error ? x.message : String(x));
+                return setErr(friendlyError(x));
               }
             }
             const r = await fetch("/api/staff", {
@@ -359,9 +360,9 @@ function StaffPicker({
         >
           <div className="logo big">ר</div>
           <h3>הגדרה ראשונה</h3>
-          <p className="muted">יוצרים את המנהל הראשון עם קוד מאסטר. אחר כך מוסיפים את שאר הצוות בהגדרות.</p>
+          <p className="muted">יוצרים את המנהל הראשון עם קוד מנהל. אחר כך מוסיפים את שאר הצוות בהגדרות.</p>
           <input className="search" style={{ width: "100%" }} placeholder="שם (למשל: גל)" value={name} onChange={(e) => setName(e.target.value)} required />
-          <input className="search" style={{ width: "100%" }} placeholder="קוד מאסטר (6-8 ספרות)" inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} required minLength={demo ? 4 : 6} maxLength={8} />
+          <input className="search" style={{ width: "100%" }} placeholder="קוד מנהל (6-8 ספרות)" inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} required minLength={demo ? 4 : 6} maxLength={8} />
           {err && <div className="banner err">{err}</div>}
           <button className="btn pri" style={{ width: "100%" }}>יצירה וכניסה</button>
         </form>

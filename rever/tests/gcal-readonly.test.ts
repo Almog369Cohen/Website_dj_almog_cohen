@@ -107,8 +107,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
   await ok("פריט ⓖ נעול בשרת: עריכה / מחיקה נדחות (גם למנהל), עם 'מגיע מיומן Google – עורכים שם'", async () => {
     const g = (await q("select * from calendar_items where source = 'google'"))[0];
     for (const token of [gal, arad]) {
-      assert.match((await post({ action: "upsert", token, table: "calendar_items", row: { id: g.id, kind: g.kind, title: "שונה במערכת", start: new Date(g.start).toISOString(), cat: g.cat } })).error, /מגיע מיומן Google – עורכים שם/);
-      assert.match((await post({ action: "remove", token, table: "calendar_items", id: g.id })).error, /מגיע מיומן Google – עורכים שם/);
+      assert.match((await post({ action: "upsert", token, table: "calendar_items", row: { id: g.id, kind: g.kind, title: "שונה במערכת", start: new Date(g.start).toISOString(), cat: g.cat } })).error, /מגיע מיומן גוגל: עורכים אותו בגוגל/);
+      assert.match((await post({ action: "remove", token, table: "calendar_items", id: g.id })).error, /מגיע מיומן גוגל: עורכים אותו בגוגל/);
     }
     assert.equal((await q("select title from calendar_items where id = $1", [g.id]))[0].title, g.title);
   });
@@ -129,7 +129,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.deepEqual([after.title, !!after.done_at], ["להזמין תאורה והגברה", true]);
     assert.deepEqual(nonGet().slice(before), [], "לא נכתב לגוגל");
     // עדיין נעול לעריכה רגילה; ביטול ההושלם עובד
-    assert.match((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: t.id, kind: "meeting", title: "x", start: new Date(t.start).toISOString(), cat: t.cat } })).error, /עורכים שם/);
+    assert.match((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: t.id, kind: "meeting", title: "x", start: new Date(t.start).toISOString(), cat: t.cat } })).error, /עורכים אותו בגוגל/);
     assert.ok((await post({ action: "cal_done", token: gal, id: t.id, done: false })).ok);
     assert.equal((await q("select done_at from calendar_items where id = $1", [t.id]))[0].done_at, null);
     assert.match((await post({ action: "cal_done", token: gal, id: "nope", done: true })).error, /לא נמצא/);
@@ -151,7 +151,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.ok((await post({ action: "upsert", token: gal, table: "calendar_items", row: { id: g.id, kind: g.kind, title: "שונה במערכת", start: new Date(g.start).toISOString(), cat: g.cat } })).ok);
     assert.ok((await gpost({ action: "gcal_read_only_save", token: gal, read_only: true })).ok);
     assert.equal(await flag(gal), true);
-    assert.match((await post({ action: "remove", token: gal, table: "calendar_items", id: g.id })).error, /עורכים שם/);
+    assert.match((await post({ action: "remove", token: gal, table: "calendar_items", id: g.id })).error, /עורכים אותו בגוגל/);
     const b2 = nonGet().length;
     await sync();
     assert.deepEqual(nonGet().slice(b2), [], "חזר לקריאה בלבד");

@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { useState } from "react";
 import { onServer, sheetsCall } from "@/lib/repo";
 import { useAuth } from "@/lib/auth";
@@ -29,7 +30,7 @@ export function LogoutAll() {
             await sheetsCall("logout_all");
             lock();
           } catch (e) {
-            setErr(e instanceof Error ? e.message : "לא הצלחתי");
+            setErr(friendlyError(e));
           } finally {
             setBusy(false);
           }

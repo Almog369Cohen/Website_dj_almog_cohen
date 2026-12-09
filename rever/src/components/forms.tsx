@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Field, Modal } from "./ui";
 import type { CalendarItem, CalendarKind, Lead } from "@/lib/types";
-import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES } from "@/lib/types";
+import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES, statusLabel } from "@/lib/types";
 import { calendarCats, isManualWedding } from "@/lib/agenda";
 import { fromLocalInput, nis, toLocalInput, todayYmd, uid } from "@/lib/format";
 
@@ -103,7 +103,7 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
               ))}
           </select>
         </Field>
-        <Field label="סטטוס">
+        <Field label="שלב">
           <select value={f.status} onChange={(e) => set({ status: e.target.value as Lead["status"] })}>
             {STATUSES.map((s) => (
               <option key={s.id} value={s.id}>
@@ -228,17 +228,17 @@ export function CalendarModal({
   const fromGoogleRO = !!item && item.source === "google" && db.settings[0]?.gcal_read_only !== false;
   const locked = wedding || fromGoogleRO;
   return (
-    <Modal title={item ? (wedding ? "יום חתונה מיומן Google" : fromGoogleRO ? "מיומן Google" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
+    <Modal title={item ? (wedding ? "יום חתונה מיומן גוגל" : fromGoogleRO ? "מיומן גוגל" : "עריכת פריט ביומן") : "הוספה ליומן"} onClose={onClose}>
       {item && (
         <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
           {wedding
-            ? "ⓖ נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו ב-Google; המערכת לא משנה אותו"
+            ? "נרשם ידנית ביומן \"רבר הפקה\". עורכים ומוחקים אותו בגוגל; המערכת לא משנה אותו"
             : fromGoogleRO
-              ? "ⓖ מגיע מיומן Google – עורכים שם"
+              ? "מגיע מיומן גוגל – עורכים שם"
               : item.source === "google"
-                ? "ⓖ מגוגל: שינוי כאן מתעדכן גם ביומן Google"
+                ? "מגוגל: שינוי כאן מתעדכן גם ביומן גוגל"
                 : db.settings[0]?.gcal_read_only !== false
-                  ? "רק במערכת (לא נשלח ליומן Google)"
+                  ? "רק במערכת (לא נשלח ליומן גוגל)"
                   : "מהמערכת"}
         </div>
       )}
@@ -264,8 +264,8 @@ export function CalendarModal({
         <Field label="סוג">
           <select value={f.kind} onChange={(e) => set({ kind: e.target.value as CalendarKind })}>
             <option value="meeting">פגישה</option>
-            <option value="event">אירוע</option>
-            <option value="followup">תזכורת / פולואפ</option>
+            <option value="event">יום אירוע</option>
+            <option value="followup">תזכורת</option>
           </select>
         </Field>
         <Field label="קטגוריה (צבע ביומן)">
@@ -374,7 +374,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           const ok = await updateLead(lead, patch);
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
-          await log(lead.id, "status", 'סטטוס שונה ל"נסגר"');
+          await log(lead.id, "status", `שלב שונה ל"${statusLabel("won")}"`);
           setDone(true);
         }}
       >
@@ -432,7 +432,7 @@ export function LostModal({ lead, onClose }: { lead: Lead; onClose: () => void }
           const ok = await updateLead(lead, { status: "lost", handling_status: H_LOST, lost_reason: reason || undefined });
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
-          await log(lead.id, "status", `סטטוס שונה ל"לא רלוונטי"${reason ? ` (${reason})` : ""}`);
+          await log(lead.id, "status", `שלב שונה ל"${statusLabel("lost")}"${reason ? ` (${reason})` : ""}`);
           onClose();
         }}
       >

@@ -65,11 +65,11 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
             return who || item.recurring_event_id ? (
               <div className="tsheet-meta" style={{ marginTop: 8 }}>
                 {who && <span data-testid="tsheet-creator">✍️ נוצר ע״י {who}</span>}
-                {item.recurring_event_id && <span>🔁 אירוע חוזר{rec > 1 ? ` · ${rec} מופעים בטווח` : ""}</span>}
+                {item.recurring_event_id && <span>🔁 חוזר קבוע{rec > 1 ? ` · ${rec} מופעים בטווח` : ""}</span>}
               </div>
             ) : null;
           })()}
-          {fromG && <p className="muted tsheet-note">ⓖ מיומן Google{ro ? (checkable ? ": הסימון נשמר רק במערכת. עורכים כותרת ושעה בגוגל" : ": עורכים בגוגל") : ""}</p>}
+          {fromG && <p className="muted tsheet-note">מיומן גוגל{ro ? (checkable ? ": הסימון נשמר רק במערכת. עורכים כותרת ושעה בגוגל" : ": עורכים בגוגל") : ""}</p>}
           <div className="row tsheet-actions">
             {checkable && calDone && (
               <button
@@ -102,7 +102,7 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
 
   if (info)
     return (
-      <Modal title={info.kind === "event" ? "אירוע" : "פולואפ"} onClose={onClose}>
+      <Modal title={info.kind === "event" ? "יום אירוע" : "פולואפ"} onClose={onClose}>
         <div className="tsheet">
           <h4 className="tsheet-title">{info.title}</h4>
           <div className="tsheet-meta">

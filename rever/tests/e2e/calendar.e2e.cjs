@@ -99,7 +99,7 @@ const EIGHT = [
     const n0 = await rows.count();
     for (const [, , title] of EIGHT) check(await p.locator('.cal-ag b', { hasText: title }).isVisible(), `${tag} רשימה: "${title}" עם כותרת מלאה`);
     const g = p.locator('.cal-ag', { hasText: EIGHT[0][2] });
-    check((await g.innerText()).includes('ⓖ'), `${tag} רשימה: ⓖ על פריט מגוגל`);
+    check((await g.innerText()).includes('גוגל'), `${tag} רשימה: תג "גוגל" על פריט מגוגל`);
     await p.locator('.cal-aday h3', { hasText: new RegExp(`${t.getDate()} ב`) }).first().scrollIntoViewIfNeeded();
     await p.screenshot({ path: `cal2-list-${dev}.png` });
     await p.locator('.cal-end').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);

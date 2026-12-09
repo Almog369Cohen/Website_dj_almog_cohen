@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { ClientView } from "@/lib/portal";
@@ -361,7 +362,7 @@ function Login({ token, onDone }: { token: string; onDone(session: string): void
           try {
             onDone(await api.login(token, code));
           } catch (x) {
-            setErr(x instanceof Error ? x.message : "שגיאה. נסו שוב");
+            setErr(friendlyError(x));
           } finally {
             setBusy(false);
           }
@@ -466,7 +467,7 @@ function GuestsSection({ view, preview, onReload, sessionKey }: { view: ClientVi
       setErr("");
     } catch (e) {
       if (e instanceof PortalError && (e.code === "auth" || e.code === "inactive")) return onReload();
-      setErr(e instanceof Error ? e.message : "שגיאה בטעינה");
+      setErr(friendlyError(e));
     }
   }, [session, onReload]);
   useEffect(() => {
@@ -481,7 +482,7 @@ function GuestsSection({ view, preview, onReload, sessionKey }: { view: ClientVi
         <p className="muted">כאן הזוג מנהל את רשימת המוזמנים שלו. הצוות רואה אותה בכרטיס האירוע, בלשונית "מוזמנים".</p>
       ) : err ? (
         <p className="muted">
-          {err} <button className="gl-btn" onClick={fetchList}>נסו שוב</button>
+          {err} <button className="gl-btn" onClick={fetchList}>ניסיון חוזר</button>
         </p>
       ) : !data ? (
         <p className="muted">טוען…</p>

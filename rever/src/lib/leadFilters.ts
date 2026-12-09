@@ -5,7 +5,7 @@
  */
 import type { Lead, Member } from "./types";
 import { STATUSES } from "./types";
-import { GUEST_RANGES, LEAD_SOURCES, REGIONS, handlingOf, listOf, stageOf } from "./leadSheet";
+import { GUEST_RANGES, LEAD_SOURCES, REGIONS, handlingOf, listOf, stageOf, statusFromHandling } from "./leadSheet";
 import { looseDate } from "./leadsGrid";
 import type { FilterDef, FilterState } from "./filters";
 import { sanitizeFilters } from "./filters";
@@ -27,14 +27,26 @@ export function followBucket(l: Pick<Lead, "status" | "next_followup">, now = ne
   return "later";
 }
 
+/** אפשרויות "מצב טיפול": לפי סדר השלבים, כל אחת עם השלב שלה ככותרת קבוצה. ריק = "בלי מצב טיפול" (בשלב הראשון) */
+export function handlingOptions(statuses: string[], stageLabel?: (id: string) => string) {
+  const lab = (id: string) => stageLabel?.(id) ?? STATUSES.find((s) => s.id === id)?.label ?? id;
+  const order = (id: string) => STATUSES.findIndex((s) => s.id === id);
+  const all = [{ value: NONE, label: "בלי מצב טיפול", stage: "new" }, ...statuses.map((s) => ({ value: s, label: s, stage: statusFromHandling(s) as string }))];
+  return all
+    .map((o, i) => ({ ...o, i }))
+    .sort((a, b) => order(a.stage) - order(b.stage) || a.i - b.i)
+    .map((o) => ({ value: o.value, label: o.label, group: lab(o.stage) }));
+}
+
 export const LEAD_FILTER_KEYS = ["pipe", "status", "owner", "source", "inquiry", "preferred", "region", "guests", "followup", "file", "dup"] as const;
 
 export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "active">[]; statuses: string[]; isDup: (l: Lead) => boolean; now?: Date; stageLabel?: (id: string) => string }): FilterDef<Lead>[] {
   const now = ctx.now ?? new Date();
   return [
-    // השלב בצנרת (הסטאטוס הפנימי, נגזר מסטאטוס הטיפול): כרטיסי הצנרת במסך הבית מקשרים לכאן (?pipe=new)
+    // השלב בצנרת (הסטאטוס הפנימי, נגזר ממצב הטיפול): כרטיסי הצנרת במסך הבית מקשרים לכאן (?pipe=new)
     { key: "pipe", label: "שלב", kind: "multi", get: (l) => stageOf(l), options: STATUSES.map((s) => ({ value: s.id, label: ctx.stageLabel?.(s.id) ?? s.label })) },
-    { key: "status", label: "סטאטוס טיפול", kind: "multi", get: (l) => handlingOf(l) || NONE, options: [{ value: NONE, label: "חדש" }, ...ctx.statuses.map((s) => ({ value: s, label: s }))] },
+    // מצב הטיפול (ערכי הגיליון), מקובץ לפי השלב שהוא שייך אליו
+    { key: "status", label: "מצב טיפול", kind: "multi", get: (l) => handlingOf(l) || NONE, options: handlingOptions(ctx.statuses, ctx.stageLabel) },
     { key: "owner", label: "בטיפול של", kind: "multi", get: (l) => l.assigned_to || NONE, options: [{ value: NONE, label: "בלי מטפל" }, ...ctx.members.filter((m) => m.active !== false).map((m) => ({ value: m.id, label: m.name }))] },
     { key: "source", label: "מקור", kind: "multi", get: (l) => (l.source || "").trim() || NONE, options: LEAD_SOURCES.map((s) => ({ value: s, label: s })) },
     { key: "inquiry", label: "תאריך פניה", kind: "date", get: (l) => { const t = looseDate(l.inquiry_at); return Number.isNaN(t) ? looseDate(l.created_at) : t; } },

@@ -205,3 +205,8 @@
 /* יומן שבוע במחשב: עמודת יום לפחות 220px; כשאין מקום, הלוח גולל לרוחב בתוך הכרטיס (לא הדף) */
 .tg.tg-week{overflow-x:auto}
 .tg.tg-week>.tg-head,.tg.tg-week>.tg-all,.tg.tg-week>.tg-body{min-width:var(--tg-min)}
+
+/* רמזי מקלדת (⌘K וכו') רק במחשב */
+@media (max-width:900px){.desk-only{display:none!important}}
+/* כרטיס ליד בטלפון: סרגל הפעולות התחתון במקום כפתור ה-+ (לא שני כפתורים צפים) */
+body.has-lead-bar .fab,body.has-lead-bar .fab-menu{display:none}

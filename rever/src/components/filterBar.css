@@ -72,7 +72,6 @@
   .lg-bar{margin-bottom:6px;gap:8px}
   .lg-bar .lg-count{font-size:13px;margin:0}
   .lg-bar select.fl{min-height:40px}
-  .desk-only{display:none!important}
   .lead-card{padding:10px 12px;gap:4px;margin-bottom:8px}
   .lc-sub{font-size:13.5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   .lc-edit{grid-template-columns:1.3fr 1fr 1.1fr;gap:6px}

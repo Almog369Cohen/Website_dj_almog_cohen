@@ -1,4 +1,5 @@
 "use client";
+import { friendlyError } from "@/lib/errors";
 import { SupplierLayoutDefault } from "@/components/SupplierLayoutPicker";
 import { Fold } from "@/components/Fold";
 import { SUPPLIER_LAYOUTS, resolveLayout } from "@/lib/supplierView";
@@ -49,7 +50,7 @@ export default function SettingsPage() {
         </Fold>
       )}
       {me?.role === "admin" && (
-        <Fold id="lead-statuses" title="סטאטוס טיפול (לידים)" summary="הרשימה בעמודת הסטאטוס">
+        <Fold id="lead-statuses" title="מצב טיפול (לידים)" summary="הרשימה בעמודת מצב הטיפול">
           <LeadStatusesSettings />
         </Fold>
       )}
@@ -101,20 +102,23 @@ export default function SettingsPage() {
             <label className="radio">
               <input type="radio" checked={f.whatsapp_mode === "webhook"} onChange={() => set({ whatsapp_mode: "webhook" })} />
               <span>
-                <b>שליחה אוטומטית דרך Make</b>
-                <span className="muted"> · Make מעביר ל-WhatsApp API / ManyChat. כולל תזמון.</span>
+                <b>שליחה אוטומטית</b>
+                <span className="muted"> · ההודעה יוצאת לבד, בלי לפתוח וואטסאפ. כולל תזמון.</span>
               </span>
             </label>
           </div>}
           {!live && f.whatsapp_mode === "webhook" && (
-            <Field label="כתובת Webhook של Make" full>
-              <input
-                dir="ltr"
-                value={f.make_webhook_url ?? ""}
-                onChange={(e) => set({ make_webhook_url: e.target.value || undefined })}
-                placeholder="https://hook.eu1.make.com/…"
-              />
-            </Field>
+            <details className="full" data-tech>
+              <summary>פרטים טכניים</summary>
+              <Field label="כתובת Webhook של Make" full>
+                <input
+                  dir="ltr"
+                  value={f.make_webhook_url ?? ""}
+                  onChange={(e) => set({ make_webhook_url: e.target.value || undefined })}
+                  placeholder="https://hook.eu1.make.com/…"
+                />
+              </Field>
+            </details>
           )}
           <div className="mfoot full">
             <button className="btn pri">שמירה</button>
@@ -130,9 +134,9 @@ export default function SettingsPage() {
                 {live ? (
                   <span className="tag t-green">מחוברת ✓</span>
                 ) : mode === "supabase" ? (
-                  <span className="tag t-green">Supabase מחובר</span>
+                  <span className="tag t-green">השרת מחובר</span>
                 ) : mode === "sheets" ? (
-                  <span className="tag t-green">{/\/functions\/v1\/rever-api/.test(sheetsUrl() ?? "") ? "השרת מחובר" : "גוגל שיטס מחובר"}</span>
+                  <span className="tag t-green">{/\/functions\/v1\/rever-api/.test(sheetsUrl() ?? "") ? "השרת מחובר" : "גיליון גוגל מחובר"}</span>
                 ) : (
                   <span className="tag t-gold">מצב דמו (דפדפן)</span>
                 )}
@@ -142,9 +146,9 @@ export default function SettingsPage() {
               <span>וואטסאפ</span>
               <b>
                 {settings.whatsapp_mode === "webhook" && settings.make_webhook_url ? (
-                  <span className="tag t-green">{live ? "שליחה אוטומטית" : "דרך Make"}</span>
+                  <span className="tag t-green">שליחה אוטומטית</span>
                 ) : (
-                  <span className="tag t-gray">{live ? "נפתח עם הודעה מוכנה" : "קישור wa.me"}</span>
+                  <span className="tag t-gray">נפתח עם הודעה מוכנה</span>
                 )}
               </b>
             </div>
@@ -167,7 +171,12 @@ export default function SettingsPage() {
           <div className="card">
             <h2>קליטת לידים אוטומטית</h2>
             <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
-              ב-Make: תרחיש שמקבל ליד מ-Meta Lead Ads / ManyChat / טופס באתר, ושולח בקשת POST לכתובת הזו. הליד נכנס למערכת עם פולואפ להיום.
+              לידים מפייסבוק, מאינסטגרם או מטופס באתר נכנסים לבד, עם פולואפ להיום.
+            </p>
+            <details data-tech>
+            <summary>פרטים טכניים</summary>
+            <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
+              ב-Make: תרחיש שמקבל ליד מ-Meta Lead Ads / ManyChat / טופס באתר, ושולח בקשת POST לכתובת הזו.
             </p>
             <div className="f" style={{ marginTop: 10 }}>
               <FieldLabel>כתובת</FieldLabel>
@@ -180,12 +189,13 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
   "event_type": "חתונה", "event_date": "2027-09-09",
   "guests": 280, "source": "פייסבוק" }`}
             </pre>
-            {!supabase() && <div className="banner" style={{ marginTop: 10 }}>זמין אחרי חיבור Supabase (במצב דמו אין שרת לשמור אליו).</div>}
+            </details>
+            {!supabase() && <div className="banner" style={{ marginTop: 10 }}>זמין אחרי חיבור לשרת (במצב דמו אין שרת לשמור אליו).</div>}
           </div>
           )}
 
           {!live && <div className="card">
-            <h2>📗 גוגל שיטס</h2>
+            <h2>📗 גיליון גוגל</h2>
             {sheet?.sheet_url ? (
               <>
                 <div className="field">
@@ -257,7 +267,7 @@ Header: x-webhook-secret: <LEADS_WEBHOOK_SECRET>
                       try {
                         await restoreDemo(JSON.parse(await f.text()) as DB);
                       } catch (x) {
-                        toast("השחזור נכשל: " + (x instanceof Error ? x.message : x));
+                        toast("השחזור נכשל: " + friendlyError(x));
                       }
                     }}
                   />

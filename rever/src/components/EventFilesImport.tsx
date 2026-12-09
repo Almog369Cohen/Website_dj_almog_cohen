@@ -18,7 +18,7 @@ interface Totals {
 }
 interface Progress { mode: "dry" | "write"; batch: string | null; pos: number; total: number; totals: Totals; done?: boolean }
 
-const ERR: Record<string, string> = { no_access: "אין גישה לקובץ", not_found: "הקובץ לא נמצא", rate_limited: "עומס ב-Google (ננסה שוב)", parse: "לא הצלחנו לקרוא", other: "שגיאה אחרת" };
+const ERR: Record<string, string> = { no_access: "אין גישה לקובץ", not_found: "הקובץ לא נמצא", rate_limited: "עומס בגוגל (ננסה שוב)", parse: "לא הצלחנו לקרוא", other: "שגיאה אחרת" };
 
 function Counts({ t, mode }: { t: Totals; mode: "dry" | "write" }) {
   const errs = Object.entries(t.errors ?? {}).filter(([, v]) => v > 0);

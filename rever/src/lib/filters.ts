@@ -3,7 +3,7 @@
  * כללי: לא יודע כלום על לידים. כל רשימה מגדירה את השדות שלה (ראו src/lib/leadFilters.ts).
  */
 export type FilterKind = "multi" | "date" | "bool";
-export interface FilterOption { value: string; label: string }
+export interface FilterOption { value: string; label: string; /** כותרת קבוצה במסנן המתקדם (למשל השלב) */ group?: string }
 export interface FilterDef<T> {
   key: string;
   label: string;

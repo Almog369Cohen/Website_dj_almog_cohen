@@ -124,7 +124,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <h3>אין חיבור כרגע</h3>
           <p className="muted">לא הצלחנו לטעון את הנתונים. בדקו את האינטרנט ונסו שוב. שינויים שעשיתם ועוד לא נשמרו שמורים במכשיר, ויישלחו לבד כשהחיבור יחזור.</p>
           <button className="btn pri" style={{ width: "100%" }} onClick={() => reload()}>
-            נסה שוב
+            ניסיון חוזר
           </button>
         </div>
         <SaveStatus />
@@ -172,8 +172,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
           <div className="foot">
-            {mode === "demo" && <span className="mode">מצב דמו · הנתונים נשמרים בדפדפן</span>}
-            {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגוגל שיטס"}</span>}
+            {mode === "demo" && <span className="mode">גרסת הדגמה · השינויים נשמרים רק במכשיר הזה</span>}
+            {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגיליון גוגל"}</span>}
             <div className="userbox">
               <div className="av">{initials(me.name)}</div>
               <div style={{ minWidth: 0 }}>
@@ -200,7 +200,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               {mode === "demo" ? "החלפה ⇄" : "התנתקות"}
             </button>
           </div>
-          {error && <div className="banner err">לא הצלחתי לטעון נתונים: {error}</div>}
+          {error && <div className="banner err">לא הצלחנו לטעון נתונים: {error}</div>}
           {blocked ? (
             <div className="card empty">
               {navItem?.perm === "vault" ? "🔒 הכספת פתוחה רק למי שקיבל הרשאת \"כספת\". גל או ליאל יכולים לפתוח אותה בהגדרות." : navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}

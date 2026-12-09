@@ -243,7 +243,7 @@ ok("עדכון עובד מהמסך לא מוחק לו את הקוד", () => {
 });
 ok("מאסטר לא יכול להוריד לעצמו מאסטר או למחוק את עצמו", () => {
   const galId = ctx.readTable_("members").find((m) => m.name === "גל").id;
-  assert.match(call({ action: "upsert", token: gal, table: "members", row: { id: galId, name: "גל", role: "team", active: true } }).error, /מאסטר/);
+  assert.match(call({ action: "upsert", token: gal, table: "members", row: { id: galId, name: "גל", role: "team", active: true } }).error, /מנהל/);
   assert.match(call({ action: "remove", token: gal, table: "members", id: galId }).error, /למחוק/);
 });
 ok("עובד שהושבת מאבד גישה מיד", () => {
@@ -987,8 +987,8 @@ ok("מחיקה = מצבה: שמירה ישנה מהתור (משימה, יומן,
   assert.ok(!ids.includes("gg-1") && ids.includes("gg-3"));
   // המצבות: לא בטעינה, ואי אפשר לגעת בהן
   assert.equal(call({ action: "load", token: gal }).db.tombstones, undefined);
-  assert.match(call({ action: "upsert", token: gal, table: "tombstones", row: { id: "tasks:tk-gone" } }).error, /טבלה לא קיימת/);
-  assert.match(call({ action: "remove", token: gal, table: "tombstones", id: "tasks:tk-gone" }).error, /טבלה לא קיימת/);
+  assert.match(call({ action: "upsert", token: gal, table: "tombstones", row: { id: "tasks:tk-gone" } }).error, /רעננו ונסו שוב/);
+  assert.match(call({ action: "remove", token: gal, table: "tombstones", id: "tasks:tk-gone" }).error, /רעננו ונסו שוב/);
 });
 ok("התנתקות מכל המכשירים: כל האסימונים של העובד (גם 'זכור') מנותקים; של אחרים לא; מנהל יכול לעובד אחר; עובד לא", () => {
   const a1 = call({ action: "login", staff_id: "arad", pin: "333333", remember: true }).token;
