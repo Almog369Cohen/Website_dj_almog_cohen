@@ -3,10 +3,11 @@ import { friendlyError } from "@/lib/errors";
 import { useState } from "react";
 import { onServer, sheetsCall } from "@/lib/repo";
 import { useAuth } from "@/lib/auth";
+import { unsentCount, UNSENT_WARNING } from "@/lib/logout";
 
 /** "התנתקות מכל המכשירים": כל הכניסות של העובד (גם "זכור את המכשיר") מפסיקות לעבוד, כולל במכשיר הזה */
 export function LogoutAll() {
-  const { lock } = useAuth();
+  const { lockAfterLogoutAll, staffId } = useAuth();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   if (!onServer()) return null;
@@ -24,11 +25,16 @@ export function LogoutAll() {
         disabled={busy}
         onClick={async () => {
           if (!confirm("להתנתק מכל המכשירים (גם מהמכשיר הזה)?")) return;
+          let n = 0;
+          try {
+            n = unsentCount(localStorage, staffId);
+          } catch {}
+          if (n && !confirm(UNSENT_WARNING(n))) return;
           setBusy(true);
           setErr("");
           try {
             await sheetsCall("logout_all");
-            lock();
+            await lockAfterLogoutAll(); // השרת כבר ניתק; על שינויים שלא נשמרו כבר שאלנו
           } catch (e) {
             setErr(friendlyError(e));
           } finally {

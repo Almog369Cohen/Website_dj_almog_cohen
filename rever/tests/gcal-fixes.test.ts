@@ -32,7 +32,7 @@ const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sli
   const errors: unknown[] = [];
   const sb = pgSupabase(pg, { maxRows: 1000 }); // כמו PostgREST: לכל היותר 1,000 שורות לבקשה
   const api = makeHandler(pgSupabase(pg), CODE, (e) => errors.push(e));
-  const mk = (o: { tokenKey?: string; tokenKeyOld?: string } = {}) => makeGcal(sb, CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "cron-x", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, log: (e) => errors.push(e), ...o });
+  const mk = (o: { tokenKey?: string; tokenKeyOld?: string } = {}) => makeGcal(sb, CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "cron-x", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, unsafeTwoWayForTests: true, log: (e) => errors.push(e), ...o });
   let gcal = mk();
   const post = async (body: object) => (await api(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
   const gpost = async (body: object): Promise<R> => (await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal", { method: "POST", body: JSON.stringify(body) }))).json();
@@ -44,7 +44,7 @@ const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sli
 
   await ok("ג. חיבור: אין סנכרון ברקע (אפס קריאות לאירועים), מצב ניסיון דלוק; אפשר לבחור יומן ניסיון לפני הסנכרון הראשון. ההרשאות מצומצמות", async () => {
     const url = new URL((await gpost({ action: "gcal_connect", token: gal })).url);
-    assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly");
+    assert.equal(url.searchParams.get("scope"), "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly");
     assert.equal(SCOPE, url.searchParams.get("scope"));
     const mark = G.log.length;
     const res = await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/auth/callback?" + new URLSearchParams({ code: "good-code", state: url.searchParams.get("state")! }), { method: "GET" }));
@@ -112,26 +112,19 @@ const day = (d: number) => new Date(Date.now() + d * 86400000).toISOString().sli
     await pg.query(`delete from calendar_items where id in ('blk1','blk2')`);
   });
 
-  await ok("ו. משימה עם תאריך יעד: ביומן במערכת (קטגוריה 'משימות') ובגוגל ביומן הראשי (אין יומן משימות); שבוצעה = יורדת משניהם", async () => {
+  await ok("ו. משימה עם תאריך יעד: ביומן במערכת (קטגוריה 'משימות'); לגוגל לא נשלחת אף פעם (גם במנוע הדו-כיווני)", async () => {
     assert.ok((await post({ action: "upsert", token: gal, table: "tasks", row: { id: "tk1", title: "להזמין במה", due: day(5), status: "open", created_by: "x" } })).ok);
     assert.ok((await post({ action: "upsert", token: gal, table: "tasks", row: { id: "tk2", title: "בלי תאריך", status: "open" } })).ok);
     const tdb = { calendar_items: [], leads: [], members: [], tasks: [{ id: "tk1", title: "להזמין במה", due: day(5), status: "open" }, { id: "tk3", title: "בוצעה", due: day(5), status: "done" }, { id: "tk2", title: "בלי", status: "open" }] } as unknown as DB;
-    // במערכת: מה שבוצע מוצג מחוק (או מוסתר כש"להציג מה שהושלם" כבוי); בלי תאריך יעד = לא ביומן. בגוגל: רק הפתוחה (למטה)
+    // במערכת: מה שבוצע מוצג מחוק (או מוסתר כש"להציג מה שהושלם" כבוי); בלי תאריך יעד = לא ביומן
     assert.deepEqual(agendaItems(tdb).map((a) => [a.key, a.cat, a.allDay, a.title, a.status ?? ""]), [["ttk1", "tasks", true, "משימה: להזמין במה", ""], ["ttk3", "tasks", true, "משימה: בוצעה", "done"]]);
     assert.deepEqual(agendaItems(tdb, { showDone: false }).map((a) => a.key), ["ttk1"]);
-    await sync();
-    const ev = G.events(PROD).find((e) => e.summary === "משימה: להזמין במה");
-    assert.ok(ev && (ev.start as R).date === day(5), JSON.stringify(ev));
-    assert.ok(!G.events(PROD).some((e) => String(e.summary).includes("בלי תאריך")));
-    // עריכה בגוגל של משימה = המערכת קובעת (נכתבת מחדש)
-    G.human.edit(PROD, String(ev!.id), { summary: "שונה בגוגל" });
-    await sync();
-    await sync();
-    assert.ok(G.events(PROD).some((e) => e.summary === "משימה: להזמין במה"));
-    assert.ok((await post({ action: "upsert", token: gal, table: "tasks", row: { id: "tk1", title: "להזמין במה", due: day(5), status: "done", created_by: "x" } })).ok);
+    const before = G.log.length;
     const r = await sync();
-    assert.equal(r.pushed.deleted, 1, JSON.stringify(r));
-    assert.ok(!G.events(PROD).some((e) => String(e.summary).startsWith("משימה: להזמין")));
+    assert.ok(!G.events(PROD).some((e) => String(e.summary).startsWith("משימה:")), "משימות לא נכתבות לגוגל");
+    assert.ok(!G.log.slice(before).some((l) => l.method === "POST" && /\/events$/.test(l.path) && /task/.test(l.query)));
+    assert.equal((await q("select count(*)::int c from gcal_map where key like 'task:%'"))[0].c, 0);
+    void r;
   });
 
   await ok("ז. אירוע חוזר בלי סוף (מופע כל שבוע ל-10 שנים): רק המופעים בטווח (90 יום אחורה עד 12 חודשים קדימה), גם בסנכרון מלא וגם במצטבר", async () => {

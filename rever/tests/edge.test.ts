@@ -277,15 +277,16 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.equal(JSON.parse(rt.get()).app, "rever");
   });
 
-  await ok("בקשת HTTP מלאה: סוד נוצר פעם אחת ב-app_config, מאסטר ראשון, טעינה; CORS רק לאתר ול-localhost", async () => {
+  await ok("בקשת HTTP מלאה: סוד נוצר פעם אחת ב-app_config, מאסטר ראשון, טעינה; CORS רק לאתר (Cloudflare Pages) ול-localhost בפיתוח; github.io לא", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
-    const post = async (body: object, origin = "https://almog369cohen.github.io") => {
+    const post = async (body: object, origin = "https://rever-app.pages.dev") => {
       const r = await handle(new Request("https://x.supabase.co/functions/v1/rever-api", { method: "POST", headers: { "content-type": "text/plain;charset=utf-8", origin }, body: JSON.stringify(body) }));
       return { r, j: await r.json() };
     };
     const { r, j } = await post({ action: "staff" });
-    assert.equal(r.headers.get("access-control-allow-origin"), "https://almog369cohen.github.io");
+    assert.equal(r.headers.get("access-control-allow-origin"), "https://rever-app.pages.dev");
+    assert.equal(corsHeaders("https://almog369cohen.github.io")["Access-Control-Allow-Origin"], undefined); // האתר הישן ב-GitHub Pages: כבר לא
     assert.deepEqual([j.setup, j.staff.length], [true, 0]);
     assert.equal(fake.tables.app_config.length, 1);
     const setup = (await post({ action: "setup_first", name: "גל", pin: "111111" })).j;
@@ -307,7 +308,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok(!/github|raw\.githubusercontent|fetch\(/i.test(idx), "index.ts מושך קוד מבחוץ");
     const rtSrc = readFileSync(new URL("../supabase/functions/rever-api/realtime.ts", import.meta.url), "utf8");
     assert.deepEqual([...rtSrc.matchAll(/fetch\(([^,]+),/g)].map((m) => m[1]), ['url + "/realtime/v1/api/broadcast"']); // רק Realtime של הפרויקט
-    const pre = await handle(new Request("https://x/f", { method: "OPTIONS", headers: { origin: "https://almog369cohen.github.io" } }));
+    const pre = await handle(new Request("https://x/f", { method: "OPTIONS", headers: { origin: "https://rever-app.pages.dev" } }));
     assert.equal(pre.status, 204);
     const get = await handle(new Request("https://x/f"));
     assert.equal((await get.json()).app, "rever");

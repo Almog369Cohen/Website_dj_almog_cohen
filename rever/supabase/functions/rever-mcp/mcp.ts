@@ -9,6 +9,7 @@ import { createRuntime, type Store } from "../rever-api/runtime.ts";
 import { deps } from "../rever-api/deps.ts";
 import { makeHandler, type RealtimeOpts } from "../rever-api/handler.ts";
 import { TOOLS, ToolError, runTool } from "./tools.ts";
+import { applyTokenSecret } from "../_shared/tokenSecret.ts";
 
 type Row = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -21,9 +22,9 @@ const INSTRUCTIONS =
   "מצב טיפול ושדות הליד בדיוק כמו בגיליון של רבר. לפני עדכון: get_lead, ואז update_lead רק עם השדות שצריך לשנות. " +
   "Rever Productions CRM. Acts as the staff member who created the key (marked \"(AI)\"). No prices, payments, deletion or messaging.";
 
-export function makeMcp(db: Client, source: string, opts: { realtime?: RealtimeOpts; log?: (e: unknown) => void; now?: () => Date; /** זמני, עד OAuth: מפתח גם בכתובת (REVER_MCP_PATH_KEYS=1). ברירת מחדל: רק בכותרת */ allowPathKey?: boolean } = {}) {
+export function makeMcp(db: Client, source: string, opts: { realtime?: RealtimeOpts; log?: (e: unknown) => void; now?: () => Date; /** זמני, עד OAuth: מפתח גם בכתובת (REVER_MCP_PATH_KEYS=1). ברירת מחדל: רק בכותרת */ allowPathKey?: boolean; /** REVER_TOKEN_SECRET */ tokenSecret?: string } = {}) {
   const log = opts.log ?? console.error;
-  const api = makeHandler(db, source, log, { realtime: opts.realtime, internal: true });
+  const api = makeHandler(db, source, log, { realtime: opts.realtime, internal: true, tokenSecret: opts.tokenSecret, mcpEnabled: true });
   const rt = createRuntime(source, deps);
   const now = opts.now ?? (() => new Date());
   const hex = (b: number[]) => b.map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -54,7 +55,7 @@ export function makeMcp(db: Client, source: string, opts: { realtime?: RealtimeO
     const member = m as Row | null;
     // עובד מושבת / לא מנהל / הקוד האישי הוחלף מאז שהמפתח נוצר = המפתח מת
     if (!member || member.active === false || member.role !== "admin" || (Number(member.pin_ver) || 0) !== (Number(row.pin_ver) || 0)) return null;
-    const config = Object.fromEntries(((cfg ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+    const config = applyTokenSecret(Object.fromEntries(((cfg ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value])), opts.tokenSecret).cfg;
     if (!config.SECRET) return null;
     const store: Store = { tables: rt.normalize({ members: [member] }), config };
     const token = rt.invoke(store, "makeToken_", [member.id, member.pin_ver, false, true]).result as string;

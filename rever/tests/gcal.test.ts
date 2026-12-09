@@ -27,7 +27,7 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
   const realtime = { url: "https://rt.test", anonKey: "anon", broadcast: async (topic: string, _e: string, payload: R) => void pings.push({ topic, payload }) };
   const errors: unknown[] = [];
   const api = makeHandler(pgSupabase(pg), CODE, (e) => errors.push(e), { realtime });
-  const gcal = makeGcal(pgSupabase(pg), CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "cron-secret-xyz", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, realtime, log: (e) => errors.push(e) });
+  const gcal = makeGcal(pgSupabase(pg), CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "cron-secret-xyz", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, unsafeTwoWayForTests: true, realtime, log: (e) => errors.push(e) });
   const responses: string[] = []; // כל מה שחזר מהפונקציה: לבדוק שהטוקן לא מופיע אף פעם
   const post = async (body: object) => (await api(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
   const gpost = async (body: object, path = "") => {
@@ -66,7 +66,7 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
     for (const action of ["gcal_sync", "gcal_calendars", "gcal_map_save", "gcal_disconnect"]) assert.match((await gpost({ action, token: arad })).error, /רק מנהלים/, action);
     const u = new URL((await gpost({ action: "gcal_connect", token: gal })).url);
     assert.equal(u.origin + u.pathname, G.U.auth);
-    assert.deepEqual(["client_id", "scope", "access_type", "prompt", "redirect_uri"].map((k) => u.searchParams.get(k)), ["cid", "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly", "offline", "consent", "https://p.test/functions/v1/rever-gcal/auth/callback"]);
+    assert.deepEqual(["client_id", "scope", "access_type", "prompt", "redirect_uri"].map((k) => u.searchParams.get(k)), ["cid", "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/spreadsheets.readonly", "offline", "consent", "https://p.test/functions/v1/rever-gcal/auth/callback"]);
     assert.match(String(u.searchParams.get("state")), /^[\w-]+\.[0-9a-f]{64}$/);
     assert.deepEqual(((s) => [s.connected, s.configured])(await gpost({ action: "gcal_status", token: gal })), [false, true]);
   });
@@ -82,7 +82,10 @@ const PROD = "prod@group.calendar.google.com", NEWC = "newc@group.calendar.googl
     assert.match(await callback({ code: "good-code", state: "x.y" }), /gcal=denied/);
     assert.match(await callback({ error: "access_denied", state }), /gcal=cancelled/);
     assert.equal((await q("select count(*)::int c from app_secrets"))[0].c, 0);
+    assert.match(await callback({ code: "good-code", state }), /gcal=denied/); // state לשימוש אחד: אחרי ביטול כבר לא תקף
+    state = new URL((await gpost({ action: "gcal_connect", token: gal })).url).searchParams.get("state")!;
     assert.equal(await callback({ code: "good-code", state }), "https://site.test/settings?gcal=connected");
+    assert.match(await callback({ code: "good-code", state }), /gcal=denied/); // ושוב אותו state (העתקה / שליחה חוזרת): נדחה
     // אחרי חיבור: מצב ניסיון דלוק ואין סנכרון ברקע. מכבים במפורש (כמו מנהל אחרי הבדיקה)
     assert.equal((await gpost({ action: "gcal_status", token: gal })).dry_run, true);
     assert.ok((await gpost({ action: "gcal_options_save", token: gal, dry_run: false })).ok);

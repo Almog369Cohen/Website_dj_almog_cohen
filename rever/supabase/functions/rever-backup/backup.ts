@@ -4,7 +4,17 @@
 import { createRuntime, type Store } from "../rever-api/runtime.ts";
 import { deps } from "../rever-api/deps.ts";
 import { corsHeaders } from "../rever-api/handler.ts";
-import { BUCKET, TABLES, SKIPPED, fileOf, gzipJson, israel, makeBackup, retention } from "../_shared/backupFormat.ts";
+import { BUCKET, TABLES, SKIPPED, encryptBackup, fileOf, gzipJson, israel, makeBackup, retention } from "../_shared/backupFormat.ts";
+import { applyTokenSecret } from "../_shared/tokenSecret.ts";
+
+/** השוואה בזמן קבוע (סוד ה-cron) */
+export function safeEq(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+const GZ = "application/gzip", ENC = "application/octet-stream";
 
 type Row = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -14,7 +24,7 @@ export interface BackupStore {
   /** null = אין bucket. true = ציבורי (ואז לא כותבים אליו) */
   isPublic(): Promise<boolean | null>;
   createPrivate(): Promise<void>;
-  put(path: string, bytes: Uint8Array): Promise<void>;
+  put(path: string, bytes: Uint8Array, contentType?: string): Promise<void>;
   list(prefix: string): Promise<string[]>;
   remove(paths: string[]): Promise<void>;
   signedUrl(path: string, seconds: number): Promise<string>;
@@ -27,6 +37,10 @@ export interface BackupOpts {
   /** בדיקות: לרוץ גם מחוץ לשעה 03 בישראל */
   anyHour?: boolean;
   devOrigins?: boolean;
+  /** REVER_TOKEN_SECRET: מפתח החתימה מ-Edge secrets (לבדיקת אסימון המנהל). ריק = app_config.SECRET */
+  tokenSecret?: string;
+  /** BACKUP_KEY: מצפין את הגיבוי (AES-256-GCM, .json.gz.enc). ריק = לא מוצפן (כמו קודם), ובהגדרות מופיעה אזהרה */
+  backupKey?: string;
 }
 
 const PAGE = 1000;
@@ -46,11 +60,18 @@ export function supabaseStore(db: Client): BackupStore {
       return !!r.data?.public;
     },
     async createPrivate() {
-      const r = await db.storage.createBucket(BUCKET, { public: false, fileSizeLimit: 200 * 1024 * 1024, allowedMimeTypes: ["application/gzip"] });
+      const r = await db.storage.createBucket(BUCKET, { public: false, fileSizeLimit: 200 * 1024 * 1024, allowedMimeTypes: [GZ, ENC] });
       if (r.error && !/exist/i.test(r.error.message)) throw new Error(`storage bucket: ${r.error.message}`);
     },
-    async put(path, bytes) {
-      ok(await b().upload(path, bytes, { contentType: "application/gzip", upsert: true }), "upload");
+    async put(path, bytes, contentType = GZ) {
+      let r = await b().upload(path, bytes, { contentType, upsert: true });
+      // bucket ישן שמקבל רק gzip: מוסיפים את סוג הקובץ המוצפן ומנסים שוב (נשאר פרטי)
+      if (r.error && contentType !== GZ && /mime|type/i.test(r.error.message)) {
+        const u = await db.storage.updateBucket(BUCKET, { public: false, fileSizeLimit: 200 * 1024 * 1024, allowedMimeTypes: [GZ, ENC] });
+        if (u.error) throw new Error(`storage bucket: ${u.error.message}`);
+        r = await b().upload(path, bytes, { contentType, upsert: true });
+      }
+      ok(r, "upload");
     },
     async list(prefix) {
       const out: string[] = [];
@@ -80,7 +101,7 @@ export function makeBackupFn(db: Client, source: string, opts: BackupOpts) {
   async function config(): Promise<Record<string, string>> {
     const { data, error } = await db.from("app_config").select("key,value");
     if (error) throw new Error(`app_config: ${error.message}`);
-    return Object.fromEntries(((data ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+    return applyTokenSecret(Object.fromEntries(((data ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value])), opts.tokenSecret).cfg;
   }
   async function setConfig(key: string, value: string) {
     const { error } = await db.from("app_config").upsert({ key, value }, { onConflict: "key" });
@@ -132,16 +153,20 @@ export function makeBackupFn(db: Client, source: string, opts: BackupOpts) {
       const at = now();
       const tables: Record<string, Row[]> = {};
       for (const [t, key] of TABLES) tables[t] = await all(t, key);
-      const backup = makeBackup(tables, at.toISOString());
+      const backup = makeBackup(tables, at.toISOString()); // בלי app_config.SECRET
       const gz = await gzipJson(backup);
+      const encrypted = !!opts.backupKey;
+      const bytes = encrypted ? await encryptBackup(gz, opts.backupKey!) : gz;
       const { day, hm } = israel(at);
-      const path = fileOf(day);
-      await opts.store.put(path, gz);
-      // שמירה לאורך זמן: 30 יום + ה-1 בכל חודש לשנה
-      const old = retention(await opts.store.list("daily"), day);
+      const path = fileOf(day, encrypted);
+      await opts.store.put(path, bytes, encrypted ? ENC : GZ);
+      // שמירה לאורך זמן: 30 יום + ה-1 בכל חודש לשנה. ואותו יום בפורמט השני (הצפנה הופעלה / כובתה היום): נמחק
+      const names = await opts.store.list("daily");
+      const twin = fileOf(day, !encrypted);
+      const old = [...retention(names, day), ...(names.includes(twin) ? [twin] : [])];
       await opts.store.remove(old);
       const rows = Object.values(backup.counts).reduce((a, b) => a + b, 0);
-      const last = { at: at.toISOString(), day, hm, path, bytes: gz.length, rows, counts: backup.counts, skipped: SKIPPED, removed: old.length, trigger, by, ms: Date.now() - t0 };
+      const last = { at: at.toISOString(), day, hm, path, bytes: bytes.length, encrypted, rows, counts: backup.counts, skipped: SKIPPED, removed: old.length, trigger, by, ms: Date.now() - t0 };
       await setConfig("backup_last", JSON.stringify(last));
       await db.from("app_config").delete().eq("key", "backup_error");
       return { ok: true, ...last };
@@ -163,7 +188,7 @@ export function makeBackupFn(db: Client, source: string, opts: BackupOpts) {
     try {
       if (url.pathname.endsWith("/cron")) {
         const s = req.headers.get("x-cron-secret") ?? "";
-        if (!opts.cronSecret || s !== opts.cronSecret) return json({ error: "אין הרשאה" }, 401);
+        if (!opts.cronSecret || !safeEq(s, opts.cronSecret)) return json({ error: "אין הרשאה" }, 401);
         const il = israel(now());
         if (!opts.anyHour && il.hour !== 3) return json({ ok: true, skipped: `לא 03 בישראל (${il.hm})` });
         if (status(await config())?.day === il.day) return json({ ok: true, skipped: "כבר גובה היום" });
@@ -180,7 +205,7 @@ export function makeBackupFn(db: Client, source: string, opts: BackupOpts) {
         } catch {
           err = null;
         }
-        return json({ ok: true, last: status(cfg), failure: err }, 200, origin);
+        return json({ ok: true, last: status(cfg), failure: err, encrypted: !!opts.backupKey }, 200, origin);
       }
       if (body.action === "backup_run") {
         const r = await run("manual", String(a.me.name ?? ""));
