@@ -38,20 +38,22 @@ const num = (s) => Number(String(s).replace(/\D/g, ''));
       await p.goto(B + '/today'); await p.waitForSelector('.statuses .st');
       await p.locator(`.statuses .st[data-pipe=${c.pipe}]`).click();
       await p.waitForURL(new RegExp(`pipe=${c.pipe}`));
-      await p.waitForSelector('.lg-count');
+      await p.waitForSelector('.lg-count', { state: 'attached' });
       await p.waitForTimeout(300);
-      const listN = num(await p.locator('.lg-count').innerText());
-      const tag = await p.locator('.fb-tag').allInnerTexts();
-      check(listN === num(c.n) && tag.some((t) => t.includes('שלב') && t.includes(c.label)), `[${dev}] "${c.label}": בכרטיס ${num(c.n)}, ברשימה ${listN}, מסומן "${(tag[0] || '').replace(/\s+/g, ' ').replace(' ✕', '')}"`);
+      const listN = num(await p.locator('.lg-count').textContent());
+      // סינון שיש לו צ'יפ מהיר (פגישות) מסומן בצ'יפ דלוק במקום תגית
+      const tag = [...await p.locator('.fb-tag').allInnerTexts(), ...(await p.locator('.fb-chips .fl[aria-pressed=true]').allInnerTexts()).map((t) => 'שלב: ' + t)];
+      const chipOk = c.pipe === 'meeting' && tag.some((t) => t.includes('פגישות'));
+      check(listN === num(c.n) && (chipOk || tag.some((t) => t.includes('שלב') && t.includes(c.label))), `[${dev}] "${c.label}": בכרטיס ${num(c.n)}, ברשימה ${listN}, מסומן "${(tag[0] || '').replace(/\s+/g, ' ').replace(' ✕', '')}"`);
     }
     // הכתובת לשיתוף: פתיחה ישירה = אותה רשימה
     const meet = cards.find((c) => c.pipe === 'meeting');
-    await p.goto(B + '/leads?pipe=meeting'); await p.waitForSelector('.lg-count'); await p.waitForTimeout(300);
-    check(num(await p.locator('.lg-count').innerText()) === num(meet.n), `[${dev}] קישור ישיר ?pipe=meeting = ${num(meet.n)}`);
+    await p.goto(B + '/leads?pipe=meeting'); await p.waitForSelector('.lg-count', { state: 'attached' }); await p.waitForTimeout(300);
+    check(num(await p.locator('.lg-count').textContent()) === num(meet.n), `[${dev}] קישור ישיר ?pipe=meeting = ${num(meet.n)}`);
     // שני שלבים (או) בכתובת
     const both = num(meet.n) + num(cards.find((c) => c.pipe === 'quote').n);
-    await p.goto(B + '/leads?pipe=meeting,quote'); await p.waitForSelector('.lg-count'); await p.waitForTimeout(300);
-    check(num(await p.locator('.lg-count').innerText()) === both, `[${dev}] ?pipe=meeting,quote = ${both} (או)`);
+    await p.goto(B + '/leads?pipe=meeting,quote'); await p.waitForSelector('.lg-count', { state: 'attached' }); await p.waitForTimeout(300);
+    check(num(await p.locator('.lg-count').textContent()) === both, `[${dev}] ?pipe=meeting,quote = ${both} (או)`);
     if (OUT) await p.screenshot({ path: `${OUT}/pipeline-list-${dev}.png` });
     check(errs.length === 0, `[${dev}] בלי שגיאות JS ` + errs.join(' | '));
     await ctx.close();
