@@ -1,4 +1,5 @@
 "use client";
+import { IconButton } from "./ui";
 import { useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { downloadAll, downloadFile, fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
@@ -69,9 +70,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
             {[who(f.uploaded_by), f.created_at ? shortDate(f.created_at) : "", fileSize(f.size)].filter(Boolean).join(" · ")}
           </small>
           {(can("delete") || f.uploaded_by === me?.id) && (
-            <button className="muted" aria-label={`מחיקת ${f.name}`} onClick={() => confirm(`למחוק את "${f.name}"?`) && remove("files", f.id)}>
-              ✕
-            </button>
+            <IconButton size="sm" tone="danger" label={`מחיקת ${f.name}`} onClick={() => confirm(`למחוק את "${f.name}"?`) && remove("files", f.id)} />
           )}
         </div>
       ))}

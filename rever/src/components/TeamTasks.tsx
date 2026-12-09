@@ -32,7 +32,9 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
     const l = !leadId ? leadOf(t.lead_id) : undefined;
     return (
       <div key={t.id} className={"tt-row" + (t.status === "done" ? " done" : "")}>
-        <input type="checkbox" checked={t.status === "done"} onChange={() => toggle(t)} aria-label={t.title} />
+        <label className="chk-hit">
+          <input type="checkbox" checked={t.status === "done"} onChange={() => toggle(t)} aria-label={t.title} />
+        </label>
         <button className="tt-title" onClick={() => setEditing(t)}>
           {t.title}
           {t.notes && <span className="muted"> 📝</span>}

@@ -137,7 +137,9 @@ function Row({ t, today, put, open, hideEvent }: { t: TeamTask; hideEvent?: bool
   return (
     // לחיצה על השורה פותחת את המשימה עצמה (חלון), לא את כרטיס האירוע. הסימון והצ'יפ של האירוע: לחיצה משלהם
     <div className={"tb-row" + (t.status === "done" ? " done" : "") + (late ? " late" : "")} data-task={t.id} onClick={(e) => !(e.target as HTMLElement).closest("input,a,button,label") && open(t)}>
-      <input type="checkbox" checked={t.status === "done"} onChange={() => put(toggleDone(t))} aria-label={"בוצע: " + t.title} />
+      <label className="chk-hit">
+        <input type="checkbox" checked={t.status === "done"} onChange={() => put(toggleDone(t))} aria-label={"בוצע: " + t.title} />
+      </label>
       <button className="tb-title" onClick={() => open(t)}>
         {t.title}
         {t.notes && <span className="muted"> 📝</span>}
@@ -343,7 +345,9 @@ function Card({ t, today, open, start, dragging, clickOk, put, hideWho }: { t: T
         <span className="tb-handle" aria-label="גרירה" title="גררו לעמודה אחרת">
           ⠿
         </span>
-        <input type="checkbox" checked={t.status === "done"} onChange={() => put(toggleDone(t))} aria-label={"בוצע: " + t.title} />
+        <label className="chk-hit">
+          <input type="checkbox" checked={t.status === "done"} onChange={() => put(toggleDone(t))} aria-label={"בוצע: " + t.title} />
+        </label>
         <button className="tb-title" onClick={() => clickOk() && open(t)}>
           {t.title}
         </button>

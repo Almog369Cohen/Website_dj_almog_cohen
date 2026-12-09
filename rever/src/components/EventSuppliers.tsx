@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useAdminMode } from "./AdminMode";
-import { CommitInput } from "./ui";
+import { CommitInput, IconButton } from "./ui";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
 import { catalogFromEvent, findInCatalog } from "@/lib/catalog";
@@ -68,9 +68,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
               </span>
             </button>
             {isOpen && (
-              <button className="muted evs-x" title="הסרה מהאירוע" aria-label={`הסרה: ${s.name || "ספק"}`} onClick={() => setAll(fresh().suppliers.filter((x) => x.id !== s.id))}>
-                ✕
-              </button>
+              <IconButton size="sm" tone="danger" className="evs-x" label={`הסרה מהאירוע: ${s.name || "ספק"}`} onClick={() => setAll(fresh().suppliers.filter((x) => x.id !== s.id))} />
             )}
             </div>
             {isOpen && (

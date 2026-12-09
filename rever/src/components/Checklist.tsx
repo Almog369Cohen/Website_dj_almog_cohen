@@ -82,7 +82,9 @@ function Row(p: {
   return (
     <div className={"ck-row" + (it.done ? " done" : "") + (p.open ? " open" : "")}>
       <div className="ck-line">
-        <input type="checkbox" checked={it.done} onChange={p.onToggle} aria-label={it.label} />
+        <label className="chk-hit">
+          <input type="checkbox" checked={it.done} onChange={p.onToggle} aria-label={it.label} />
+        </label>
         <button className="ck-label" onClick={p.onOpen} aria-expanded={p.open}>
           <span>{it.label}</span>
           {it.note && <span className="ck-note" title={it.note}>📝</span>}

@@ -2,12 +2,12 @@
 .main .fold{scroll-margin-top:72px}
 .fold-sum{font-size:14px}
 
-.acc-stack{display:flex;flex-direction:column;gap:20px}
+.acc-stack{display:flex;flex-direction:column;gap:var(--fold-gap)}
 
 /* ── קיצורים דביקים ── */
 .acc-jump{position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 0;margin-bottom:10px;background:var(--bg)}
 .acc-jump::-webkit-scrollbar{display:none}
-.acc-jump-b{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:#fff;font:inherit;font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;cursor:pointer}
+.acc-jump-b{position:relative;flex:none;height:var(--ctl-h-sm);padding:0 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font:inherit;font-size:var(--ctl-fs-sm);font-weight:600;color:var(--text);white-space:nowrap;cursor:pointer}
 .acc-jump-b.on{border-color:var(--text)}
 .acc-jump-b.cur{background:var(--text);color:#fff;border-color:var(--text)}
 
@@ -19,7 +19,7 @@
 .nextup .nx-t b{font-size:15.5px;overflow-wrap:anywhere}
 .nextup .nx-t small{font-size:14px;color:var(--muted)}
 .nextup.late .nx-t small{color:var(--red);font-weight:600}
-.nextup .btn.sm{min-height:44px;font-size:14px}
+
 .nx-done{background:var(--green);color:#fff;border-color:var(--green)}
 .nx-all{font-size:14px}
 

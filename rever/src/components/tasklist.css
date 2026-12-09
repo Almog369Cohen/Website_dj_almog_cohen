@@ -16,7 +16,7 @@
 .tk-task{display:flex;align-items:flex-start;gap:10px;padding:12px 2px;border-top:1px solid var(--tk-line);background:var(--tk-paper)}
 .tk .tk-chk{width:28px;height:28px;border-radius:50%;border:2px solid #d8ccb6;flex:none;margin-top:1px;display:grid;place-items:center;font-size:14px;color:#fff;transition:background .15s}
 .tk-task.done .tk-chk{background:var(--tk-green);border-color:var(--tk-green)}
-.tk .tk-body{flex:1;min-width:0;text-align:right;padding:0}
+.tk .tk-body{flex:1;min-width:0;text-align:right;padding:0;min-height:24px}
 .tk-title{display:block;font-weight:600;font-size:15.5px;overflow-wrap:anywhere}
 .tk-task.done .tk-title{color:var(--tk-dim);text-decoration:line-through;font-weight:500}
 .tk-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;align-items:center}

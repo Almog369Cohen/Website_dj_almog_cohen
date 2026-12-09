@@ -209,10 +209,11 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
       d = await db(p);
       check(!d.suppliers.find((s) => s.id === 'synDup').merged_into, `${tag} ביטול איחוד: הספק חזר`);
     } else {
-      // 44px בטלפון, טקסט 14px ומעלה
+      // 44px מגע בטלפון, טקסט 14px ומעלה
       const small = await p.evaluate(() => [...document.querySelectorAll('.sp-page button, .sp-page a.ib, .sp-page a.btn, .sp-page select, .sp-page input:not([type=checkbox]), .sp-page a.sc-ig')]
         .filter((e) => e.offsetParent)
-        .map((e) => [e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().height)])
+        // מטרת מגע: הגובה + הרחבה שקופה (::after עם inset שלילי — צ'יפים 40 נראים / 44 למגע, מערכת הגדלים)
+        .map((e) => { const a = getComputedStyle(e, '::after'); const x = a.content !== 'none' && a.position === 'absolute' ? Math.max(0, -parseFloat(a.top)) : 0; return [e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().height + 2 * x)]; })
         .filter(([, h]) => h < 44));
       check(small.length === 0, `${tag} כל הכפתורים והשדות 44px ומעלה ${small.length ? JSON.stringify(small.slice(0, 5)) : ''}`);
       const tiny = await p.evaluate(() => [...document.querySelectorAll('.sp-page .sc *')].filter((e) => e.childNodes.length && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).length);
