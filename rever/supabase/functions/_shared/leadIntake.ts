@@ -67,7 +67,8 @@ export function parseTabs(sheets: { name: string; rows: unknown[][] }[]) {
 const empty = (v) => v === undefined || v === null || String(v).trim() === "";
 const sha = (s: string) => deps.sha256(s).map((b: number) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
 
-const isUrl = (v) => /^https?:\/\/\S+$/i.test(String(v ?? "").trim());
+/** קישור שנשמר במערכת: רק https:// (כמו HTTPS_URL ב-Code.gs) */
+const isUrl = (v) => /^https:\/\/\S+$/i.test(String(v ?? "").trim());
 const FILE_LABEL = "לינק לתיק אירוע";
 
 /**
@@ -110,6 +111,14 @@ export function planLeads(parsed: Parsed, members: { id?: unknown; name?: unknow
       if (empty(d.event_file_url)) d.event_file_url = String(d.questionnaire_status).trim();
       ex(r, `"שאלון" עם קישור: נשמר ב"${FILE_LABEL}"`);
       delete d.questionnaire_status;
+    }
+    // כל שדה קישור (*_url): רק https://. אחר (http://, טקסט) לא נשמר כקישור: עובר להערות + חריג בדוח
+    for (const k of Object.keys(d).filter((k) => k.endsWith("_url"))) {
+      if (empty(d[k]) || isUrl(d[k])) continue;
+      const t = String(d[k]).trim();
+      delete d[k];
+      d.notes = empty(d.notes) ? `${FILE_LABEL}: ${t}` : `${d.notes}\n${FILE_LABEL}: ${t}`;
+      ex(r, `קישור לא תקין (צריך להתחיל ב-https://): נשמר בהערות`);
     }
     for (const k of ["email", "call_notes", "event_file_url", "preferred_date", "guests_text", "guest_list_status", "liked_locations", "attractions", "notes", "venue_closed", "venue", "venue_min", "fb_status", "questionnaire_status", "khalif_notes"]) {
       if (!empty(d[k])) x[k] = d[k];

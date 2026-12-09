@@ -21,6 +21,9 @@ var REMEMBER_DAYS = 14; // "זכור את המכשיר הזה": אסימון ל-
 var MAX_TRIES = 5; // טעויות לפני השהיה
 var DELAY_SEC = 30, DELAY_MAX_MIN = 15; // השהיה הדרגתית אחרי 5 טעויות: 30 שנ׳, דקה, 2… עד רבע שעה (לא נעילה ליממה)
 var DEVICE_DAYS = 180; // מכשיר מוכר ("זכור"): עוקף את ההשהיה (עדיין צריך את הקוד)
+var TRUSTED_MAX_FAILS = 10; // גם מכשיר מוכר: מ-10 טעויות ברצף ההשהיה חלה עליו
+var LONG_LOCK_FAILS = 20, LONG_LOCK_MIN = 60; // 20 טעויות ברצף: נעילה של שעה
+var GENERIC_ERROR = "משהו השתבש. רעננו את הדף ונסו שוב";
 var PIN_ITER = 120000; // PBKDF2-SHA256
 
 /** טבלה → [שם הלשונית, [[מפתח, כותרת בעברית], ...]] */
@@ -140,7 +143,10 @@ function doPost(e) {
   try {
     return json_(handle_(req));
   } catch (x) {
-    return json_({ error: String(x && x.message || x), code: x && x.code });
+    // רק הודעות שלנו (err_) מגיעות למסך. כל שגיאה אחרת (תקלה בקוד / בגוגל) = הודעה כללית, בלי פרטים פנימיים
+    if (x && x.mine) return json_({ error: String(x.message), code: x.code });
+    try { console.error(x); } catch (y) {}
+    return json_({ error: GENERIC_ERROR });
   }
 }
 
@@ -159,11 +165,12 @@ function handle_(req) {
   if (me.ai && (AI_ACTIONS.indexOf(a) < 0 || (a === "upsert" && AI_TABLES.indexOf(req.table) < 0))) throw err_("לא זמין בחיבור ה-AI");
   if (a === "me") return { me: publicMember_(me) };
   if (a === "logout_all") return withLock_(function () { return logoutAll_(me, req.staff_id); });
+  if (a === "logout") return logout_(req.token);
   if (a === "admin_mode_unlock") { throttle_("staff_login", 60); return adminModeUnlock_(me, req.pin); }
   if (a === "load") {
     // סשן מתארך בזמן שימוש: אחרי חצי מהזמן, הטעינה (כל דקה כשהמסך פתוח) מחזירה אסימון חדש
     // סשן מתארך בזמן שימוש: אחרי חצי מהזמן מקבלים אסימון חדש, באותו אורך (12 שעות, או 30 יום עם "זכור")
-    var tk = verifyToken_(req.token), renew = tk && !tk.a && tk.exp - Date.now() < tokenMs_(tk.r) / 2 ? makeToken_(me.id, me.pin_ver, tk.r) : undefined;
+    var tk = verifyToken_(req.token), renew = tk && !tk.a && tk.exp - Date.now() < tokenMs_(tk.r) / 2 ? makeToken_(me.id, me.pin_ver, tk.r, false, tk.j) : undefined;
     var db = loadAll_(me), gone = db.__gone;
     delete db.__gone;
     return { db: db, gone: gone, sheet_url: me.role === "admin" ? SpreadsheetApp.getActive().getUrl() : null, renew: renew, pk: permKey_(me) };
@@ -212,7 +219,8 @@ function login_(staffId, pin, remember, req) {
     m.failed_attempts = 0; m.locked_until = ""; m.last_login = new Date().toISOString();
     if (needsRehash_(m.pin_hash)) m.pin_hash = hashPin_(pin); // גיבוב ישן → PBKDF2 (בלי לנתק: pin_ver לא משתנה)
     writeRow_("members", m);
-    return { ok: true, id: m.id, token: makeToken_(m.id, m.pin_ver, remember), device: remember ? makeDevice_(m) : undefined };
+    // קוד ישן בן 4-5 ספרות: נכנסים, אבל המסך מחייב להחליף לקוד של 6-8 ספרות לפני שהמערכת נפתחת
+    return { ok: true, id: m.id, token: makeToken_(m.id, m.pin_ver, remember), device: remember ? makeDevice_(m) : undefined, pin_change: String(pin).length < 6 || undefined };
   });
 }
 /** מזהה עובד במסך הכניסה: לא המזהה האמיתי (שלא יהיה אפשר לכוון לחשבון מסוים בלי לדעת מי זה) */
@@ -246,7 +254,10 @@ function fileAllowed_(me, kind) {
   if (!me || me.ai) return false;
   return !SENSITIVE_FILE[String(kind || "other")] || me.role === "admin" || can_(me, "prices");
 }
-function checkFileRow_(r) {
+/** קישור שנשמר במערכת: רק https:// (בלי http:// ובלי javascript: וכד׳). חייב להתאים ל-HTTPS_URL ב-src/lib/files.ts */
+var HTTPS_URL = /^https:\/\/\S+$/i;
+var BAD_URL_MSG = "קישור לא תקין (צריך להתחיל ב-https://)";
+function checkFileRow_(r, prev) {
   if (!String(r.name || "").trim() || String(r.name).length > 120) return "חסר שם למסמך";
   if (["contract", "quote", "receipt", "other"].indexOf(String(r.kind)) < 0) return "סוג מסמך לא תקין";
   if (!!r.lead_id === !!r.supplier_id) return "מסמך שייך לאירוע או לספק";
@@ -255,21 +266,22 @@ function checkFileRow_(r) {
   if (path && !FILE_PATH.test(path)) return "נתיב קובץ לא תקין";
   // הקובץ חייב להיות תחת התיקייה של אותו אירוע / ספק (לא קובץ של מישהו אחר)
   if (path && path.indexOf(r.lead_id ? "events/" + r.lead_id + "/" : "suppliers/" + r.supplier_id + "/") !== 0) return "נתיב קובץ לא תקין";
-  if (url && !/^https?:\/\/\S+$/i.test(url)) return "קישור לא תקין (צריך להתחיל ב-https://)";
+  if (url && !HTTPS_URL.test(url) && !(prev && String(prev.url || "") === url)) return BAD_URL_MSG; // קישור ישן שלא השתנה: נשאר
   return null;
 }
 
-/** אחרי 5 טעויות: השהיה שמתארכת פי 2 בכל טעות, עד רבע שעה (לא נעילה ליממה). מכשיר מוכר עוקף */
+/** אחרי 5 טעויות: השהיה שמתארכת פי 2 בכל טעות, עד רבע שעה; מ-20 טעויות ברצף: שעה. מכשיר מוכר עוקף עד 10 טעויות ברצף */
 /**
  * בדיקת קוד אישי, משותפת לכניסה ולהחלפת קוד לעצמי (אותה נעילה): נעול = נדחה. כל ניסיון (גם נכון) מעלה login_seq,
  * שנשמר ב"השווה והחלף" (ב-Supabase): מבקשות במקביל מאותו מצב רק אחת נבדקת. קוד שגוי = נספר (ונועל), נשמר וזורק.
  */
 function pinAttempt_(m, pin, wrongMsg, trusted) {
-  if (!trusted && m.locked_until && new Date(m.locked_until) > new Date()) throw err_("יותר מדי ניסיונות. נסו שוב בעוד " + waitText_((new Date(m.locked_until) - new Date()) / 1000));
+  var fails = Number(m.failed_attempts) || 0;
+  if ((!trusted || fails >= TRUSTED_MAX_FAILS) && m.locked_until && new Date(m.locked_until) > new Date()) throw err_("יותר מדי ניסיונות. נסו שוב בעוד " + waitText_((new Date(m.locked_until) - new Date()) / 1000));
   m.login_seq = (Number(m.login_seq) || 0) + 1;
   if (!checkPin_(String(pin == null ? "" : pin), m.pin_hash)) {
     // המונה מתאפס רק בכניסה נכונה. אחרי 5 טעויות כל טעות מוסיפה השהיה (30 שנ׳, דקה, 2… עד רבע שעה)
-    var tries = (Number(m.failed_attempts) || 0) + 1, secs = delaySeconds_(tries);
+    var tries = fails + 1, secs = delaySeconds_(tries);
     m.failed_attempts = tries;
     if (secs) m.locked_until = new Date(Date.now() + secs * 1000).toISOString();
     writeRow_("members", m);
@@ -278,6 +290,7 @@ function pinAttempt_(m, pin, wrongMsg, trusted) {
 }
 function delaySeconds_(tries) {
   if (tries < MAX_TRIES) return 0;
+  if (tries >= LONG_LOCK_FAILS) return LONG_LOCK_MIN * 60;
   return Math.min(DELAY_SEC * Math.pow(2, tries - MAX_TRIES), DELAY_MAX_MIN * 60);
 }
 function waitText_(secs) { secs = Math.ceil(secs); return secs < 60 ? secs + " שניות" : Math.ceil(secs / 60) + " דקות"; }
@@ -289,6 +302,7 @@ function auth_(token) {
   if (!m || !m.active) throw err_("העובד לא פעיל", "auth");
   if ((Number(m.pin_ver) || 0) !== t.v) throw err_("הקוד הוחלף. נדרשת כניסה מחדש", "auth"); // החלפת קוד מנתקת אסימונים ישנים
   if ((Number(m.tok_ver) || 0) !== (Number(t.tv) || 0)) throw err_("נותקת מכל המכשירים. נדרשת כניסה מחדש", "auth");
+  if (t.j && PropertiesService.getScriptProperties().getProperty(DENY_PREFIX + t.j)) throw err_("נותקת במכשיר הזה. נדרשת כניסה מחדש", "auth");
   return t.a ? aiMember_(m) : m;
 }
 
@@ -323,7 +337,8 @@ function authAm_(token, am) {
 }
 function adminModeUnlock_(me, pin) {
   if (me.ai || !(can_(me, "admin_mode") || can_(me, "vault"))) throw err_("אין הרשאה למצב מנהל");
-  if (!validPin_(pin)) throw err_("קוד לא תקין");
+  if (validPin_(pin) && !validNewPin_(pin)) throw err_("הקוד שלך קצר מדי. החליפו אותו לקוד של 6-8 ספרות ונסו שוב");
+  if (!validNewPin_(pin)) throw err_("קוד לא תקין");
   return withLock_(function () {
     var m = findRow_("members", me.id);
     pinAttempt_(m, pin, "קוד שגוי"); // קוד שגוי נספר באותה נעילה של הכניסה
@@ -352,10 +367,10 @@ function aiMember_(m) {
 
 function tokenMs_(remember) { return remember ? REMEMBER_DAYS * 24 * 3600000 : SESSION_HOURS * 3600000; }
 /** אסימון עובד: 12 שעות, או 30 יום כשביקשו "זכור את המכשיר" (r). auth_ בודק בכל בקשה תפוגה, קוד (pin_ver) ועובד פעיל */
-function makeToken_(sid, ver, remember, ai) {
+function makeToken_(sid, ver, remember, ai, jti) {
   // ai: אסימון קצר (5 דקות) שרק השרת מנפיק, לחיבור ה-AI (rever-mcp). auth_ הופך אותו לעובד בלי כסף, בלי מחיקה ובלי הגדרות
   var tv = Number((findRow_("members", sid) || {}).tok_ver) || 0; // "התנתקות מכל המכשירים" מעלה אותו
-  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "staff", sid: sid, v: Number(ver) || 0, tv: tv, r: remember && !ai ? 1 : 0, a: ai ? 1 : 0, exp: Date.now() + (ai ? AI_TOKEN_MS : tokenMs_(remember)) }));
+  var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "staff", sid: sid, v: Number(ver) || 0, tv: tv, r: remember && !ai ? 1 : 0, a: ai ? 1 : 0, j: jti || Utilities.getUuid().replace(/-/g, "").slice(0, 16), exp: Date.now() + (ai ? AI_TOKEN_MS : tokenMs_(remember)) }));
   return payload + "." + sign_("staff:" + payload);
 }
 function verifyToken_(t) {
@@ -364,7 +379,7 @@ function verifyToken_(t) {
   if (p.length !== 2 || !safeEq_(sign_("staff:" + p[0]), p[1])) return null;
   try {
     var o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0])).getDataAsString());
-    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, tv: Number(o.tv) || 0, exp: o.exp, r: o.r ? 1 : 0, a: o.a ? 1 : 0 } : null;
+    return o.typ === "staff" && typeof o.sid === "string" && o.exp > Date.now() ? { sid: o.sid, v: Number(o.v) || 0, tv: Number(o.tv) || 0, exp: o.exp, r: o.r ? 1 : 0, a: o.a ? 1 : 0, j: typeof o.j === "string" ? o.j : "" } : null;
   } catch (x) { return null; }
 }
 /** השוואה בזמן קבוע (לא מגלה כמה תווים נכונים) */
@@ -380,7 +395,7 @@ function sign_(s) {
   if (!secret) throw err_("הגיליון לא הותקן. להריץ את setup");
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, secret));
 }
-/** כניסה: 4-8 ספרות (קודים ישנים בני 4 ממשיכים לעבוד). קוד חדש: 6-8 */
+/** כניסה בלבד: 4-8 ספרות (קוד ישן בן 4 נכנס, ואז חייבים להחליף: pin_change). כל השאר (קוד חדש, מצב מנהל): 6-8 */
 function validPin_(p) { return typeof p === "string" && /^\d{4,8}$/.test(p); }
 function validNewPin_(p) { return typeof p === "string" && /^\d{6,8}$/.test(p); }
 var hasPbkdf2_ = function () { return typeof Utilities.pbkdf2Sha256 === "function"; };
@@ -591,6 +606,14 @@ function upsert_(me, table, input, base) {
     var lim = TEXT_LIMITS[k] || 200000, v = row[k];
     if (typeof v === "string" && v.length > lim) throw err_("טקסט ארוך מדי (עד " + lim.toLocaleString("en-US") + " תווים)");
   });
+  // שדות קישור (*_url): https:// או ריק. רק כשהערך השתנה, כדי שקישור ישן לא יחסום עריכה של שדות אחרים
+  Object.keys(row).forEach(function (k) {
+    if (!/_url$/.test(k)) return;
+    var v = row[k] == null ? "" : String(row[k]).trim();
+    if (!v || v === String(prev && prev[k] != null ? prev[k] : "").trim()) return;
+    if (!HTTPS_URL.test(v)) throw err_(BAD_URL_MSG);
+    row[k] = v;
+  });
   if (VERSIONED[table]) row.row_rev = (Number(prev && prev.row_rev) || 0) + 1; // גרסת שורה: ב-Supabase נשמרת ב"השווה והחלף" (אין כתיבה עיוורת)
   if (table === "leads" && !can_(me, "prices")) { row.price = prev ? prev.price : ""; row.money_items = prev ? prev.money_items : ""; row.money_plan = prev ? prev.money_plan : ""; }
   else if (table === "leads" && !me.am) row.money_items = keepItemCosts_(row.money_items, prev && prev.money_items); // בלי מצב מנהל: העלויות נשארות כמו שהיו
@@ -616,7 +639,7 @@ function upsert_(me, table, input, base) {
     if (!fileAllowed_(me, row.kind) || (prev && !fileAllowed_(me, prev.kind))) throw err_("חוזים, הצעות מחיר וקבלות: רק עם הרשאת מחירים");
     // מסמך קיים: השייכות והנתיב נשארים כמו שנשמרו (לא עובר לאירוע / ספק אחר, גם עם נתיב "מתאים")
     if (prev) { row.lead_id = prev.lead_id || ""; row.supplier_id = prev.supplier_id || ""; row.path = prev.path || ""; }
-    var bad = checkFileRow_(row);
+    var bad = checkFileRow_(row, prev);
     if (bad) throw err_(bad);
     row.uploaded_by = prev ? prev.uploaded_by : me.id; // מי העלה: קובע השרת
     row.created_at = prev ? prev.created_at : new Date().toISOString();
@@ -1032,6 +1055,24 @@ function logoutAll_(me, staffId) {
   if (!m) throw err_("העובד לא נמצא");
   writeRow_("members", { id: m.id, tok_ver: (Number(m.tok_ver) || 0) + 1 });
   return { ok: true, self: id === me.id };
+}
+
+/**
+ * "התנתקות" במכשיר אחד: רק האסימון הזה נחסם (לפי המזהה שלו, j), עד שהיה פג ממילא. מכשירים אחרים של העובד נשארים מחוברים.
+ * נבחר על פני העלאת tok_ver (שמנתקת את כל המכשירים בלי שהעובד ביקש). אסימון ישן בלי j: נמחק רק במכשיר (עד שיפוג)
+ */
+var DENY_PREFIX = "tok_deny:";
+function logout_(token) {
+  var t = verifyToken_(token);
+  if (!t || !t.j || t.a) return { ok: true };
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty(DENY_PREFIX + t.j, String(t.exp));
+  // ניקוי: חסימות של אסימונים שכבר פגו (בגוגל שיטס. ב-Supabase השרת מנקה, rever-api/handler.ts)
+  if (typeof props.getProperties === "function") {
+    var all = props.getProperties(), now = Date.now();
+    Object.keys(all).forEach(function (k) { if (k.indexOf(DENY_PREFIX) === 0 && Number(all[k]) < now) props.deleteProperty(k); });
+  }
+  return { ok: true };
 }
 
 function setPin_(me, staffId, pin, oldPin, remember) {

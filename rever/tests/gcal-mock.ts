@@ -37,6 +37,7 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
   seedCal("tour@group.calendar.google.com", "סבב אולמות\\פגישת לקוח", "#fad165");
   seedCal("bday@group.v.calendar.google.com", "ימי הולדת", "#92e1c0", "reader");
   let refresh = "", access = "", accessValid = true, refreshRevoked = false, tokenEpoch = 0;
+  let grantScope = "https://www.googleapis.com/auth/calendar"; // מה שגוגל מחזיר שאושר (חיבור ישן = רחב)
   const log: { method: string; path: string; query: string }[] = [];
   const writes = () => log.filter((l) => l.method !== "GET" && l.path.includes("/events")).length;
   const tokenCalls: string[] = [];
@@ -59,7 +60,7 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
         refreshRevoked = false;
         access = "A-" + ++accessN;
         accessValid = true;
-        return json({ access_token: access, refresh_token: refresh, expires_in: 3599, token_type: "Bearer", scope: "https://www.googleapis.com/auth/calendar" });
+        return json({ access_token: access, refresh_token: refresh, expires_in: 3599, token_type: "Bearer", scope: grantScope });
       }
       if (p.get("grant_type") === "refresh_token") {
         if (refreshRevoked || p.get("refresh_token") !== refresh) return json({ error: "invalid_grant" }, 400);
@@ -228,6 +229,11 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
     revokeRefresh() {
       refreshRevoked = true;
     },
+    /** ההרשאה שגוגל מחזיר בחיבור הבא */
+    setGrantScope(sc: string) {
+      grantScope = sc;
+    },
+    isRevoked: () => refreshRevoked,
     invalidateSyncTokens() {
       syncEpoch++;
     },

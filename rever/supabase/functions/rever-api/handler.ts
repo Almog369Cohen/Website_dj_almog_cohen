@@ -4,6 +4,7 @@ import { createRuntime, type Row, type Store } from "./runtime.ts";
 import { CasConflict, conflictBody, DbUserError, persist, PG_MESSAGES } from "./persist.ts";
 import { deps } from "./deps.ts";
 import { applyOp, parseJson, same, type Op, type OpResult, type Row as PRow } from "./patchOps.ts";
+import { applyTokenSecret } from "../_shared/tokenSecret.ts";
 
 const PAGE = 1000;
 export const BUCKET = "rever-files";
@@ -28,7 +29,7 @@ const MERGE_KIDS = ["calendar_items", "payments", "expenses", "docs", "files", "
 
 /** שם קובץ בטוח לנתיב: אותיות לטיניות, ספרות ו-._- (השם המקורי נשמר בשורה, לא בנתיב) */
 const safeName = (n: string) => (n.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "").slice(-80) || "file");
-export const ALLOWED_ORIGINS = [/^https:\/\/almog369cohen\.github\.io$/, /^https:\/\/rever-app\.pages\.dev$/]; // האתר: GitHub Pages + Cloudflare Pages
+export const ALLOWED_ORIGINS = [/^https:\/\/rever-app\.pages\.dev$/]; // האתר: Cloudflare Pages בלבד
 /** localhost רק בפיתוח (REVER_DEV_ORIGINS=1 בסביבה). בייצור: רק האתר */
 export const DEV_ORIGINS = [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 
@@ -41,8 +42,11 @@ export const RATE: Record<string, { ip: number; all?: number }> = {
   set_pin: { ip: 30, all: 300 },
   admin_mode_unlock: { ip: 30, all: 300 },
   /** שגיאות מהדפדפן: גם בלי עובד מחובר (מסך הכניסה), אז לפי IP ובסך הכל */
-  client_error: { ip: 20, all: 600 },
-  /** כל בקשה (כולל בלי טוקן תקין): מעל שימוש רגיל של משרד שלם מאותה כתובת */
+  client_error: { ip: 20, all: 60 },
+  /**
+   * כל בקשה: לכל IP מעל שימוש רגיל של משרד שלם מאותה כתובת. המונה הכללי (all) רק לבקשות בלי הזדהות:
+   * אחרת מישהו מבחוץ, בלי קוד, היה יכול להציף אותו ולחסום את כל המשרד (429)
+   */
   any: { ip: 600, all: 20000 },
 };
 export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
@@ -51,6 +55,10 @@ export const IP_PIN_FAILS = 20;
 /** גודל בקשה מקסימלי (1,500 מוזמנים בבקשה אחת = בערך חצי מזה) */
 export const MAX_BODY = 1_000_000;
 const SYNC_OVERLAP_MS = 60_000;
+/** client_errors: לא יותר מזה בטבלה (מעל = נמחקות הישנות) */
+export const CLIENT_ERRORS_MAX = 5000;
+/** חיבור ה-AI (ai_key*): רק כשהשרת שלו (rever-mcp) פרוס ומופעל: REVER_MCP_ENABLED=1 */
+export const AI_KEYS_OFF = "חיבור ה-AI לא פעיל במערכת";
 /** פעולות בלי הזדהות: מגבלת הקצב שלהן נחסמת כשהמונה לא זמין */
 const UNAUTH_ACTIONS = ["login", "portal_login", "setup_first", "staff", "client_error"];
 
@@ -69,7 +77,7 @@ export function cleanClientError(b: Record<string, unknown>) {
     stack: scrub(b.stack, 2048) || null,
     route: route || null,
     version: String(b.version ?? "").replace(/[^\w.-]/g, "").slice(0, 40) || null,
-    ua: String(b.ua ?? "").slice(0, 300) || null,
+    ua: String(b.ua ?? "").slice(0, 120) || null,
   };
 }
 
@@ -100,7 +108,20 @@ export function officeTopicOf(secret: string) {
   return "office:" + deps.hmacSha256("office:" + month, secret).slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: { devOrigins?: boolean; realtime?: RealtimeOpts; mcpUrl?: string; internal?: boolean; mcpPathKeys?: boolean; syncOverlapMs?: number } = {}) {
+export interface HandlerOpts {
+  devOrigins?: boolean;
+  realtime?: RealtimeOpts;
+  mcpUrl?: string;
+  internal?: boolean;
+  mcpPathKeys?: boolean;
+  syncOverlapMs?: number;
+  /** REVER_TOKEN_SECRET: מפתח החתימה מ-Edge secrets (לא מהמסד). ריק = app_config.SECRET כמו קודם */
+  tokenSecret?: string;
+  /** REVER_MCP_ENABLED=1: פעולות מפתחות ה-AI (ai_key*) זמינות. בלי = נדחות בשרת */
+  mcpEnabled?: boolean;
+}
+
+export function makeHandler(db: Client, source: string, log: (e: unknown) => void = console.error, opts: HandlerOpts = {}) {
   const rt = createRuntime(source, deps);
   const TABLE_ORDER = rt.tables();
 
@@ -213,6 +234,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       case "setup_first":
       case "set_pin":
       case "logout_all":
+      case "logout":
       case "me":
       case "admin_mode_unlock":
         return { preload: ["members"], partial: { leads: none, guests: none, activities: none } };
@@ -468,7 +490,17 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
   async function clientErrorAction(body: Record<string, unknown>) {
     const { error } = await db.from("client_errors").insert(cleanClientError(body));
     if (error) log(new Error(`client_errors: ${error.message}`));
+    else await trimClientErrors().catch(log);
     return { ok: true };
+  }
+  /** תקרה לטבלה: מעל CLIENT_ERRORS_MAX שורות נמחקות הישנות (לפי מזהה עולה). כישלון לא מכשיל את הדיווח */
+  async function trimClientErrors() {
+    const { data, error } = await db.from("client_errors").select("id").order("id", { ascending: false }).range(CLIENT_ERRORS_MAX, CLIENT_ERRORS_MAX);
+    if (error) throw new Error(`client_errors: ${error.message}`);
+    const edge = (data ?? [])[0] as { id: number } | undefined;
+    if (!edge) return;
+    const { error: e2 } = await db.from("client_errors").delete().lte("id", edge.id);
+    if (e2) throw new Error(`client_errors: ${e2.message}`);
   }
   /** "שגיאות אחרונות" בהגדרות: מנהל בלבד, 50 האחרונות */
   async function clientErrorsList(body: Record<string, unknown>) {
@@ -484,6 +516,52 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const { data, error } = await db.from("client_errors").select("id,at,message,stack,route,version,ua").order("id", { ascending: false }).limit(50);
     if (error) throw new Error(`client_errors: ${error.message}`);
     return { ok: true, errors: data ?? [] };
+  }
+
+  /**
+   * "מצב המערכת" (מנהל בלבד, קריאה בלבד): מתי היה הגיבוי האחרון (ובן כמה שעות), ותקלות אחרונות של הגיבוי ושל יומן Google.
+   * רק מה שכבר שמור ב-app_config (בלי פנייה לגוגל / ל-Storage), ובלי פרטים פנימיים
+   */
+  async function healthAction(body: Record<string, unknown>) {
+    const [tables, config] = await Promise.all([loadTables(["members"]), loadConfig()]);
+    let me: { role?: string; ai?: boolean };
+    try {
+      me = rt.invoke({ tables, config }, "auth_", [body.token]).result as typeof me;
+    } catch (e) {
+      const x = e as { message: string; code?: string };
+      return { error: x.message, code: x.code ?? "auth" };
+    }
+    if (me.role !== "admin" || me.ai) return { error: "רק מנהלים" };
+    const parse = (v: string | undefined) => {
+      try {
+        return v ? (JSON.parse(v) as Record<string, unknown>) : null;
+      } catch {
+        return null;
+      }
+    };
+    const last = parse(config.backup_last);
+    const at = last && typeof last.at === "string" ? Date.parse(last.at) : NaN;
+    const berr = parse(config.backup_error);
+    return {
+      ok: true,
+      now: new Date().toISOString(),
+      backup_last: last ? { at: last.at ?? null, day: last.day ?? null, bytes: last.bytes ?? null, rows: last.rows ?? null, trigger: last.trigger ?? null, encrypted: last.encrypted === true } : null,
+      backup_age_hours: Number.isFinite(at) ? Math.round(((Date.now() - at) / 3_600_000) * 10) / 10 : null,
+      backup_error: berr ? { at: berr.at ?? null, error: berr.error ?? null } : null,
+      gcal_error: config.gcal_error || null,
+      gcal_last_sync: config.gcal_last_sync || null,
+    };
+  }
+
+  /** "התנתקות" במכשיר: חסימות של אסימונים שכבר פגו נמחקות (הן לא נחוצות יותר) */
+  async function pruneDenied() {
+    const { data, error } = await db.from("app_config").select("key,value").like("key", "tok_deny:%");
+    if (error) throw new Error(`app_config: ${error.message}`);
+    const old = ((data ?? []) as { key: string; value: string }[]).filter((r) => Number(r.value) < Date.now()).map((r) => r.key);
+    for (let i = 0; i < old.length; i += 100) {
+      const { error: e2 } = await db.from("app_config").delete().in("key", old.slice(i, i + 100));
+      if (e2) throw new Error(`app_config: ${e2.message}`);
+    }
   }
 
   /**
@@ -533,6 +611,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       if (error) throw new Error(`app_config: ${error.message}`);
       return Object.fromEntries(((data ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value]));
     };
+    // מפתח החתימה מ-Edge secrets: לא קוראים ולא יוצרים אותו במסד
+    if (opts.tokenSecret) return applyTokenSecret(await read(), opts.tokenSecret).cfg;
     let cfg = await read();
     if (!cfg.SECRET) {
       const { error } = await db.from("app_config").upsert({ key: "SECRET", value: deps.uuid() + deps.uuid() }, { onConflict: "key", ignoreDuplicates: true });
@@ -666,7 +746,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       const ip = clientIp(req), action = String(parsed?.action ?? "");
       // קריאה פנימית מ-rever-mcp (באותו תהליך, עם מגבלת קצב משלו לכל מפתח): בלי המונה לפי IP
       const unauth = UNAUTH_ACTIONS.includes(action) || !parsed?.token;
-      if (!opts.internal && !(await allowed("any", ip, RATE.any, unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      // המונה הכללי (all) רק לבקשות בלי הזדהות; עם אסימון: רק לפי IP (בקשה עם אסימון מזויף נדחית ב-Code.gs, אחרי המונה לפי IP)
+      if (!opts.internal && !(await allowed("any", ip, unauth ? RATE.any : { ip: RATE.any.ip }, unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
       if (!opts.internal && RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action], unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
       // כניסת עובד: האם מהרשת הזו היו יותר מדי טעויות (הדפדפן לא קובע את זה)
       let reqBody = body;
@@ -674,7 +755,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         parsed.ip_blocked = opts.internal ? false : await ipBlocked(ip);
         reqBody = JSON.stringify(parsed);
       }
-      if (parsed && /^ai_key/.test(action)) return json(JSON.stringify(await aiKeyAction(parsed, action)));
+      if (parsed && /^ai_key/.test(action)) return json(JSON.stringify(opts.mcpEnabled ? await aiKeyAction(parsed, action) : { error: AI_KEYS_OFF, code: "off" }));
+      if (parsed && action === "health") return json(JSON.stringify(await healthAction(parsed)));
       if (parsed && action === "client_error") return json(JSON.stringify(await clientErrorAction(parsed)));
       if (parsed && action === "client_errors") return json(JSON.stringify(await clientErrorsList(parsed)));
       if (parsed && action === "patch") return json(JSON.stringify(await patchAction(parsed)));
@@ -733,6 +815,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       // כניסה שנכשלה (קוד שגוי / עובד לא קיים / בהשהיה): נספרת לרשת
       if (action === "login" && !okBody && /קוד שגוי|לא נמצא|יותר מדי ניסיונות/.test(r.body) && !opts.internal) await db.rpc("rever_hit", { p_key: pinFailKey(ip), p_limit: 1e9 }).then((x: { error: unknown }) => x.error && log(x.error), log);
       if (touched.length && okBody) ping(store.config, touched.filter(Boolean), { by: null });
+      if (action === "logout" && okBody) await pruneDenied().catch(log);
       // שמירה של עובד: נקישה לערוץ המשרד (שמות הטבלאות בלבד), כדי שרשימות פתוחות אצל אחרים יתרעננו
       if (okBody && STAFF_WRITES.includes(action)) pingOffice(store.config, r.changes.map((c) => c.table));
       // טעינה של עובד: מוסיפים את פרטי ערוץ המשרד (לעובד מחובר בלבד)
@@ -755,6 +838,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         if (error) log(error);
       }
       for (const k of r.configChanged) {
+        if (k === "SECRET" && opts.tokenSecret) continue; // המפתח מ-Edge secrets לא נשמר במסד
         const { error } = await db.from("app_config").upsert({ key: k, value: r.config[k] }, { onConflict: "key" });
         if (error) throw new Error(`app_config: ${error.message}`);
       }

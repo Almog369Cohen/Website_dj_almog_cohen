@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeHandler } from "../supabase/functions/rever-api/handler.ts";
 import { makeBackupFn, type BackupStore } from "../supabase/functions/rever-backup/backup.ts";
-import { BUCKET, TABLES, fileOf, gzipJson, israel, readBackup, restoreInto, retention } from "../supabase/functions/_shared/backupFormat.ts";
+import { BUCKET, TABLES, decryptBackup, fileOf, gzipJson, israel, readBackup, restoreInto, retention } from "../supabase/functions/_shared/backupFormat.ts";
 import { freshPg } from "./pg";
 import { pgSupabase } from "./pg-supabase";
 
@@ -41,8 +41,8 @@ function memStore(): BackupStore & { files: Map<string, Uint8Array>; pub: boolea
 /** כל טבלה בגיבוי, בסדר קבוע, כ-JSON (להשוואה מדויקת בין מסדים) */
 async function dump(pg: { query: (s: string) => Promise<{ rows: R[] }> }) {
   const out: Record<string, string> = {};
-  // app_config: בלי backup_last / backup_error (נכתבים אחרי שהגיבוי נלקח)
-  for (const [t, key] of TABLES) out[t] = JSON.stringify((await pg.query(`select to_jsonb(x) j from public."${t}" x${t === "app_config" ? " where key not like 'backup\\_%'" : ""} order by "${key}"::text collate "C"`)).rows.map((r) => r.j));
+  // app_config: בלי backup_last / backup_error (נכתבים אחרי שהגיבוי נלקח) ובלי SECRET (לא בגיבוי אף פעם)
+  for (const [t, key] of TABLES) out[t] = JSON.stringify((await pg.query(`select to_jsonb(x) j from public."${t}" x${t === "app_config" ? " where key not like 'backup\\_%' and key <> 'SECRET'" : ""} order by "${key}"::text collate "C"`)).rows.map((r) => r.j));
   return out;
 }
 
@@ -113,11 +113,14 @@ async function dump(pg: { query: (s: string) => Promise<{ rows: R[] }> }) {
     assert.equal(israel(new Date("2026-07-01T00:15:00Z")).hm, "03:15");
   });
 
-  await ok("הקובץ: כל הטבלאות, כל השורות (מעבר ל-1,000 בעמודים), כולל app_config (קישורי לקוחות / Google)", async () => {
+  await ok("הקובץ: כל הטבלאות, כל השורות (מעבר ל-1,000 בעמודים), כולל app_config (קישורי לקוחות / Google), אבל בלי מפתח החתימה (SECRET)", async () => {
     const b = await readBackup(file);
     const live = await dump(src);
     for (const [t] of TABLES) assert.equal(b.tables[t].length, JSON.parse(live[t]).length, t);
-    assert.ok(b.tables.app_config.some((r) => r.key === "SECRET"));
+    assert.ok((await src.query<R>("select 1 from app_config where key = 'SECRET'")).rows.length, "במסד יש SECRET");
+    assert.ok(!b.tables.app_config.some((r) => r.key === "SECRET"), "SECRET לא בגיבוי");
+    const secret = (await src.query<R>("select value from app_config where key = 'SECRET'")).rows[0].value as string;
+    assert.ok(!JSON.stringify(b).includes(secret), "הערך עצמו לא מופיע בשום מקום בקובץ");
     assert.ok(!("rate_hits" in b.tables) && !("app_locks" in b.tables) && !("row_deletes" in b.tables));
   });
 
@@ -190,6 +193,64 @@ async function dump(pg: { query: (s: string) => Promise<{ rows: R[] }> }) {
     assert.equal(b.public, false);
     const sql = readdirSync(new URL("../supabase/migrations/", import.meta.url)).map((f) => readFileSync(new URL("../supabase/migrations/" + f, import.meta.url), "utf8")).join("\n");
     assert.ok(!/create policy[^;]*storage\.objects[^;]*rever-backups/is.test(sql), "אין מדיניות גישה ל-bucket הגיבויים");
+  });
+
+  await ok("BACKUP_KEY: הקובץ מוצפן (v2.<iv>.<ct>, .json.gz.enc), סטטוס 'מוצפן'; שחזור רק עם המפתח (--key / BACKUP_KEY); בלי מפתח בשרת: לא מוצפן + אזהרה בהגדרות", async () => {
+    assert.equal((await call({ action: "backup_status", token: gal })).encrypted, false);
+    const KEY = "test-backup-key-0123456789abcdef";
+    const store2 = memStore();
+    const fn2 = makeBackupFn(pgSupabase(src, { maxRows: 1000 }), CODE, { cronSecret: "cron-b", store: store2, now: () => new Date("2026-12-12T01:15:00Z"), log: (e) => errors.push(e), backupKey: KEY });
+    const r = await fn2.run("manual", "גל");
+    assert.ok("ok" in r && r.ok, JSON.stringify(r));
+    assert.equal((r as R).path, "daily/2026-12-12.json.gz.enc");
+    assert.equal((r as R).encrypted, true);
+    const enc = store2.files.get("daily/2026-12-12.json.gz.enc")!;
+    const text = new TextDecoder().decode(enc);
+    assert.match(text, /^v2\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/);
+    assert.ok(!(enc[0] === 0x1f && enc[1] === 0x8b), "לא gzip גלוי");
+    await assert.rejects(decryptBackup(enc, undefined), /מוצפן/);
+    await assert.rejects(decryptBackup(enc, "wrong-key"), /לא מתאים/);
+    const b = await readBackup(await decryptBackup(enc, KEY));
+    assert.equal(b.counts.leads, 1200);
+    assert.ok(!b.tables.app_config.some((x) => x.key === "SECRET"));
+    const st = await (await fn2.handle(new Request("https://p.test/functions/v1/rever-backup", { method: "POST", body: JSON.stringify({ action: "backup_status", token: gal }) }))).json();
+    assert.equal(st.encrypted, true);
+    // סקריפט השחזור: עם --key / BACKUP_KEY עובד; בלי = שגיאה ברורה
+    const dir = mkdtempSync(join(tmpdir(), "rbe-"));
+    const f = join(dir, "b.json.gz.enc");
+    writeFileSync(f, enc);
+    const script = new URL("../scripts/restore-backup.mjs", import.meta.url).pathname;
+    assert.match(execFileSync(process.execPath, ["--import", "tsx", script, f, "--key", KEY], { encoding: "utf8" }), /leads\s+1200/);
+    assert.match(execFileSync(process.execPath, ["--import", "tsx", script, f], { encoding: "utf8", env: { ...process.env, BACKUP_KEY: KEY } }), /leads\s+1200/);
+    assert.throws(() => execFileSync(process.execPath, ["--import", "tsx", script, f], { encoding: "utf8", stdio: "pipe", env: { ...process.env, BACKUP_KEY: "" } }), /מוצפן/);
+    // אותו יום שוב בלי הצפנה: הקובץ המוצפן של היום מוחלף (לא נשארים שניים)
+    const fn3 = makeBackupFn(pgSupabase(src, { maxRows: 1000 }), CODE, { cronSecret: "cron-b", store: store2, now: () => new Date("2026-12-12T02:15:00Z"), log: (e) => errors.push(e) });
+    await fn3.run("manual", "גל");
+    assert.deepEqual([...store2.files.keys()], ["daily/2026-12-12.json.gz"]);
+    // ובהגדרות: אזהרה כשהגיבוי לא מוצפן
+    const ui = readFileSync(new URL("../src/components/BackupSettings.tsx", import.meta.url), "utf8");
+    assert.match(ui, /st\.encrypted === false[\s\S]*הגיבוי לא מוצפן · להגדיר מפתח/);
+  });
+
+  await ok("REVER_TOKEN_SECRET: אסימון שנחתם במפתח מה-Edge secrets תקף בגיבוי; אסימון שנחתם ב-SECRET של המסד נדחה", async () => {
+    const ENV = "env-secret-" + "x".repeat(40);
+    const api3 = makeHandler(pgSupabase(src), CODE, () => {}, { tokenSecret: ENV });
+    const before = (await src.query<R>("select value from app_config where key = 'SECRET'")).rows[0].value;
+    const t = (await (await api3(new Request("https://x/f", { method: "POST", body: JSON.stringify({ action: "login", staff_id: "arad", pin: "333333" }) }))).json()).token;
+    assert.ok(t);
+    const fnEnv = makeBackupFn(pgSupabase(src, { maxRows: 1000 }), CODE, { cronSecret: "cron-b", store: memStore(), log: (e) => errors.push(e), tokenSecret: ENV });
+    const st = async (token: string) => (await fnEnv.handle(new Request("https://p.test/functions/v1/rever-backup", { method: "POST", body: JSON.stringify({ action: "backup_status", token }) }))).json();
+    assert.match((await st(t)).error, /רק מנהלים/); // ארד: האסימון תקף (נחתם במפתח מה-env), אבל לא מנהל
+    assert.equal((await st(gal)).code, "auth"); // נחתם ב-SECRET של המסד: לא תקף כשהמפתח מה-env
+    assert.equal((await src.query<R>("select value from app_config where key = 'SECRET'")).rows[0].value, before, "המסד לא השתנה");
+  });
+
+  await ok("cron: הסוד נבדק בהשוואה בזמן קבוע (safeEq)", async () => {
+    const code = readFileSync(new URL("../supabase/functions/rever-backup/backup.ts", import.meta.url), "utf8");
+    assert.match(code, /!safeEq\(s, opts\.cronSecret\)/);
+    assert.ok(!/s !== opts\.cronSecret/.test(code));
+    assert.equal((await cron("cron-x")).error, "אין הרשאה");
+    assert.equal((await cron("cron-bb")).error, "אין הרשאה");
   });
 
   await ok("גיבוי ריק / פורמט: קובץ שהוא לא גיבוי של רבר נדחה", async () => {

@@ -142,7 +142,9 @@ ok("טעויות קוד: אחרי 5 השהיה הדרגתית (30 שנ׳, דקה
   expire();
   assert.match(call({ action: "login", staff_id: "temp", pin: "000000" }).error, /בעוד 60 שניות|בעוד 1 דקות/);
   assert.ok(Math.abs(secsLeft() - 60) <= 2);
-  assert.equal(ctx.delaySeconds_(50), 15 * 60); // תקרה: רבע שעה
+  assert.equal(ctx.delaySeconds_(19), 15 * 60); // תקרה: רבע שעה
+  assert.equal(ctx.delaySeconds_(20), 60 * 60); // מ-20 טעויות ברצף: שעה
+  assert.equal(ctx.delaySeconds_(50), 60 * 60);
   // ממכשיר מוכר: עוקף את ההשהיה (עם הקוד הנכון)
   assert.ok(call({ action: "login", staff_id: "temp", pin: "555555", device: dev }).token);
   assert.equal(ctx.readTable_("members").find((m) => m.id === "temp").failed_attempts, 0);
@@ -162,8 +164,10 @@ ok("קוד: חדש 6-8 ספרות; קוד ישן בן 4 ממשיך לעבוד; �
   // קוד ישן בן 4 ספרות עם גיבוב ישן (כמו שנשמר בעבר)
   const m = ctx.readTable_("members").find((x) => x.id === "temp");
   ctx.writeRow_("members", { ...m, pin_hash: ctx.legacyHash_("4321", "salt-1"), failed_attempts: 0, locked_until: "" });
-  const t1 = call({ action: "login", staff_id: "temp", pin: "4321" }).token;
+  const r1 = call({ action: "login", staff_id: "temp", pin: "4321" });
+  const t1 = r1.token;
   assert.ok(t1);
+  assert.equal(r1.pin_change, true); // קוד ישן בן 4: המסך מחייב להחליף לפני שהמערכת נפתחת
   const h = String(ctx.readTable_("members").find((x) => x.id === "temp").pin_hash);
   if (EDGE) assert.match(h, /^p2\$120000\$/); // בשרת Supabase: הוחלף ל-PBKDF2
   else assert.equal(h, ctx.legacyHash_("4321", "salt-1")); // בגוגל שיטס אין PBKDF2: נשאר
@@ -1011,5 +1015,85 @@ ok("התנתקות מכל המכשירים: כל האסימונים של העו�
   assert.equal(m.tok_ver, undefined);
   call({ action: "upsert", token: g1, table: "members", row: { ...m, tok_ver: 0 } });
   assert.equal(Number(ctx.readTable_("members").find((x) => x.id === "arad").tok_ver), 2);
+});
+ok("אבטחה: מכשיר מוכר לא עוקף אחרי 10 טעויות ברצף; 20 טעויות = שעה; התנתקות חוסמת רק את האסימון הזה; קוד בן 6 בלי pin_change", () => {
+  call({ action: "upsert", token: gal, table: "members", row: { id: "lk", name: "נעילה", role: "team", active: true } });
+  call({ action: "set_pin", token: gal, staff_id: "lk", pin: "777777" });
+  const r0 = call({ action: "login", staff_id: "lk", pin: "777777", remember: true });
+  assert.equal(r0.pin_change, undefined);
+  const dev = r0.device;
+  const m = () => ctx.readTable_("members").find((x) => x.id === "lk");
+  const expire = () => ctx.writeRow_("members", { ...m(), locked_until: new Date(Date.now() - 1000).toISOString() });
+  const fail = () => { expire(); return call({ action: "login", staff_id: "lk", pin: "000000", device: dev }).error; };
+  for (let i = 0; i < 9; i++) assert.match(fail(), /קוד שגוי/);
+  // 9 טעויות: נעול, אבל ממכשיר מוכר עם הקוד הנכון עוד נכנסים
+  ctx.writeRow_("members", { ...m(), locked_until: new Date(Date.now() + 600000).toISOString() });
+  assert.ok(call({ action: "login", staff_id: "lk", pin: "777777", device: dev }).token);
+  for (let i = 0; i < 10; i++) fail();
+  assert.equal(Number(m().failed_attempts), 10);
+  ctx.writeRow_("members", { ...m(), locked_until: new Date(Date.now() + 600000).toISOString() });
+  assert.match(call({ action: "login", staff_id: "lk", pin: "777777", device: dev }).error, /יותר מדי ניסיונות/); // 10 ברצף: גם מכשיר מוכר מחכה
+  // 20 ברצף: נעילה של שעה
+  for (let i = 0; i < 10; i++) fail();
+  const left = (new Date(m().locked_until) - Date.now()) / 60000;
+  assert.ok(left > 58 && left <= 60, String(left));
+  expire();
+  assert.ok(call({ action: "login", staff_id: "lk", pin: "777777" }).token);
+  assert.equal(Number(m().failed_attempts), 0);
+
+  // התנתקות במכשיר: רק האסימון הזה נחסם; כניסה אחרת של אותו עובד ממשיכה
+  const a = call({ action: "login", staff_id: "lk", pin: "777777" }).token, b = call({ action: "login", staff_id: "lk", pin: "777777", remember: true }).token;
+  assert.ok(call({ action: "load", token: a }).db && call({ action: "load", token: b }).db);
+  assert.deepEqual(call({ action: "logout", token: a }), { ok: true });
+  const after = call({ action: "load", token: a });
+  assert.equal(after.code, "auth");
+  assert.match(after.error, /נותקת במכשיר הזה/);
+  assert.ok(call({ action: "load", token: b }).db); // מכשיר אחר: עדיין מחובר
+  assert.equal(Number(m().tok_ver) || 0, 0); // לא "התנתקות מכל המכשירים"
+  // אסימון שחודש (renew) שומר את אותו מזהה: התנתקות חוסמת גם את הישן וגם את החדש
+  const pay = JSON.parse(Buffer.from(b.split(".")[0], "base64url").toString());
+  assert.match(pay.j, /^[0-9a-f]{16}$/);
+  const renewed = ctx.makeToken_("lk", m().pin_ver, true, false, pay.j);
+  assert.ok(call({ action: "load", token: renewed }).db);
+  call({ action: "logout", token: b });
+  assert.equal(call({ action: "load", token: renewed }).code, "auth");
+  // אסימון מכשיר (device) לא קשור להתנתקות: הוא נמחק במכשיר עצמו (src/lib/logout.ts)
+});
+ok("מצב מנהל: רק קוד של 6-8 ספרות (קוד ישן בן 4 = להחליף קודם)", () => {
+  call({ action: "upsert", token: gal, table: "members", row: { id: "am4", name: "ארבע", role: "admin", active: true, can_admin_mode: true } });
+  const m = ctx.readTable_("members").find((x) => x.id === "am4");
+  ctx.writeRow_("members", { ...m, pin_hash: ctx.hashPin_("4321") });
+  const r = call({ action: "login", staff_id: "am4", pin: "4321" });
+  assert.equal(r.pin_change, true);
+  assert.match(call({ action: "admin_mode_unlock", token: r.token, pin: "4321" }).error, /קצר מדי/);
+  const ch = call({ action: "set_pin", token: r.token, staff_id: "am4", pin: "432100", old_pin: "4321" });
+  assert.ok(ch.ok && ch.token);
+  assert.ok(call({ action: "admin_mode_unlock", token: ch.token, pin: "432100" }).am);
+  assert.match(call({ action: "login", staff_id: "am4", pin: "4321" }).error, /קוד שגוי/);
+});
+ok("שגיאות: רק הודעות של המערכת (err_) מגיעות למסך; כל תקלה אחרת = הודעה כללית בלי פרטים", () => {
+  assert.equal(call({ action: "nope", token: gal }).error, "פעולה לא מוכרת"); // שלנו
+  assert.equal(call({ action: "upsert", token: gal, table: "leads", row: null }).error, "חסר מזהה");
+  // תקלה פנימית (TypeError בתוך הקוד): גוף בקשה null
+  const r = call(null);
+  assert.equal(r.error, "משהו השתבש. רעננו את הדף ונסו שוב");
+  assert.equal(r.code, undefined);
+});
+ok("קישורים (*_url): רק https:// או ריק; קישור ישן שלא השתנה לא חוסם עריכה", () => {
+  const id = "urlx";
+  assert.match(call({ action: "upsert", token: gal, table: "leads", row: { id, name: "קישור", phone: "0501112233", status: "new", event_file_url: "http://x.test/a" } }).error, /https:\/\//);
+  assert.match(call({ action: "upsert", token: gal, table: "leads", row: { id, name: "קישור", phone: "0501112233", status: "new", event_file_url: "javascript:alert(1)" } }).error, /https:\/\//);
+  assert.ok(call({ action: "upsert", token: gal, table: "leads", row: { id, name: "קישור", phone: "0501112233", status: "new", event_file_url: " https://drive.test/a " } }).ok);
+  assert.equal(ctx.readTable_("leads").find((x) => x.id === id).event_file_url, "https://drive.test/a");
+  assert.ok(call({ action: "upsert", token: gal, table: "leads", row: { id, name: "קישור", phone: "0501112233", status: "new", event_file_url: "" } }).ok);
+  // ערך ישן (לפני הכלל) שלא השתנה: עריכה של שדה אחר עוברת
+  ctx.writeRow_("leads", { ...ctx.readTable_("leads").find((x) => x.id === id), event_file_url: "http://old.test/x" });
+  const cur = ctx.readTable_("leads").find((x) => x.id === id);
+  assert.ok(call({ action: "upsert", token: gal, table: "leads", row: { ...cur, notes: "עוד" }, base: cur }).ok);
+  assert.match(call({ action: "upsert", token: gal, table: "suppliers", row: { id: "supx", name: "ספק", category: "צלם", active: true, contract_url: "ftp://x" } }).error, /https:\/\//);
+  assert.ok(call({ action: "upsert", token: gal, table: "suppliers", row: { id: "supx", name: "ספק", category: "צלם", active: true, contract_url: "https://c.test/1" } }).ok);
+  // מסמך בקישור: רק https
+  assert.match(call({ action: "upsert", token: gal, table: "files", row: { id: "fx", lead_id: id, kind: "other", name: "תיק", url: "http://x.test" } }).error, /https:\/\//);
+  assert.ok(call({ action: "upsert", token: gal, table: "files", row: { id: "fx", lead_id: id, kind: "other", name: "תיק", url: "https://x.test/f" } }).ok);
 });
 console.log(`\nכל ${n} בדיקות השרת ${EDGE ? (process.env.REVER_DEPLOY === "1" ? "ב-Supabase Edge (Code.gs כמו שנפרס)" : "ב-Supabase Edge (Code.gs)") : "בגוגל שיטס"} עברו`);
