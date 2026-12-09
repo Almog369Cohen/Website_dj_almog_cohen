@@ -171,7 +171,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             חיפוש
             <kbd>⌘K</kbd>
           </button>
-          {NAV.filter((n) => !n.perm || can(n.perm)).map((n) => (
+          {NAV.filter((n) => !n.perm || can(n.perm) || (n.href === "/settings" && can("rules"))).map((n) => (
             <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "")}>
               <span className="e" aria-hidden="true">{n.e}</span>
               <T k={n.label} />
@@ -275,7 +275,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {more && (
         <div className="more-back" onClick={() => setMore(false)}>
           <nav className="more-sheet" aria-label="עוד מסכים" onClick={(e) => e.stopPropagation()}>
-            {NAV.filter((n) => (!n.perm || can(n.perm)) && !inTabs(n.href))
+            {NAV.filter((n) => (!n.perm || can(n.perm) || (n.href === "/settings" && can("rules"))) && !inTabs(n.href))
               .map((n) => (
                 <Link key={n.href} href={n.href} className={"more-item" + (isOn(path, n) ? " on" : "")} onClick={() => setMore(false)}>
                   <span className="e" aria-hidden="true">{n.e}</span>

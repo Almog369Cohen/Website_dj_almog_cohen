@@ -8,9 +8,10 @@ import { SystemHealthCard, healthSummary, useSystemHealth } from "@/components/S
 import { SUPPLIER_LAYOUTS, resolveLayout } from "@/lib/supplierView";
 import { useCallback, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
-import type { Settings } from "@/lib/types";
+import { memberCan, type Settings } from "@/lib/types";
 import { Field, FieldLabel } from "@/components/ui";
 import { onServer, sheetsUrl, supabase } from "@/lib/repo";
+import { RulesSettings } from "@/components/RulesSettings";
 import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
 import { LeadStatusesSettings } from "@/components/LeadSheet";
@@ -44,11 +45,12 @@ export default function SettingsPage() {
   // חלקים מקופלים בסדר קבוע, עם שורת קיצורים דביקה (AccJump). בטלפון "צוות" סגור. קישור עם # פותח את החלק וגולל אליו
   const narrow = useNarrow();
   const admin = me?.role === "admin";
+  const canRules = memberCan(me, "rules");
   const SECTIONS = [
     { id: "system", label: "מצב המערכת", show: admin },
     { id: "team", label: "צוות והרשאות", show: true },
     { id: "connections", label: "חיבורים", show: true },
-    { id: "custom", label: "התאמות", show: admin },
+    { id: "custom", label: "התאמות", show: admin || canRules },
     { id: "business", label: "פרטי העסק", show: true },
     { id: "maintenance", label: "תחזוקה ואבטחה", show: true },
   ].filter((x) => x.show);
@@ -105,8 +107,11 @@ export default function SettingsPage() {
           <DemoConnections origin={origin} onImport={() => setImporting(true)} />
         )}
       </Fold>
-      {admin && (
-        <Fold {...fold("custom")} title="🎛 התאמות" summary="טקסטים, מצבי טיפול, משימות, תצוגות">
+      {(admin || canRules) && (
+        <Fold {...fold("custom")} title="🎛 התאמות" summary={admin ? "חוקים אוטומטיים, טקסטים, מצבי טיפול, משימות, תצוגות" : "חוקים אוטומטיים"}>
+          <RulesSettings />
+          {admin && (
+          <>
           <LabelsSettings />
           <LeadStatusesSettings />
           <TaskTemplateSettings />
@@ -117,6 +122,8 @@ export default function SettingsPage() {
           <TaskViewSettings />
           {/* חיבור ChatGPT מוסתר עד שאלמוג יחבר את רבר (הקוד נשאר: AiKeys.tsx). להחזרה: NEXT_PUBLIC_REVER_AI=1 */}
           {process.env.NEXT_PUBLIC_REVER_AI === "1" && <AiKeysSettings />}
+          </>
+          )}
         </Fold>
       )}
       <Fold {...fold("business")} title="🏷 פרטי העסק" summary={f.business_name}>
