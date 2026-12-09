@@ -8,7 +8,7 @@
  * הגנות: מצב ניסיון כברירת מחדל (רק ספירות), תקרה של 30 לידים לריצה, "סמן הכל כנקרא".
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { COLS, createdAt, diffLeads, parseTabs, planLeads, rowFingerprint, toDb, type ParsedRow } from "../_shared/leadIntake.ts";
+import { COLS, createdAt, diffLeads, followupFromSheet, parseTabs, planLeads, rowFingerprint, toDb, type ParsedRow } from "../_shared/leadIntake.ts";
 import { dupList, INTAKE_BY } from "../_shared/leadSheet.ts";
 export { INTAKE_BY };
 
@@ -100,14 +100,54 @@ export function makeIntake(d: IntakeDeps) {
     }
     return { parsed, rows };
   }
+  /** טביעות שכבר נקלטו → הליד שאליו נכנסו */
   async function seenOf(fps: string[]) {
-    const seen = new Set<string>();
+    const seen = new Map<string, string>();
     for (let i = 0; i < fps.length; i += 100) {
-      const { data, error } = await d.db.from("intake_seen").select("fp").in("fp", fps.slice(i, i + 100));
+      const { data, error } = await d.db.from("intake_seen").select("fp,lead_id").in("fp", fps.slice(i, i + 100));
       if (error) throw new Error(`intake_seen: ${error.message}`);
-      for (const x of (data ?? []) as Row[]) seen.add(String(x.fp));
+      for (const x of (data ?? []) as Row[]) seen.set(String(x.fp), String(x.lead_id ?? ""));
     }
     return seen;
+  }
+  /** לידים לפי מזהה (רק העמודות של הפולואפ) */
+  async function leadsById(ids: string[]) {
+    const out = new Map<string, Row>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await d.db.from("leads").select("id,next_followup,sheet_followup,row_rev,deleted_at").in("id", ids.slice(i, i + 100));
+      if (error) throw new Error(`leads: ${error.message}`);
+      for (const x of (data ?? []) as Row[]) if (!x.deleted_at) out.set(String(x.id), x);
+    }
+    return out;
+  }
+  /**
+   * פולואפ מהגיליון, לכל השורות (גם שנקלטו כבר: ערך שהשתנה בגיליון). lead → הערך בשורה האחרונה שלו.
+   * מחזיר את השינויים (עדכון ליד + "📥 פולואפ מהגיליון") וכמה נכתבו / נשמרו ברבר
+   */
+  function followupChanges(byLead: Map<string, string>, leads: Map<string, Row>, changes: Row[], at: string, exceptions: string[]) {
+    let written = 0, kept = 0;
+    for (const [id, raw] of byLead) {
+      const ins = changes.find((c) => c.table === "leads" && c.id === id && c.op === "insert");
+      const e = ins ? { next_followup: null, sheet_followup: null } : leads.get(id);
+      if (!e) continue;
+      const r = followupFromSheet(e, raw);
+      if (!r) continue;
+      if (r.error && exceptions.length < 20) exceptions.push(r.error);
+      if (r.kept) kept++;
+      const v: Row = { sheet_followup: r.store, ...(r.write ? { next_followup: r.write } : {}) };
+      if (ins) {
+        Object.assign(ins.values as Row, v);
+      } else {
+        const prev = changes.find((c) => c.table === "leads" && c.id === id && c.op === "update");
+        if (prev) Object.assign(prev.values as Row, v);
+        else changes.push({ table: "leads", op: "update", id, values: { ...v, row_rev: (Number(e.row_rev) || 0) + 1 } });
+      }
+      if (r.write) {
+        written++;
+        changes.push({ table: "activities", op: "insert", id: "intkfu-" + d.sha(id + "|" + r.store), values: { id: "intkfu-" + d.sha(id + "|" + r.store), lead_id: id, kind: "note", text: `📥 פולואפ מהגיליון: ${raw}`, at, by: INTAKE_BY } });
+      }
+    }
+    return { written, kept };
   }
 
   /**
@@ -127,12 +167,30 @@ export function makeIntake(d: IntakeDeps) {
       const seen = await seenOf([...rows.keys()]);
       const fresh = [...rows].filter(([fp]) => !seen.has(fp));
       stats.new = fresh.length;
+      // פולואפ מהגיליון בשורות שכבר נקלטו (ליד → הערך בשורה האחרונה)
+      const fuSeen = new Map<string, string>();
+      for (const [fp, r] of rows) {
+        const lead = seen.get(fp);
+        if (lead && r.data.sheet_followup) fuSeen.set(lead, r.data.sheet_followup);
+      }
       if (fresh.length > MAX_INTAKE && !o.allow) {
         // כנראה ייבוא היסטורי / גיליון אחר / טעות: לא כותבים כלום
         stats.held = fresh.length;
         return await finish(cfg, stats, `נעצר: ${fresh.length} שורות חדשות בבת אחת (יותר מ-${MAX_INTAKE}). אם זה הייבוא הראשון: "סמן הכל כנקרא", או אשרו בהגדרות`);
       }
-      if (!fresh.length) return await finish(cfg, stats, null);
+      if (!fresh.length) {
+        if (!fuSeen.size) return await finish(cfg, stats, null);
+        // רק פולואפים מהגיליון (בלי שורות חדשות)
+        const at = d.now().toISOString();
+        const changes: Row[] = [];
+        const fu = followupChanges(fuSeen, await leadsById([...fuSeen.keys()]), changes, at, stats.exceptions);
+        Object.assign(stats, { followups: fu.written, followups_kept: fu.kept });
+        if (dry || !changes.length) return await finish(cfg, stats, null);
+        const { error } = await d.db.rpc("rever_apply", { p_changes: changes, p_order: INTAKE_ORDER });
+        if (error && error.code !== "RV409") throw new Error(`rever_apply: ${error.message}`);
+        if (!error) d.ping(cfg, ["leads", "activities"]);
+        return await finish(cfg, stats, null);
+      }
       const members = await d.all("members", "id,name,active,role");
       const plan = planLeads({ rows: fresh.map(([, r]) => r), tabs: parsed.tabs, exceptions: [] }, members);
       stats.exceptions = plan.exceptions.slice(0, 20).map((x: Row) => `${x.tab} ${x.row}: ${x.what}`);
@@ -178,6 +236,19 @@ export function makeIntake(d: IntakeDeps) {
         const v = { dup_suspect: JSON.stringify([...cur, ...add]) };
         if (prev) Object.assign(prev.values as Row, v);
         else changes.push({ table: "leads", op: "update", id: g.id, values: { ...v, row_rev: (Number(e?.row_rev) || 0) + 1 } });
+      }
+      // פולואפ מהגיליון: שורות חדשות (ליד בתוכנית → הליד במערכת) + שורות שכבר נקלטו
+      const fuAll = new Map(fuSeen);
+      for (const l of plan.leads) {
+        const target = diff.target[l.id] ?? l.id;
+        for (const key of l.rows as string[]) {
+          const r = fresh.find(([, x]) => `${x.tabName}:${x.row}` === key)?.[1];
+          if (r?.data.sheet_followup) fuAll.set(target, r.data.sheet_followup);
+        }
+      }
+      if (fuAll.size) {
+        const fu = followupChanges(fuAll, await leadsById([...fuAll.keys()].filter((id) => !diff.inserts.some((x: Row) => x.id === id))), changes, at, stats.exceptions);
+        Object.assign(stats, { followups: fu.written, followups_kept: fu.kept });
       }
       // היסטוריה + טביעות: כל ליד בתוכנית → הליד במערכת
       const fpOf = new Map(fresh.map(([fp, r]) => [`${r.tabName}:${r.row}`, fp]));

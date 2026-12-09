@@ -40,7 +40,7 @@ interface IntakeStatus {
   tabs: string[];
   dry_run: boolean;
   last_run: string | null;
-  last: { dry: boolean; rows: number; new: number; created: number; merged: number; flagged: number; held: number; exceptions: string[] } | null;
+  last: { dry: boolean; rows: number; new: number; created: number; merged: number; flagged: number; held: number; followups?: number; followups_kept?: number; exceptions: string[] } | null;
   error: string | null;
   held: number;
   max: number;
@@ -500,7 +500,7 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
       {s.last_run && (
         <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>
           ריצה אחרונה {relDay(s.last_run)}
-          {last ? ` · ${last.dry ? "בדיקה: " : ""}${last.new} שורות חדשות · ${last.created} לידים חדשים · ${last.merged} אוחדו · ${last.flagged} "אולי כפול"` : ""}
+          {last ? ` · ${last.dry ? "בדיקה: " : ""}${last.new} שורות חדשות · ${last.created} לידים חדשים · ${last.merged} אוחדו · ${last.flagged} "אולי כפול"${last.followups ? ` · פולואפ מהגיליון: ${last.followups}` : ""}${last.followups_kept ? ` · ${last.followups_kept} נשארו כמו ברבר` : ""}` : ""}
         </div>
       )}
       {s.error && <div className="banner err" role="alert" style={{ marginTop: 6 }}>{s.error}</div>}
