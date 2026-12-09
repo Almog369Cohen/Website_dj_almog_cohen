@@ -188,7 +188,7 @@ function GoogleLogin() {
   return (
     <div className="loginwrap">
       <div className="modal logincard">
-        <BrandLogo size="lg" />
+        <BrandLogo size="login" />
         <div>
           <h3>רבר הפקות</h3>
           <div className="muted" style={{ marginTop: 4 }}>מערכת ניהול</div>
@@ -391,7 +391,7 @@ function StaffPicker({
             onDone(d.id);
           }}
         >
-          <BrandLogo size="lg" />
+          <BrandLogo size="login" />
           <h3>הגדרה ראשונה</h3>
           <p className="muted">יוצרים את המנהל הראשון עם קוד מנהל. אחר כך מוסיפים את שאר הצוות בהגדרות.</p>
           <input className="search" style={{ width: "100%" }} placeholder="שם (למשל: גל)" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -405,7 +405,7 @@ function StaffPicker({
   return (
     <div className="loginwrap">
       <div className="modal logincard" style={{ width: "min(460px,100%)" }}>
-        <BrandLogo size="lg" />
+        <BrandLogo size="login" />
         {!sel ? (
           <>
             <div>
@@ -507,7 +507,7 @@ function ForcePinChange({ token, id, old, handle, device, remember, onDone }: { 
           }
         }}
       >
-        <BrandLogo size="lg" />
+        <BrandLogo size="login" />
         <h3>צריך להחליף קוד</h3>
         <p className="muted">הקוד שלך קצר מדי. בחרו קוד חדש של 6-8 ספרות כדי להמשיך.</p>
         <input className="search" style={{ width: "100%" }} placeholder="קוד חדש (6-8 ספרות)" inputMode="numeric" type="password" autoComplete="new-password" autoFocus value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} required minLength={6} maxLength={8} aria-label="קוד חדש" />

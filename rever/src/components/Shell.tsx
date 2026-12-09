@@ -161,7 +161,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <div className="app">
         <aside className="side">
           <div className="brand">
-            <BrandLogo size="md" tone="light" />
+            <BrandLogo size="side" tone="light" />
             <small className="brand-sub">מערכת ניהול</small>
           </div>
           <button type="button" className="nav nav-search" onClick={() => setSearching(true)} title="חיפוש בכל המערכת (⌘K / Ctrl+K)">
@@ -193,7 +193,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </aside>
         <main className="main" id="main-content" tabIndex={-1}>
           <div className="mobilebar">
-            <BrandLogo size="sm" />
+            <BrandLogo size="bar" />
             <span className="ml" />
             {/* בלידים יש חיפוש בדף עצמו: בלי שני 🔍 */}
             {(!path.startsWith("/leads") || path.startsWith("/leads/view")) && (
