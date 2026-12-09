@@ -30,11 +30,27 @@ const lsDb = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS)
     check(await p.locator('.tb-add-chips').isVisible(), `[${dev}] בפוקוס: אירוע / מי / מתי מופיעים`);
     await p.getByLabel('משימה חדשה').blur();
     await p.locator('h1').click();
-    await p.waitForTimeout(150);
+    await p.waitForTimeout(400); // השורה מתקפלת 250ms אחרי היציאה מהשדה
     const firstRow = await p.locator('.tb-day .tb-row').first().boundingBox();
+    const pageY = (sel) => p.locator(sel).first().evaluate((e) => Math.round(e.getBoundingClientRect().top + scrollY));
     if (phone) {
-      const strip = await p.locator('.tb-strip').boundingBox();
-      check(firstRow && strip && firstRow.y < strip.y, `[${dev}] בטלפון: המשימות לפני השבוע והמספרים (${Math.round(firstRow?.y)})`);
+      const fy = await pageY('.tb-day>.tb-filters'), sy = await pageY('.tb-strip'), ry = await pageY('.tb-day .tb-row');
+      check(fy < sy && sy < ry && ry <= 420, `[${dev}] בטלפון: סינון → שבוע → משימות (משימה ראשונה y=${ry})`);
+      // בחירת יום לא מזיזה את הפקדים (אפס קפיצות)
+      await p.locator('.tb-strip-d').nth(1).click();
+      await p.waitForTimeout(150);
+      const fy2 = await pageY('.tb-day>.tb-filters'), sy2 = await pageY('.tb-strip');
+      check(fy2 === fy && sy2 === sy, `[${dev}] בחירת יום: הפס והסינון לא זזים (${sy}→${sy2})`);
+      await p.locator('.tb-strip-d').nth(1).click();
+      await p.waitForTimeout(150);
+      // לפי אדם: אדם מתחת לאדם, בלי גלילה הצידה
+      await p.getByRole('tab', { name: /לפי אדם/ }).click();
+      await p.waitForSelector('.tb-cols.people');
+      const sw = await p.locator('.tb-cols.people').evaluate((e) => e.scrollWidth - e.clientWidth);
+      const doc = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      check(sw <= 1 && doc <= 1, `[${dev}] לפי אדם: בלי גלילה הצידה (${sw}/${doc})`);
+      await p.getByRole('tab', { name: /היום שלי/ }).click();
+      await p.waitForSelector('.tb-day');
     }
     const row = p.locator('.tb-day .tb-row').first();
     const id = await row.getAttribute('data-task');
