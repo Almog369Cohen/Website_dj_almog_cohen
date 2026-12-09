@@ -184,6 +184,7 @@ function handle_(req) {
   if (a === "my_prefs") return withLock_(function () { return myPrefs_(me, req); });
   if (a === "leads_bulk") return withLock_(function () { return leadsBulk_(me, req.items, req.note); });
   if (a === "cal_done") return withLock_(function () { return calDone_(me, String(req.id || ""), req.done === true); });
+  if (a === "cal_link") return withLock_(function () { return calLink_(me, String(req.id || ""), req.lead_id ? String(req.lead_id) : ""); });
   if (a === "cal_recat") return withLock_(function () { return calRecat_(me, String(req.from || ""), String(req.to || "")); });
   if (a === "lead_dup_dismiss") return withLock_(function () { return dupDismiss_(me, String(req.a || ""), String(req.b || "")); });
   if (a === "lead_merge") return withLock_(function () { return mergeLeads_(me, String(req.keep || ""), String(req.other || ""), req.role); });
@@ -898,6 +899,23 @@ function calDone_(me, id, done) {
   var at = done ? new Date().toISOString() : "";
   writeRow_("calendar_items", { id: id, done_at: at, row_rev: (Number(r.row_rev) || 0) + 1 });
   return { ok: true, done_at: at || null };
+}
+/**
+ * קישור פגישה ביומן לזוג (כל עובד): רק במערכת, גם לפריט מגוגל (לא נכתב לגוגל, הסנכרון לא דורס את lead_id).
+ * לא עובר דרך upsert_: שם פריט מגוגל נעול לעריכה. lead_id ריק = ביטול הקישור
+ */
+function calLink_(me, id, leadId) {
+  var r = findRow_("calendar_items", id);
+  if (!r) throw err_("הפריט לא נמצא");
+  if (leadId) {
+    if (!findRow_("leads", leadId)) throw err_("הליד לא נמצא");
+    if (leadGone_(leadId)) throw err_("הליד נמחק", "gone");
+  }
+  var prev = String(r.lead_id || "");
+  writeRow_("calendar_items", { id: id, lead_id: leadId, row_rev: (Number(r.row_rev) || 0) + 1 });
+  var lid = leadId || prev;
+  if (lid && !leadGone_(lid)) writeRow_("activities", { id: Utilities.getUuid(), lead_id: lid, kind: "note", text: leadId ? "📅 פגישה קושרה: " + String(r.title || "") : "📅 הקישור לפגישה בוטל: " + String(r.title || ""), at: new Date().toISOString(), by: me.id });
+  return { ok: true, lead_id: leadId || null, prev: prev || null };
 }
 /**
  * פעולה על כמה לידים בבת אחת (בחירה ברשימה / "🗓 לתכנן פולואפים"): כל עובד, אותן הרשאות כמו עריכה רגילה.

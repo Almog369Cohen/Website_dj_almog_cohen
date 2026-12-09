@@ -20,6 +20,7 @@ import { createRuntime, type Store } from "../rever-api/runtime.ts";
 import { deps } from "../rever-api/deps.ts";
 import { corsHeaders, officeTopicOf, type RealtimeOpts } from "../rever-api/handler.ts";
 import { makeIntake } from "./intake.ts";
+import { linkByPhone, phoneIndex, LINK_CATS } from "../_shared/meetingLink.ts";
 import { makeEventImport } from "./eventImport.ts";
 import { recheckDups } from "../_shared/dupRecheck.ts";
 import { cleanDescription, personEmail, safeHtmlLink } from "../_shared/gcalText.ts";
@@ -435,6 +436,8 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       held: { local: 0, google: 0, creates: 0, by_cal: [] as { cal: string; name: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[] },
       mode: "full" as "full" | "changes",
       relinked: 0,
+      /** פגישות מגוגל שקושרו לזוג לפי טלפון (רק במערכת) */
+      linked: 0,
       backfill: false, // ריצה שממלאת את התוכן מגוגל (DETAILS_V)
       guard: [] as string[],
       plan: [] as string[],
@@ -777,6 +780,21 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           }
       }
       const heldKeys = new Set(holdLocal ? localDel.map((d) => d.key) : []);
+
+      // ── קישור פגישות לזוג לפי טלפון בכותרת / בתיאור (רק במערכת: lead_id, לא נכתב לגוגל) ──
+      // רק פגישות (meeting / existing_client) בלי קישור, ורק כשהטלפון מוביל לליד אחד בדיוק. שם בלבד = הצעה במסך, לא כאן
+      const unlinked = [...items.values()].filter((it) => it.source === "google" && !it.lead_id && LINK_CATS.includes(String(it.cat ?? "")));
+      if (unlinked.length) {
+        const idx = phoneIndex((await all("leads", "id,phone,deleted_at")) as { id: unknown; phone?: unknown; deleted_at?: unknown }[]);
+        for (const it of unlinked) {
+          const lid = linkByPhone(it as Row, idx);
+          if (!lid) continue;
+          await itemSave(String(it.id), { lead_id: lid }, false);
+          stats.linked++;
+          localChanged = true;
+          if (!dry) await db.from("activities").insert({ id: deps.uuid(), lead_id: lid, kind: "note", text: `📅 פגישה מהיומן קושרה לפי הטלפון: ${String(it.title ?? "")}`, at: now().toISOString() });
+        }
+      }
 
       // ── מערכת → גוגל: כל פריט ליומן של הקטגוריה שלו; תאריכי חתונה ליומן של "אירוע" ──
       const wanted = new Map<string, { cal: string; body: Row; keep?: boolean }>();

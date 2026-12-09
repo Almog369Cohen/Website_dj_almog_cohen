@@ -7,6 +7,7 @@ import { isOverdue, relDay } from "@/lib/format";
 import { ageDays } from "@/lib/followPlan";
 import { isLost, isOpenLead } from "@/lib/leadList";
 import { PreferredChip, useReopen } from "./LeadActions";
+import { LeadMeetings } from "./LeadMeetings";
 import "./leadsGrid.css";
 
 /** פולואפ בעוד n ימים, 10:00 מקומי */
@@ -87,6 +88,8 @@ export function LeadHero({ l, onFollowup }: { l: Lead; onFollowup(): void }) {
           </a>
         )}
       </div>
+      {/* פגישות מהיומן: הבאה, "הפגישה עברה?", והצעות קישור */}
+      <LeadMeetings l={l} />
       {open && (
         <div className="lh-row">
           {l.next_followup ? (

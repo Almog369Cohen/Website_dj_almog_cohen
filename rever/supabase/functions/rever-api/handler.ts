@@ -23,7 +23,7 @@ export const UPLOADS_PER_MIN = 20;
 export const RETRY_ACTIONS = ["upsert", "remove"];
 export const SERVER_RETRIES = 5;
 /** פעולות שמירה של עובד (לנקישה בערוץ המשרד) */
-const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "cal_recat", "cal_done", "leads_bulk", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list", "supplier_merge", "supplier_unmerge"];
+const STAFF_WRITES = ["upsert", "remove", "guests_save", "tasks_save", "cal_recat", "cal_done", "cal_link", "leads_bulk", "lead_dup_dismiss", "lead_merge", "lead_restore", "lead_purge", "recycle_list", "supplier_merge", "supplier_unmerge"];
 /** מה ששייך לליד (חוץ ממוזמנים והיסטוריה) ועובר איתו באיחוד / נמחק איתו */
 const MERGE_KIDS = ["calendar_items", "payments", "expenses", "docs", "files", "tasks"];
 
@@ -277,6 +277,11 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       }
       case "cal_done":
         return { preload: ["members"], partial: { calendar_items: () => selectIn("calendar_items", "id", uniq([p?.id])) } };
+      case "cal_link": {
+        // הפריט, הליד החדש והקודם (לבדיקה ולהיסטוריה); ההיסטוריה רק מתווספת
+        const item = () => selectIn("calendar_items", "id", uniq([p?.id]));
+        return { preload: ["members"], partial: { calendar_items: item, leads: leadsIn(uniq([p?.lead_id, p?.prev])), activities: none } };
+      }
       case "cal_recat":
         // רק הפריטים של הקטגוריה שנמחקת
         return { preload: ["members"], partial: { calendar_items: () => selectWhere("calendar_items", (q) => q.eq("cat", String(p?.from ?? ""))) } };

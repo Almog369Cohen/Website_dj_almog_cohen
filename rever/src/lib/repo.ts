@@ -41,6 +41,8 @@ export interface Repo {
   setPrefs?(staffId: string, p: { task_view: string }): Promise<{ task_view: string }>;
   /** "✓ הושלם" לפריט ביומן (נשמר רק במערכת) */
   calDone?(id: string, done: boolean): Promise<void>;
+  /** קישור פגישה ביומן לזוג (רק במערכת). leadId ריק = ביטול. prev: הליד הקודם (להיסטוריה) */
+  calLink?(id: string, leadId: string | null, prev?: string | null): Promise<void>;
   /** פעולה על כמה לידים בבת אחת (src/lib/leadBulk.ts); מחזיר את הערכים הקודמים לביטול */
   leadsBulk?(items: BulkItem[], note: string, me: { id: string; canDelete: boolean }): Promise<BulkResult>;
   /** סל מחזור (מנהלים, רק בשרת): לידים שנמחקו / אוחדו, 30 יום */
@@ -190,6 +192,17 @@ class LocalRepo implements Repo {
     const db = this.read();
     const c = db.calendar_items.find((x) => x.id === id);
     if (c) c.done_at = done ? new Date().toISOString() : undefined;
+    this.write(db);
+  }
+  async calLink(id: string, leadId: string | null) {
+    const db = this.read();
+    const c = db.calendar_items.find((x) => x.id === id);
+    if (c) {
+      const prev = c.lead_id;
+      c.lead_id = leadId || undefined;
+      const lid = leadId || prev;
+      if (lid) db.activities.push({ id: Math.random().toString(36).slice(2, 12), lead_id: lid, kind: "note", text: (leadId ? "📅 פגישה קושרה: " : "📅 הקישור לפגישה בוטל: ") + c.title, at: new Date().toISOString() });
+    }
     this.write(db);
   }
   async recatCal(from: string, to: string) {
@@ -503,6 +516,9 @@ class SheetsRepo implements Repo {
   };
   async calDone(id: string, done: boolean) {
     await sheetsCall("cal_done", { id, done });
+  }
+  async calLink(id: string, leadId: string | null, prev?: string | null) {
+    await sheetsCall("cal_link", { id, lead_id: leadId || "", prev: prev || undefined });
   }
   async leadsBulk(items: BulkItem[], note: string) {
     // עד 300 לבקשה; הערכים הקודמים מכל הבקשות יחד (לביטול)

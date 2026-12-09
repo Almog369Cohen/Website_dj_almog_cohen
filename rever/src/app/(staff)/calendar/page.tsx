@@ -26,6 +26,7 @@ import { CategoriesModal } from "@/components/CalendarCats";
 import { TaskSheet, useToggleDone } from "@/components/TaskSheet";
 import { QuickTask } from "@/components/QuickAdd";
 import { creatorName, linkParts, recurrenceText } from "@/lib/gcalDetails";
+import { nameSuggestions } from "../../../../supabase/functions/_shared/meetingLink";
 import type { Member } from "@/lib/types";
 import "./gcal.css";
 
@@ -500,9 +501,11 @@ function EventSheetFrame({ title, end, onClose, children }: { title?: string; en
 
 /** חלון אירוע (כמו בגוגל): ריבוע צבע + כותרת, תאריך ושעות, חזרה, יומן, מי יצר, תיאור; "✓ סמן כבוצע" למשימות */
 function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: import("@/lib/types").CalendarItem; cats: CalendarCat[]; onClose(): void; onEdit?(): void }) {
-  const { db, lead } = useStore();
+  const { db, lead, calLink, toast } = useStore();
   const toggleDone = useToggleDone();
   const cat = catOf(cats, a.cat, a.kind);
+  // הצעת קישור לזוג (שם מלא בכותרת; לא נכתב לגוגל)
+  const sugg = item && calLink ? nameSuggestions(item, db.leads.filter((x) => x.status !== "lost")) : [];
   const l = lead(a.lead_id);
   const d = new Date(a.start);
   const when = `יום ${DAYS[d.getDay()]}, ${d.getDate()} ב${MONTHS[d.getMonth()]}` + (a.allDay ? " · כל היום" : ` · ${time(a.start)}–${time(endOf(a).toISOString())}`);
@@ -555,6 +558,21 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
             </Link>
           </div>
         )}
+        {sugg.map((s) => (
+          <div className="gc-ev-line" key={s.id}>
+            <button
+              className="chip"
+              data-testid="link-suggest"
+              onClick={async () => {
+                await calLink!(item!.id, s.id);
+                toast(`קושר ל${s.name} ✓`, { undo: () => void calLink!(item!.id, null, s.id) });
+                onClose();
+              }}
+            >
+              🔗 לקשר ל{s.name}?
+            </button>
+          </div>
+        ))}
         {a.sub && !item && <div className="gc-ev-line muted">{a.sub}</div>}
         {desc && (
           <div className="gc-ev-desc" data-testid="tsheet-desc">

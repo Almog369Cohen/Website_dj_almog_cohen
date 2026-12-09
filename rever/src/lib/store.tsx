@@ -48,6 +48,8 @@ interface Store {
   /** "משימות שוטפות": התצוגה שלי (נשמרת אצלי בשרת, עוברת בין מכשירים). "" = ברירת המחדל של הצוות */
   setMyTaskView(v: TaskView | ""): Promise<void>;
   calDone?: (id: string, done: boolean) => Promise<void>;
+  /** קישור פגישה ביומן לזוג (רק במערכת, גם פריט מגוגל). null = ביטול */
+  calLink?: (id: string, leadId: string | null, prev?: string | null) => Promise<void>;
   /** כמה לידים בבת אחת; מחזיר את הערכים הקודמים (לביטול). undefined = לא זמין במצב הזה */
   leadsBulk?: (items: BulkItem[], note: string) => Promise<BulkResult>;
   log(lead_id: string, kind: ActivityKind, text: string): Promise<boolean | void>;
@@ -607,6 +609,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     },
     [load],
   );
+  const calLinkFn = useCallback(
+    async (id: string, leadId: string | null, prev?: string | null) => {
+      pending.current++;
+      writeSeq.current++;
+      try {
+        await repoRef.current!.calLink!(id, leadId, prev);
+      } finally {
+        pending.current--;
+        await load();
+      }
+    },
+    [load],
+  );
   const can = useCallback((perm: Perm) => memberCan(me, perm), [me]);
   const setMyTaskView = useCallback(
     async (v: TaskView | "") => {
@@ -674,6 +689,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       supplierMerge: repoRef.current?.supplierMerge ? supMergeFn : undefined,
       setMyTaskView,
       calDone: repoRef.current?.calDone ? calDoneFn : undefined,
+      calLink: repoRef.current?.calLink ? calLinkFn : undefined,
       leadsBulk: repoRef.current?.leadsBulk ? leadsBulkFn : undefined,
       log,
       setStatus,
@@ -725,7 +741,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, leadsBulkFn, log, setStatus, updateLead, toast, toastMsg, toastUndo, dismissToast, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, calLinkFn, leadsBulkFn, log, setStatus, updateLead, toast, toastMsg, toastUndo, dismissToast, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
