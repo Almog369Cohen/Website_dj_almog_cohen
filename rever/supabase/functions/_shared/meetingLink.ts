@@ -3,8 +3,8 @@
 // - שם = רק הצעה ("לקשר ל-X?"), וגם זה רק כשכל המילים בשם הזוג מופיעות בכותרת. אף פעם לא שם פרטי לבד.
 import { phoneKey } from "./leadSheet.ts";
 
-/** קטגוריות של פגישות שמקשרים לזוג */
-export const LINK_CATS = ["meeting", "existing_client"];
+/** קטגוריות של פגישות שמקשרים לזוג (כולל "פגישה עם לקוח חדש") */
+export const LINK_CATS = ["meeting", "existing_client", "new_client"];
 
 type ItemLike = { title?: unknown; description?: unknown; cat?: unknown; lead_id?: unknown };
 type LeadLike = { id: unknown; name?: unknown; phone?: unknown; deleted_at?: unknown; archived_at?: unknown };

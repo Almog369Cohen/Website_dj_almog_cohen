@@ -30,7 +30,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.deepEqual(phonesIn("חדר 12 בשעה 18:00, 2026"), []);
   });
 
-  await ok("קישור לפי טלפון: רק לליד אחד בדיוק, רק פגישות (meeting / existing_client), רק בלי קישור קיים", () => {
+  await ok("קישור לפי טלפון: רק לליד אחד בדיוק, רק פגישות (meeting / existing_client / new_client), רק בלי קישור קיים", () => {
     const idx = phoneIndex([
       { id: "L1", phone: "052-777-1234" },
       { id: "A", phone: "050-1112222" },
@@ -40,6 +40,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     assert.equal(linkByPhone({ title: "פגישה", description: "טלפון 0527771234", cat: "meeting" }, idx), "L1");
     assert.equal(linkByPhone({ title: "שיחה 050-111-2222", cat: "meeting" }, idx), null, "שני לידים עם אותו טלפון");
     assert.equal(linkByPhone({ title: "0527771234", cat: "supplier_client" }, idx), null, "לא פגישה עם זוג");
+    assert.equal(linkByPhone({ title: "פגישה 0527771234", cat: "new_client" }, idx), "L1", "פגישה עם לקוח חדש");
     assert.equal(linkByPhone({ title: "0527771234", cat: "meeting", lead_id: "X" }, idx), null, "כבר מקושר");
     assert.equal(linkByPhone({ title: "054-0000000", cat: "existing_client" }, idx), null, "ליד שנמחק");
   });
@@ -107,9 +108,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     ev("שיחה עם 0528880000");
     ev("שיחה 050-111-2222");
     ev("פגישה עם דנה ויובל");
-    await sync({ full: true });
-    // הפגישות האלה בקטגוריית "פגישה" (meeting)
-    await pg.query(`update calendar_items set cat = 'meeting' where source = 'google'`);
+    // היומן "פגישה עם לקוח חדש" = new_client: מקושר כבר בסנכרון הראשון
     const before = nonGet().length;
     const r = await sync({ full: true });
     assert.deepEqual(nonGet().slice(before), [], "נשלחה כתיבה לגוגל");
