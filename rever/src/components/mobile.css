@@ -208,3 +208,29 @@
 @media (max-width:900px){.desk-only{display:none!important}}
 /* כרטיס ליד בטלפון: סרגל הפעולות התחתון במקום כפתור ה-+ (לא שני כפתורים צפים) */
 body.has-lead-bar .fab,body.has-lead-bar .fab-menu{display:none}
+
+/* ── מסך הבית: עמודה רחבה לפעולות, צרה ליומן; בלי מתיחה; ריק = שורה אחת ── */
+.today-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start;margin-bottom:20px}
+.today-main,.today-side,.today-stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.today-stack{margin-bottom:16px}
+.today-main>*>.card,.today-side>*>.card,.today-stack .today-main>*>.card{margin:0}
+.card.today-empty{margin:0;padding-block:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.today-empty b{color:var(--text)}
+.today-more{align-self:flex-start;margin-top:6px}
+.today-extra{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.today-group-h{display:flex;align-items:center;font-weight:700;color:var(--muted);margin:2px 0 4px}
+.today-row{justify-content:space-between;padding:6px 0;border-top:1px solid var(--line2);gap:8px}
+/* שורת "נופלים בין הכיסאות": מידע בשטח הפנוי + פעולות בשורה (בטלפון ⋯) */
+.ag.stuck{flex-wrap:nowrap}
+.ag.stuck .stuck-body{flex:1 1 auto}
+.lead-info{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.stuck-body .lead-info span{display:inline-flex;color:var(--muted)}
+.lead-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:55%}
+.lead-acts .danger-ish{color:var(--red)}
+.ag.stuck>.tm{font-size:20px}
+.today-group-h .link{margin-inline-start:auto}
+@media (max-width:900px){
+  .ag.stuck{flex-wrap:wrap}
+  .lead-acts{max-width:none;flex-wrap:nowrap;flex-basis:100%;justify-content:flex-start;padding-inline-start:42px}
+  .stuck-body .lead-info{display:none}
+}

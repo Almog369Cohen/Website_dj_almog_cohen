@@ -98,9 +98,10 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   await login(q);
   await q.goto(B + '/today'); await q.waitForSelector('.today-kpis');
   check(await q.locator('.side').isVisible() && !(await q.locator('.tabbar').isVisible()) && !(await q.locator('.fab').isVisible()), 'מחשב: תפריט צד, בלי סרגל תחתון ובלי כפתור צף');
-  check(await q.locator('.today-cols').isVisible() && !(await q.locator('.next-up').isVisible()), 'מחשב: שתי עמודות (היום ביומן / לחזור היום)');
-  const heads = await q.locator('.today-cols h2').allInnerTexts();
-  check(heads.some((h) => h.includes('לחזור היום')) && heads.some((h) => h.includes('היום ביומן')), 'כותרות העמודות');
+  await q.waitForSelector('.today-grid');
+  check(await q.locator('.today-grid .today-side').isVisible() && !(await q.locator('.next-up').isVisible()), 'מחשב: שתי עמודות (פעולות / יומן)');
+  const heads = await q.locator('.today-grid').innerText();
+  check(heads.includes('לחזור היום') && heads.includes('ביומן'), 'כרטיסי "לחזור היום" ו"ביומן"');
   if (OUT) await q.screenshot({ path: `${OUT}/today-1280.png` });
   // Ctrl+K
   await q.keyboard.press('Control+k');

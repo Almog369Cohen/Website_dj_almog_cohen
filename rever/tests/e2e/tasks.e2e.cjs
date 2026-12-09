@@ -88,10 +88,10 @@ async function drag(p, cardSel, colSel, touch) {
 
     // ── בית: הכרטיס מציג אירועים שצריכים טיפול, ולכן נקרא כך ומוביל לאירועים ──
     await p.goto(B + '/today');
-    const homeLink = p.locator('main .card h2 a', { hasText: 'אירועים שצריכים טיפול' }).first();
-    await homeLink.waitFor(); // מסך הבית החדש: כרטיסים אחרים (מקופלים) לפניו
-    check(await homeLink.count() === 1 && /\/events/.test(await homeLink.getAttribute('href')), `${tag} בית: "⚠ אירועים שצריכים טיפול" → אירועים`);
-    check(await p.locator('.card h2', { hasText: 'משימות שוטפות' }).count() === 0, `${tag} בית: אין כרטיס בשם "משימות שוטפות"`);
+    const homeCard = p.locator('[data-card=todos]');
+    await homeCard.waitFor(); // מסך הבית: כרטיס (אקורדיון) עם קישור לאירועים
+    check((await homeCard.innerText()).includes('אירועים שצריכים טיפול') && await homeCard.locator('a[href*="/events"]').count() > 0, `${tag} בית: "⚠ אירועים שצריכים טיפול" → אירועים`);
+    check(!(await p.locator('main').innerText()).includes('משימות שוטפות'), `${tag} בית: אין כרטיס בשם "משימות שוטפות"`);
     await p.goto(B + '/tasks'); await p.waitForSelector('.tb-views');
     check(/משימות/.test(await p.locator('h1').first().innerText()), `${tag} /tasks: הכותרת "משימות" (כמו בתפריט)`);
     // תפריט
