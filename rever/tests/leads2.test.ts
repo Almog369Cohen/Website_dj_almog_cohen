@@ -8,6 +8,10 @@ import { leadFilterDefs } from "../src/lib/leadFilters";
 import { sortRows } from "../src/lib/leadsGrid";
 import { ageDays, dayKey, isDormant, needsFollow, nextWorkdays, planFollowups, PER_OWNER_DAY } from "../src/lib/followPlan";
 import { applyBulkLocal } from "../src/lib/leadBulk";
+import { handlingOf, normHandling, statusFromHandling } from "../src/lib/leadSheet";
+import { globalSearch } from "../src/lib/globalSearch";
+import { sourceStats } from "../src/lib/sourceStats";
+import { samePhone } from "../src/components/NewLeadForm";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
@@ -94,6 +98,43 @@ ok("פעולה על כמה לידים (מקומי, כמו בשרת): ערכים 
   assert.deepEqual([db.leads[0].assigned_to, db.leads[0].handling_status ?? "", db.leads[0].status, db.leads[1].next_followup], ["m1", "", "new", "2026-12-01T08:00:00Z"]);
   assert.throws(() => applyBulkLocal(db, [{ id: "a", set: { handling_status: "אירוע נסגר" } }], "", { id: "m1", canDelete: true }, () => "x"), /סגירת אירוע/);
   assert.throws(() => applyBulkLocal(db, [{ id: "a", set: { archived_at: "2026-12-09T00:00:00Z" } }], "", { id: "m1", canDelete: false }, () => "x"), /ארכיון/);
+});
+
+ok("normHandling: רווחים כפולים / בקצוות; כל 'נשלח תיק אירוע…' = שלב הצעה", () => {
+  assert.equal(normHandling("  פולו   אפ "), "פולו אפ");
+  assert.equal(handlingOf({ handling_status: "נשלח תיק אירוע ללקוח " }), "נשלח תיק אירוע ללקוח");
+  assert.deepEqual(["נשלח תיק אירוע ללקוח", "נשלח תיק אירוע לזוג", "נשלח  תיק אירוע במייל", "בוצעה פגישה", "לא רלוונטי "].map(statusFromHandling), ["quote", "quote", "quote", "meeting", "lost"]);
+});
+
+ok("חיפוש (⌘K + רשימה): 972 = 0, גרש / גרשיים בכל הצורות, טלפון של איש קשר נוסף, סטאטוס, אזור, תאריך מועדף; ספק לפי איש קשר", () => {
+  const leads = [L("a", { name: "מור ואבי", phone: "052-1234567", contacts: JSON.stringify([{ id: "c", name: "אמא", phone: "054-7654321" }]), handling_status: "נקבעה פגישה", regions: JSON.stringify(["צפון"]), preferred_date: "אוגוסט 27" }), L("b", { name: "שי׳ ודנה", phone: "0500000002" })];
+  const db = { leads, suppliers: [{ id: "s1", name: "צלם בדוי", contact_name: "רונן", category: "צילום" }], calendar_items: [], tasks: [], members: [] } as never;
+  const ids = (q: string) => globalSearch(db, q).flatMap((g) => g.hits.map((h) => h.id));
+  assert.deepEqual(ids("+972521234567"), ["a"]);
+  assert.deepEqual(ids("0547654321"), ["a"], "טלפון של איש קשר נוסף");
+  assert.deepEqual(ids("נקבעה פגישה"), ["a"]);
+  assert.deepEqual(ids("צפון"), ["a"]);
+  assert.deepEqual(ids("אוגוסט"), ["a"]);
+  assert.deepEqual(ids("שי'"), ["b"], "גרש ישר מוצא גרש עברי");
+  assert.deepEqual(ids("רונן"), ["s1"]);
+  const idx = searchIndex(leads);
+  assert.ok(matches(idx, "a", "972-52-123-4567"));
+});
+
+ok("מקורות: לידים → פגישה → נסגר, אחוזים, 'מדגם קטן' מתחת ל-30", () => {
+  const leads = [
+    ...Array.from({ length: 40 }, (_, i) => L("q" + i, { source: "שאלון", status: i < 10 ? "meeting" : i < 12 ? "won" : "talk", handling_status: i < 10 ? "נקבעה פגישה" : i < 12 ? "אירוע נסגר" : "פולו אפ" })),
+    ...Array.from({ length: 5 }, (_, i) => L("f" + i, { source: "פייסבוק", status: i === 0 ? "won" : "lost", handling_status: i === 0 ? "אירוע נסגר" : "לא רלוונטי" })),
+  ];
+  const r = sourceStats(leads);
+  assert.deepEqual(r.map((x) => [x.source, x.n, x.meeting, x.won, x.wonPct, x.small]), [["שאלון", 40, 12, 2, 5, false], ["פייסבוק", 5, 1, 1, 20, true]]);
+});
+
+ok("ליד חדש: כפילות לפי טלפון בכל הלידים (גם לא רלוונטי / בארכיון / איש קשר נוסף), בכל כתיב", () => {
+  const leads = [L("x", { phone: "+972-52-111-2222", status: "lost", handling_status: "לא רלוונטי" }), L("y", { phone: "0500000000", contacts: JSON.stringify([{ id: "c", name: "אבא", phone: "053-3334444" }]), archived_at: "2026-01-01" })];
+  assert.deepEqual(samePhone(leads, "052 1112222").map((l) => l.id), ["x"]);
+  assert.deepEqual(samePhone(leads, "0533334444").map((l) => l.id), ["y"]);
+  assert.deepEqual(samePhone(leads, "05"), []);
 });
 
 console.log(`\n${n} בדיקות לידים (סבב 2) עברו`);

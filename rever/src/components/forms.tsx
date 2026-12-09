@@ -1,7 +1,8 @@
 "use client";
 import { closingChoice } from "@/lib/money";
+import { NewLeadForm } from "./NewLeadForm";
 import { guestsMid, parsePreferred } from "@/lib/preferredDate";
-import { H_LOST, H_WON } from "@/lib/leadSheet";
+import { H_LOST, H_WON, handlingOf, leadStatuses, normHandling, statusFromHandling } from "@/lib/leadSheet";
 import { UnlockModal, useAdminMode } from "./AdminMode";
 import { FeeFields } from "./ProductionFee";
 import { LiveText } from "./ui";
@@ -18,7 +19,12 @@ const num = (v: string) => (v === "" ? undefined : Number(v));
 
 /* ---------------- ליד ---------------- */
 export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => void; onSaved?: (l: Lead) => void }) {
-  const { db, save, log, can, me } = useStore();
+  // ליד חדש: הטופס האחד (NewLeadForm, גם בכפתור ＋). כאן: עריכה
+  if (!lead) return <NewLeadForm onClose={onClose} onSaved={onSaved} />;
+  return <LeadEdit lead={lead} onClose={onClose} onSaved={onSaved} />;
+}
+function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void; onSaved?: (l: Lead) => void }) {
+  const { db, save, log, can, me, settings } = useStore();
   const [f, setF] = useState<Lead>(
     lead ?? {
       id: uid(),
@@ -104,13 +110,22 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
               ))}
           </select>
         </Field>
-        <Field label="סטטוס">
-          <select value={f.status} onChange={(e) => set({ status: e.target.value as Lead["status"] })}>
-            {STATUSES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
+        <Field label="סטאטוס טיפול">
+          <select
+            value={handlingOf(f)}
+            onChange={(e) => {
+              const h = normHandling(e.target.value);
+              set({ handling_status: h || undefined, status: statusFromHandling(h) });
+            }}
+          >
+            <option value="">חדש</option>
+            {[...leadStatuses(settings), ...(handlingOf(f) && !leadStatuses(settings).includes(handlingOf(f)) ? [handlingOf(f)] : [])]
+              .filter((h) => h !== H_WON || f.status === "won")
+              .map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
           </select>
         </Field>
         {can("prices") && (
@@ -140,21 +155,65 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
 }
 
 /* ---------------- פולואפ ---------------- */
+/** מה קרה בשיחה (פולואפ): נרשם בהיסטוריה כשיחה, וקובע "קשר אחרון". "לא ענו" מציע אוטומטית עוד יומיים */
+export const FOLLOW_OUTCOMES = [
+  { id: "answered", label: "📞 ענו", log: "שיחה: ענו" },
+  { id: "no_answer", label: "📵 לא ענו", log: "שיחה: לא ענו", days: 2 },
+  { id: "call_back", label: "🔁 ביקשו לחזור", log: "שיחה: ביקשו לחזור" },
+  { id: "lost", label: "✕ לא רלוונטי", log: "שיחה: לא רלוונטי" },
+] as const;
 export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { updateLead } = useStore();
+  const { updateLead, log } = useStore();
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(10, 0, 0, 0);
   const [when, setWhen] = useState(toLocalInput(lead.next_followup ?? tomorrow.toISOString()));
   const [note, setNote] = useState(lead.followup_note ?? "");
+  const [outcome, setOutcome] = useState<(typeof FOLLOW_OUTCOMES)[number]["id"] | "">("");
+  const [lost, setLost] = useState(false);
   const quick = (days: number) => {
     const d = new Date();
     d.setDate(d.getDate() + days);
     d.setHours(10, 0, 0, 0);
     setWhen(toLocalInput(d.toISOString()));
   };
+  const pick = (o: (typeof FOLLOW_OUTCOMES)[number]) => {
+    setOutcome(o.id);
+    if ("days" in o) quick(o.days);
+    if (o.id === "call_back" && !note) setNote("ביקשו שנחזור אליהם");
+  };
+  const logOutcome = async () => {
+    const o = FOLLOW_OUTCOMES.find((x) => x.id === outcome);
+    if (!o) return {};
+    await log(lead.id, "call", o.log + (note && o.id !== "answered" ? ` · ${note}` : ""));
+    return { last_contact: new Date().toISOString() };
+  };
+  if (lost) return <LostModal lead={lead} onClose={onClose} />;
   return (
     <Modal title={`פולואפ: ${lead.name}`} onClose={onClose}>
+      <div className="field" style={{ border: "none" }}>
+        <span>מה קרה?</span>
+      </div>
+      <div className="row" style={{ flexWrap: "wrap", marginBottom: 8 }} role="group" aria-label="תוצאת השיחה">
+        {FOLLOW_OUTCOMES.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            className={"chip" + (outcome === o.id ? " on" : "")}
+            aria-pressed={outcome === o.id}
+            onClick={async () => {
+              if (o.id === "lost") {
+                await log(lead.id, "call", o.log);
+                await updateLead(lead, { last_contact: new Date().toISOString() });
+                return setLost(true);
+              }
+              pick(o);
+            }}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
       <div className="row" style={{ flexWrap: "wrap" }}>
         {[
           ["מחר", 1],
@@ -167,7 +226,7 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
           </button>
         ))}
       </div>
-      <Field label="מתי">
+      <Field label="הפולואפ הבא">
         <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
       </Field>
       <Field label="מה לעשות">
@@ -177,7 +236,8 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
         <button
           className="btn pri"
           onClick={async () => {
-            await updateLead(lead, { next_followup: fromLocalInput(when), followup_note: note || undefined });
+            const extra = await logOutcome();
+            await updateLead(lead, { next_followup: fromLocalInput(when), followup_note: note || undefined, ...extra });
             onClose();
           }}
         >
@@ -186,7 +246,8 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
         <button
           className="btn"
           onClick={async () => {
-            await updateLead(lead, { next_followup: undefined, followup_note: undefined, pending_message: undefined });
+            const extra = await logOutcome();
+            await updateLead(lead, { next_followup: undefined, followup_note: undefined, pending_message: undefined, ...extra });
             onClose();
           }}
         >

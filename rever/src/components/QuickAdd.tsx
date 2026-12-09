@@ -6,6 +6,7 @@ import { uid } from "@/lib/format";
 import type { Lead, TeamTask } from "@/lib/types";
 import { matches, searchIndex } from "@/lib/leadsGrid";
 import { CalendarModal } from "./forms";
+import { NewLeadForm } from "./NewLeadForm";
 
 /**
  * כפתור ＋ צף (טלפון, מעל הסרגל התחתון, בצד של האגודל): ליד / משימה / פגישה / הערה.
@@ -89,46 +90,9 @@ function Sheet({ title, onClose, onSubmit, busy, ok, children, cta }: { title: s
 }
 
 function QuickLead({ onClose }: { onClose(): void }) {
-  const { save, log, me, toast } = useStore();
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [date, setDate] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <Sheet
-      title="👥 ליד חדש"
-      cta="שמירה ופתיחה"
-      ok={!!name.trim()}
-      busy={busy}
-      onClose={onClose}
-      onSubmit={async () => {
-        setBusy(true);
-        const now = new Date().toISOString();
-        const l: Lead = { id: uid(), name: name.trim(), phone: phone.trim(), event_type: "חתונה", source: "ידני", status: "new", created_at: now, next_followup: now, followup_note: "לשלוח הודעת היכרות", assigned_to: me?.id, ...(date ? { preferred_date: date.split("-").reverse().join("/") } : {}) };
-        const ok = await save("leads", l);
-        setBusy(false);
-        if (ok === false) return;
-        await log(l.id, "created", "ליד חדש נוסף (ידני)");
-        toast("✓ נשמר");
-        onClose();
-        router.push(`/leads/view?id=${l.id}`);
-      }}
-    >
-      <label className="qa-f">
-        שם הזוג
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה ויובל" maxLength={120} />
-      </label>
-      <label className="qa-f">
-        טלפון
-        <input type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="050-0000000" />
-      </label>
-      <label className="qa-f">
-        תאריך מועדף (לא חובה)
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      </label>
-    </Sheet>
-  );
+  // אותו טופס כמו "+ ליד חדש" ברשימה (NewLeadForm)
+  return <NewLeadForm onClose={onClose} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />;
 }
 
 function LeadPicker({ value, onChange }: { value: string; onChange(id: string): void }) {

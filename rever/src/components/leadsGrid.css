@@ -2,7 +2,7 @@
 .lg-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 .lg-count{font-size:13.5px;margin-inline-end:auto}
 .lg-density button{padding:6px 12px}
-.lg-wrap{padding:0;overflow:auto;max-height:calc(100vh - 250px);min-height:320px;position:relative;contain:strict;height:calc(100vh - 250px)}
+.lg-wrap{padding:0;overflow:auto;max-height:calc(100vh - 250px);position:relative;contain:strict}
 .lg-row{display:grid;grid-template-columns:var(--lg-cols);width:var(--lg-w);min-width:100%}
 .lg-head{position:sticky;top:0;z-index:3;background:#fafbfc;border-bottom:1px solid var(--line);height:44px}
 .lg-th{position:relative;display:flex;align-items:center;gap:2px;min-width:0;padding:0 6px 0 10px;font-size:13px;font-weight:700;color:var(--muted);background:#fafbfc;user-select:none}
@@ -86,4 +86,70 @@
   .wa-sheet.open { display: flex !important; position: fixed; inset-inline: 0; bottom: 0; z-index: 70; max-height: 88vh; overflow: auto; margin: 0; border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)) }
   .wa-sheet-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 69 }
   .wa-close { float: inline-end }
+}
+
+/* תא פולואפ: נראה כמו טקסט, לחיצה אחת פותחת */
+.fu-cell { background: none; border: 1px solid transparent; border-radius: 8px; padding: 2px 6px; color: inherit; cursor: pointer; text-align: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fu-cell:hover:not(:disabled) { border-color: var(--line) }
+.fu-cell.late { color: var(--red) }
+.fu-cell:disabled { cursor: default; color: var(--dim) }
+.lg-name { color: inherit; text-decoration: none }
+.lg-name:hover b { text-decoration: underline }
+.lg-age { display: block; color: var(--dim); line-height: 1.2 }
+.lg-age.stale { color: var(--orange, #d97706) }
+.lg-compact .lg-age:not(.lg-closed-line) { display: none }
+.lg-tr:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
+
+/* טלפון: כרטיס ליד בשלוש שורות (~112px). עורכים בגיליון מלמטה */
+.lead-card.lc2 { gap: 4px; padding: 10px 12px; margin-bottom: 8px }
+.lc2-l1 { display: flex; align-items: center; gap: 6px; min-width: 0 }
+.lc2-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.lc2-pill { border: none; cursor: pointer; white-space: nowrap; flex: none }
+.lc2-l2 { display: flex; flex-wrap: wrap; gap: 2px 10px; overflow: hidden; max-height: 2.6em }
+.lc2-l3 { display: flex; align-items: center; gap: 8px }
+.lc2-l3 .fu-cell { flex: 1; min-width: 0; padding-inline: 0 }
+.lc2-owner { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--line2); color: var(--muted); font-weight: 700; flex: none }
+.pick-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 70; display: flex; align-items: flex-end }
+.pick-sheet { background: var(--card, #fff); width: 100%; max-height: 80vh; overflow: auto; border-radius: 16px 16px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); display: grid; gap: 4px }
+.pick-opt { text-align: start; padding: 12px 10px; border-radius: 10px; border: none; background: none; color: inherit }
+.pick-opt.on { background: var(--line2); font-weight: 700 }
+/* עמודת השם: שם בשורה אחת, גיל / "לא רלוונטי" בשורה שנייה */
+.lg-td.pin { flex-wrap: wrap; align-content: center; row-gap: 0 }
+.lg-td.pin .lg-age { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis }
+.lg-td.pin .lg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
+
+/* טלפון / דסקטופ: מה מוצג איפה */
+.show-narrow, .show-narrow-flex { display: none !important }
+@media (max-width: 900px) {
+  .hide-narrow, .hide-narrow-flex { display: none !important }
+  .show-narrow { display: inline !important }
+  .show-narrow-flex { display: inline-flex !important }
+  .leads-top { flex-wrap: nowrap; align-items: flex-start }
+  .leads-top .sub { font-size: 13px }
+  /* רק ברשימת הלידים: חיפוש + סינון + תצוגות בשורה אחת, צ'יפים בשורה נגללת */
+  .leads-top ~ .fb .fb-row { flex-wrap: nowrap }
+  .leads-top ~ .fb .fb-row .fb-search { flex: 1; min-width: 0 }
+  .leads-top ~ .fb .fb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none }
+  .leads-top ~ .fb .fb-chips::-webkit-scrollbar { display: none }
+  .leads-top ~ .fb .fb-chips > button { flex: none }
+  .lead-card.lc2 { padding: 8px 12px; gap: 2px }
+  .lc2-l2 { max-height: 1.45em }
+}
+@media (max-width: 900px) {
+  .top.leads-top { flex-wrap: nowrap }
+  .leads-top > div:first-child { flex: 1; min-width: 0 }
+  /* המספר כבר בכותרת; בטלפון בלי שורת "N לידים" נוספת */
+  .lg-bar.narrow { display: none }
+  .lc2-pill { min-height: 0; padding: 2px 8px; line-height: 1.4 }
+}
+@media (max-width: 900px) {
+  .top.leads-top { margin-bottom: 6px }
+  .leads-top .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .leads-top ~ .fb { margin-bottom: 4px; gap: 6px }
+  .lg-cards { margin-top: 0 }
+}
+@media (max-width: 900px) {
+  /* שורת הצ'יפים הנגללת לא מרחיבה את העמוד (פריט grid: min-width אוטומטי) */
+  .leads-top ~ .fb { grid-template-columns: minmax(0, 1fr) }
+  .leads-top ~ .fb > * { min-width: 0 }
 }

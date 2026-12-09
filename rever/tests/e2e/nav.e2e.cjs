@@ -53,10 +53,11 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   if (OUT) await p.screenshot({ path: `${OUT}/fab-390.png` });
   // ליד חדש
   await p.locator('.fab-item', { hasText: 'ליד' }).click();
-  check((await focused(p)).includes('דנה ויובל'), 'ליד: פוקוס על השם');
-  check((await p.locator('.qa input[type=tel]').getAttribute('inputmode')) === 'tel', 'ליד: טלפון עם מקלדת מספרים');
-  await p.keyboard.type('זוג בדיקה מהירה'); await p.locator('.qa input[type=tel]').fill('050-7778888');
-  await p.locator('.qa .btn.pri').click();
+  check((await focused(p)).includes('דנה'), 'ליד: פוקוס על השם');
+  check((await p.locator('.nlf input[type=tel]').getAttribute('inputmode')) === 'tel', 'ליד: טלפון עם מקלדת מספרים');
+  await p.keyboard.type('זוג בדיקה מהירה'); await p.locator('.nlf input[type=tel]').fill('050-7778888');
+  await p.locator('.nlf .chip', { hasText: 'אינסטגרם' }).click(); // מקור: חובה, בלי ברירת מחדל
+  await p.locator('.nlf .btn.pri').click();
   await p.waitForURL(/leads\/view/);
   check((await p.locator('h1').first().innerText()).includes('זוג בדיקה מהירה'), 'ליד נשמר ונפתח הכרטיס');
   // משימה

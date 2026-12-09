@@ -90,6 +90,11 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
                   </button>
                 );
               })}
+              {g.type === "lead" && g.total > g.hits.length && (
+                <button className="sp-all link" onClick={() => (onClose(), router.push(`/leads?q=${encodeURIComponent(q.trim())}`))}>
+                  הצגת כל {g.total.toLocaleString("he-IL")} בלידים →
+                </button>
+              )}
             </div>
           ))}
         </div>
