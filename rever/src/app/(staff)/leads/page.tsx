@@ -22,6 +22,7 @@ import { LeadModal, LostModal, WonModal } from "@/components/forms";
 import ImportSheet, { usePullSheet } from "@/components/ImportSheet";
 import { FollowPlanner, UndoBar, type UndoState } from "@/components/FollowPlanner";
 import { LeadBulkBar } from "@/components/LeadBulkBar";
+import { BULK_ALL_MAX } from "@/lib/leadBulk";
 import { SourceStats } from "@/components/SourceStats";
 import { dupList } from "@/lib/dupes";
 
@@ -279,7 +280,7 @@ function Leads() {
       )}
       {adding && <LeadModal onClose={() => setAdding(false)} onSaved={(l) => router.push(`/leads/view?id=${l.id}`)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
-      {!inArchive && <LeadBulkBar selected={chosen} total={rows.length} onAll={() => setSel(new Set(rows.map((l) => l.id)))} onClear={() => setSel(new Set())} onDone={setUndo} />}
+      {!inArchive && <LeadBulkBar selected={chosen} total={rows.length} onAll={() => setSel(new Set(rows.slice(0, BULK_ALL_MAX).map((l) => l.id)))} onClear={() => setSel(new Set())} onDone={setUndo} />}
       {planning && <FollowPlanner onClose={() => setPlanning(false)} onDone={setUndo} />}
       <UndoBar undo={undo} onClose={() => setUndo(null)} />
       {flow?.kind === "won" && <WonModal lead={flow.l} onClose={() => setFlow(null)} />}

@@ -16,6 +16,9 @@ export interface BulkResult {
   prev: BulkItem[];
 }
 export const BULK_MAX = 600;
+/** "לבחור את כל N המסוננים": עד 1,000 בבת אחת, נשלח בקבוצות של 200 (התקדמות + ביטול אחד) */
+export const BULK_ALL_MAX = 1000;
+export const BULK_BATCH = 200;
 
 export function applyBulkLocal(db: DB, items: BulkItem[], note: string, me: { id: string; canDelete: boolean }, newId: () => string): BulkResult {
   if (items.length > BULK_MAX) throw new Error(`יותר מדי לידים בבת אחת (עד ${BULK_MAX})`);

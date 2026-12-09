@@ -4,7 +4,7 @@ import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
 import { H_LOST, H_WON, leadStatuses } from "@/lib/leadSheet";
-import type { BulkItem } from "@/lib/leadBulk";
+import { BULK_ALL_MAX, BULK_BATCH, chunks, type BulkItem } from "@/lib/leadBulk";
 import type { UndoState } from "./FollowPlanner";
 
 /** פולואפ בעוד n ימים, 10:00 מקומי */
@@ -20,18 +20,31 @@ const inDays = (n: number) => {
 export function LeadBulkBar({ selected, total, onAll, onClear, onDone }: { selected: Lead[]; total: number; onAll(): void; onClear(): void; onDone(u: UndoState): void }) {
   const { db, leadsBulk, can, settings, toast } = useStore();
   const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState<{ done: number; total: number } | null>(null);
   const n = selected.length;
   if (!n || !leadsBulk) return null;
+  /** בקבוצות של 200 עם התקדמות; ביטול אחד לכל הפעולה (גם אם נעצרה באמצע: מה שכבר נעשה) */
   const run = async (what: string, set: BulkItem["set"] | ((l: Lead) => BulkItem["set"]), note: string) => {
-    if (!(await askConfirm({ title: `${what} ל-${n} לידים?`, body: "שורה בהיסטוריה לכל ליד. אפשר לבטל מיד אחרי.", verb: what.replace(/^"|"$/g, "") }))) return;
+    if (!(await askConfirm({ title: `${what} ל-${n.toLocaleString("he-IL")} לידים?`, body: "שורה בהיסטוריה לכל ליד. אפשר לבטל מיד אחרי.", verb: what.replace(/^"|"$/g, "") }))) return;
     setBusy(true);
+    const items = selected.map((l) => ({ id: l.id, set: typeof set === "function" ? set(l) : set }));
+    const prev: BulkItem[] = [];
+    let changed = 0, done = 0;
+    setProg({ done: 0, total: items.length });
     try {
-      const r = await leadsBulk(selected.map((l) => ({ id: l.id, set: typeof set === "function" ? set(l) : set })), note);
-      onDone({ label: `${what}: ${r.changed} לידים`, prev: r.prev });
+      for (const part of chunks(items, BULK_BATCH)) {
+        const r = await leadsBulk(part, note);
+        prev.push(...r.prev);
+        changed += r.changed;
+        done += part.length;
+        setProg({ done, total: items.length });
+      }
       onClear();
     } catch (e) {
-      toast((e as Error).message);
+      toast(`${(e as Error).message}${done ? ` (עודכנו ${done.toLocaleString("he-IL")} מתוך ${items.length.toLocaleString("he-IL")}; אפשר לבטל)` : ""}`);
     }
+    if (prev.length || changed) onDone({ label: `${what}: ${changed.toLocaleString("he-IL")} לידים`, prev });
+    setProg(null);
     setBusy(false);
   };
   const statuses = leadStatuses(settings).filter((s) => s !== H_WON && s !== H_LOST);
@@ -40,10 +53,24 @@ export function LeadBulkBar({ selected, total, onAll, onClear, onDone }: { selec
       <b>
         <bdi>{n.toLocaleString("he-IL")}</bdi> נבחרו
       </b>
-      {n < total && (
-        <button className="link" onClick={onAll}>
-          לבחור את כל <bdi>{total.toLocaleString("he-IL")}</bdi>
-        </button>
+      {prog ? (
+        <span className="bulk-prog" role="status" aria-live="polite" data-testid="bulk-progress">
+          <progress max={prog.total} value={prog.done} /> מעדכן {prog.done.toLocaleString("he-IL")}/{prog.total.toLocaleString("he-IL")}…
+        </span>
+      ) : (
+        n < Math.min(total, BULK_ALL_MAX) && (
+          <button className="link" onClick={onAll} data-testid="bulk-all">
+            {total > BULK_ALL_MAX ? (
+              <>
+                לבחור את <bdi>{BULK_ALL_MAX.toLocaleString("he-IL")}</bdi> הראשונים מתוך <bdi>{total.toLocaleString("he-IL")}</bdi> המסוננים
+              </>
+            ) : (
+              <>
+                לבחור את כל <bdi>{total.toLocaleString("he-IL")}</bdi> המסוננים
+              </>
+            )}
+          </button>
+        )
       )}
       <select
         className="fl"

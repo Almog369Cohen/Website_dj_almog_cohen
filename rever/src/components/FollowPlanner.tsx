@@ -4,7 +4,7 @@ import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import { Modal } from "./ui";
 import { dayKey, isDormant, nextWorkdays, planFollowups, SPREAD_DAYS } from "@/lib/followPlan";
-import type { BulkItem } from "@/lib/leadBulk";
+import { BULK_BATCH, chunks, type BulkItem } from "@/lib/leadBulk";
 import { H_LOST } from "@/lib/leadSheet";
 
 /** פעולה שאפשר לבטל: פס בתחתית עם "↺ ביטול" (הערכים הקודמים מהשרת) */
@@ -23,8 +23,10 @@ export function UndoBar({ undo, onClose }: { undo: UndoState | null; onClose(): 
           onClick={async () => {
             setBusy(true);
             try {
-              const r = await leadsBulk(undo.prev, "↺ בוטל (פעולה על כמה לידים)");
-              toast(`בוטל ✓ ${r.changed} לידים חזרו למה שהיה`);
+              // בקבוצות (עד 1,000 לידים בפעולה אחת; לשרת עד 200 בכל בקשה)
+              let changed = 0;
+              for (const part of chunks(undo.prev, BULK_BATCH)) changed += (await leadsBulk(part, "↺ בוטל (פעולה על כמה לידים)")).changed;
+              toast(`בוטל ✓ ${changed} לידים חזרו למה שהיה`);
               onClose();
             } catch (e) {
               toast((e as Error).message);
