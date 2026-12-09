@@ -43,9 +43,9 @@ export function handlingOptions(statuses: string[], stageLabel?: (id: string) =>
     .map((o) => ({ value: o.value, label: o.label, group: lab(o.stage) }));
 }
 
-export const LEAD_FILTER_KEYS = ["pipe", "status", "fresh", "owner", "source", "inquiry", "preferred", "pref_past", "region", "guests", "followup", "file", "dup"] as const;
+export const LEAD_FILTER_KEYS = ["pipe", "status", "fresh", "owner", "source", "inquiry", "preferred", "pref_past", "region", "guests", "followup", "file", "dup", "imp"] as const;
 
-export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "active">[]; statuses: string[]; isDup: (l: Lead) => boolean; now?: Date; stageLabel?: (id: string) => string }): FilterDef<Lead>[] {
+export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "active">[]; statuses: string[]; isDup: (l: Lead) => boolean; isImportant?: (l: Lead) => boolean; now?: Date; stageLabel?: (id: string) => string }): FilterDef<Lead>[] {
   const now = ctx.now ?? new Date();
   return [
     // השלב בצנרת (הסטאטוס הפנימי, נגזר ממצב הטיפול): כרטיסי הצנרת במסך הבית מקשרים לכאן (?pipe=new)
@@ -72,13 +72,15 @@ export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "act
     },
     { key: "file", label: "יש תיק אירוע", kind: "bool", get: (l) => !!l.event_file_url },
     { key: "dup", label: "⚠️ אולי כפול", kind: "bool", get: (l) => ctx.isDup(l) },
+    // ⭐ חשוב: פולו אפ / לא זמין ב-14 הימים (lib/leads.ts → followupWatch)
+    { key: "imp", label: "⭐ חשובים", kind: "bool", get: (l) => !!ctx.isImportant?.(l) },
   ];
 }
 
 /** הגדרות בלי הקשר (לניקוי מצב שמור) */
 export const LEAD_FILTER_SHAPE = [
   { key: "pipe", kind: "multi" }, { key: "status", kind: "multi" }, { key: "fresh", kind: "bool" }, { key: "owner", kind: "multi" }, { key: "source", kind: "multi" }, { key: "inquiry", kind: "date" }, { key: "preferred", kind: "date" }, { key: "pref_past", kind: "bool" },
-  { key: "region", kind: "multi" }, { key: "guests", kind: "multi" }, { key: "followup", kind: "multi" }, { key: "file", kind: "bool" }, { key: "dup", kind: "bool" },
+  { key: "region", kind: "multi" }, { key: "guests", kind: "multi" }, { key: "followup", kind: "multi" }, { key: "file", kind: "bool" }, { key: "dup", kind: "bool" }, { key: "imp", kind: "bool" },
 ] as const;
 export const sanitizeLeadFilters = (raw: unknown): FilterState => sanitizeFilters(raw, LEAD_FILTER_SHAPE as unknown as { key: string; kind: "multi" | "date" | "bool" }[]);
 

@@ -10,6 +10,7 @@ import { FilterBar } from "@/components/FilterBar";
 import { LeadViews } from "@/components/LeadViews";
 import { activeCount, applyFilters, isActive, type FilterState } from "@/lib/filters";
 import { leadFilterDefs, sanitizeLeadFilters } from "@/lib/leadFilters";
+import { useWatch } from "@/components/Important";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
 import { H_LOST, handlingOf, leadStatuses } from "@/lib/leadSheet";
@@ -69,7 +70,9 @@ function Leads() {
   const handlings = leadStatuses(settings);
   const statuses = useMemo(() => [...handlings, ...[...new Set(db.leads.map(handlingOf))].filter((h) => h && !handlings.includes(h))], [handlings, db.leads]);
   const isDup = useCallback((l: Lead) => dupList(l.dup_suspect).some((d) => db.leads.some((x) => x.id === d.id)), [db.leads]);
-  const defs = useMemo(() => leadFilterDefs({ members: db.members, statuses, isDup }), [db.members, statuses, isDup]);
+  const watch = useWatch();
+  const isImportant = useCallback((l: Lead) => watch.has(l.id), [watch]);
+  const defs = useMemo(() => leadFilterDefs({ members: db.members, statuses, isDup, isImportant }), [db.members, statuses, isDup, isImportant]);
   const fkey = `rever-lead-filters:${me?.id ?? "anon"}`;
   const [filters, setFiltersState] = useState<FilterState>(() => {
     // קישור עם ?status / ?owner (מסך הבית, גרסאות קודמות) גובר על מה שנשמר
@@ -121,7 +124,8 @@ function Leads() {
   };
   const chipDefs: [string, string, string, FilterState[string], string?][] = [
     ["need", "צריך פולואפ", "followup", ["need"], "פתוחים בלי פולואפ (בלי הרדומים)"],
-    ["fresh", "חדשים ≤30 יום", "fresh", true],
+    // ⭐ חשובים (פולו אפ / לא זמין, 14 יום) במקום "חדשים ≤30 יום" (נשאר בסינון המתקדם)
+    ["imp", "⭐ חשובים", "imp", true, "מצב טיפול פולואפ / לא זמין, ב-14 הימים האחרונים"],
     ["meet", "פגישות שלא נסגרו", "pipe", ["meeting"]],
     ...(db.leads.some(isDup) ? ([["dup", "⚠️ אולי כפול", "dup", true, "ייתכן שאותה חתונה הגיעה מכמה אנשי קשר"]] as [string, string, string, FilterState[string], string][]) : []),
     ["lost", "לא רלוונטי", "status", [H_LOST]],

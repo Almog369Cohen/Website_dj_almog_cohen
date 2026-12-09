@@ -8,6 +8,7 @@ import { H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFr
 import { HandlingSelect, OwnerSelect } from "./LeadSheet";
 import { FollowupModal } from "./forms";
 import { DupBadge } from "./Dupes";
+import { ImportantBadge } from "./Important";
 import { ClosedTag, PreferredChip } from "./LeadActions";
 import { isOpenLead } from "@/lib/leadList";
 import { ageDays } from "@/lib/followPlan";
@@ -403,7 +404,7 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
         <Link className="lg-name" href={`/leads/view?id=${encodeURIComponent(l.id)}`} onClick={(e) => e.stopPropagation()} tabIndex={-1}>
           <b>{l.name}</b>
         </Link>{" "}
-        <DupBadge l={l} /> {openFollowup(l)}
+        <ImportantBadge l={l} /> <DupBadge l={l} /> {openFollowup(l)}
         {/* שורה שנייה: גיל הליד, או (ליד סגור בחיפוש) "לא רלוונטי · להחזיר לטיפול" */}
         {isOpenLead(l) ? <AgeLine l={l} /> : <span className="lg-age lg-closed-line"><ClosedTag l={l} /></span>}
       </div>
@@ -518,7 +519,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
             }}
           >
             <div className="lc2-l1">
-              <b className="lc2-name">{l.name}</b> <DupBadge l={l} />
+              <b className="lc2-name">{l.name}</b> <ImportantBadge l={l} /> <DupBadge l={l} />
               {sel?.has(l.id) && <span className="sr-only">(נבחר)</span>}
               {isOpenLead(l) ? (
                 <button type="button" className={"tag s-" + l.status + " lc2-pill"} onClick={(e) => (e.stopPropagation(), setSheet({ kind: "status", l }))}>
