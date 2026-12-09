@@ -59,24 +59,37 @@ const byDue = (a: TeamTask, b: TeamTask) => (a.due ?? "9999-99-99").localeCompar
 export const sortByDue = (list: TeamTask[]) => [...list].sort(byDue);
 
 // ───── רשימה לפי זמן ─────
-export type Bucket = "overdue" | "today" | "week" | "later";
+export type Bucket = "overdue" | "today" | "week" | "later" | "far";
 export const BUCKETS: { id: Bucket; label: string }[] = [
   { id: "overdue", label: "באיחור" },
   { id: "today", label: "היום" },
   { id: "week", label: "השבוע" },
-  { id: "later", label: "בהמשך" },
+  { id: "later", label: "עד חודש · בלי תאריך" },
+  { id: "far", label: "בהמשך" }, // מעל 30 יום: סגור כברירת מחדל (מאות משימות תבנית לאירועים רחוקים)
 ];
-/** באיחור / היום / 6 הימים הבאים / בהמשך (גם בלי תאריך יעד) */
+export const FAR_DAYS = 30;
+/** באיחור / היום / 6 הימים הבאים / עד 30 יום (וגם בלי תאריך) / בהמשך (מעל 30 יום) */
 export function bucketOf(t: TeamTask, today: string): Bucket {
   if (!t.due) return "later";
   if (t.due < today) return "overdue";
   if (t.due === today) return "today";
-  return t.due <= addDays(today, 6) ? "week" : "later";
+  if (t.due <= addDays(today, 6)) return "week";
+  return t.due <= addDays(today, FAR_DAYS) ? "later" : "far";
+}
+
+/** אירוע שעבר לפני יותר מ-14 יום: המשימות הפתוחות שלו לא ממלאות את הרשימות (קבוצה סגורה + "לסגור את כולן") */
+export const STALE_DAYS = 14;
+export function splitStale<T extends Pick<TeamTask, "lead_id" | "status">>(tasks: T[], leads: Pick<Lead, "id" | "event_date" | "status">[], today: string): { active: T[]; stale: T[] } {
+  const cut = addDays(today, -STALE_DAYS);
+  const past = new Set(leads.filter((l) => l.status === "won" && l.event_date && l.event_date.slice(0, 10) < cut).map((l) => l.id));
+  const active: T[] = [], stale: T[] = [];
+  for (const t of tasks) (t.status !== "done" && t.lead_id && past.has(t.lead_id) ? stale : active).push(t);
+  return { active, stale };
 }
 export const isLate = (t: TeamTask, today: string) => t.status !== "done" && !!t.due && t.due < today;
 /** רק פתוחות, ממוינות לפי תאריך יעד (בלי תאריך בסוף "בהמשך") */
 export function timeGroups(list: TeamTask[], today: string): Record<Bucket, TeamTask[]> {
-  const out: Record<Bucket, TeamTask[]> = { overdue: [], today: [], week: [], later: [] };
+  const out: Record<Bucket, TeamTask[]> = { overdue: [], today: [], week: [], later: [], far: [] };
   for (const t of sortByDue(list)) if (t.status !== "done") out[bucketOf(t, today)].push(t);
   return out;
 }

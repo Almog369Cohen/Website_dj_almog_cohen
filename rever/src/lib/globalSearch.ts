@@ -13,7 +13,11 @@ const LABELS: Record<HitType, string> = { lead: "👥 לידים", event: "📋 
 const ORDER: HitType[] = ["lead", "event", "supplier", "task", "calendar"];
 export const PER_GROUP = 6;
 
-const digits = (s: unknown) => String(s ?? "").replace(/\D/g, "");
+/** ספרות בלבד; קידומת בינלאומית 972 → 0 (‎+972-52… = 052…) */
+export const digits = (s: unknown) => {
+  const d = String(s ?? "").replace(/\D/g, "");
+  return d.startsWith("972") && d.length >= 11 ? "0" + d.slice(3) : d;
+};
 const hay = (...parts: unknown[]) => norm(parts.map((p) => String(p ?? "")).join(" ")) + " " + parts.map(digits).filter((d) => d.length >= 3).join(" ");
 const dm = (iso?: string) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}` : "");
 
@@ -28,11 +32,20 @@ const index = <T>(arr: T[], f: (x: T) => string) => {
 export function globalSearch(db: Pick<DB, "leads" | "suppliers" | "calendar_items" | "tasks" | "members">, q: string): SearchGroup[] {
   const words = norm(q).trim().split(" ").filter(Boolean);
   if (!words.length) return [];
-  const ok = (h: string) => words.every((w) => h.includes(w) || (digits(w).length >= 3 && h.includes(digits(w))));
+  const phoneQ = /^[\d\s+()-]+$/.test(q.trim()) && digits(q).length >= 7 ? digits(q) : "";
+  const ok = (h: string) => (phoneQ ? h.includes(phoneQ) : words.every((w) => h.includes(w) || (digits(w).length >= 3 && h.includes(digits(w)))));
   const name = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const out: Record<HitType, SearchHit[]> = { lead: [], event: [], supplier: [], calendar: [], task: [] };
 
-  const lh = index(db.leads, (l) => hay(l.name, l.phone, l.email, l.venue, l.event_type));
+  // טלפונים של אנשי קשר נוספים, סטאטוס טיפול, אזורים, תאריך מועדף
+  const contactPhones = (c: unknown) => {
+    try {
+      return (JSON.parse(String(c || "[]")) as { phone?: string; name?: string }[]).map((x) => `${x.name ?? ""} ${x.phone ?? ""}`).join(" ");
+    } catch {
+      return "";
+    }
+  };
+  const lh = index(db.leads, (l) => hay(l.name, l.phone, l.email, l.venue, l.event_type, contactPhones(l.contacts), l.handling_status, String(l.regions ?? "").replace(/[[\]"]/g, " "), l.preferred_date));
   db.leads.forEach((l, i) => {
     if (!ok(lh[i])) return;
     const won = l.status === "won";
@@ -45,7 +58,7 @@ export function globalSearch(db: Pick<DB, "leads" | "suppliers" | "calendar_item
       href: won ? `/events/view?id=${encodeURIComponent(l.id)}` : `/leads/view?id=${encodeURIComponent(l.id)}`,
     });
   });
-  const sh = index(db.suppliers, (s) => hay(s.name, s.phone, s.instagram, s.category, s.includes));
+  const sh = index(db.suppliers, (s) => hay(s.name, s.phone, s.instagram, s.category, s.includes, s.contact_name));
   db.suppliers.forEach((s, i) => ok(sh[i]) && out.supplier.push({ type: "supplier", id: s.id, title: s.name, sub: [s.instagram && "@" + String(s.instagram).replace(/^@/, ""), s.active === false ? "לא פעיל" : ""].filter(Boolean).join(" · "), icon: "🤝", href: `/suppliers/view?id=${encodeURIComponent(s.id)}` }));
   const ch = index(db.calendar_items, (c) => hay(c.title, c.location));
   db.calendar_items.forEach((c, i) => ok(ch[i]) && out.calendar.push({ type: "calendar", id: c.id, title: c.title, sub: [dm(c.start?.slice(0, 10)), c.all_day ? "" : c.start?.slice(11, 16), c.location].filter(Boolean).join(" · "), icon: "📅" }));

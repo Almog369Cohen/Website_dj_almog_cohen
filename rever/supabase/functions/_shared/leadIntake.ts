@@ -9,7 +9,7 @@ import { deps } from "../rever-api/deps.ts";
 import {
   FB_FIELDS, LOCATION_TYPES, REGIONS, SHEET_FIELDS, DEFAULT_LEAD_STATUSES, QUESTIONNAIRE,
   normHeader, parseDay, parseInquiry, phoneKey, splitKnown, statusFromHandling,
-  dupList, okList, namesCompatible, maybeSameWedding, sameWeddingReason, datesConflict, nameTokens, emailKey, dayKey,
+  dupList, okList, normHandling, namesCompatible, maybeSameWedding, sameWeddingReason, datesConflict, nameTokens, emailKey, dayKey,
 } from "./leadSheet.ts";
 
 export interface ParsedRow { tab: "q" | "fb"; tabName: string; row: number; data: Record<string, string> }
@@ -123,6 +123,7 @@ export function planLeads(parsed: Parsed, members: { id?: unknown; name?: unknow
     for (const k of ["email", "call_notes", "event_file_url", "preferred_date", "guests_text", "guest_list_status", "liked_locations", "attractions", "notes", "venue_closed", "venue", "venue_min", "fb_status", "questionnaire_status", "khalif_notes"]) {
       if (!empty(d[k])) x[k] = d[k];
     }
+    if (d.handling_status) d.handling_status = normHandling(d.handling_status);
     if (d.handling_status) {
       x.handling_status = d.handling_status;
       if (!DEFAULT_LEAD_STATUSES.includes(d.handling_status)) ex(r, `סטאטוס טיפול שלא ברשימה: "${d.handling_status}" (נשמר, אפשר להוסיף בהגדרות)`);

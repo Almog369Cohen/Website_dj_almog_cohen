@@ -1,7 +1,7 @@
 import type { MoneyItem } from "./types";
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { PAY_METHODS, SUPPLIER_CATEGORIES } from "./types";
-import { CHECKS, byTime } from "./events";
+import { byTime, isDone, planView, readiness } from "./events";
 import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
@@ -104,9 +104,8 @@ function payOf(i: MoneyItem) {
 export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram" | "includes">[] } }): ClientView {
   const { lead, plan, db } = input;
   const sections = sectionsOf(plan.portal_sections);
-  const checklist = parse<Record<string, boolean>>(plan.checklist, {});
-  const extra = parse<string[]>(plan.extra_checks, []);
-  const ids = [...CHECKS.map((c) => c.id), ...extra.map((x) => "x:" + x)];
+  // מוכנות: אותו מספר כמו אצל הצוות (פריטי "לפני", כולל אוטומטיים מהנתונים, ידני גובר). חייב להתאים ל-readiness_ ב-Code.gs
+  const pv = planView(plan, lead, Number(db.settings[0]?.vat_rate) || 18, true);
   const owner = db.members.find((m) => m.id === lead.assigned_to);
   const settings = db.settings[0];
 
@@ -121,10 +120,10 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
   };
 
   if (sections.status) {
-    view.readiness = ids.length ? Math.round((ids.filter((i) => checklist[i]).length / ids.length) * 100) : 0;
+    view.readiness = readiness(pv).pct;
     view.steps = parse<string[]>(plan.client_steps, DEFAULT_CLIENT_STEPS)
       .filter((id) => CLIENT_STEP_LABELS[id])
-      .map((id) => ({ label: CLIENT_STEP_LABELS[id], done: !!checklist[id] }));
+      .map((id) => ({ label: CLIENT_STEP_LABELS[id], done: isDone(pv, id) }));
   }
   if (sections.tasks) {
     view.tasks = {

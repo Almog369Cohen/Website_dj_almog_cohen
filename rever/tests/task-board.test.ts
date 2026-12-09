@@ -34,7 +34,7 @@ const TODAY = "2026-12-08"; // יום שלישי
     assert.deepEqual(list.map((t) => bucketOf(t, TODAY)), ["overdue", "today", "week", "week", "later", "later", "overdue"]);
     const g = timeGroups(list, TODAY);
     assert.deepEqual(Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.map((t) => t.id)])), {
-      overdue: ["late"], today: ["today"], week: ["wk1", "wk2"], later: ["later", "nodate"],
+      overdue: ["late"], today: ["today"], week: ["wk1", "wk2"], later: ["later", "nodate"], far: [], // far = מעל 30 יום (events-tasks-p0.test)
     });
   });
 

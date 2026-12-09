@@ -12,6 +12,8 @@ export interface FilterDef<T> {
   get: (row: T) => string | string[] | number | [number, number] | boolean;
   /** multi: הערכים האפשריים (אם אין: מחושב מהשורות) */
   options?: FilterOption[];
+  /** לא מוצג בסינון המתקדם (עדיין עובד מקישור / צ'יפ מהיר) */
+  hidden?: boolean;
 }
 export interface DateRange { from?: string; to?: string }
 export type FilterValue = string[] | DateRange | boolean;

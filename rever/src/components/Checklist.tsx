@@ -2,7 +2,8 @@
 import { CommitArea, CommitInput } from "./ui";
 import { useEffect, useRef, useState } from "react";
 import type { EventPlan } from "@/lib/types";
-import { checkItems, checkLate, checkOps, readiness, todayISO, CHECK_LIMITS, type CheckItem, type CheckSection, type PlanView } from "@/lib/events";
+import { checkItems, checkLate, checkOps, isDone, readiness, todayISO, CHECK_LIMITS, type CheckItem, type CheckSection, type PlanView } from "@/lib/events";
+import { useStore } from "@/lib/store";
 import { shortDate } from "@/lib/format";
 
 const SECTIONS: { id: CheckSection; title: string }[] = [
@@ -15,14 +16,22 @@ const SECTIONS: { id: CheckSection; title: string }[] = [
  * לחיצה על שם הפריט פותחת עריכה. פריטים קבועים אפשר לשנות אבל לא למחוק.
  */
 export function Checklist({ v, fresh, savePlan }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
+  const { log } = useStore();
   const items = checkItems(v);
   const r = readiness(v);
   const today = todayISO();
   const [open, setOpen] = useState<string | null>(null);
-  // כל פעולה נבנית מהגרסה האחרונה (fresh), לא מהתצוגה, כדי ששתי עריכות רצופות לא ידרסו זו את זו
+  // כל פעולה נבנית מהגרסה האחרונה (fresh), לא מהתצוגה, כדי ששתי עריכות רצופות לא ידרסו זו את זו.
+  // פריט אוטומטי: הסימון הידני נשמר במפורש (true / false) וגובר; נרשם בהיסטוריה. "חוזה" ⇔ סטטוס החוזה, בשני הכיוונים
   const toggle = (id: string) => {
-    const c = fresh().checklist;
-    savePlan({ checklist: JSON.stringify({ ...c, [id]: !c[id] }) });
+    const f = fresh();
+    const c = f.checklist;
+    const now = !isDone({ checklist: c, auto: v.auto }, id);
+    const a = v.auto[id];
+    const contract = id === "contract" ? { contract_status: now ? ("signed" as const) : f.plan.contract_status === "signed" ? ("sent" as const) : f.plan.contract_status } : {};
+    savePlan({ checklist: JSON.stringify({ ...c, [id]: now }), ...contract });
+    const label = items.find((i) => i.id === id)?.label ?? id;
+    if (a && a.done !== now && id !== "contract") void log(f.plan.id, "note", `${now ? "✓" : "✕"} ${label}: סומן ידנית (במקום האוטומטי: ${a.note.replace(/^אוטומטי · /, "")})`);
   };
 
   return (
@@ -30,7 +39,7 @@ export function Checklist({ v, fresh, savePlan }: { v: PlanView; fresh: () => Pl
       <h2>
         ✅ צ'קליסט הכנה
         <span className="r muted" style={{ fontSize: 14, fontWeight: 500 }}>
-          {r.done}/{r.total}
+          מוכנות {r.pct}% · {r.done}/{r.total}
         </span>
       </h2>
       {SECTIONS.map((s) => {
@@ -89,6 +98,8 @@ function Row(p: {
           <span>{it.label}</span>
           {it.note && <span className="ck-note" title={it.note}>📝</span>}
         </button>
+        {it.auto && !it.manual && <span className={"ck-auto" + (it.done ? " on" : "")}>{it.auto}</span>}
+        {it.manual && <span className="ck-auto manual" title="סומן ידנית: גובר על האוטומטי">ידני</span>}
         {it.due && <span className={"ck-due" + (p.late ? " late" : "")}>{p.late ? "⏰ " : ""}{shortDate(it.due)}</span>}
         {p.grip}
       </div>
