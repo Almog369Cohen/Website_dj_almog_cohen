@@ -1,5 +1,6 @@
 "use client";
 import { closingChoice } from "@/lib/money";
+import { guestsMid, parsePreferred } from "@/lib/preferredDate";
 import { H_LOST, H_WON } from "@/lib/leadSheet";
 import { UnlockModal, useAdminMode } from "./AdminMode";
 import { FeeFields } from "./ProductionFee";
@@ -335,7 +336,11 @@ export function CalendarModal({
 /* ---------------- "לקוח סגור": תאריך (אפשר לדלג), מי מטפל, מחיר ---------------- */
 export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const { db, updateLead, log, me, settings } = useStore();
-  const [date, setDate] = useState(lead.event_date ?? "");
+  // תאריך: מה שכבר נקבע, או התאריך המועדף רק אם הזוג כתב יום מדויק. אחרת רק רמז ("הזוג כתב: 'אוגוסט 27'")
+  const pref = parsePreferred(lead.preferred_date, lead.inquiry_at || lead.created_at);
+  const [date, setDate] = useState(lead.event_date ?? (pref.precision === "day" ? pref.from ?? "" : ""));
+  const [guests, setGuests] = useState(lead.guests ? String(lead.guests) : "");
+  const guestHint = lead.guests ? null : guestsMid(lead.guests_text);
   const [owner, setOwner] = useState(lead.assigned_to || me?.id || "");
   const am = useAdminMode();
   const [askPin, setAskPin] = useState(false);
@@ -369,7 +374,9 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           if (busy) return;
           setBusy(true);
           setErr("");
-          const patch: Partial<Lead> = { status: "won", handling_status: H_WON, event_date: date || undefined, assigned_to: owner || undefined };
+          // נסגר: הפולואפ של הליד (והודעה שממתינה) כבר לא רלוונטיים, אחרת כרטיס האירוע מציג "הבא: ליד חדש: …"
+          const patch: Partial<Lead> = { status: "won", handling_status: H_WON, event_date: date || undefined, assigned_to: owner || undefined, next_followup: undefined, followup_note: undefined, pending_message: undefined };
+          if (guests && Number(guests) > 0) patch.guests = Number(guests);
           if (am.on && fee.fee_value) Object.assign(patch, fee); // שכר הפקה: רק במצב מנהל (השרת מתעלם בלעדיו)
           const ok = await updateLead(lead, patch);
           setBusy(false);
@@ -380,6 +387,18 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
       >
         <Field label="תאריך האירוע (אפשר לקבוע אחר כך)">
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          {!lead.event_date && pref.raw && pref.precision !== "day" && <small className="muted">הזוג כתב: &quot;{pref.raw}&quot;</small>}
+        </Field>
+        <Field label="כמות מוזמנים">
+          <input type="number" min={0} inputMode="numeric" value={guests} placeholder={guestHint ? `הצעה: ~${guestHint}` : ""} onChange={(e) => setGuests(e.target.value)} />
+          {guestHint && !guests && (
+            <small className="muted">
+              כתבו &quot;{lead.guests_text}&quot;.{" "}
+              <button type="button" className="link" onClick={() => setGuests(String(guestHint))}>
+                להשתמש ב-{guestHint}
+              </button>
+            </small>
+          )}
         </Field>
         <Field label="מי מטפל">
           <select value={owner} onChange={(e) => setOwner(e.target.value)}>

@@ -11,7 +11,9 @@ import { activeCount, applyFilters, isActive, type FilterState } from "@/lib/fil
 import { leadFilterDefs, sanitizeLeadFilters } from "@/lib/leadFilters";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
-import { H_LOST, handlingOf, leadStatuses } from "@/lib/leadSheet";
+import { handlingOf, leadStatuses } from "@/lib/leadSheet";
+import { baseLeads, isOpenLead, isWon, sortLeads } from "@/lib/leadList";
+import Link from "next/link";
 import { nis, shortDate } from "@/lib/format";
 import { pipeline } from "@/lib/leads";
 import { LeadModal, LostModal, WonModal } from "@/components/forms";
@@ -78,23 +80,15 @@ function Leads() {
     if (next !== location.pathname.replace(/^.*\/leads/, "/leads") + location.search) router.replace(next);
   };
 
-  const active = db.leads.filter((l) => !["won", "lost"].includes(l.status)).length;
-  // בלי סינון סטאטוס / שלב: הכל חוץ מ"לא רלוונטי" (כמו בגיליון)
+  // כותרת ורשימה מאותה פונקציה (src/lib/leadList.ts): ברירת מחדל = פתוחים בלבד.
+  // חיפוש = כל הלידים (גם לא רלוונטי / נסגרו, בסוף ומסומנים), כדי שזוג שמתקשר שוב יימצא
+  const active = useMemo(() => baseLeads(db.leads).length, [db.leads]);
+  const wonCount = useMemo(() => db.leads.filter(isWon).length, [db.leads]);
   const picked = (Array.isArray(filters.status) && filters.status.length > 0) || (Array.isArray(filters.pipe) && filters.pipe.length > 0);
-  const base = useMemo(() => (picked ? db.leads : db.leads.filter((l) => handlingOf(l) !== H_LOST)), [db.leads, picked]);
-  const rows = useMemo(
-    () =>
-      applyFilters(base, defs, filters)
-        .filter((l) => !dq.trim() || matches(index, l.id, dq))
-        .sort((a, b) => {
-          // קודם מי שצריך לחזור אליו, לפי זמן פולואפ
-          const fa = a.next_followup && !["won", "lost"].includes(a.status) ? +new Date(a.next_followup) : Infinity;
-          const fb = b.next_followup && !["won", "lost"].includes(b.status) ? +new Date(b.next_followup) : Infinity;
-          if (fa !== fb) return fa - fb;
-          return +new Date(b.created_at) - +new Date(a.created_at);
-        }),
-    [base, defs, filters, dq, index],
-  );
+  const searching = !!dq.trim();
+  const base = useMemo(() => baseLeads(db.leads, { searching, picked }), [db.leads, searching, picked]);
+  const rows = useMemo(() => sortLeads(applyFilters(base, defs, filters).filter((l) => !searching || matches(index, l.id, dq))), [base, defs, filters, dq, index, searching]);
+  const closedHits = searching ? rows.filter((l) => !isOpenLead(l)).length : 0;
   const mine = Array.isArray(filters.owner) && filters.owner.length === 1 && filters.owner[0] === me?.id;
   const anything = activeCount(filters) > 0 || !!q.trim();
   const empty = anything ? (
@@ -119,7 +113,15 @@ function Leads() {
         <div>
           <h1>לידים</h1>
           <div className="sub">
-            {active} לידים פעילים
+            {active.toLocaleString("he-IL")} לידים פתוחים
+            {wonCount > 0 && (
+              <>
+                {" · "}
+                <Link className="link" href="/events">
+                  נסגרו ({wonCount}) → אירועים
+                </Link>
+              </>
+            )}
             {can("prices") && pipe.count > 0 && (
               <span title="סכום הצעות המחיר שנשלחו ועוד לא נסגרו">
                 {" "}
@@ -172,6 +174,11 @@ function Leads() {
           </>
         }
       />
+      {closedHits > 0 && !inArchive && (
+        <div className="muted lg-closed-note" role="status">
+          בחיפוש מוצגים גם {closedHits} לידים סגורים (לא רלוונטי / נסגרו), בסוף הרשימה
+        </div>
+      )}
       {inArchive ? (
         <>
           <ArchiveList q={q} />
