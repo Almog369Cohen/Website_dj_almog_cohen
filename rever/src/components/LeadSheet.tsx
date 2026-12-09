@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
-import { DEFAULT_LEAD_STATUSES, FB_FIELDS, H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFromHandling, type SheetField } from "@/lib/leadSheet";
+import { DEFAULT_LEAD_STATUSES, FB_FIELDS, H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, normHandling, statusFromHandling, type SheetField } from "@/lib/leadSheet";
+import { ageDays } from "@/lib/followPlan";
 import { CommitArea, CommitInput } from "@/components/ui";
 
 /**
@@ -21,14 +22,15 @@ export function HandlingSelect({ l, onWon, onLost, className, style }: { l: Lead
       aria-label="סטאטוס טיפול"
       onClick={(e) => e.stopPropagation()}
       onChange={async (e) => {
-        const h = e.target.value;
+        const h = normHandling(e.target.value);
         if (h === H_WON && l.status !== "won") return onWon();
         if (h === H_LOST && l.status !== "lost") return onLost();
         await updateLead(l, { handling_status: h || undefined, status: statusFromHandling(h) });
         await log(l.id, "status", h ? `סטאטוס טיפול: "${h}"` : "סטאטוס הטיפול נוקה");
       }}
     >
-      <option value="">—</option>
+      {/* ריק: "חדש" רק בחודש הראשון, אחר כך "ללא סטטוס" (תצוגה בלבד) */}
+      <option value="">{ageDays(l) <= 30 ? "חדש" : "ללא סטטוס"}</option>
       {[...list, ...(cur && !list.includes(cur) ? [cur] : [])].map((s) => (
         <option key={s} value={s}>
           {s}

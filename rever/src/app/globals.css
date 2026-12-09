@@ -964,3 +964,4 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 /* הצעת תאריך לאירוע בלי תאריך */
 .date-sugg{display:inline-flex;flex-wrap:wrap;gap:6px}
 .date-sugg-b{border-color:#e2c37d;background:#fff8e6;color:var(--goldtx);font-weight:600}
+.sp-all { display: block; padding: 6px 12px; text-align: start }

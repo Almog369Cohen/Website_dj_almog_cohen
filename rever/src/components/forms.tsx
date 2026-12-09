@@ -1,7 +1,8 @@
 "use client";
 import { closingChoice } from "@/lib/money";
+import { NewLeadForm } from "./NewLeadForm";
 import { guestsMid, parsePreferred } from "@/lib/preferredDate";
-import { H_LOST, H_WON } from "@/lib/leadSheet";
+import { H_LOST, H_WON, handlingOf, leadStatuses, normHandling, statusFromHandling } from "@/lib/leadSheet";
 import { UnlockModal, useAdminMode } from "./AdminMode";
 import { FeeFields } from "./ProductionFee";
 import { LiveText } from "./ui";
@@ -18,7 +19,12 @@ const num = (v: string) => (v === "" ? undefined : Number(v));
 
 /* ---------------- ליד ---------------- */
 export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => void; onSaved?: (l: Lead) => void }) {
-  const { db, save, log, can, me } = useStore();
+  // ליד חדש: הטופס האחד (NewLeadForm, גם בכפתור ＋). כאן: עריכה
+  if (!lead) return <NewLeadForm onClose={onClose} onSaved={onSaved} />;
+  return <LeadEdit lead={lead} onClose={onClose} onSaved={onSaved} />;
+}
+function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void; onSaved?: (l: Lead) => void }) {
+  const { db, save, log, can, me, settings } = useStore();
   const [f, setF] = useState<Lead>(
     lead ?? {
       id: uid(),
@@ -104,13 +110,22 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
               ))}
           </select>
         </Field>
-        <Field label="סטטוס">
-          <select value={f.status} onChange={(e) => set({ status: e.target.value as Lead["status"] })}>
-            {STATUSES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
+        <Field label="סטאטוס טיפול">
+          <select
+            value={handlingOf(f)}
+            onChange={(e) => {
+              const h = normHandling(e.target.value);
+              set({ handling_status: h || undefined, status: statusFromHandling(h) });
+            }}
+          >
+            <option value="">חדש</option>
+            {[...leadStatuses(settings), ...(handlingOf(f) && !leadStatuses(settings).includes(handlingOf(f)) ? [handlingOf(f)] : [])]
+              .filter((h) => h !== H_WON || f.status === "won")
+              .map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
           </select>
         </Field>
         {can("prices") && (

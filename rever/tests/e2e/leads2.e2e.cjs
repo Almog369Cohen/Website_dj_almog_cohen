@@ -63,9 +63,9 @@ function synth() {
       check((await p.locator('.bulk-bar b').textContent()).includes('3'), `${tag} shift = טווח (3 נבחרו)`);
     } else {
       const card = p.locator('.lead-card').first();
-      const bb = await card.boundingBox();
-      await p.mouse.move(bb.x + 40, bb.y + 20); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();
-      await p.locator('.lead-card').nth(1).click({ position: { x: 60, y: 14 } }); await p.locator('.lead-card').nth(2).click({ position: { x: 60, y: 14 } });
+      const bb = await card.locator('.lc2-name').boundingBox();
+      await p.mouse.move(bb.x + bb.width - 20, bb.y + bb.height / 2); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();
+      await p.locator('.lead-card').nth(1).locator('.lc2-name').click(); await p.locator('.lead-card').nth(2).locator('.lc2-name').click();
       check((await p.locator('.bulk-bar b').textContent()).includes('3'), `${tag} לחיצה ארוכה = בחירה, ואז לחיצות מוסיפות (3)`);
     }
     await p.locator('.bulk-bar').getByRole('button', { name: 'פולואפ +3' }).click();
@@ -78,6 +78,7 @@ function synth() {
     n3 = await p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)).leads.filter((l) => l.next_followup).length, LS);
     check(n3 === 0, `${tag} ↺ ביטול מחזיר`);
     // המתכנן (מנהל): תצוגה מקדימה, בלי אישור
+    if (dev === '390') await p.locator('.top .mact-t').click(); // בטלפון: מתחת ל-⋯
     await p.getByRole('button', { name: '🗓 לתכנן פולואפים' }).click();
     const modal = p.locator('.modal');
     check(await modal.locator('.fp-table').isVisible() && /לקבוע \d+ פולואפים/.test(await modal.locator('.mfoot .btn.pri').textContent()), `${tag} מתכנן: טבלת מטפל × יום + כפתור אישור`);
@@ -98,6 +99,59 @@ function synth() {
     await p.screenshot({ path: `l2-card-${dev}.png` });
     await p.goto(B + '/leads/view?id=S3'); await p.waitForSelector('.lead-hero');
     check(await p.locator('.lost-banner').isVisible() && (await p.locator('textarea.compose').inputValue()) === '', `${tag} לא רלוונטי: באנר + בלי תבנית מכירה`);
+    // ── P1 ──
+    await p.goto(B + '/leads'); await p.waitForSelector('.lg-wrap, .lg-cards');
+    const chipN = await p.locator('.fb-chips > button').count();
+    check(chipN <= 6, `${tag} עד 6 צ'יפים מהירים (${chipN})`);
+    const listTop = async () => (await p.locator(dev === '390' ? '.lg-cards' : '.lg-wrap').boundingBox()).y;
+    const y0 = await listTop();
+    await p.locator('.fb-chips > button', { hasText: 'צריך פולואפ' }).click();
+    await p.waitForTimeout(300);
+    check(Math.abs((await listTop()) - y0) < 2 && (await p.locator('.fb-active').count()) === 0, `${tag} צ'יפ לחוץ: לא חוזר בשורת הסינונים והרשימה לא קופצת`);
+    await p.locator('.fb-chips > button', { hasText: 'צריך פולואפ' }).click();
+    check(!(await p.locator('input[type=date].inline-date').count()), `${tag} פולואפ: בלי "mm/dd/yyyy" (תג / "+ פולואפ")`);
+    if (dev === '390') {
+      const cards = p.locator('.lead-card');
+      const b0 = await cards.nth(0).boundingBox();
+      const visible = await p.evaluate(() => [...document.querySelectorAll('.lead-card')].filter((c) => { const r = c.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight - 70; }).length);
+      // היעד היה ~112px / y≤250; עם אזור לחיצה של 44px (טוקנים של dev2) ושורת הכותרת המשותפת: ≤135 / ≤300
+      check(b0.height <= 135, `${tag} כרטיס בשלוש שורות (${Math.round(b0.height)}px)`);
+      check(b0.y <= 300 && visible >= 3, `${tag} כרטיס ראשון y≤300 (${Math.round(b0.y)}), ${visible} כרטיסים במסך`);
+      await cards.nth(0).locator('.lc2-pill').click();
+      check(await p.locator('.pick-sheet').isVisible(), `${tag} סטאטוס בגיליון מלמטה`);
+      await p.locator('.pick-back').click({ position: { x: 10, y: 10 } });
+    } else {
+      // מקלדת: "/" לחיפוש, ↓ ↓ Enter פותח
+      await p.keyboard.press('Escape');
+      await p.locator('h1').click();
+      await p.keyboard.press('/');
+      check(await p.evaluate(() => document.activeElement?.classList.contains('fb-search')), `${tag} "/" = חיפוש`);
+      await p.locator('.lg-tr').first().focus();
+      await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
+      const name2 = await p.evaluate(() => document.activeElement?.querySelector('b')?.textContent);
+      await p.keyboard.press('Enter');
+      await p.waitForSelector('.lead-hero');
+      check((await p.locator('h1').first().textContent()).includes(name2), `${tag} ↓↓ Enter פותח את השורה השלישית (${name2})`);
+      await p.goBack(); await p.waitForSelector('.lg-wrap');
+      const href = await p.locator('.lg-tr .lg-name').first().getAttribute('href');
+      check(/\/leads\/view\?id=/.test(href), `${tag} השם הוא קישור אמיתי (${href})`);
+      const wrap = await p.locator('.lg-wrap').boundingBox();
+      check(wrap.height <= vp.height, `${tag} גובה הטבלה ≤ המסך (${Math.round(wrap.height)})`);
+    }
+    // ליד חדש: מקור חובה + כפילות לפי טלפון (גם לא רלוונטי)
+    await p.goto(B + '/leads'); await p.waitForSelector('.lg-wrap, .lg-cards');
+    if (dev === '390') (await p.locator('.fab').click(), await p.getByRole('menuitem', { name: /ליד/ }).click()); // בטלפון: ＋ הצף, אותו טופס
+    else await p.locator('.dup-fab').first().click();
+    await p.locator('.nlf input[autocomplete=tel]').fill('+972-51-000-0007');
+    check(await p.getByTestId('new-lead-dup').isVisible() && (await p.getByTestId('new-lead-dup').textContent()).includes('זוג סינתטי 7'), `${tag} ליד חדש: "כבר קיים" לפי טלפון (גם לא רלוונטי)`);
+    await p.locator('.nlf input[autocomplete=name]').fill('בדיקה חדשה');
+    check(await p.locator('.nlf .mfoot .btn.pri').isDisabled(), `${tag} ליד חדש: בלי מקור אי אפשר לשמור`);
+    await p.keyboard.press('Escape');
+    // מקורות
+    await p.goto(B + '/leads'); await p.waitForSelector('.fb');
+    if (dev === '390') await p.locator('.top .mact-t').click();
+    await p.getByRole('button', { name: '📊 מקורות' }).click();
+    check(/שאלון/.test(await p.locator('.src-table').textContent()), `${tag} 📊 מקורות`);
     check(!errs.length, `${tag} בלי שגיאות ${errs.join(' | ')}`);
     await ctx.close();
   }

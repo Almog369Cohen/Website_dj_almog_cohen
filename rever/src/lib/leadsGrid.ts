@@ -136,21 +136,34 @@ export function inDateRange(l: Lead, df: DateFilter | null): boolean {
 }
 
 /* ───── חיפוש מהיר: טקסט אחד לכל ליד, מחושב פעם אחת לכל גרסה של הרשימה ───── */
-export const norm = (s: string) => s.toLowerCase().replace(/[֑-ׇ]/g, "").replace(/[-\s]+/g, " ");
+/** חיפוש: אותיות קטנות, בלי ניקוד, גרש / גרשיים בכל הצורות (' ׳ " ״) זהים, מקפים ורווחים = רווח */
+export const norm = (s: string) => s.toLowerCase().replace(/[׳`’]/g, "'").replace(/[״“”]/g, '"').replace(/[֑-ׇ]/g, "").replace(/[-\s]+/g, " ");
 const SEARCH_KEYS = ["name", "phone", "email", "event_type", "venue", "call_notes", "notes", "preferred_date", "regions", "liked_locations", "handling_status"] as const;
 export function searchIndex(leads: Lead[]): Map<string, string> {
   return new Map(leads.map((l) => {
     const r = l as unknown as Record<string, unknown>;
-    const phone = String(l.phone ?? "").replace(/\D/g, "");
+    const d = String(l.phone ?? "").replace(/\D/g, "");
+    const phone = d.startsWith("972") && d.length >= 11 ? "0" + d.slice(3) : d;
     return [l.id, norm(SEARCH_KEYS.map((k) => String(r[k] ?? "")).join(" ") + " " + phone)];
   }));
 }
 /** כל המילים צריכות להופיע (בכל סדר). טלפון: גם בלי מקפים */
 export function matches(index: Map<string, string>, id: string, q: string): boolean {
+  // טלפון שלם בכל כתיב ("+972-52-123-4567", "052 123 4567"): כמספר אחד
+  if (/^[\d\s+()-]+$/.test(q.trim())) {
+    let d = q.replace(/\D/g, "");
+    if (d.startsWith("972") && d.length >= 11) d = "0" + d.slice(3);
+    if (d.length >= 7) return (index.get(id) ?? "").includes(d);
+  }
   const words = norm(q).trim().split(" ").filter(Boolean);
   if (!words.length) return true;
   const hay = index.get(id) ?? "";
-  return words.every((w) => hay.includes(w) || (/^\d+$/.test(w.replace(/\D/g, "")) && hay.includes(w.replace(/\D/g, ""))));
+  return words.every((w) => {
+    if (hay.includes(w)) return true;
+    let d = w.replace(/\D/g, "");
+    if (d.startsWith("972") && d.length >= 11) d = "0" + d.slice(3);
+    return d.length > 0 && hay.includes(d);
+  });
 }
 
 /** חלון גלילה: אילו שורות לצייר (עם עודף למעלה ולמטה) */

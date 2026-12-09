@@ -2,8 +2,8 @@
 import { RecycleBin, useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useDeferredValue, useMemo, useState } from "react";
-import { LeadsGrid, useGridPrefs } from "@/components/LeadsGrid";
+import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { GridSortSelect, LeadsGrid, useGridPrefs } from "@/components/LeadsGrid";
 import { matches, searchIndex } from "@/lib/leadsGrid";
 import { FilterBar } from "@/components/FilterBar";
 import { LeadViews } from "@/components/LeadViews";
@@ -11,7 +11,7 @@ import { activeCount, applyFilters, isActive, type FilterState } from "@/lib/fil
 import { leadFilterDefs, sanitizeLeadFilters } from "@/lib/leadFilters";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
-import { handlingOf, leadStatuses } from "@/lib/leadSheet";
+import { H_LOST, handlingOf, leadStatuses } from "@/lib/leadSheet";
 import { baseLeads, isOpenLead, isWon, sortLeads } from "@/lib/leadList";
 import Link from "next/link";
 import { nis, shortDate } from "@/lib/format";
@@ -20,6 +20,8 @@ import { LeadModal, LostModal, WonModal } from "@/components/forms";
 import ImportSheet, { usePullSheet } from "@/components/ImportSheet";
 import { FollowPlanner, UndoBar, type UndoState } from "@/components/FollowPlanner";
 import { LeadBulkBar } from "@/components/LeadBulkBar";
+import { MoreActions } from "@/components/MoreActions";
+import { SourceStats } from "@/components/SourceStats";
 import { dupList } from "@/lib/dupes";
 
 export default function LeadsPage() {
@@ -40,13 +42,24 @@ function Leads() {
   const params = useSearchParams();
   const inArchive = params.get("view") === "archive";
   const [flow, setFlow] = useState<null | { l: Lead; kind: "won" | "lost" }>(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => params.get("q") ?? ""); // מ-⌘K: "הצגת כל N בלידים"
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [pulling, setPulling] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [focusKey, setFocusKey] = useState<string | undefined>();
   const pull = usePullSheet();
+  // מקלדת: "/" = חיפוש, "n" = ליד חדש (לא כשמקלידים בשדה)
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || !t || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || document.querySelector(".modal, .fb-panel")) return;
+      if (e.key === "/") (e.preventDefault(), document.querySelector<HTMLInputElement>(".fb-search")?.focus());
+      else if (e.key === "n" || e.key === "N" || e.key === "מ") (e.preventDefault(), setAdding(true));
+    };
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, []);
   const [prefs, setPrefs] = useGridPrefs();
   // חיפוש מהיר (1,100+ לידים): טקסט אחד לכל ליד, מחושב מחדש רק כשהרשימה משתנה; הקלדה לא נתקעת (useDeferredValue)
   const index = useMemo(() => searchIndex(db.leads), [db.leads]);
@@ -96,6 +109,31 @@ function Leads() {
   const closedHits = searching ? rows.filter((l) => !isOpenLead(l)).length : 0;
   // הבחירה: רק מה שמוצג עכשיו (סינון שמסתיר ליד מוציא אותו מהפעולה)
   const chosen = useMemo(() => (sel.size ? rows.filter((l) => sel.has(l.id)) : []), [rows, sel]);
+  // צ'יפים מהירים: עד 6, לפי סדר העבודה. רשימת הסטאטוסים המלאה: בסינון המתקדם
+  const chipCount = (next: FilterState) => {
+    const pk = (Array.isArray(next.status) && next.status.length > 0) || (Array.isArray(next.pipe) && next.pipe.length > 0);
+    return applyFilters(baseLeads(db.leads, { picked: pk }), defs, next).length;
+  };
+  const only = (key: string, v: FilterState[string]) => {
+    const on = JSON.stringify(filters[key]) === JSON.stringify(v);
+    const { [key]: _x, ...rest } = filters;
+    return { on, next: on ? rest : { ...rest, [key]: v }, count: chipCount({ ...rest, [key]: v }) };
+  };
+  const chipDefs: [string, string, string, FilterState[string], string?][] = [
+    ["need", "צריך פולואפ", "followup", ["need"], "פתוחים בלי פולואפ (בלי הרדומים)"],
+    ["fresh", "חדשים ≤30 יום", "fresh", true],
+    ["meet", "פגישות שלא נסגרו", "pipe", ["meeting"]],
+    ...(db.leads.some(isDup) ? ([["dup", "⚠️ אולי כפול", "dup", true, "ייתכן שאותה חתונה הגיעה מכמה אנשי קשר"]] as [string, string, string, FilterState[string], string][]) : []),
+    ["lost", "לא רלוונטי", "status", [H_LOST]],
+  ];
+  const mineX = only("owner", [me?.id ?? ""]);
+  const chips = [
+    { id: "mine", label: "👤 שלי", covers: "owner", on: mineX.on, count: mineX.count, toggle: () => setFilters(mineX.next) },
+    ...chipDefs.map(([id, label, key, v, title]) => {
+      const x = only(key, v);
+      return { id, label, title, covers: key, on: x.on, count: x.count, toggle: () => setFilters(x.next) };
+    }),
+  ];
   const mine = Array.isArray(filters.owner) && filters.owner.length === 1 && filters.owner[0] === me?.id;
   const anything = activeCount(filters) > 0 || !!q.trim();
   const empty = anything ? (
@@ -116,7 +154,7 @@ function Leads() {
 
   return (
     <>
-      <div className="top">
+      <div className="top leads-top">
         <div>
           <h1>לידים</h1>
           <div className="sub">
@@ -138,25 +176,52 @@ function Leads() {
             )}
           </div>
         </div>
-        {db.settings[0]?.sheet_url && !onServer() ? (
-          <button className="btn ml" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
-            {pulling ? "מושך…" : "🔄 משוך מהגיליון"}
-          </button>
-        ) : null}
-        {!onServer() && (
-          <button className={"btn" + (db.settings[0]?.sheet_url && !onServer() ? "" : " ml")} onClick={() => setImporting(true)}>
-            ⬇ ייבוא מגוגל שיטס
-          </button>
-        )}
-        {me?.role === "admin" && leadsBulk && (
-          <button className={"btn" + (onServer() ? " ml" : "")} onClick={() => setPlanning(true)}>
-            🗓 לתכנן פולואפים
-          </button>
-        )}
-        <button className={"btn pri dup-fab" + (onServer() && !(me?.role === "admin" && leadsBulk) ? " ml" : "")} onClick={() => setAdding(true)}>
+        {/* ייבוא / משיכה / תכנון: בטלפון מתחת ל-⋯ (MoreActions), בדסקטופ בשורה */}
+        <span className="ml" />
+        <MoreActions label="עוד פעולות ללידים">
+          {db.settings[0]?.sheet_url && !onServer() ? (
+            <button className="btn" disabled={pulling} onClick={async () => (setPulling(true), await pull(), setPulling(false))}>
+              {pulling ? "מושך…" : "🔄 משוך מהגיליון"}
+            </button>
+          ) : null}
+          {!onServer() && (
+            <button className="btn" onClick={() => setImporting(true)}>
+              ⬇ ייבוא מגוגל שיטס
+            </button>
+          )}
+          {me?.role === "admin" && leadsBulk && (
+            <button className="btn" onClick={() => setPlanning(true)}>
+              🗓 לתכנן פולואפים
+            </button>
+          )}
+          {/* בטלפון: מיון, מקורות וארכיון כאן (בדסקטופ: כותרות העמודות, וליד החיפוש) */}
+          <span className="show-narrow-flex">
+            <GridSortSelect prefs={prefs} setPrefs={setPrefs} />
+          </span>
+          <span className="show-narrow-flex">
+            <SourceStats />
+          </span>
+          {(archived.length > 0 || can("delete")) && (
+            <button className="btn show-narrow-flex" onClick={() => router.replace(inArchive ? "/leads" : "/leads?view=archive")}>
+              🗄️ ארכיון ({archived.length})
+            </button>
+          )}
+        </MoreActions>
+        <button className="btn pri dup-fab" onClick={() => setAdding(true)}>
           + ליד חדש
         </button>
       </div>
+      {inArchive ? (
+        // ארכיון: רק חיפוש וחזרה
+        <div className="fb">
+          <div className="fb-row">
+            <input className="search fb-search" type="search" enterKeyHint="search" placeholder="🔍 חיפוש בארכיון" value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש בארכיון" />
+            <button className="fl" onClick={() => router.replace("/leads")}>
+              → חזרה ללידים
+            </button>
+          </div>
+        </div>
+      ) : (
       <FilterBar
         defs={defs}
         base={db.leads}
@@ -165,27 +230,27 @@ function Leads() {
         setState={setFilters}
         q={q}
         setQ={setQ}
-        quickKey="status"
         noun="לידים"
         placeholder="🔍 חיפוש שם, טלפון, מקום…"
         open={advanced}
         setOpen={(v) => (setAdvanced(v), v || setFocusKey(undefined))}
         focusKey={focusKey}
-        chips={[
-          { id: "mine", label: "👤 שלי", on: mine, toggle: () => setFilters(mine ? (({ owner: _o, ...r }) => r)(filters) : { ...filters, owner: [me?.id ?? ""] }) },
-          ...(base.some(isDup) ? [{ id: "dup", label: "⚠️ אולי כפול", count: base.filter(isDup).length, on: filters.dup === true, toggle: () => setFilters(filters.dup ? (({ dup: _d, ...r }) => r)(filters) : { ...filters, dup: true }), title: "ייתכן שאותה חתונה הגיעה מכמה אנשי קשר" }] : []),
-        ]}
+        chips={chips}
         extra={
           <>
+            <span className="hide-narrow-flex">
+              <SourceStats />
+            </span>
             <LeadViews filters={filters} prefs={prefs} onApply={(v) => (setFilters(v.filters), setPrefs((p) => ({ ...p, sort: v.sort ?? null, ...(v.columns ? { order: v.columns.order, hidden: v.columns.hidden } : {}) })))} />
             {(archived.length > 0 || can("delete")) && (
-              <button className={"fl" + (inArchive ? " on" : "")} onClick={() => router.replace(inArchive ? "/leads" : "/leads?view=archive")}>
+              <button className={"fl hide-narrow-flex" + (inArchive ? " on" : "")} onClick={() => router.replace(inArchive ? "/leads" : "/leads?view=archive")}>
                 🗄️ ארכיון<i>{archived.length}</i>
               </button>
             )}
           </>
         }
       />
+      )}
       {closedHits > 0 && !inArchive && (
         <div className="muted lg-closed-note" role="status">
           בחיפוש מוצגים גם {closedHits} לידים סגורים (לא רלוונטי / נסגרו), בסוף הרשימה
