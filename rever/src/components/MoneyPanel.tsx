@@ -1,6 +1,6 @@
 "use client";
 import { Fold } from "./Fold";
-import { CommitInput, FieldLabel } from "./ui";
+import { CommitInput, FieldLabel, IconButton } from "./ui";
 import { useCardLabels } from "./cardTable";
 import { useState } from "react";
 import { useAdminMode } from "./AdminMode";
@@ -189,9 +189,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                       <td className="am-col num">{i.cost ? <span style={{ color: (Number(i.price) || 0) - i.cost >= 0 ? "var(--green)" : "var(--red)" }}>{nis((Number(i.price) || 0) - i.cost)}</span> : "—"}</td>
                     )}
                     <td>
-                      <button className="muted" aria-label={`הסרת ${i.service}`} onClick={() => saveItems(own.filter((x) => x.id !== i.id))}>
-                        ✕
-                      </button>
+                      <IconButton size="sm" tone="danger" label={`הסרת ${i.service}`} onClick={() => saveItems(own.filter((x) => x.id !== i.id))} />
                     </td>
                   </tr>
                 );
@@ -332,9 +330,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                           עריכה
                         </button>
                       )}
-                      <button className="muted" aria-label={`הסרת ${p.name}`} onClick={() => (!p.paid || confirm("השורה מסומנת כשולמה. למחוק בכל זאת?")) && savePlan(m.plan.filter((x) => x.id !== p.id))}>
-                        ✕
-                      </button>
+                      <IconButton size="sm" tone="danger" label={`הסרת ${p.name}`} onClick={() => (!p.paid || confirm("השורה מסומנת כשולמה. למחוק בכל זאת?")) && savePlan(m.plan.filter((x) => x.id !== p.id))} />
                     </div>
                   </td>
                 </tr>

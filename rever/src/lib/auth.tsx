@@ -14,6 +14,7 @@ function tokenStaff(t: string | null): string | null {
 }
 import type { Member } from "./types";
 import { initials } from "./format";
+import { installErrorReporting } from "./errorReport";
 
 /**
  * כניסה בשני שלבים:
@@ -34,6 +35,7 @@ const DEMO_KEY = "rever-demo-staff";
 type Stage = "loading" | "google" | "pick" | "in";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  useEffect(installErrorReporting, []); // שגיאות מהדפדפן → "שגיאות אחרונות" בהגדרות (רק במערכת האמיתית)
   const sb = supabase();
   const sheets = !sb && !!sheetsUrl(); // מחובר לגוגל שיטס
   const demo = !sb && !sheets;

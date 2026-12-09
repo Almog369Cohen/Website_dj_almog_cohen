@@ -17,10 +17,9 @@
 .fb-f legend{font-size:13.5px;font-weight:700;color:var(--muted);margin-bottom:6px}
 .fb-f.focus legend{color:#8a6420}
 .fb-opts{display:flex;flex-wrap:wrap;gap:6px}
-.fb-opts .fl{font-size:13.5px;padding:6px 12px}
 .fb-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .fb-dates label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
-.fb-dates input{height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;background:#fff}
+.fb-dates input{min-width:0}
 .fb-foot{display:flex;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
 .fb-foot .btn.pri{flex:1}
 @media (max-width:900px){
@@ -34,7 +33,6 @@
   .fb-panel{width:100%;max-height:88vh;border-radius:20px 20px 0 0}
   .fb-fields{grid-template-columns:1fr}
   .fb-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
-  .fb-foot .btn{min-height:50px}
 }
 /* טבלה: פולואפ בתוך התא / הכרטיס */
 .inline-date{height:30px;border:1px solid transparent;border-radius:8px;padding:0 6px;font:inherit;font-size:13.5px;background:transparent;color:var(--text);max-width:100%}
@@ -53,7 +51,7 @@
 .lv-apply small{font-size:12.5px}
 .lv-save{display:grid;gap:10px;padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
 .lv-name{display:grid;gap:6px;font-size:13.5px;font-weight:600;color:var(--muted)}
-.lv-name input{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font:inherit;font-size:16px}
+.lv-name input{min-width:0}
 .lv-share{gap:8px;font-size:14px;min-height:36px}
 /* כרטיס ליד בטלפון: תוויות מעל הבחירות (סטאטוס ברוחב מלא, מטפל + פולואפ זה לצד זה) */
 .lc-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px}

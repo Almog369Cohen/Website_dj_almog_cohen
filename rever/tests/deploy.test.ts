@@ -70,6 +70,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
     assert.match(cspAt("/demo/rever/leads"), /frame-ancestors 'none'/);
     const general = txt.split("\n/demo")[0];
     assert.ok(general.startsWith("/*") && !general.includes("Content-Security-Policy") && general.includes("X-Content-Type-Options: nosniff"));
+    assert.ok(general.includes("Strict-Transport-Security: max-age=31536000; includeSubDomains") && general.includes("Cross-Origin-Opener-Policy: same-origin"), "HSTS + COOP");
   });
   console.log(`כל ${n} בדיקות חבילות הפריסה עברו`);
 })().catch((e) => {

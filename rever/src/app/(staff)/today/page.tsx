@@ -240,7 +240,7 @@ export default function TodayPage() {
       </div>
 
       {fromSheet.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card">
           <h2>
             📥 חדשים מהגיליון <span className="tag s-new">{fromSheet.length}</span>
           </h2>

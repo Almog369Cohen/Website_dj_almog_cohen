@@ -78,6 +78,45 @@ export function Layer({ onClose, children }: { onClose: () => void; children: Re
   return host ? createPortal(children, host) : null;
 }
 
+/* ── מערכת הכפתורים (globals.css: --ctl-h / --ctl-h-sm / --ctl-h-lg) ──
+ * גדלים: sm 32 / md 40 / lg 48 (בטלפון 40+מגע 44 / 44 / 52).
+ * וריאנטים: pri — כהה, אחד לכותרת דף ואחד לכרטיס; secondary (ברירת מחדל); ghost; danger — לבן + אדום (מלא רק בחלון אישור: solid); wa — רק כשזו הפעולה הראשית.
+ * הקלאסים הישנים (.btn / .btn.sm / .gl-btn / .ib / .fl / .chip) ממופים לאותם גדלים ב-CSS. */
+type BtnVariant = "pri" | "secondary" | "ghost" | "danger" | "wa";
+type BtnSize = "sm" | "md" | "lg";
+const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
+
+export function Button({ variant = "secondary", size = "md", solid, className, type = "button", ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BtnVariant; size?: BtnSize; solid?: boolean }) {
+  return <button type={type} className={cx("btn", variant !== "secondary" && variant, size !== "md" && size, solid && "solid", className)} {...rest} />;
+}
+
+/** כפתור אייקון: חייב שם (aria-label). danger: "הסרה" באדום עמום (במקום ✕ זעיר) */
+export function IconButton({ label, size = "md", tone, className, children, type = "button", ...rest }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { label: string; size?: "sm" | "md"; tone?: "danger" }) {
+  return (
+    <button type={type} className={cx("ib", size === "sm" && "sm", tone === "danger" && "rm", className)} aria-label={label} title={label} {...rest}>
+      <span aria-hidden="true">{children ?? (tone === "danger" ? "🗑" : null)}</span>
+    </button>
+  );
+}
+
+/** צ'יפ: מתג / מסנן. on = מילוי כהה (לא זהב) */
+export function Chip({ on, className, type = "button", ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { on?: boolean }) {
+  return <button type={type} aria-pressed={on} className={cx("chip", on && "on", className)} {...rest} />;
+}
+
+/** בורר מקטעים: גובה אחד (md = כמו שדה; sm) */
+export function Seg<T extends string>({ value, options, onChange, label, size = "md", className }: { value: T; options: { id: T; label: React.ReactNode }[]; onChange(v: T): void; label: string; size?: "sm" | "md"; className?: string }) {
+  return (
+    <div className={cx("seg", size === "sm" && "sm", className)} role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.id} type="button" aria-pressed={o.id === value} className={o.id === value ? "on" : undefined} onClick={() => onChange(o.id)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const tid = useId();
   return (

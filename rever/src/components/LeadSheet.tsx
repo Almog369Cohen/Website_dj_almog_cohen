@@ -155,6 +155,8 @@ function SheetInput({ l, f, onWon, onLost }: { l: Lead; f: SheetField; onWon(): 
             live={live}
             dir={f.kind === "phone" || f.kind === "email" || f.kind === "url" ? "ltr" : undefined}
             type={f.kind === "phone" ? "tel" : f.kind === "email" ? "email" : f.kind === "url" ? "url" : "text"}
+            inputMode={f.kind === "phone" ? "tel" : f.kind === "email" ? "email" : undefined}
+            autoComplete={f.kind === "phone" ? "tel" : f.kind === "email" ? "email" : f.key === "name" ? "name" : undefined}
             maxLength={f.kind === "url" ? 1000 : 300}
             value={val}
             placeholder="—"

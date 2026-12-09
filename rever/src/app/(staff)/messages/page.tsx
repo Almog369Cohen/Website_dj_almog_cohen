@@ -28,7 +28,7 @@ export default function MessagesPage() {
           + תבנית חדשה
         </button>}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(320px,1fr))", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(320px,100%),1fr))", gap: 16 }}>
         {templates.map((t) => (
           <button key={t.id} className="card" style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 8 }} onClick={() => canEdit && (setEdit(t), setOpened(t))} disabled={!canEdit}>
             <b style={{ fontSize: 17 }}>{t.name}</b>

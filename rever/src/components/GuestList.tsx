@@ -3,7 +3,6 @@ import { friendlyError } from "@/lib/errors";
 import { useMemo, useRef, useState } from "react";
 import type { Guest, GuestRsvp, GuestSide } from "@/lib/types";
 import { buildGuests, exportName, exportRows, GUEST_SHEET, guestSummary, importMessage, pickGuestSheet, RSVP, SIDES, SUMMARY_SHEET, summaryRows, toCsv } from "@/lib/guests";
-import { readXlsxSheets, writeXlsxBook } from "@/lib/xlsx";
 import { parseCsv } from "@/lib/sheets";
 import { uid } from "@/lib/format";
 import { T } from "./Labels";
@@ -41,9 +40,10 @@ export function download(name: string, data: BlobPart, type: string) {
 }
 
 /** ייצוא ב"פורמט מוזמנים" של רבר: לשונית הרשימה + לשונית סיכום */
-export function exportGuests(list: Guest[], eventName: string) {
+export async function exportGuests(list: Guest[], eventName: string) {
   const rows = exportRows(list);
   try {
+    const { writeXlsxBook } = await import("@/lib/xlsx"); // אקסל (fflate) נטען רק כשמייצאים / מייבאים
     download(exportName(eventName), writeXlsxBook([{ name: GUEST_SHEET, rows }, { name: SUMMARY_SHEET, rows: summaryRows(list) }]) as BlobPart, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   } catch {
     download(exportName(eventName).replace(/\.xlsx$/, ".csv"), toCsv(rows), "text/csv;charset=utf-8");
@@ -55,7 +55,7 @@ export async function readRows(file: File): Promise<string[][]> {
   if (file.size > MAX_FILE) throw new Error("הקובץ גדול מדי (עד 5MB)");
   const buf = new Uint8Array(await file.arrayBuffer());
   const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
-  if (isZip) return pickGuestSheet(readXlsxSheets(buf)); // הלשונית של הרשימה (לא "טבלת_סיכום")
+  if (isZip) return pickGuestSheet((await import("@/lib/xlsx")).readXlsxSheets(buf)); // הלשונית של הרשימה (לא "טבלת_סיכום")
   if (/\.xls$/i.test(file.name)) throw new Error("קובץ xls ישן לא נתמך. שמרו אותו כ-xlsx או CSV ונסו שוב");
   return parseCsv(new TextDecoder("utf-8").decode(buf));
 }

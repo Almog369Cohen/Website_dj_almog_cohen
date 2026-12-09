@@ -60,13 +60,13 @@ export function LeadModal({ lead, onClose, onSaved }: { lead?: Lead; onClose: ()
         }}
       >
         <Field label="שם *" full>
-          <LiveText {...lt("name")} required value={f.name} onChange={(v) => set({ name: v })} placeholder="למשל: דנה ויובל" />
+          <LiveText {...lt("name")} required value={f.name} onChange={(v) => set({ name: v })} autoComplete="name" placeholder="למשל: דנה ויובל" />
         </Field>
         <Field label="טלפון *">
-          <LiveText {...lt("phone")} value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" inputMode="tel" />
+          <LiveText {...lt("phone")} value={f.phone} onChange={(v) => set({ phone: v })} dir="ltr" type="tel" inputMode="tel" autoComplete="tel" />
         </Field>
         <Field label="אימייל">
-          <LiveText {...lt("email")} type="email" value={f.email ?? ""} onChange={(v) => set({ email: v || undefined })} dir="ltr" />
+          <LiveText {...lt("email")} type="email" autoComplete="email" value={f.email ?? ""} onChange={(v) => set({ email: v || undefined })} dir="ltr" />
         </Field>
         <Field label="סוג אירוע">
           <select value={f.event_type} onChange={(e) => set({ event_type: e.target.value })}>

@@ -6,27 +6,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
 import { Fold } from "@/components/Fold";
-import { SuppliersFilter } from "@/components/suppliers/SuppliersFilter";
+import { MoreActions } from "@/components/MoreActions";
+import { FilterBar } from "@/components/FilterBar";
+import { activeCount, applyFilters, type FilterState } from "@/lib/filters";
 import { AddSupplier, AddToEvent, MergeSuppliers, SupplierCard, SupplierDrawer, SuppliersTable } from "@/components/suppliers/SupplierParts";
 import { buildSuppliers } from "@/lib/catalog";
 import { fetchSheet, parseCsv } from "@/lib/sheets";
 import { todayYmd } from "@/lib/format";
 import {
-  catalogTypes,
-  countByType,
+  AVAIL_KEY,
+  availOf,
+  catalogBase,
   DEFAULT_PREFS,
-  EMPTY_FILTER,
   eventStats,
-  filterSuppliers,
   groupByType,
   isMerged,
   regionsOf,
   sanitizeCatalogPrefs,
+  SORTS,
   sortSuppliers,
   statsOf,
+  supplierFilterDefs,
   typeOf,
-  type CatalogFilter,
   type CatalogPrefs,
+  type CatalogSort,
 } from "@/lib/suppliersCatalog";
 import { SUPPLIER_CATEGORIES, type CatalogSupplier } from "@/lib/types";
 import "@/components/suppliers/suppliers.css";
@@ -81,7 +84,10 @@ export default function SuppliersPage() {
       }),
     [uidKey],
   );
-  const [f, setF] = useState<CatalogFilter>({ ...EMPTY_FILTER });
+  // סינון: FilterBar המשותף. q = חיפוש; state = שדות (סוג, אזור, מחיר, השנה, לא פעילים) + "פנוי בתאריך" (avail)
+  const [q, setQ] = useState("");
+  const [fs, setFs] = useState<FilterState>({});
+  const [advanced, setAdvanced] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ type?: string } | null>(null);
   const [toEvent, setToEvent] = useState<CatalogSupplier | null>(null);
@@ -97,18 +103,19 @@ export default function SuppliersPage() {
   const today = todayYmd();
   const stats = useMemo(() => eventStats(db, db.suppliers, today), [db, today]);
   const opts = useMemo(() => ({ prices }), [prices]);
-  // הספירה בצ'יפים: אחרי כל הסינונים חוץ מהסוג
-  const noType = useMemo(() => filterSuppliers(db.suppliers, { ...f, types: [] }, stats, opts), [db.suppliers, f, stats, opts]);
-  const counts = useMemo(() => countByType(noType), [noType]);
-  const rows = useMemo(() => sortSuppliers(f.types.length ? noType.filter((s) => f.types.includes(s.category)) : noType, prefs.sort, stats, opts), [noType, f.types, prefs.sort, stats, opts]);
-  const chips = catalogTypes().map((t) => ({ id: t.id, label: t.label, icon: t.icon, count: counts[t.id] ?? 0 }));
   const regions = useMemo(() => regionsOf(db.suppliers), [db.suppliers]);
+  const defs = useMemo(() => supplierFilterDefs(stats, { prices, regions }), [stats, prices, regions]);
+  // הבסיס (לפני השדות): חיפוש, פנוי בתאריך, פעילים / גם לא פעילים. הספירות בצ'יפים מחושבות ממנו ב-FilterBar
+  const base = useMemo(() => catalogBase(db.suppliers, q, fs, stats), [db.suppliers, q, fs, stats]);
+  const rows = useMemo(() => sortSuppliers(applyFilters(base, defs, fs), prefs.sort, stats, opts), [base, defs, fs, prefs.sort, stats, opts]);
+  const date = availOf(fs);
+  const types = (fs.type as string[] | undefined) ?? [];
   const groups = prefs.group ? groupByType(rows) : [{ id: "all", label: "", icon: "", items: rows }];
   const table = wide && prefs.view === "table";
   const liveCount = db.suppliers.filter((s) => !isMerged(s)).length;
-  const onlyType = f.types.length === 1 ? typeOf(f.types[0]) : null;
-  const otherFilters = { ...f, types: [] } as CatalogFilter;
-  const filteredOut = JSON.stringify(otherFilters) !== JSON.stringify({ ...EMPTY_FILTER });
+  const onlyType = types.length === 1 ? typeOf(types[0]) : null;
+  const filteredOut = !!q.trim() || activeCount(fs) > (types.length ? 1 : 0);
+  const clearAll = () => (setFs({}), setQ(""));
 
   const body = (items: CatalogSupplier[]) =>
     table ? (
@@ -130,22 +137,52 @@ export default function SuppliersPage() {
             {liveCount.toLocaleString("he-IL")} ספקים · מכאן מוסיפים ספק לאירוע ומציעים לזוג
           </div>
         </div>
+        {/* בטלפון: "＋ ספק" בשורת הכותרת, ייבוא ואיחוד מאחורי "⋯" */}
         <MoreActions>
-          <button className="btn ml" onClick={() => setImporting(true)}>
-            ⬇️ {onServer() ? "ייבוא מקובץ" : "ייבוא מגיליון"}
-          </button>
-          {admin && supplierMerge && (
-            <button className="btn" onClick={() => setMerging(true)}>
-              🔗 איחוד ספקים
+            <button className="btn" onClick={() => setImporting(true)}>
+              ⬇️ {onServer() ? "ייבוא מקובץ" : "ייבוא מגיליון"}
             </button>
-          )}
-        </MoreActions>
-        <button className="btn pri sp-new" onClick={() => setAdding({ type: onlyType?.id })}>
+            {admin && supplierMerge && (
+              <button className="btn" onClick={() => setMerging(true)}>
+                🔗 איחוד ספקים
+              </button>
+            )}
+          </MoreActions>
+        <button className={"btn pri sp-new" + (wide ? "" : " sm")} onClick={() => setAdding({ type: onlyType?.id })}>
           ＋ ספק
         </button>
       </div>
 
-      <SuppliersFilter value={f} onChange={setF} chips={chips} regions={regions} sort={prefs.sort} onSort={(s) => setPrefs((p) => ({ ...p, sort: s, col: null }))} prices={prices} shown={rows.length} />
+      <FilterBar
+        defs={defs}
+        base={base}
+        total={rows.length}
+        state={fs}
+        setState={setFs}
+        q={q}
+        setQ={setQ}
+        quickKey="type"
+        noun="ספקים"
+        placeholder="🔍 חיפוש: שם, טלפון, אינסטגרם, הערות"
+        open={advanced}
+        setOpen={setAdvanced}
+        chips={date ? [{ id: "avail", label: `📅 פנוי ב-${date.split("-").reverse().join(".")} ✕`, on: true, toggle: () => setFs((({ [AVAIL_KEY]: _a, ...r }) => r)(fs)), title: "ספקים שלא משובצים לאירוע באותו יום" }] : []}
+        extra={
+          <>
+            <label className="fl sp-avail">
+              📅 פנוי ב
+              <input type="date" aria-label="פנוי בתאריך" value={date ?? ""} onChange={(e) => setFs(e.target.value ? { ...fs, [AVAIL_KEY]: { from: e.target.value } } : (({ [AVAIL_KEY]: _a, ...r }) => r)(fs))} />
+            </label>
+            <select className="sp-sort" aria-label="מיון" value={prefs.sort} onChange={(e) => setPrefs((p) => ({ ...p, sort: e.target.value as CatalogSort, col: null }))}>
+              {SORTS.filter((s) => prices || s.id !== "price").map((s) => (
+                <option key={s.id} value={s.id}>
+                  ↕ {s.label}
+                </option>
+              ))}
+            </select>
+          </>
+        }
+      />
 
       <div className="sp-bar">
         <span className="muted sp-count" aria-live="polite">
@@ -200,8 +237,8 @@ export default function SuppliersPage() {
             <button className="btn pri" onClick={() => setAdding({ type: onlyType?.id })}>
               ＋ ספק{onlyType ? ` (${onlyType.label})` : ""}
             </button>
-            {(filteredOut || f.types.length > 0) && (
-              <button className="btn" onClick={() => setF({ ...EMPTY_FILTER })}>
+            {(filteredOut || types.length > 0) && (
+              <button className="btn" onClick={clearAll}>
                 נקה הכל
               </button>
             )}

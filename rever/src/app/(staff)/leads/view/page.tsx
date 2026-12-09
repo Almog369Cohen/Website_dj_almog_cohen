@@ -1,4 +1,5 @@
 "use client";
+import { IconButton } from "@/components/ui";
 import { MoreActions } from "@/components/MoreActions";
 import { DupPanel } from "@/components/Dupes";
 import { LiveCard, LivePeers } from "@/components/LiveCard";
@@ -309,8 +310,8 @@ function LeadView({ l }: { l: Lead }) {
               setNote("");
             }}
           >
-            <input className="search" style={{ minWidth: 0, flex: 1, height: 44, fontSize: 15 }} enterKeyHint="send" placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn sm">הוספה</button>
+            <input className="search" style={{ minWidth: 0, flex: 1 }} enterKeyHint="send" placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
+            <button className="btn">הוספה</button>
           </form>
           {acts.map((a) => (
             <div key={a.id} className="tli">
@@ -443,17 +444,15 @@ function Contacts({ l }: { l: Lead }) {
           <span className="row" style={{ gap: 6 }}>
             {c.phone && (
               <>
-                <a className="ib" href={`tel:${c.phone}`} aria-label={`שיחה ל${c.name}`} style={{ width: 32, height: 32 }}>
+                <a className="ib sm" href={`tel:${c.phone}`} aria-label={`שיחה ל${c.name}`}>
                   📞
                 </a>
-                <a className="ib wa" href={waLink(c.phone, `היי ${c.name}, `)} target="_blank" rel="noreferrer" aria-label={`וואטסאפ ל${c.name}`} style={{ width: 32, height: 32 }}>
+                <a className="ib sm wa" href={waLink(c.phone, `היי ${c.name}, `)} target="_blank" rel="noreferrer" aria-label={`וואטסאפ ל${c.name}`}>
                   💬
                 </a>
               </>
             )}
-            <button className="muted" aria-label={`הסרת ${c.name}`} onClick={() => confirm(`להסיר את ${c.name}?`) && saveList(list.filter((x) => x.id !== c.id))}>
-              ✕
-            </button>
+            <IconButton size="sm" tone="danger" label={`הסרת ${c.name}`} onClick={() => confirm(`להסיר את ${c.name}?`) && saveList(list.filter((x) => x.id !== c.id))} />
           </span>
         </div>
       ))}
@@ -467,9 +466,9 @@ function Contacts({ l }: { l: Lead }) {
             setAdding(false);
           }}
         >
-          <input className="search" required autoFocus placeholder="שם" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <input className="search" required autoFocus placeholder="שם" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <input className="search" placeholder="תפקיד (חתן, אמא של הכלה…)" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} />
-          <input className="search" dir="ltr" inputMode="tel" placeholder="טלפון" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          <input className="search" dir="ltr" type="tel" inputMode="tel" autoComplete="tel" placeholder="טלפון" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
           <div className="row">
             <button className="btn sm pri">שמירה</button>
             <button type="button" className="btn sm" onClick={() => setAdding(false)}>

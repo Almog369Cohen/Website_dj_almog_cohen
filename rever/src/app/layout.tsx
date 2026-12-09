@@ -2,8 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Frank_Ruhl_Libre, Heebo } from "next/font/google";
 import "./globals.css";
 
-const heebo = Heebo({ subsets: ["hebrew", "latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-heebo" });
-const frank = Frank_Ruhl_Libre({ subsets: ["hebrew", "latin"], weight: ["500", "700"], variable: "--font-frank" });
+// משתנה (variable): קובץ אחד לכל המשקלים במקום 5
+const heebo = Heebo({ subsets: ["hebrew", "latin"], variable: "--font-heebo", display: "swap" });
+const frank = Frank_Ruhl_Libre({ subsets: ["hebrew", "latin"], weight: ["500", "700"], variable: "--font-frank", display: "swap", preload: false }); // רק בדף הזוג ובמספר אחד במשימות
 
 const BASE = process.env.REVER_BASE_PATH || "";
 export const metadata: Metadata = {
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
   other: { "apple-mobile-web-app-capable": "yes" }, // אייפונים ישנים (לפני iOS 16.4) מזהים רק את התג הזה
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#14171f" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#14171f" }; // cover: מסך מלא באייפון, הריווח לפי safe-area-inset
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -16,7 +16,7 @@
 .tk-task{display:flex;align-items:flex-start;gap:10px;padding:12px 2px;border-top:1px solid var(--tk-line);background:var(--tk-paper)}
 .tk .tk-chk{width:28px;height:28px;border-radius:50%;border:2px solid #d8ccb6;flex:none;margin-top:1px;display:grid;place-items:center;font-size:14px;color:#fff;transition:background .15s}
 .tk-task.done .tk-chk{background:var(--tk-green);border-color:var(--tk-green)}
-.tk .tk-body{flex:1;min-width:0;text-align:right;padding:0}
+.tk .tk-body{flex:1;min-width:0;text-align:right;padding:0;min-height:24px}
 .tk-title{display:block;font-weight:600;font-size:15.5px;overflow-wrap:anywhere}
 .tk-task.done .tk-title{color:var(--tk-dim);text-decoration:line-through;font-weight:500}
 .tk-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;align-items:center}
@@ -51,7 +51,7 @@
 .tk-handle{width:42px;height:5px;border-radius:3px;background:#ddd3c2;margin:0 auto 14px}
 .tk-f{margin-bottom:12px}
 .tk-f label{display:block;font-size:13px;color:var(--tk-muted);margin-bottom:6px}
-.tk-in{width:100%;border:1px solid var(--tk-line);border-radius:12px;padding:11px 12px;font:inherit;font-size:16px;background:#fff;color:var(--tk-ink);outline:none}
+.tk-in{width:100%;border:1px solid var(--tk-line);border-radius:12px;padding:11px 12px;font:inherit;font-size:16px;background:#fff;color:var(--tk-ink)}
 .tk-in:focus{border-color:var(--tk-accent2)}
 .tk-in-title{font-size:19px;font-weight:700;margin-bottom:14px}
 textarea.tk-in{min-height:70px;resize:vertical}
