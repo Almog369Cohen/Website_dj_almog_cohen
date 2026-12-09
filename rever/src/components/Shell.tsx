@@ -1,4 +1,5 @@
 "use client";
+import { useSystemHealth } from "./SystemHealth";
 import { useOfficeLive } from "@/lib/live";
 import { SaveStatus } from "./SaveStatus";
 import Link from "next/link";
@@ -62,6 +63,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   useOfficeLive(); // מישהו שמר ברשימה: מתרעננים בלי לחכות לדקה
   const { db, settings, mode, toastMsg, toastUndo, dismissToast, error, ready, me, can, reload } = useStore();
+  const healthRed = useSystemHealth(); // "מצב המערכת": נקודה אדומה ליד ⚙️ (מנהלים)
   const pull = usePullSheet();
   const pulled = useRef(false);
   // משיכה אוטומטית של לידים חדשים מהגיליון, פעם אחת בכל כניסה
@@ -107,6 +109,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </div>
     );
 
+  const health = healthRed;
   const due = db.leads.filter((l) => !["won", "lost"].includes(l.status) && isDueToday(l.next_followup)).length;
   const navItem = NAV.find((n) => isOn(path, n));
   // מאזן (בתוך הכספת): מנהלים בלבד, גם למי שיש לו הרשאת כספים
@@ -134,6 +137,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <span className="e" aria-hidden="true">{n.e}</span>
               <T k={n.label} />
               {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
+              {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
             </Link>
           ))}
           <div className="foot">
@@ -189,6 +193,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <button type="button" className={"tab-i" + (NAV.some((n) => !inTabs(n.href) && isOn(path, n)) ? " on" : "")} aria-expanded={more} onClick={() => setMore((x) => !x)}>
           <span className="e" aria-hidden="true">☰</span>
           עוד
+          {health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
         </button>
       </nav>
       {/* בכרטיס ליד / אירוע אין ＋ צף: הוא הסתיר את כפתור השליחה ושורות בלו"ז (יש פעולות בכרטיס עצמו) */}
@@ -202,6 +207,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <Link key={n.href} href={n.href} className={"more-item" + (isOn(path, n) ? " on" : "")} onClick={() => setMore(false)}>
                   <span className="e" aria-hidden="true">{n.e}</span>
                   <T k={n.label} />
+                  {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
                 </Link>
               ))}
             <button type="button" className="more-item" onClick={() => (setMore(false), lock())}>

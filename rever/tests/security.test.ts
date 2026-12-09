@@ -120,6 +120,10 @@ const gopts = (G: ReturnType<typeof makeGoogleMock>, errors: unknown[], o: Recor
     assert.ok(h.backup_age_hours >= 29.9 && h.backup_age_hours <= 30.1, String(h.backup_age_hours));
     assert.deepEqual([h.backup_error.error, h.gcal_error], ["הגיבוי נכשל", "החיבור ליומן Google פג"]);
     assert.equal((await q("select count(*)::int c from app_config"))[0].c, cfgBefore, "לא כותב");
+    // שגיאות מהמסך: רק 7 הימים האחרונים
+    await pg.query("delete from client_errors");
+    await pg.query("insert into client_errors (at, message) values (now() - interval '2 days', 'x'), (now() - interval '10 days', 'y')");
+    assert.equal((await post({ action: "health", token: gal })).errors_7d, 1);
   });
 
   await ok("Google: state לשימוש אחד; ALLOWED_GOOGLE_EMAILS = רק החשבון המורשה (אחר: לא נשמר + מבוטל בגוגל)", async () => {

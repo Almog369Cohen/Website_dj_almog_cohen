@@ -969,3 +969,14 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .date-sugg{display:inline-flex;flex-wrap:wrap;gap:6px}
 .date-sugg-b{border-color:#e2c37d;background:#fff8e6;color:var(--goldtx);font-weight:600}
 .sp-all { display: block; padding: 6px 12px; text-align: start }
+/* מצב המערכת (הגדרות) */
+.sh-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.sh-row{display:grid;grid-template-columns:auto minmax(90px,auto) 1fr auto;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2)}
+.sh-row:last-child{border-bottom:none}
+.sh-row.red .sh-t{color:var(--red);font-weight:600}
+.sh-t{min-width:0;overflow-wrap:anywhere}
+@media (max-width:600px){.sh-row{grid-template-columns:auto 1fr auto}.sh-t{grid-column:2/4;grid-row:2}}
+/* נקודה אדומה ליד ⚙️ כשמשהו במצב המערכת אדום */
+.nav-red{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-inline-start:6px;vertical-align:middle}
+.tab-i{position:relative}
+.tab-i .nav-red{position:absolute;top:6px;inset-inline-end:calc(50% - 18px);margin:0}

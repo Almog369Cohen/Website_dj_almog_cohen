@@ -547,7 +547,12 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     const last = parse(config.backup_last);
     const at = last && typeof last.at === "string" ? Date.parse(last.at) : NaN;
     const berr = parse(config.backup_error);
+    // שגיאות מהמסך ב-7 הימים האחרונים (מספר בלבד; הפירוט ב"תקלות במסך")
+    const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    const { data: errs, error: eErr } = await db.from("client_errors").select("id").gt("at", since).limit(1000);
+    if (eErr) throw new Error(`client_errors: ${eErr.message}`);
     return {
+      errors_7d: (errs ?? []).length,
       ok: true,
       now: new Date().toISOString(),
       backup_last: last ? { at: last.at ?? null, day: last.day ?? null, bytes: last.bytes ?? null, rows: last.rows ?? null, trigger: last.trigger ?? null, encrypted: last.encrypted === true } : null,

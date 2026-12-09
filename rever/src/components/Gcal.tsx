@@ -95,7 +95,8 @@ export function GcalSettings() {
     load();
   };
   return (
-    <div className="card" style={{ marginBottom: 20 }}>
+    <>
+    <div className="card" style={{ marginBottom: 20 }} id="gcal-card">
       <h2>🔗 חיבור יומן Google</h2>
       {!st ? (
         <p className="muted">{err || "טוען…"}</p>
@@ -138,9 +139,6 @@ export function GcalSettings() {
           {err && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
           {st.connected && <GcalCalendars onSaved={load} />}
           {st.connected && <GcalSafety st={st} busy={busy} run={run} />}
-          {st.connected && st.intake && <SheetIntake s={st.intake} busy={busy} run={run} />}
-          {st.connected && st.events_import && <EventFilesImport s={st.events_import} busy={busy} run={run} />}
-          <DupRecheck busy={busy} run={run} />
           <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
             {!st.connected ? (
               <button
@@ -189,6 +187,21 @@ export function GcalSettings() {
         </>
       )}
     </div>
+    {/* כל חלק בכרטיס משלו (בתוך "חיבורים" בהגדרות): לידים מהגיליון, תיקי אירוע, "אולי כפול" */}
+    {st?.connected && st.intake && (
+      <div className="card conn-card" id="sheet-intake" style={{ marginBottom: 20 }}>
+        <SheetIntake s={st.intake} busy={busy} run={run} />
+      </div>
+    )}
+    {st?.connected && st.events_import && (
+      <div className="card conn-card" id="event-files" style={{ marginBottom: 20 }}>
+        <EventFilesImport s={st.events_import} busy={busy} run={run} />
+      </div>
+    )}
+    <div className="card conn-card" id="dup-recheck" style={{ marginBottom: 20 }}>
+      <DupRecheck busy={busy} run={run} />
+    </div>
+    </>
   );
 }
 
