@@ -132,11 +132,35 @@ export interface GridFilterHooks {
   active: string[];
 }
 
-export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void; prefs: GridPrefs; setPrefs: SetPrefs; filter: GridFilterHooks; empty: React.ReactNode }) {
+/** בחירה לפעולה על כמה לידים: מזהים שנבחרו + עדכון */
+export interface GridSelection {
+  sel: Set<string>;
+  setSel(fn: (s: Set<string>) => Set<string>): void;
+}
+
+export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty, selection }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void; prefs: GridPrefs; setPrefs: SetPrefs; filter: GridFilterHooks; empty: React.ReactNode; selection?: GridSelection }) {
   const { db } = useStore();
   const wide = useWide();
   const nameOf = useCallback((id?: string) => db.members.find((m) => m.id === id)?.name, [db.members]);
   const sorted = useMemo(() => sortRows(rows, prefs.sort, GRID_FIELDS, nameOf), [rows, prefs.sort, nameOf]);
+  // shift + לחיצה = טווח מהקודם שנלחץ (לפי הסדר שעל המסך)
+  const last = useRef<string | null>(null);
+  const toggle = useCallback(
+    (id: string, shift = false) => {
+      if (!selection) return;
+      selection.setSel((s0) => {
+        const s = new Set(s0);
+        const on = !s.has(id);
+        if (shift && last.current) {
+          const a = sorted.findIndex((l) => l.id === last.current), b = sorted.findIndex((l) => l.id === id);
+          if (a >= 0 && b >= 0) for (const l of sorted.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? s.add(l.id) : s.delete(l.id);
+        } else on ? s.add(id) : s.delete(id);
+        last.current = id;
+        return s;
+      });
+    },
+    [selection, sorted],
+  );
   const cols = visibleColumns(prefs, GRID_FIELDS);
   const [menu, setMenu] = useState(false);
 
@@ -176,12 +200,17 @@ export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty 
         )}
         {menu && <ColumnsMenu prefs={prefs} setPrefs={setPrefs} onClose={() => setMenu(false)} />}
       </div>
-      {wide ? <Table rows={sorted} cols={cols} prefs={prefs} setPrefs={setPrefs} onWon={onWon} onLost={onLost} filter={filter} empty={empty} /> : <Cards rows={sorted} onWon={onWon} onLost={onLost} empty={empty} />}
+      {wide ? (
+        <Table rows={sorted} cols={cols} prefs={prefs} setPrefs={setPrefs} onWon={onWon} onLost={onLost} filter={filter} empty={empty} sel={selection?.sel} toggle={selection ? toggle : undefined} />
+      ) : (
+        <Cards rows={sorted} onWon={onWon} onLost={onLost} empty={empty} sel={selection?.sel} toggle={selection ? toggle : undefined} />
+      )}
     </>
   );
 }
 
-function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty }: { rows: Lead[]; cols: Col[]; prefs: GridPrefs; setPrefs: SetPrefs; onWon(l: Lead): void; onLost(l: Lead): void; filter: GridFilterHooks; empty: React.ReactNode }) {
+type Toggle = (id: string, shift?: boolean) => void;
+function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel, toggle }: { rows: Lead[]; cols: Col[]; prefs: GridPrefs; setPrefs: SetPrefs; onWon(l: Lead): void; onLost(l: Lead): void; filter: GridFilterHooks; empty: React.ReactNode; sel?: Set<string>; toggle?: Toggle }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, h: 800 });
@@ -282,9 +311,9 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty }: { 
       </div>
       <div style={{ height: top }} aria-hidden="true" />
       {rows.slice(start, end).map((l, i) => (
-        <div key={l.id} className={"lg-row lg-tr" + (isOpenLead(l) ? "" : " closed")} role="row" aria-rowindex={start + i + 2} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+        <div key={l.id} className={"lg-row lg-tr" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")} aria-selected={sel ? sel.has(l.id) : undefined} role="row" aria-rowindex={start + i + 2} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
           {cols.map((f) => (
-            <Cell key={f.key} l={l} f={f} onWon={() => onWon(l)} onLost={() => onLost(l)} />
+            <Cell key={f.key} l={l} f={f} onWon={() => onWon(l)} onLost={() => onLost(l)} picked={sel?.has(l.id)} toggle={toggle} />
           ))}
         </div>
       ))}
@@ -294,11 +323,24 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty }: { 
   );
 }
 
-function Cell({ l, f, onWon, onLost }: { l: Lead; f: Col; onWon(): void; onLost(): void }) {
+function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(): void; onLost(): void; picked?: boolean; toggle?: Toggle }) {
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   if (f.key === NAME_KEY)
     return (
       <div className="lg-td pin" role="gridcell">
+        {toggle && (
+          <input
+            type="checkbox"
+            className="lg-pick"
+            checked={!!picked}
+            aria-label={`בחירה: ${l.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggle(l.id, e.shiftKey);
+            }}
+            onChange={() => {}}
+          />
+        )}
         <b>{l.name}</b> <DupBadge l={l} /> {openFollowup(l)} {!isOpenLead(l) && <ClosedTag l={l} />}
       </div>
     );
@@ -353,8 +395,21 @@ function Cell({ l, f, onWon, onLost }: { l: Lead; f: Col; onWon(): void; onLost(
 }
 
 /** טלפון: כרטיס לכל ליד (שם, סטאטוס, תאריך, הפעולה הבאה). 60 בכל פעם, עוד נטענים בגלילה */
-function Cards({ rows, onWon, onLost, empty }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void; empty: React.ReactNode }) {
+function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWon(l: Lead): void; onLost(l: Lead): void; empty: React.ReactNode; sel?: Set<string>; toggle?: Toggle }) {
   const router = useRouter();
+  // לחיצה ארוכה = בחירה. כשיש בחירה, לחיצה רגילה מוסיפה / מורידה (לא פותחת)
+  const picking = !!sel?.size;
+  const press = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean }>({ t: null, fired: false });
+  const startPress = (id: string) => {
+    if (!toggle) return;
+    press.current.fired = false;
+    press.current.t = setTimeout(() => {
+      press.current.fired = true;
+      toggle(id);
+      navigator.vibrate?.(15);
+    }, 500);
+  };
+  const endPress = () => press.current.t && clearTimeout(press.current.t);
   const [n, setN] = useState(60);
   const more = useRef<HTMLDivElement>(null);
   useEffect(() => setN(60), [rows]);
@@ -370,7 +425,21 @@ function Cards({ rows, onWon, onLost, empty }: { rows: Lead[]; onWon(l: Lead): v
       {rows.slice(0, n).map((l) => {
         const sub = [cellText(l, "guests_text"), l.source].filter(Boolean).join(" · ");
         return (
-          <div key={l.id} className={"lead-card click" + (isOpenLead(l) ? "" : " closed")} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+          <div
+            key={l.id}
+            className={"lead-card click" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")}
+            aria-selected={sel ? sel.has(l.id) : undefined}
+            onPointerDown={() => startPress(l.id)}
+            onPointerUp={endPress}
+            onPointerLeave={endPress}
+            onPointerCancel={endPress}
+            onContextMenu={(e) => toggle && e.preventDefault()}
+            onClick={() => {
+              if (press.current.fired) return void (press.current.fired = false);
+              if (picking && toggle) return toggle(l.id);
+              router.push(`/leads/view?id=${l.id}`);
+            }}
+          >
             <div className="row" style={{ justifyContent: "space-between" }}>
               <b>
                 {l.name} <DupBadge l={l} />

@@ -1,5 +1,7 @@
 "use client";
 import { MoreActions } from "@/components/MoreActions";
+import { LeadHero, LostBanner } from "@/components/LeadHero";
+import { isLost } from "@/lib/leadList";
 import { DupPanel } from "@/components/Dupes";
 import { LiveCard, LivePeers } from "@/components/LiveCard";
 import { HandlingSelect, LeadSheetFields } from "@/components/LeadSheet";
@@ -54,6 +56,7 @@ function LeadById() {
 
 /** כרטיס ליד: "פרטי הליד" פתוח, השאר מקופלים (Fold, נזכר לכל מכשיר) */
 const LEAD_FOLDS = { details: true, contacts: false, money: false, history: false };
+const LEAD_FOLDS_PHONE = { ...LEAD_FOLDS, details: false };
 
 function LeadView({ l }: { l: Lead }) {
   const { db, settings, setStatus, updateLead, log, toast, can, me } = useStore();
@@ -73,8 +76,11 @@ function LeadView({ l }: { l: Lead }) {
   const [sending, setSending] = useState(false);
   const waRef = useRef<HTMLDivElement>(null);
   // "אקורדיון ולא קיר": הפרטים פתוחים, השאר מקופלים עם שורת סיכום. המכשיר זוכר מה פתחת
-  const folds = useFolds(LEAD_FOLDS);
   const narrow = useNarrow();
+  // בטלפון "פרטי הליד" (20 שדות) סגור כברירת מחדל: התקציר למעלה מספיק ל-3 השניות הראשונות
+  const folds = useFolds(narrow ? LEAD_FOLDS_PHONE : LEAD_FOLDS);
+  // בטלפון: וואטסאפ נפתח כגיליון מלמטה (מהכפתור בפס), לא יושב בראש הכרטיס
+  const [waOpen, setWaOpen] = useState(false);
   // פס הפעולות בטלפון יושב מעל התפריט התחתון: לפי הגובה שלו בפועל
   // (הסרגל התחתון: .tabbar; בגרסה קודמת .side). הכפתור ＋ הצף וההודעות עולים מעל הפס, כדי לא לכסות את "סטטוס"
   useEffect(() => {
@@ -114,14 +120,21 @@ function LeadView({ l }: { l: Lead }) {
   }, [l.id, l.status, messages.length, db.templates]);
 
   useEffect(() => {
-    if (l.pending_message) {
+    // לא רלוונטי: בלי תבנית מכירה מוכנה
+    if (isLost(l) && !l.pending_message) {
+      setText("");
+      setTplId(null);
+    } else if (l.pending_message) {
       setText(l.pending_message);
       setTplId(null);
     } else if (suggested) {
       setTplId(suggested.id);
       setText(fillTemplate(suggested.body, can("prices") ? l : { ...l, price: undefined }, settings, meeting));
     }
-    if (typeof window !== "undefined" && window.location.hash === "#wa") setTimeout(() => waRef.current?.scrollIntoView({ block: "start" }), 50);
+    if (typeof window !== "undefined" && window.location.hash === "#wa") {
+      if (window.matchMedia("(max-width: 900px)").matches) setWaOpen(true);
+      else setTimeout(() => waRef.current?.scrollIntoView({ block: "start" }), 50);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [l.id]);
 
@@ -212,18 +225,17 @@ function LeadView({ l }: { l: Lead }) {
         </MoreActions>
       </div>
 
+      <LostBanner l={l} />
+      <LeadHero l={l} onFollowup={() => setModal("followup")} />
+
       <div className="leadgrid">
         {/* ---- פרטים: חלקים מקופלים ---- */}
         <div className="lead-acc">
           {folds.ready && (
           <>
-          <Fold id="details" lazy title="📋 פרטי הליד" summary={[handlingOf(l) || l.status, l.event_date ? `📅 ${l.event_date.split("-").reverse().join(".")}` : "", l.next_followup ? `פולואפ ${relDay(l.next_followup)}` : "בלי פולואפ"].filter(Boolean).join(" · ")} open={folds.isOpen("details")} onToggle={(o) => folds.set("details", o)}>
+          <Fold id="details" lazy title="📋 פרטי הליד" summary={[handlingOf(l) || "חדש", l.event_date ? `📅 ${l.event_date.split("-").reverse().join(".")}` : "", l.next_followup ? `פולואפ ${relDay(l.next_followup)}` : "בלי פולואפ"].filter(Boolean).join(" · ")} open={folds.isOpen("details")} onToggle={(o) => folds.set("details", o)}>
           <div className="card">
           <LeadSheetFields l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} />
-          <div className="field">
-            <span>סוג אירוע</span>
-            <b>{l.event_type}</b>
-          </div>
           {l.status === "lost" && (
             <div className="field">
               <span>למה לא סגרנו</span>
@@ -331,8 +343,14 @@ function LeadView({ l }: { l: Lead }) {
         </div>
 
         {/* ---- וואטסאפ ---- */}
-        <div className="card" id="wa" ref={waRef} style={{ display: "flex", flexDirection: "column" }}>
+        {narrow && waOpen && <div className="wa-sheet-back" onClick={() => setWaOpen(false)} aria-hidden="true" />}
+        <div className={"card" + (narrow ? " wa-sheet" + (waOpen ? " open" : "") : "")} id="wa" ref={waRef} style={{ display: "flex", flexDirection: "column" }} role={narrow && waOpen ? "dialog" : undefined} aria-label={narrow ? "וואטסאפ" : undefined}>
           <h2>
+            {narrow && (
+              <button className="ib wa-close" aria-label="סגירה" onClick={() => setWaOpen(false)}>
+                ✕
+              </button>
+            )}
             💬 וואטסאפ
             <span className="r muted" style={{ fontSize: 13, fontWeight: 400 }}>
               {settings.whatsapp_mode === "webhook" && settings.make_webhook_url ? "נשלח דרך Make" : "נפתח בוואטסאפ לשליחה"}
@@ -393,7 +411,7 @@ function LeadView({ l }: { l: Lead }) {
           <a href={`tel:${l.phone}`} onClick={call}>
             <span className="e" aria-hidden>📞</span>שיחה
           </a>
-          <button type="button" className="wa" onClick={() => waRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+          <button type="button" className="wa" onClick={() => setWaOpen(true)}>
             <span className="e" aria-hidden>💬</span>וואטסאפ
           </button>
           <button type="button" onClick={() => setModal("followup")}>
