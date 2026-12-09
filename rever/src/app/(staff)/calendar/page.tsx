@@ -443,7 +443,7 @@ function MonthGrid(p: {
   const [ref, h] = useFill<HTMLDivElement>(p.narrow ? 420 : 560, [weeks, p.narrow]);
   const headH = p.narrow ? 26 : 38;
   const rowH = h ? (h - headH) / weeks : p.narrow ? 90 : 118;
-  const chipH = p.narrow ? 17 : 23;
+  const chipH = p.narrow ? 17 : 26;
   const cap = Math.max(1, Math.floor((rowH - (p.narrow ? 26 : 34)) / chipH));
   return (
     <div className="cal gc-month" ref={ref} style={h ? { height: h, gridTemplateRows: `${headH}px repeat(${weeks}, minmax(0, 1fr))` } : undefined}>

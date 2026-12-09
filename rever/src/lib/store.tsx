@@ -60,8 +60,10 @@ interface Store {
   setPin?: (staffId: string, pin: string, oldPin?: string) => Promise<void>;
   cleanDemo?: () => Promise<void>;
   restoreDemo?: (db: DB) => Promise<void>;
-  toast(msg: string): void;
+  /** הודעה קצרה. undo: כפתור "ביטול" בהודעה (6 שניות) */
+  toast(msg: string, undo?: () => void): void;
   toastMsg: string | null;
+  toastUndo: (() => void) | null;
   /** מחוון שמירה: ממתינים, ומה שהשרת דחה */
   outbox: { waiting: number; failed: { key: string; error: string; table: string }[] };
   retryFailed(key: string): void;
@@ -85,12 +87,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toastMsg, setToast] = useState<string | null>(null);
+  const [toastUndo, setToastUndo] = useState<(() => void) | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const toast = useCallback((msg: string) => {
+  const toast = useCallback((msg: string, undo?: () => void) => {
     setToast(msg);
+    setToastUndo(() => undo ?? null);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 3200);
+    toastTimer.current = setTimeout(() => (setToast(null), setToastUndo(null)), undo ? 6000 : 3200);
   }, []);
 
   // כמה שמירות באוויר, ומונה שמתקדם בכל שמירה: רענון ברקע לא דורס שמירה שעוד לא הסתיימה
@@ -674,6 +678,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         : undefined,
       toast,
       toastMsg,
+      toastUndo,
       outbox,
       refreshCard,
       recycle: repoRef.current?.recycle ?? null,
@@ -696,7 +701,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       },
       dismissRestore: () => setRestorable(null),
     }),
-    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, log, setStatus, updateLead, toast, toastMsg, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
+    [db, visible, archived, ready, error, save, remove, saveTasks, saveGuests, leadDupFn, supMergeFn, recatFn, calDoneFn, log, setStatus, updateLead, toast, toastMsg,
+        toastUndo, me, can, setMyTaskView, load, watch, outbox, refreshCard, retryFailed, discardFailed, restorable],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

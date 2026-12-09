@@ -96,7 +96,7 @@ const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   useOfficeLive(); // מישהו שמר ברשימה: מתרעננים בלי לחכות לדקה
-  const { db, settings, mode, toastMsg, error, ready, me, can, reload } = useStore();
+  const { db, settings, mode, toastMsg, toastUndo, toast, error, ready, me, can, reload } = useStore();
   const pull = usePullSheet();
   const pulled = useRef(false);
   // משיכה אוטומטית של לידים חדשים מהגיליון, פעם אחת בכל כניסה
@@ -252,7 +252,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <SaveStatus />
-      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      {toastMsg && (
+        <div className="toast" role="status">
+          {toastMsg}
+          {toastUndo && (
+            <button type="button" className="toast-undo" onClick={() => (toastUndo(), toast("בוטל ✓"))}>
+              ביטול
+            </button>
+          )}
+        </div>
+      )}
       <EditBar />
     </LabelsProvider>
   );
