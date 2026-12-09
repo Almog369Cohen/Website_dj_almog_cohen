@@ -151,7 +151,7 @@ function Leads() {
         )}
         {me?.role === "admin" && leadsBulk && (
           <button className={"btn" + (onServer() ? " ml" : "")} onClick={() => setPlanning(true)}>
-            🗓 לתכנן פולואפים
+            🗓 תכנון פולואפ
           </button>
         )}
         <button className={"btn pri dup-fab" + (onServer() && !(me?.role === "admin" && leadsBulk) ? " ml" : "")} onClick={() => setAdding(true)}>

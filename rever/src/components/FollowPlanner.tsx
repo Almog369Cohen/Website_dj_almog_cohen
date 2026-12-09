@@ -44,7 +44,7 @@ export function UndoBar({ undo, onClose }: { undo: UndoState | null; onClose(): 
 const DOW = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 const short = (d: Date) => `${DOW[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
 
-/** "🗓 לתכנן פולואפים" (מנהל): תצוגה מקדימה למטפל ליום → אישור → ביטול. רק במערכת, לא בגוגל */
+/** "🗓 תכנון פולואפ" (מנהל): תצוגה מקדימה למטפל ליום → אישור → ביטול. רק במערכת, לא בגוגל */
 export function FollowPlanner({ onClose, onDone }: { onClose(): void; onDone(u: UndoState): void }) {
   const { db, leadsBulk, toast } = useStore();
   const now = useMemo(() => new Date(), []);
@@ -67,7 +67,7 @@ export function FollowPlanner({ onClose, onDone }: { onClose(): void; onDone(u: 
     setBusy(false);
   };
   return (
-    <Modal title="🗓 לתכנן פולואפים" onClose={onClose}>
+    <Modal title="🗓 תכנון פולואפ" onClose={onClose}>
       <p className="muted" style={{ fontSize: 13.5, marginBottom: 8 }}>
         לכל ליד פתוח בלי פולואפ: פנו ב-30 הימים האחרונים → מחר 10:00 · נקבעה פגישה → בעוד יומיים · השאר → מפוזר על 10 ימי העבודה הבאים, עד 10 לכל מטפל ביום. נשמר רק במערכת (לא בגוגל), ואפשר לבטל.
       </p>
@@ -149,7 +149,7 @@ export function FollowPlanner({ onClose, onDone }: { onClose(): void; onDone(u: 
               })
             }
           >
-            {busy ? "קובע…" : `לקבוע ${plan.items.length} פולואפים`}
+            {busy ? "קובע…" : `קביעת פולואפ ל-${plan.items.length} לידים`}
           </button>
         ) : (
           <span className="muted">לא זמין במצב הזה</span>
