@@ -1,5 +1,6 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo ב-:4555 תחת /demo/rever, ואז node tests/e2e/gcal-details.e2e.cjs
-// פריט מגוגל: התיאור (עם קישור לחיץ), "נוצר ע״י" לפי מייל Google של עובד, "פתח בגוגל ↗", 🔁 אירוע חוזר; ברשימה: שורה מהתיאור
+// פריט מגוגל, בחלון האירוע: התיאור (עם קישור לחיץ), "נוצר ע״י" לפי מייל גוגל של עובד, "פתח בגוגל ↗", 🔁 הכלל של החזרה; בלו״ז: שעות
+process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
 const B = 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
@@ -28,21 +29,20 @@ const D = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
     }, { LS, D });
     await p.goto(B + '/calendar'); await p.waitForSelector('.cal-aday');
     const tag = `[${dev}]`;
-    const row = p.locator('.cal-ag', { hasText: 'להזמין תאורה לאולם' }).first();
+    // לו״ז (מפרט): כרטיס = כותרת + שעות; התיאור בחלון
+    const row = p.locator('.sch-card', { hasText: 'להזמין תאורה לאולם' }).first();
     await row.scrollIntoViewIfNeeded();
-    const desc = row.locator('.cal-desc');
-    check(await desc.textContent() === 'לבדוק מול הספק את מספר הפנסים', `${tag} רשימה: שורה ראשונה מהתיאור מתחת לכותרת`);
-    const box = await desc.boundingBox();
-    check(box && box.height < 24, `${tag} רשימה: שורה אחת (${box && Math.round(box.height)}px)`);
+    check((await row.innerText()).includes('10:00–11:00'), `${tag} לו״ז: כרטיס עם שעות`);
     await p.screenshot({ path: `gd-list-${dev}.png` });
-    await row.locator('b').click();
-    await p.waitForSelector('.modal');
-    const m = p.locator('.modal');
-    const link = m.locator('.tsheet-desc a');
+    await row.click();
+    await p.waitForSelector('.gc-esheet');
+    const m = p.locator('.gc-esheet');
+    const link = m.locator('.gc-ev-desc a');
     check(await link.getAttribute('href') === 'https://example.com/offer-123' && await link.getAttribute('target') === '_blank', `${tag} חלון: קישור לחיץ בתיאור (בכרטיסייה חדשה)`);
-    check((await m.locator('.tsheet-desc').textContent()).includes('לחזור עד חמישי'), `${tag} חלון: כל התיאור`);
-    check(await m.getByTestId('tsheet-creator').textContent() === '✍️ נוצר ע״י גל', `${tag} חלון: "נוצר ע״י גל" (לפי מייל Google)`);
-    check(await m.getByText('🔁 אירוע חוזר · 2 מופעים בטווח').isVisible(), `${tag} חלון: אירוע חוזר + מספר מופעים`);
+    check((await m.locator('.gc-ev-desc').textContent()).includes('לחזור עד חמישי'), `${tag} חלון: כל התיאור`);
+    check((await m.getByTestId('tsheet-creator').textContent()).trim() === '✍️ נוצר ע״י גל', `${tag} חלון: "נוצר ע״י גל" (לפי מייל גוגל)`);
+    const mt = await m.innerText();
+    check(mt.includes('🔁 כל שבוע') && !mt.includes('מופעים') && !mt.includes('@'), `${tag} חלון: הכלל של החזרה ("🔁 כל שבוע"), בלי מספר מופעים ובלי מייל`);
     check(await m.getByRole('link', { name: 'פתח בגוגל ↗' }).getAttribute('href') === 'https://www.google.com/calendar/event?eid=demo', `${tag} חלון: "פתח בגוגל ↗"`);
     await p.screenshot({ path: `gd-sheet-${dev}.png` });
     check(!errs.length, `${tag} בלי שגיאות בדף ${errs.join(' | ')}`);
