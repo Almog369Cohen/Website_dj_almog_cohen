@@ -21,6 +21,7 @@ export function Checklist({ v, fresh, savePlan }: { v: PlanView; fresh: () => Pl
   const r = readiness(v);
   const today = todayISO();
   const [open, setOpen] = useState<string | null>(null);
+  const [arrange, setArrange] = useState(false); // ידיות גרירה רק במצב "סידור" (פחות רעש בשורה)
   // כל פעולה נבנית מהגרסה האחרונה (fresh), לא מהתצוגה, כדי ששתי עריכות רצופות לא ידרסו זו את זו.
   // פריט אוטומטי: הסימון הידני נשמר במפורש (true / false) וגובר; נרשם בהיסטוריה. "חוזה" ⇔ סטטוס החוזה, בשני הכיוונים
   const toggle = (id: string) => {
@@ -35,12 +36,15 @@ export function Checklist({ v, fresh, savePlan }: { v: PlanView; fresh: () => Pl
   };
 
   return (
-    <div className="card">
+    <div className={"card" + (arrange ? " ck-arranging" : "")}>
       <h2>
         ✅ צ'קליסט הכנה
         <span className="r muted" style={{ fontSize: 14, fontWeight: 500 }}>
           מוכנות {r.pct}% · {r.done}/{r.total}
         </span>
+        <button type="button" className={"btn sm ck-arrange" + (arrange ? " on" : "")} aria-pressed={arrange} onClick={() => setArrange(!arrange)}>
+          {arrange ? "✓ סיום סידור" : "↕ סידור"}
+        </button>
       </h2>
       {SECTIONS.map((s) => {
         const list = items.filter((i) => i.section === s.id);
@@ -56,7 +60,7 @@ export function Checklist({ v, fresh, savePlan }: { v: PlanView; fresh: () => Pl
                   <Row
                     it={it}
                     late={checkLate(it, today)}
-                    grip={grip}
+                    grip={arrange ? grip : null}
                     open={open === id}
                     onOpen={() => setOpen(open === id ? null : id)}
                     onToggle={() => toggle(id)}

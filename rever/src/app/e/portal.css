@@ -147,3 +147,16 @@
 .portal .welcome b{display:block;color:var(--ink);font-size:17px;margin-bottom:2px}
 .portal .sec.soon p{color:#6f665a;font-size:14.5px;line-height:1.6}
 .portal .pay-note{color:var(--muted);font-size:14px;margin:6px 0 4px}
+/* אמון: המפיק שמלווה + הצעד הבא */
+.portal .trust{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-bottom:16px}
+.portal .trust>div{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.portal .trust small{display:block;color:var(--dim);font-size:12.5px}
+.portal .trust b{display:block;font-size:16px}
+.portal .trust span{color:var(--dim);font-size:13px}
+.portal .trust-p{display:flex;align-items:center;gap:12px}
+.portal .trust-p>div:not(.av){flex:1;min-width:0}
+.portal .trust-p .av{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#e2bd72,#a07425);display:grid;place-items:center;font-weight:800;font-size:18px;color:#1a1408;flex:none}
+.portal .trust-btns{display:flex;gap:8px;flex:none}
+.portal .trust-btns a{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;font-size:18px;border:1px solid var(--line)}
+.portal .trust-btns .w{background:var(--wa);border-color:var(--wa)}
+.portal .trust-n{border-inline-start:4px solid #c9a15a !important}

@@ -31,8 +31,9 @@ const hhmm = (t?: string) => (t && /^\d{1,2}:\d{2}$/.test(t.trim()) ? t.trim().p
 
 function Portal() {
   const sp = useSearchParams();
-  const token = sp.get("t") ?? ""; // תצוגה מקדימה לצוות (קריאה בלבד)
-  const preview = !!token;
+  const token = sp.get("t") ?? ""; // תצוגה מקדימה ישנה לפי טוקן (קריאה בלבד). נשאר לקישורים קיימים
+  const local = sp.get("preview") === "1"; // תצוגה מקדימה לצוות: התצוגה מגיעה מכרטיס האירוע שפתח את הדף (postMessage מאותו אתר)
+  const preview = !!token || local;
   const urlKey = sp.get("k") ?? ""; // הקישור האישי של הזוג
   const [key, setKey] = useState("");
   const [view, setView] = useState<ClientView | null | undefined>(undefined);
@@ -42,6 +43,7 @@ function Portal() {
   const [inactive, setInactive] = useState(""); // ליד "לא רלוונטי": מסך הודעה, בלי לנתק את הזוג // בתוך מסגרת של אתר אחר: לא טוענים ולא מציגים כלום
 
   const load = useCallback(async () => {
+    if (local) return; // מגיע ב-postMessage
     if (preview) return setView(await api.preview(token));
     const k = clientSession.key(urlKey);
     setKey(k);
@@ -59,7 +61,20 @@ function Portal() {
       }
       setView(null); // תקלה זמנית: לא מנתקים את הזוג, מציעים לנסות שוב
     }
-  }, [preview, token, urlKey]);
+  }, [preview, local, token, urlKey]);
+
+  useEffect(() => {
+    if (!local) return;
+    const host = window.parent !== window ? window.parent : (window.opener as Window | null);
+    if (!host) return setView(null);
+    const on = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.source !== host || e.data?.type !== "rever-preview") return;
+      setView(e.data.view as ClientView);
+    };
+    window.addEventListener("message", on);
+    host.postMessage({ type: "rever-preview-ready" }, window.location.origin);
+    return () => window.removeEventListener("message", on);
+  }, [local]);
 
   useEffect(() => {
     if (framedCrossOrigin(window)) return setFramed(true);
@@ -109,8 +124,8 @@ function Portal() {
       <div className="p-state">
         <div className="box">
           <span className="mono" style={{ margin: "0 auto" }}>ר</span>
-          <h1 className="serif">{preview ? "הקישור לא פעיל" : "משהו השתבש"}</h1>
-          <p>{preview ? "ייתכן שהקישור שונה, או שצריך להיכנס למערכת." : "לא הצלחנו לטעון את הדף. בדקו את החיבור לאינטרנט ונסו שוב."}</p>
+          <h1 className="serif">{local ? "תצוגה מקדימה" : preview ? "הקישור לא פעיל" : "משהו השתבש"}</h1>
+          <p>{local ? "התצוגה המקדימה נפתחת מכרטיס האירוע (\"לראות כמו הלקוח\")." : preview ? "ייתכן שהקישור שונה, או שצריך להיכנס למערכת." : "לא הצלחנו לטעון את הדף. בדקו את החיבור לאינטרנט ונסו שוב."}</p>
           {!preview && (
             <button className="p-btn" onClick={() => (setView(undefined), load())}>
               לנסות שוב
@@ -161,6 +176,38 @@ function Portal() {
           )}
           {start > 0 && left === 0 && <div className="kicker">מזל טוב! <span aria-hidden="true">🥂</span></div>}
         </header>
+
+        {(v.producer || v.next_step) && (
+          <div className="trust" data-testid="client-trust">
+            {v.producer && (
+              <div className="trust-p">
+                <div className="av" aria-hidden="true">{v.producer.name.trim()[0]}</div>
+                <div>
+                  <small>המפיק/ה שלכם</small>
+                  <b>{v.producer.name}</b>
+                  {v.producer.title && <span>{v.producer.title}</span>}
+                </div>
+                {v.producer.phone && (
+                  <span className="trust-btns">
+                    <a className="w" href={`https://wa.me/${cleanPhone(v.producer.phone)}?text=${encodeURIComponent(`היי ${v.producer.name}, לגבי האירוע של ${v.event.name}: `)}`} target="_blank" rel="noreferrer" aria-label={`וואטסאפ ל${v.producer.name}`}>
+                      💬
+                    </a>
+                    <a className="c" href={`tel:${v.producer.phone}`} aria-label={`שיחה עם ${v.producer.name}`}>
+                      📞
+                    </a>
+                  </span>
+                )}
+              </div>
+            )}
+            {v.next_step && (
+              <div className="trust-n">
+                <small>הצעד הבא שלכם</small>
+                <b>{v.next_step.title}</b>
+                {v.next_step.start && <span>עד {new Date(v.next_step.start + "T12:00:00").toLocaleDateString("he-IL", { day: "numeric", month: "long" })}</span>}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="colA">
           {v.steps && (
@@ -333,6 +380,7 @@ function Portal() {
           </section>
           <div className="foot">
             {v.business} · הדף מתעדכן אוטומטית
+            {v.updated_at && <span data-testid="client-updated"> · עודכן לאחרונה ב-{new Date(v.updated_at).toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", timeZone: "Asia/Jerusalem" })}</span>}
             {!preview && (
               <button className="p-out" onClick={() => (clientSession.set(key, null), location.reload())}>
                 יציאה

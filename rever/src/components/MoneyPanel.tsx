@@ -1,4 +1,5 @@
 "use client";
+import { suggestPlan } from "@/lib/paymentPlan";
 import { Fold } from "./Fold";
 import { CommitInput, FieldLabel, IconButton } from "./ui";
 import { useCardLabels } from "./cardTable";
@@ -24,6 +25,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
   const cards = useCardLabels<HTMLDivElement>();
   const [paying, setPaying] = useState<MoneyPay | null>(null);
   const [payingCost, setPayingCost] = useState<MoneyItem | null>(null);
+  const [openRow, setOpenRow] = useState<string | null>(null); // טלפון: שורה = שורת סיכום אחת, נגיעה פותחת את כל השדות
   const totalCost = own.reduce((s, i) => s + (Number(i.cost) || 0), 0);
   const today = todayIL();
   const canMark = can("prices"); // מקדמה, נותר, מועד, שיטה ותוכנית התשלומים: עם "מחירים"
@@ -74,6 +76,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
           <table className="tbl tbl-cards money-tbl">
             <thead>
               <tr>
+                <th className="m-sum" aria-hidden="true"></th>
                 <th>שירות</th>
                 <th>ספק</th>
                 <th>מחיר</th>
@@ -93,7 +96,21 @@ export function MoneyPanel({ l }: { l: Lead }) {
               {own.map((i) => {
                 const remaining = Math.max(0, (Number(i.price) || 0) - (Number(i.deposit) || 0));
                 return (
-                  <tr key={i.id}>
+                  <tr key={i.id} className={"mrow" + (openRow === i.id || !i.service ? " open" : "")}>
+                    <td className="m-sum">
+                      <button type="button" className="m-sum-b" aria-expanded={openRow === i.id || !i.service} onClick={() => setOpenRow(openRow === i.id ? null : i.id)}>
+                        <span className="m-sum-t">
+                          <b>{i.service || "שורה חדשה"}</b>
+                          {i.supplier && <small> · {i.supplier}</small>}
+                        </span>
+                        <span className="m-sum-n">
+                          {nis(Number(i.price) || 0)}
+                          {canMark && remaining > 0 && Number(i.deposit) > 0 && <small> · נותר {nis(remaining)}</small>}
+                          {i.show_client === false && <small> · מוסתר</small>}
+                        </span>
+                        <span className="fold-chev" aria-hidden="true">⌄</span>
+                      </button>
+                    </td>
                     <td>
                       <CommitInput live={`money:${i.id}:service`} className="cell" value={i.service} placeholder="למשל: צילום" onCommit={(val) => setItem(i.id, { service: val })} />
                       {i.note && (
@@ -342,22 +359,21 @@ export function MoneyPanel({ l }: { l: Lead }) {
           <button className="link" onClick={() => savePlan([...m.plan, { id: uid(), name: "", amount: 0 }])}>
             + שלב תשלום
           </button>
-          {m.plan.length === 0 && m.total > 0 && (
-            <button
-              className="link"
-              onClick={() => {
-                const third = Math.round(m.total / 3 / 100) * 100;
-                savePlan([
-                  { id: uid(), name: "מקדמה", amount: third, due: today },
-                  { id: uid(), name: "תשלום ביניים", amount: third },
-                  { id: uid(), name: "תשלום סופי", amount: m.total - third * 2, due: l.event_date },
-                ]);
-              }}
-            >
-              לחלק ל-3 תשלומים
-            </button>
-          )}
         </div>
+        {/* תוכנית ריקה וסכום > 0: הצעה (30/40/30), רק בלחיצה על "להחיל" */}
+        {m.plan.length === 0 && m.total > 0 && (
+          <div className="pay-sugg" data-testid="pay-sugg">
+            <span>
+              💡 הצעה:{" "}
+              {suggestPlan(m.total, today, l.event_date)
+                .map((x) => `${x.name} ${nis(x.amount)}${x.due ? ` (${shortDate(x.due)})` : ""}`)
+                .join(" · ")}
+            </span>
+            <button className="btn sm" onClick={() => savePlan(suggestPlan(m.total, today, l.event_date).map((x) => ({ ...x, id: uid() })))}>
+              להחיל
+            </button>
+          </div>
+        )}
       </div>
       </Fold>
 

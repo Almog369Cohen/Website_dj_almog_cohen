@@ -81,8 +81,10 @@ export function Fold({
 }
 
 /** מצב כמה חלקים במסך (לקיצורים / קישור עם #): אותו מפתח שמירה כמו Fold. ready = אחרי הקריאה מהמכשיר */
-export function useFolds(defaults: Record<string, boolean>) {
-  const path = usePathname();
+/** scope: זיכרון נפרד לכל רשומה (למשל מזהה אירוע), במקום אחד לכל הדף */
+export function useFolds(defaults: Record<string, boolean>, scope?: string) {
+  const page = usePathname();
+  const path = scope ? `${page}:${scope}` : page;
   const [state, setState] = useState<Record<string, boolean> | null>(null);
   const ids = Object.keys(defaults).join(",");
   useEffect(() => {

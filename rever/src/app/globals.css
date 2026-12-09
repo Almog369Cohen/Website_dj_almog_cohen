@@ -964,3 +964,48 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 /* הצעת תאריך לאירוע בלי תאריך */
 .date-sugg{display:inline-flex;flex-wrap:wrap;gap:6px}
 .date-sugg-b{border-color:#e2c37d;background:#fff8e6;color:var(--goldtx);font-weight:600}
+/* דף הפקה לצוות: עמוד A4 אחד */
+.staff-print .sp-contact{margin-top:6px;font-size:14px}
+.staff-print .sp-ph{display:block}
+.staff-print .cp-tbl{font-size:13px}
+.staff-print .cp-tbl th,.staff-print .cp-tbl td{padding:4px 6px}
+@media print{
+  .staff-print{padding:0;max-width:none}
+  .staff-print .cp-head{margin-bottom:10px;padding-bottom:8px}
+  .staff-print .cp-head h1{font-size:20px}
+  .staff-print .cp-sec{margin-bottom:10px}
+  .staff-print .cp-tbl{font-size:11.5px}
+  .staff-print .cp-tbl th,.staff-print .cp-tbl td{padding:3px 5px}
+}
+/* צ'קליסט: "סידור" = ידיות גרירה. בטלפון התאריך בשורה שנייה */
+.ck-arrange{margin-inline-start:8px}
+.ck-arrange.on{background:var(--text);color:#fff;border-color:var(--text)}
+@media screen and (max-width:600px){
+  /* השם תופס את השורה הראשונה (עם הסימון, ובסידור גם הידית); תג אוטומטי + תאריך יורדים לשורה שנייה */
+  .ck-line{row-gap:2px}
+  .ck-line .ck-label{flex:1 0 calc(100% - 64px)}
+  .ck-arranging .ck-line .ck-label{flex-basis:calc(100% - 118px)}
+  .ck-line .ck-auto{order:5;flex-basis:auto;margin:0;margin-inline-start:54px}
+  .ck-line .ck-due{order:6;margin-inline-start:54px}
+  .ck-line .ck-auto~.ck-due{margin-inline-start:0}
+  .ck-line .ck-grip{order:2}
+  .ck-line:has(.ck-auto,.ck-due){padding-bottom:8px}
+}
+/* טבלת הכספים בטלפון: שורת סיכום אחת לכל שורה, נגיעה פותחת את השדות */
+.money-tbl .m-sum{display:none}
+@media screen and (max-width:720px){
+  .money-tbl .m-sum{display:block}
+  .money-tbl th.m-sum{display:none}
+  .money-tbl tr.mrow:not(.open)>td:not(.m-sum){display:none}
+  .money-tbl tr.mrow{padding:0 10px}
+  .money-tbl .m-sum-b{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;background:none;border:0;font:inherit;color:inherit;text-align:right;padding:4px 0;cursor:pointer}
+  .money-tbl .m-sum-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .money-tbl .m-sum-n{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+  .money-tbl .m-sum small{color:var(--muted);font-weight:500}
+  .money-tbl tr.mrow.open .m-sum-b .fold-chev{transform:rotate(180deg)}
+  .money-tbl tr.mrow.open{padding-bottom:8px}
+}
+/* טלפון: כשיש ＋ צף, מקום מתחתיו בסוף הדף, כדי שלא יסתיר את השורה האחרונה (ו-✕ שבקצה שלה) */
+@media screen and (max-width:900px){
+  body:has(.fab) .main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+}
