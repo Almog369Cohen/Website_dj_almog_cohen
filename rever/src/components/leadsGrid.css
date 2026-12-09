@@ -41,3 +41,14 @@
   .lg-pop{width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
   .lg-col{min-height:44px}
 }
+
+/* ליד סגור (לא רלוונטי / נסגר) שמופיע בחיפוש: אפור, בסוף הרשימה */
+.lg-tr.closed > .lg-td:not(.pin), .lead-card.closed { opacity: .62 }
+.lg-tr.closed > .lg-td.pin b { color: var(--muted) }
+.lg-closed { white-space: nowrap }
+.lg-closed-note { font-size: 13px; margin: 0 0 6px }
+
+/* תאריך מועדף משוער: נקודה קטנה = לא יום מדויק (הטקסט המקורי בריחוף) */
+.pref-chip { white-space: nowrap }
+.pref-chip.unknown { color: var(--muted) }
+.pref-rough { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--orange, #d97706); margin-inline-start: 4px; vertical-align: middle }
