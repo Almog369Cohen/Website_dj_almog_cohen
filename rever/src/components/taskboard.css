@@ -135,3 +135,16 @@
   .tb-day>.tb-strip{order:3}
   .tb-day>.tb-kpis{order:4}
 }
+/* "מהיומן של ליאל" — פריטים מגוגל, לקריאה */
+.tb-caltodos>summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:700;cursor:pointer;list-style:none;padding:2px 0}
+.tb-caltodos>summary::-webkit-details-marker{display:none}
+.tb-caltodos>summary small{font-weight:400}
+.tb-calrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tb-caltitle{flex:1;min-width:0;text-align:right;cursor:default}
+.tb-who-hint{font-size:12.5px;color:var(--muted)}
+/* משימות של אירועים שעברו / "בהמשך": סגור כברירת מחדל */
+.tb-stale>summary,.tb-sec.far>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;font-weight:700}
+.tb-stale>summary::-webkit-details-marker,.tb-sec.far>summary::-webkit-details-marker{display:none}
+.tb-sec.far>summary h3{margin:0}
+.tb-stale-p{font-size:13.5px;margin:8px 0}
+.tb-stale .tb-row{cursor:pointer}

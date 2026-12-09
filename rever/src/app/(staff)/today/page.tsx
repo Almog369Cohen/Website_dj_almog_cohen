@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { STATUSES } from "@/lib/types";
 import type { Lead } from "@/lib/types";
-import { DAYS, MONTHS, endOfDay, initials, isDueToday, isOverdue, relDay, shortDate, startOfDay, time } from "@/lib/format";
+import { DAYS, MONTHS, endOfDay, initials, isDueToday, isOverdue, relDay, shortDate, startOfDay, time, todayYmd } from "@/lib/format";
 import { Avatar, Owner, StatusTag } from "@/components/ui";
 import { FollowupModal, LeadModal } from "@/components/forms";
 import { stuckLeads } from "@/lib/leads";
@@ -23,7 +23,9 @@ export default function TodayPage() {
   const todos = eventTodos(db).filter((t) => t.kind !== "payment" || can("prices"));
   const [scope, setScope] = useState<"mine" | "all">(me?.role === "team" ? "mine" : "all");
   const nameOf = (id?: string) => db.members.find((m) => m.id === id)?.name;
-  const myOpenTasks = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id && t.who !== "couple").length;
+  // "משימות פתוחות שלי": רק להיום ובאיחור (לא מאות משימות תבנית לאירועים רחוקים)
+  const ymd = todayYmd();
+  const myOpenTasks = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id && t.who !== "couple" && !!t.due && t.due <= ymd).length;
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [pulling, setPulling] = useState(false);
@@ -59,7 +61,7 @@ export default function TodayPage() {
     return d !== null && d >= 0 && d <= 30;
   }).length;
   const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date).length;
-  const myOpen = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id).length;
+  const myOpen = myOpenTasks;
   const weekAgo = now.getTime() - 7 * 86400000;
   const newThisWeek = db.leads.filter((l) => +new Date(l.created_at) >= weekAgo).length;
   const lateCount = due.filter((l) => isOverdue(l.next_followup)).length;

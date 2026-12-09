@@ -36,7 +36,7 @@ var TABLES = {
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"], ["task_view", "תצוגת משימות"], ["google_email", "מייל Google"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
-  tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"]]],
+  tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"], ["cal_item_id", "מפריט ביומן"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"], ["contact_name", "איש קשר"], ["region", "אזור"], ["price_min", "מחיר מ (פנימי)"], ["price_max", "מחיר עד (פנימי)"], ["created_at", "נוסף"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"]]],
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["supplier_layout", "תצוגת ספקים לזוג"]]],
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
@@ -1606,13 +1606,42 @@ function payOf_(i, o) {
 }
 var PAY_METHOD_KEYS_ = ["transfer", "cash", "check", "bit", "credit", "other"]; // חייב להתאים ל-PAY_METHODS ב-src/lib/types.ts
 
+/**
+ * פריטי צ'קליסט שמתמלאים מהנתונים (חייב להתאים ל-autoChecks ב-src/lib/events.ts):
+ * חוזה נחתם · ספקים (יש ≥1 וכולם אישרו) · מקדמה (התשלום הראשון בתוכנית שולם) · תשלום אחרון (נשאר 0). סימון ידני (checklist) גובר
+ */
+function autoChecks_(lead, plan, vatRate) {
+  var out = {};
+  if (plan.contract_status === "signed") out.contract = true;
+  var sup = (parse_(plan.suppliers, []) || []).filter(function (x) { return x && (String(x.name || "").trim() || x.role); });
+  if (sup.length) out.suppliers = sup.every(function (x) { return !!x.confirmed; });
+  if (lead) {
+    var pays = parse_(lead.money_plan, []) || [];
+    if (pays.length) out.deposit = !!pays[0].paid;
+    var own = parse_(lead.money_items, []) || [];
+    var fee = feeItem_(lead, vatRate);
+    var total = (own.length ? own.reduce(function (s, i) { return s + (Number(i.price) || 0); }, 0) : Number(lead.price) || 0) + (fee ? fee.price : 0);
+    var paid = pays.reduce(function (s, p) { return s + (p.paid ? Number(p.paid.amount) || 0 : 0); }, 0);
+    if (total > 0) out.final_payment = Math.max(0, total - paid) === 0;
+  }
+  return out;
+}
+function checkDone_(checklist, auto, id) { return Object.prototype.hasOwnProperty.call(checklist, id) ? !!checklist[id] : !!auto[id]; }
+/** מוכנות: פריטי "לפני האירוע" (פריט שהועבר ל"אחרי" ב-check_meta לא נספר). חייב להתאים ל-readiness ב-src/lib/events.ts */
+function readiness_(lead, plan, vatRate) {
+  var checklist = parse_(plan.checklist, {}) || {}, extra = parse_(plan.extra_checks, []) || [];
+  var meta = parse_(plan.check_meta, {}) || {}, items = meta && typeof meta.items === "object" && meta.items ? meta.items : {};
+  var auto = autoChecks_(lead, plan, vatRate);
+  var ids = CHECK_IDS.concat(extra.map(function (x) { return "x:" + x; })).filter(function (id) { return !(items[id] && items[id].section === "after"); });
+  var done = ids.filter(function (id) { return checkDone_(checklist, auto, id); }).length;
+  return { pct: ids.length ? Math.round(done / ids.length * 100) : 0, auto: auto, checklist: checklist };
+}
+
 function clientView_(lead, plan, payments, docs, settingsRows, members, catalog) {
   // הכל כבוי עד שהצוות מדליק במפורש: רק true שנשמר מוצג (חייב להתאים ל-sectionsOf ב-src/lib/portal.ts)
   var sections = { status: false, tasks: false, guests: false, timeline: false, payments: false, suppliers: false, details: false };
   var s = parse_(plan.portal_sections, {}) || {};
   Object.keys(sections).forEach(function (k) { sections[k] = s[k] === true; });
-  var checklist = parse_(plan.checklist, {}), extra = parse_(plan.extra_checks, []);
-  var ids = CHECK_IDS.concat(extra.map(function (x) { return "x:" + x; }));
   var settings = settingsRows[0] || {};
   var owner = members.filter(function (m) { return m.id === lead.assigned_to; })[0];
   var view = {
@@ -1624,9 +1653,10 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     labels: clientLabels_(settings.labels)
   };
   if (sections.status) {
-    view.readiness = ids.length ? Math.round(ids.filter(function (i) { return checklist[i]; }).length / ids.length * 100) : 0;
+    var rd = readiness_(lead, plan, Number(settings.vat_rate) || 18);
+    view.readiness = rd.pct;
     view.steps = parse_(plan.client_steps, DEFAULT_CLIENT_STEPS).filter(function (id) { return CLIENT_STEP_LABELS[id]; })
-      .map(function (id) { return { label: CLIENT_STEP_LABELS[id], done: !!checklist[id] }; });
+      .map(function (id) { return { label: CLIENT_STEP_LABELS[id], done: checkDone_(rd.checklist, rd.auto, id) }; });
   }
   if (sections.tasks) {
     view.tasks = { list: viewTasks_(plan.client_tasks), rev: Number(plan.client_tasks_rev) || 0, partners: partners_(lead, plan), dismissed: sanitizeDismissed_(parse_(plan.dismissed_suggestions, [])) };
