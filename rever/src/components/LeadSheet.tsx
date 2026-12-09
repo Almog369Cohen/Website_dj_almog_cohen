@@ -189,7 +189,7 @@ export function LeadSheetFields({ l, onWon, onLost }: { l: Lead; onWon(): void; 
           <SheetInput l={l} f={f} onWon={onWon} onLost={onLost} />
         </div>
       ))}
-      <h3 className="sf-sub">{fb ? "📣 טופס מיידי פייסבוק" : "מקור"}</h3>
+      {fb && <h3 className="sf-sub">📣 טופס מיידי פייסבוק</h3>}
       {(fb ? FB_FIELDS : FB_FIELDS.slice(0, 1)).map((f) => (
         <div key={f.key} className={"sf" + (f.kind === "long" ? " wide" : "")} data-field={f.key}>
           <span className="sf-l">{f.label}</span>

@@ -63,3 +63,27 @@
 .fp-table { border-collapse: collapse; font-size: 13.5px; white-space: nowrap }
 .fp-table th, .fp-table td { padding: 4px 8px; border-bottom: 1px solid var(--line2); text-align: center }
 .fp-table tbody th { text-align: start; font-weight: 600 }
+
+/* בחירה לפעולה על כמה לידים */
+.lg-pick { margin-inline-end: 8px; vertical-align: middle; cursor: pointer }
+.lg-tr.picked > .lg-td, .lead-card.picked { background: var(--goldbg, #fff7e0) }
+.lead-card.picked { outline: 2px solid var(--gold, #c9a227) }
+.bulk-bar { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 40; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); padding: 8px 12px; margin-top: 8px }
+.bulk-bar .ib { margin-inline-start: auto }
+@media (max-width: 900px) { .bulk-bar { bottom: calc(68px + env(safe-area-inset-bottom)) } }
+
+/* כרטיס ליד: התקציר מתחת לשם */
+.lead-hero { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 14px }
+.lh-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center }
+.lh-chips .chip { white-space: nowrap }
+.lead-hero .chip.fu.late { border-color: var(--red); color: var(--red) }
+.lh-notes { border-inline-start: 3px solid var(--line); padding-inline-start: 10px; color: var(--text); white-space: pre-line; overflow-wrap: anywhere }
+.lost-banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px }
+.lost-banner .btn { margin-inline-start: auto }
+/* טלפון: וואטסאפ כגיליון מלמטה */
+@media (max-width: 900px) {
+  .wa-sheet { display: none !important }
+  .wa-sheet.open { display: flex !important; position: fixed; inset-inline: 0; bottom: 0; z-index: 70; max-height: 88vh; overflow: auto; margin: 0; border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)) }
+  .wa-sheet-back { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 69 }
+  .wa-close { float: inline-end }
+}
