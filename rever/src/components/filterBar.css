@@ -62,8 +62,8 @@
 /* לידים בטלפון: קומפקטי. שורה אחת לחיפוש + 🎚 ⭐ 🗄️ (אייקונים), הצ'יפים בשורה גוללת, ספירה + מיון בשורה; כרטיס נמוך */
 @media (max-width:900px){
   .fb{gap:6px;margin-bottom:6px}
-  .fb-row{flex-wrap:nowrap;gap:6px}
-  .fb-search{flex:1 1 auto;flex-basis:auto}
+  .fb-row{flex-wrap:wrap;gap:6px}
+  .fb-search{flex:1 1 150px;min-width:0}
   .fb-row .fl{flex:none;min-width:44px;padding:0 12px;justify-content:center}
   .fb-chips{margin-inline:0;padding-inline:0}
   .fb-lbl{display:none}
