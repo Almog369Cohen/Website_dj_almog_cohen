@@ -26,13 +26,24 @@ function ClientPrint() {
   const lead = db.leads.find((l) => l.id === id);
   const plan = db.event_plans.find((p) => p.id === id) ?? { id };
   const v = lead ? forStaffPreview(clientView({ lead, plan, db }), can("prices")) : null;
+  const nothing = !!v && !Object.values(v.sections).some(Boolean); // לא נבחר מה הזוג רואה: אין מה להדפיס
   useEffect(() => {
-    if (!v || new URLSearchParams(window.location.search).get("auto") !== "1") return;
+    if (!v || nothing || new URLSearchParams(window.location.search).get("auto") !== "1") return;
     const t = setTimeout(() => window.print(), 600);
     return () => clearTimeout(t);
   }, [!!v]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ready) return <div className="empty">טוען…</div>;
   if (!lead || !v) return <div className="empty">האירוע לא נמצא. <Link className="link" href="/events">לאירועים</Link></div>;
+  if (nothing)
+    return (
+      <div className="card empty print-empty" data-testid="print-empty">
+        <h2>אין עדיין מה להדפיס</h2>
+        <p className="muted">הדף של הזוג ריק: עוד לא נבחר מה הם רואים.</p>
+        <Link className="btn pri" href={`/events/view?id=${encodeURIComponent(id)}#portal`}>
+          לבחור מה מוצג ←
+        </Link>
+      </div>
+    );
   const s = v.sections;
   return (
     <div className="client-print">

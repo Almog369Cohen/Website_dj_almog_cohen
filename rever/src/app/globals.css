@@ -843,7 +843,6 @@ main:focus-visible,main:focus{outline:none} /* היעד של "דלג לתוכן"
   .tabbar{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right))}
   input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px}
 }
-.sp-all { display: block; padding: 6px 12px; text-align: start }
 
 /* ══ מערכת גדלים: בסיס לכל שדה (specificity 0 — כל כלל מקומי גובר, אבל אין יותר שדה "גולמי") ══ */
 :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=file]):not([type=color]),select,textarea){
@@ -949,3 +948,24 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 /* טלפון / דסקטופ: מה מוצג איפה (גלובלי: גם FilterBar במסכים אחרים משתמש בזה) */
 .show-narrow,.show-narrow-flex{display:none!important}
 @media (max-width:900px){.hide-narrow,.hide-narrow-flex{display:none!important}.show-narrow{display:inline!important}.show-narrow-flex{display:inline-flex!important}}
+/* צ'קליסט: פריט שמתמלא מהנתונים */
+.ck-auto{font-size:12px;font-weight:600;color:var(--muted);background:var(--line2);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.ck-auto.on{color:var(--green);background:var(--greenbg)}
+.ck-auto.manual{color:var(--goldtx);background:var(--goldbg)}
+.ck-line{flex-wrap:wrap}
+.ck-auto{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media screen and (max-width:600px){.ck-auto{order:5;flex-basis:100%;width:fit-content;margin-inline-start:54px;margin-top:-6px}.ck-line .ck-label{flex:1;min-width:0}}
+/* דף הלקוח פעיל בלי חלקים מוצגים */
+.fold-sum-warn{color:var(--red);font-weight:700}
+.portal-empty{margin-top:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.portal-sec-h.empty{color:var(--red)}
+/* אירוע בלי תיק במערכת */
+.ev-empty{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-color:#e8d6ad;background:#fffcf4}
+.ev-empty>div:first-child{flex:1;min-width:220px}
+.ev-empty p{font-size:14px;margin-top:2px}
+.ev-empty-a{flex-wrap:wrap;gap:var(--inline-gap)}
+.ev-empty-line{margin-top:10px;font-size:13.5px;text-align:right}
+/* הצעת תאריך לאירוע בלי תאריך */
+.date-sugg{display:inline-flex;flex-wrap:wrap;gap:6px}
+.date-sugg-b{border-color:#e2c37d;background:#fff8e6;color:var(--goldtx);font-weight:600}
+.sp-all { display: block; padding: 6px 12px; text-align: start }

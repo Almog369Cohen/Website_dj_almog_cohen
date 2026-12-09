@@ -1,7 +1,7 @@
 import type { DB, EventPlan, Lead, Supplier, TimelineItem } from "./types";
 import { shortDate, uid } from "./format";
 import { lateTasks, parseTasks } from "./tasks";
-import { duePays } from "./money";
+import { duePays, moneyOf, moneyPlan } from "./money";
 import { checkKey, parseTaskTemplate } from "./taskTemplate";
 
 /** צ'קליסט הכנה לאירוע (חברת הפקות) */
@@ -53,7 +53,39 @@ export interface PlanView {
   extra: string[];
   after: Record<string, boolean>;
   meta: CheckMetaAll;
+  /** פריטים שמתמלאים לבד מהנתונים (ספקים, מקדמה, תשלום אחרון, חוזה). סימון ידני (checklist) גובר */
+  auto: Record<string, AutoInfo>;
+  /** יש כבר תיק לאירוע במערכת (לא רק מזהה) — בלי תיק המוכנות היא "—", לא 0% */
+  exists: boolean;
 }
+
+/* ───────── פריטים אוטומטיים ─────────
+ * מחושבים מהנתונים בכל טעינה (לא נשמרים). checklist[id] שנשמר (true / false) = סימון ידני, והוא גובר.
+ * חייב להתאים ל-autoChecks_ ב-Code.gs (דף הלקוח מחשב מוכנות בשרת).
+ */
+export interface AutoInfo { done: boolean; note: string }
+const TIMED = /^\d{1,2}:\d{2}$/;
+export function autoChecks(lead: Lead | undefined, v: Pick<PlanView, "plan" | "suppliers" | "timeline">, vatRate = 18): Record<string, AutoInfo> {
+  const out: Record<string, AutoInfo> = {};
+  if (v.plan.contract_status === "signed") out.contract = { done: true, note: "אוטומטי · החוזה סומן כנחתם" };
+  const sup = v.suppliers.filter((x) => (x.name ?? "").trim() || x.role);
+  if (sup.length) {
+    const ok = sup.filter((x) => x.confirmed).length;
+    out.suppliers = { done: ok === sup.length, note: `אוטומטי · ${ok}/${sup.length} אישרו` };
+  }
+  if (lead) {
+    const first = moneyPlan(lead)[0];
+    if (first) out.deposit = { done: !!first.paid, note: first.paid ? "אוטומטי · התשלום הראשון שולם" : "אוטומטי · התשלום הראשון עוד לא שולם" };
+    const m = moneyOf(lead, undefined, vatRate);
+    if (m.total > 0) out.final_payment = { done: m.remaining === 0, note: m.remaining === 0 ? "אוטומטי · שולם הכל" : "אוטומטי · נשאר לתשלום" };
+  }
+  // לו"ז: לא מסומן לבד (צריך אישור ושליחה); רק רמז כשיש לו"ז אמיתי. "💬 שליחה לספקים" מסמנת
+  const timed = v.timeline.filter((t) => TIMED.test(t.time ?? "") && (t.title ?? "").trim()).length;
+  if (timed >= 5) out.timeline = { done: false, note: `לו״ז קיים · ${timed} שורות` };
+  return out;
+}
+/** בוצע בפועל: סימון ידני אם יש, אחרת האוטומטי */
+export const isDone = (v: Pick<PlanView, "checklist" | "auto">, id: string) => (id in v.checklist ? !!v.checklist[id] : !!v.auto?.[id]?.done);
 
 /* ───────── צ'קליסט שאפשר לערוך ─────────
  * checklist (מזהה → בוצע) ו-extra_checks (פריטים שהוסיפו) נשארים כמו שהם, כי דף הלקוח מחשב מהם מוכנות.
@@ -62,7 +94,19 @@ export interface PlanView {
 export type CheckSection = "before" | "after";
 export interface CheckMeta { label?: string; due?: string; note?: string; section?: CheckSection }
 export interface CheckMetaAll { order?: string[]; items?: Record<string, CheckMeta> }
-export interface CheckItem { id: string; label: string; done: boolean; due?: string; note?: string; section: CheckSection; builtin: boolean }
+export interface CheckItem {
+  id: string;
+  label: string;
+  done: boolean;
+  due?: string;
+  note?: string;
+  section: CheckSection;
+  builtin: boolean;
+  /** מצב אוטומטי (כשאין סימון ידני): "אוטומטי · 5/5 אישרו" / רמז "לו״ז קיים" */
+  auto?: string;
+  /** סימון ידני שונה מהאוטומטי */
+  manual?: boolean;
+}
 export const CHECK_LIMITS = { label: 120, note: 500, items: 100 };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -87,14 +131,21 @@ export function sanitizeCheckMeta(x: unknown): CheckMetaAll {
 }
 
 /** כל פריטי הצ'קליסט לפי הסדר שנשמר (פריט שלא בסדר נכנס בסוף, לפי ברירת המחדל) */
-export function checkItems(v: Pick<PlanView, "checklist" | "extra" | "meta">): CheckItem[] {
+export function checkItems(v: Pick<PlanView, "checklist" | "extra" | "meta"> & { auto?: Record<string, AutoInfo> }): CheckItem[] {
   const meta = v.meta.items ?? {};
   const all: CheckItem[] = [
     ...CHECKS.map((c) => ({ id: c.id, def: c.label, builtin: true })),
     ...v.extra.map((x) => ({ id: "x:" + x, def: /^c_/.test(x) ? "פריט" : x, builtin: false })),
   ].map(({ id, def, builtin }) => {
     const m = meta[id] ?? {};
-    return { id, label: m.label || def, done: !!v.checklist[id], due: m.due, note: m.note, section: m.section === "after" ? "after" : "before", builtin };
+    const a = v.auto?.[id];
+    const manual = id in v.checklist;
+    const done = manual ? !!v.checklist[id] : !!a?.done;
+    return {
+      id, label: m.label || def, done, due: m.due, note: m.note, section: m.section === "after" ? "after" : "before", builtin,
+      ...(a && (!manual || !a.done || !!v.checklist[id] === a.done) ? { auto: a.note } : {}),
+      ...(a && manual && !!v.checklist[id] !== a.done ? { manual: true } : {}),
+    } as CheckItem;
   });
   const pos = new Map((v.meta.order ?? []).map((id, i) => [id, i]));
   return all
@@ -149,11 +200,13 @@ export const checkOps = {
   },
 };
 
-export function planOf(db: DB, lead: Lead): PlanView {
-  return planView(db.event_plans.find((p) => p.id === lead.id) ?? { id: lead.id });
+export function planOf(db: Pick<DB, "event_plans"> & Partial<Pick<DB, "settings">>, lead: Lead): PlanView {
+  const p = db.event_plans.find((x) => x.id === lead.id);
+  return planView(p ?? { id: lead.id }, lead, Number(db.settings?.[0]?.vat_rate) || 18, !!p);
 }
-export function planView(plan: EventPlan): PlanView {
-  return {
+/** lead: לפריטים האוטומטיים של הכסף (בלי ליד: רק חוזה / ספקים / לו"ז) */
+export function planView(plan: EventPlan, lead?: Lead, vatRate = 18, exists = Object.keys(plan).some((k) => k !== "id")): PlanView {
+  const base = {
     plan,
     timeline: parse<TimelineItem[]>(plan.timeline, []),
     suppliers: parse<Supplier[]>(plan.suppliers, []),
@@ -162,6 +215,7 @@ export function planView(plan: EventPlan): PlanView {
     after: parse<Record<string, boolean>>(plan.after, {}),
     meta: sanitizeCheckMeta(parse<unknown>(plan.check_meta, {})),
   };
+  return { ...base, auto: autoChecks(lead, base, vatRate), exists };
 }
 
 
@@ -175,7 +229,7 @@ export function eventTodos(db: DB) {
     const d = daysUntil(l.event_date)!;
     const v = planOf(db, l);
     const r = readiness(v);
-    if (d >= 0 && d <= 14 && r.pct < 100) out.push({ lead: l, kind: "not_ready", text: `${l.event_type}: ${l.name}`, sub: `בעוד ${d} ימים · מוכן ${r.done} מתוך ${r.total}` });
+    if (d >= 0 && d <= 14 && r.pct < 100) out.push({ lead: l, kind: "not_ready", text: `${l.event_type}: ${l.name}`, sub: `בעוד ${d} ימים · ${v.exists ? eventProgress(v, d).label : "עוד לא התחלנו"}` });
     for (const p of duePayments(db, l)) out.push({ lead: l, kind: "payment", text: `תשלום: ${l.name} · ${p.name}`, sub: p.late ? `באיחור של ${-p.days} ימים · ₪${p.amount.toLocaleString("he-IL")}` : `בעוד ${p.days} ימים · ₪${p.amount.toLocaleString("he-IL")}` });
     // פריט צ'קליסט שיש לו משימה מהתבנית (פריט עם check / chk:<id>) מופיע כמשימה באיחור, לא פעמיים
     const asTask = new Set((db.tasks ?? []).filter((t) => t.lead_id === l.id && t.template_id).map((t) => tplCheck.get(t.template_id!)).filter(Boolean));
@@ -188,11 +242,34 @@ export function eventTodos(db: DB) {
   return out;
 }
 
-/** אחוז מוכנות: צ'קליסט (כולל פריטים שהוסיפו) */
-export function readiness(v: PlanView) {
-  const ids = [...CHECKS.map((c) => c.id), ...v.extra.map((x) => "x:" + x)];
-  const done = ids.filter((id) => v.checklist[id]).length;
-  return { done, total: ids.length, pct: ids.length ? Math.round((done / ids.length) * 100) : 0 };
+/**
+ * מוכנות — מספר אחד בכל מקום (רשימת האירועים, ראש הכרטיס, "הכנה", הצ'קליסט, דף הלקוח):
+ * בוצעו / סה"כ מפריטי "לפני האירוע" בצ'קליסט (כולל אוטומטיים, ידני גובר). חייב להתאים ל-Code.gs (readiness_)
+ */
+export function readiness(v: Pick<PlanView, "checklist" | "extra" | "meta"> & { auto?: Record<string, AutoInfo> }) {
+  const items = checkItems(v).filter((i) => i.section === "before");
+  const done = items.filter((i) => i.done).length;
+  return { done, total: items.length, pct: items.length ? Math.round((done / items.length) * 100) : 0 };
+}
+
+export type Progress =
+  | { phase: "empty"; label: string; short: string; pct: null; done: 0; total: 0 }
+  | { phase: "before" | "after"; label: string; short: string; pct: number; done: number; total: number };
+/**
+ * מה מציגים: בלי תיק = "—" (לא 0%). אחרי האירוע = "אחרי האירוע x/y" (פריטי "אחרי"). אחרת: "40% · 4/10".
+ * days: ימים עד האירוע (daysUntil), null = אין תאריך
+ */
+export function eventProgress(v: PlanView, days: number | null): Progress {
+  if (!v.exists) return { phase: "empty", label: "עוד לא התחלנו", short: "—", pct: null, done: 0, total: 0 };
+  if (days !== null && days < 0) {
+    const after = checkItems(v).filter((i) => i.section === "after");
+    if (after.length) {
+      const done = after.filter((i) => i.done).length;
+      return { phase: "after", label: `אחרי האירוע ${done}/${after.length}`, short: `${done}/${after.length}`, pct: Math.round((done / after.length) * 100), done, total: after.length };
+    }
+  }
+  const r = readiness(v);
+  return { phase: "before", label: `מוכנות ${r.pct}% · ${r.done}/${r.total}`, short: `${r.pct}%`, pct: r.pct, done: r.done, total: r.total };
 }
 
 export const daysUntil = (date?: string) =>
