@@ -1,4 +1,5 @@
 "use client";
+import { IconButton } from "@/components/ui";
 import { MoreActions } from "@/components/MoreActions";
 import { LeadHero, LostBanner } from "@/components/LeadHero";
 import { isLost } from "@/lib/leadList";
@@ -320,8 +321,8 @@ function LeadView({ l }: { l: Lead }) {
               setNote("");
             }}
           >
-            <input className="search" style={{ minWidth: 0, flex: 1, height: 44, fontSize: 15 }} enterKeyHint="send" placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn sm">הוסף</button>
+            <input className="search" style={{ minWidth: 0, flex: 1 }} enterKeyHint="send" placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
+            <button className="btn">הוסף</button>
           </form>
           {acts.map((a) => (
             <div key={a.id} className="tli">
@@ -460,17 +461,15 @@ function Contacts({ l }: { l: Lead }) {
           <span className="row" style={{ gap: 6 }}>
             {c.phone && (
               <>
-                <a className="ib" href={`tel:${c.phone}`} aria-label={`שיחה ל${c.name}`} style={{ width: 32, height: 32 }}>
+                <a className="ib sm" href={`tel:${c.phone}`} aria-label={`שיחה ל${c.name}`}>
                   📞
                 </a>
-                <a className="ib wa" href={waLink(c.phone, `היי ${c.name}, `)} target="_blank" rel="noreferrer" aria-label={`וואטסאפ ל${c.name}`} style={{ width: 32, height: 32 }}>
+                <a className="ib sm wa" href={waLink(c.phone, `היי ${c.name}, `)} target="_blank" rel="noreferrer" aria-label={`וואטסאפ ל${c.name}`}>
                   💬
                 </a>
               </>
             )}
-            <button className="muted" aria-label={`הסרת ${c.name}`} onClick={() => confirm(`להסיר את ${c.name}?`) && saveList(list.filter((x) => x.id !== c.id))}>
-              ✕
-            </button>
+            <IconButton size="sm" tone="danger" label={`הסרת ${c.name}`} onClick={() => confirm(`להסיר את ${c.name}?`) && saveList(list.filter((x) => x.id !== c.id))} />
           </span>
         </div>
       ))}

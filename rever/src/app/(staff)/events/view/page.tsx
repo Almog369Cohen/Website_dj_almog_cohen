@@ -12,7 +12,7 @@ import { AccJump } from "@/components/SectionJump";
 import { Fold, useFolds } from "@/components/Fold";
 import { suggestedIds } from "@/lib/catalog";
 import { eventSummaries, lateText, nextUp } from "@/lib/cardSummary";
-import { TaskSheet } from "@/components/TaskSheet";
+import { TaskSheet, useTaskDone } from "@/components/TaskSheet";
 import type { TeamTask } from "@/lib/types";
 import { Checklist } from "@/components/Checklist";
 import { TeamTasks } from "@/components/TeamTasks";
@@ -28,7 +28,7 @@ import { MoneyPanel } from "@/components/MoneyPanel";
 import { GuestList } from "@/components/GuestList";
 import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
-import { CommitArea, CommitInput, FieldLabel } from "@/components/ui";
+import { CommitArea, CommitInput, FieldLabel, IconButton } from "@/components/ui";
 import { AdminFrame, AdminModeButton, useAdminModeScope } from "@/components/AdminMode";
 import type { LabelKey } from "@/lib/labels";
 import { MAX_GUESTS } from "@/lib/guests";
@@ -283,7 +283,8 @@ function EventCard({ l }: { l: Lead }) {
 /* ---------------- מה הלאה ---------------- */
 /** בראש הכרטיס: הפעולה הבאה (המשימה הפתוחה הכי מוקדמת של הצוות, או הפולואפ), על מי, אם באיחור, ו"✓ הושלם" במקום */
 function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
-  const { db, save } = useStore();
+  const { db } = useStore();
+  const markDone = useTaskDone();
   const [open, setOpen] = useState<TeamTask | null>(null);
   const today = todayYmd();
   const n = nextUp(db.tasks, l, today);
@@ -325,7 +326,7 @@ function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
           {n.more > 0 && ` · ועוד ${n.more}`}
         </small>
       </button>
-      <button className="btn sm nx-done" onClick={() => save("tasks", { ...t, status: "done" }, t)}>
+      <button className="btn nx-done hit44" onClick={() => void markDone(t, true)}>
         ✓ הושלם
       </button>
       {n.more > 0 && (
@@ -352,7 +353,7 @@ function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: (
         <span className="r row" style={{ gap: 6 }}>
           {rows.length > 0 && (
             <>
-              <a className="btn sm wa" href={waLink("", timelineText(l, v))} target="_blank" rel="noreferrer">
+              <a className="btn sm wa-ic" href={waLink("", timelineText(l, v))} target="_blank" rel="noreferrer">
                 💬 שליחה לספקים
               </a>
               <button className="btn sm" onClick={() => copyText(timelineText(l, v)).then((ok) => toast(ok ? "הלו\"ז הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
@@ -404,9 +405,7 @@ function TimelineTab({ l, v, fresh, onChange }: { l: Lead; v: PlanView; fresh: (
             <input type="checkbox" aria-label={`להציג ללקוח: ${t.title || t.time || "שורה"}`} checked={t.show_client !== false} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
             <span />
           </label>
-          <button className="muted" title="הסרה" onClick={() => onChange(fresh().timeline.filter((x) => x.id !== t.id))}>
-            ✕
-          </button>
+          <IconButton size="sm" tone="danger" label={`הסרת השורה${t.title ? ": " + t.title : ""}`} onClick={() => onChange(fresh().timeline.filter((x) => x.id !== t.id))} />
         </div>
         );
       })}
@@ -507,7 +506,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
             <h2>⭐ אחרי האירוע</h2>
             <div className="row" style={{ flexWrap: "wrap", marginBottom: 12 }}>
               <a
-                className="btn wa"
+                className="btn wa-ic"
                 href={waLink(l.phone, fillTemplate(db.templates.find((t) => t.name.includes("תודה"))?.body ?? "תודה שבחרתם בנו! נשמח להמלצה 🙏", l, settings))}
                 target="_blank"
                 rel="noreferrer"
@@ -515,7 +514,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
               >
                 ⭐ בקשת המלצה
               </a>
-              <a className="btn" href={waLink(l.phone, `היי ${l.name}, אשמח אם תשלחו לנו כמה תמונות וסרטונים מהאירוע 📸🙏`)} target="_blank" rel="noreferrer">
+              <a className="btn wa-ic" href={waLink(l.phone, `היי ${l.name}, אשמח אם תשלחו לנו כמה תמונות וסרטונים מהאירוע 📸🙏`)} target="_blank" rel="noreferrer">
                 📸 בקשת צילומים
               </a>
             </div>
@@ -596,7 +595,7 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
             <div key={t.id} className="trow">
               <span style={{ fontSize: 14 }}>⚠ &quot;{t.title}&quot; באיחור</span>
               <a
-                className="btn sm wa ml"
+                className="btn sm wa-ic ml"
                 target="_blank"
                 rel="noreferrer"
                 href={waLink(l.phone, `היי ${l.name} 😊 ראיתי ש"${t.title}" עוד פתוח. צריכים עזרה או המלצה? אנחנו כאן.`)}
@@ -678,7 +677,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
               </div>
             </div>
             <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
-              <button className="btn pri" onClick={() => copyText(msg).then((ok) => toast(ok ? "ההודעה הועתקה. אפשר להדביק לזוג" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
+              <button className="btn" onClick={() => copyText(msg).then((ok) => toast(ok ? "ההודעה הועתקה. אפשר להדביק לזוג" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
                 📋 העתקת ההודעה לזוג
               </button>
               <a className="btn wa" href={waLink(l.phone, msg)} target="_blank" rel="noreferrer">
@@ -780,7 +779,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
         <div className="pv-side">
           <div className="muted" style={{ fontSize: 14, fontWeight: 600 }}>תצוגה מקדימה · כך זה נראה אצל הלקוח</div>
           {enabled && base && (
-            <button type="button" className="btn pri pv-open" onClick={() => setPv(true)}>
+            <button type="button" className="btn pv-open" onClick={() => setPv(true)}>
               ⤢ מסך מלא
             </button>
           )}
@@ -829,7 +828,7 @@ function GuestsTab({ l }: { l: Lead }) {
             <button className="btn sm" onClick={() => copyText(guestMsg).then(() => toast("הקישור לרשימת המוזמנים הועתק ✓"), () => toast("לא הצלחתי להעתיק"))}>
               📋 קישור לרשימת המוזמנים
             </button>
-            <a className="btn sm wa" href={waLink(l.phone, guestMsg)} target="_blank" rel="noreferrer">
+            <a className="btn sm wa-ic" href={waLink(l.phone, guestMsg)} target="_blank" rel="noreferrer">
               💬 וואטסאפ
             </a>
           </span>

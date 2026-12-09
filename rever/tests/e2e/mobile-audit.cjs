@@ -25,7 +25,9 @@ const MEASURE = () => {
   // לא נספרים: קישור בתוך שורת טקסט (שם של זוג בתוך משפט) ותאי לוח שנה צפוף (חודש / שבוע בשעות), שהם נתונים ולא כפתורים
   const dense = (el) => el.closest('.cal .d,.tg-body,.tg-allday,.mcal') || el.matches('.num,.ev,.tg-ev') ||
     (el.tagName === 'A' && !el.className && (el.parentElement?.innerText || '').trim().length > (el.innerText || '').trim().length + 2);
-  const small = targets.filter((el) => !dense(el)).filter((el) => { const r = el.getBoundingClientRect(); return r.height < 43.5 || (r.width < 43.5 && !el.matches('input,select,textarea')); })
+  // מטרת מגע = הגודל + הרחבה שקופה (::after עם inset שלילי: כפתור קטן / צ'יפ 40 נראה ו-44 למגע — מערכת הגדלים, כמו ui-scale.e2e)
+  const hit = (el) => { const r = el.getBoundingClientRect(); const a = getComputedStyle(el, '::after'); const on = a.content !== 'none' && a.position === 'absolute'; const y = on ? Math.max(0, -parseFloat(a.top)) : 0, x = on ? Math.max(0, -parseFloat(a.left)) : 0; return { h: r.height + 2 * y, w: r.width + 2 * x }; };
+  const small = targets.filter((el) => !dense(el)).filter((el) => { const r = hit(el); return r.h < 43.5 || (r.w < 43.5 && !el.matches('input,select,textarea')); })
     .map((el) => { const r = el.getBoundingClientRect(); return `${el.tagName.toLowerCase()}${el.className ? '.' + String(el.className).split(' ')[0] : ''} "${name(el)}" ${Math.round(r.width)}x${Math.round(r.height)}`; });
   const nav = [...document.querySelectorAll('.side .nav')].filter(vis).map((el) => { const r = el.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); });
   const tabs = document.querySelector('.tabs');

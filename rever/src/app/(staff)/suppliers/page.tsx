@@ -7,13 +7,18 @@ import { Fold } from "@/components/Fold";
 import { MoreActions } from "@/components/MoreActions";
 import { FilterBar } from "@/components/FilterBar";
 import { activeCount, applyFilters, type FilterState } from "@/lib/filters";
+import { EventFileSuppliers } from "@/components/suppliers/EventFileSuppliers";
 import { AddSupplier, AddToEvent, MergeSuppliers, SupplierCard, SupplierDrawer, SuppliersTable } from "@/components/suppliers/SupplierParts";
 import { buildSuppliers } from "@/lib/catalog";
 import { fetchSheet, parseCsv } from "@/lib/sheets";
-import { todayYmd } from "@/lib/format";
+import { todayYmd, uid } from "@/lib/format";
 import {
   AVAIL_KEY,
+  availLabel,
   availOf,
+  availPreset,
+  cleanSupplier,
+  parsePastedSuppliers,
   catalogBase,
   DEFAULT_PREFS,
   eventStats,
@@ -46,23 +51,25 @@ const loadPrefs = (id: string): CatalogPrefs => {
     return { ...DEFAULT_PREFS };
   }
 };
-function useWide() {
-  const [wide, setWide] = useState(true);
+function useMedia(q: string, init = true) {
+  const [hit, setHit] = useState(init);
   useEffect(() => {
-    const m = matchMedia("(min-width: 901px)");
-    const on = () => setWide(m.matches);
+    const m = matchMedia(q);
+    const on = () => setHit(m.matches);
     on();
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);
-  }, []);
-  return wide;
+  }, [q]);
+  return hit;
 }
+const useWide = () => useMedia("(min-width: 901px)");
 
 export default function SuppliersPage() {
   const { db, can, me, supplierMerge, toast } = useStore();
   const prices = can("prices");
   const admin = me?.role === "admin";
   const wide = useWide();
+  const xl = useMedia("(min-width: 1440px)", false);
   const uidKey = me?.id ?? "anon";
   const [prefs, setPrefsState] = useState<CatalogPrefs>(() => (typeof window === "undefined" ? { ...DEFAULT_PREFS } : loadPrefs(uidKey)));
   const loaded = useRef(uidKey);
@@ -106,11 +113,14 @@ export default function SuppliersPage() {
   // הבסיס (לפני השדות): חיפוש, פנוי בתאריך, פעילים / גם לא פעילים. הספירות בצ'יפים מחושבות ממנו ב-FilterBar
   const base = useMemo(() => catalogBase(db.suppliers, q, fs, stats), [db.suppliers, q, fs, stats]);
   const rows = useMemo(() => sortSuppliers(applyFilters(base, defs, fs), prefs.sort, stats, opts), [base, defs, fs, prefs.sort, stats, opts]);
-  const date = availOf(fs);
+  const date = availOf(fs, today);
+  const noAvail = (x: FilterState) => (({ [AVAIL_KEY]: _a, ...r }) => r)(x);
   const types = (fs.type as string[] | undefined) ?? [];
   const groups = prefs.group ? groupByType(rows) : [{ id: "all", label: "", icon: "", items: rows }];
-  const table = wide && prefs.view === "table";
   const liveCount = db.suppliers.filter((s) => !isMerged(s)).length;
+  // בלי בחירה של העובד: טבלה במסך רחב (1440+) כשיש יותר מ-20 ספקים, אחרת כרטיסים
+  const view = prefs.viewSet ? prefs.view : xl && liveCount > 20 ? "table" : "cards";
+  const table = wide && view === "table";
   const onlyType = types.length === 1 ? typeOf(types[0]) : null;
   const filteredOut = !!q.trim() || activeCount(fs) > (types.length ? 1 : 0);
   const clearAll = () => (setFs({}), setQ(""));
@@ -164,13 +174,25 @@ export default function SuppliersPage() {
         placeholder="🔍 חיפוש: שם, טלפון, אינסטגרם, הערות"
         open={advanced}
         setOpen={setAdvanced}
-        chips={date ? [{ id: "avail", label: `📅 פנוי ב-${date.split("-").reverse().join(".")} ✕`, on: true, toggle: () => setFs((({ [AVAIL_KEY]: _a, ...r }) => r)(fs)), title: "ספקים שלא משובצים לאירוע באותו יום" }] : []}
+        chips={date ? [{ id: "avail", label: `📅 פנוי ${availLabel(date)} ✕`, on: true, toggle: () => setFs(noAvail), title: "ספקים שלא משובצים לאירוע באותם ימים" }] : []}
         extra={
           <>
-            <label className="fl sp-avail">
-              📅 פנוי ב
-              <input type="date" aria-label="פנוי בתאריך" value={date ?? ""} onChange={(e) => setFs(e.target.value ? { ...fs, [AVAIL_KEY]: { from: e.target.value } } : (({ [AVAIL_KEY]: _a, ...r }) => r)(fs))} />
-            </label>
+            {/* פנוי: השבוע / החודש / תאריך… (נשמר במצב הסינון: נספר וננקה ב"נקה הכל") */}
+            <span className="sp-avail" role="group" aria-label="פנוי">
+              <span className="sp-avail-l">📅 פנוי</span>
+              {(["week", "month"] as const).map((pr) => (
+                <button key={pr} className={"fl" + (date?.preset === pr ? " on" : "")} aria-pressed={date?.preset === pr} onClick={() => setFs(date?.preset === pr ? noAvail(fs) : { ...fs, [AVAIL_KEY]: (({ from, to }) => ({ from, to }))(availPreset(pr, today)) })}>
+                  {pr === "week" ? "השבוע" : "החודש"}
+                </button>
+              ))}
+              {date && !date.preset ? (
+                <input type="date" aria-label="פנוי בתאריך" value={date.from} onChange={(e) => setFs(e.target.value ? { ...fs, [AVAIL_KEY]: { from: e.target.value } } : noAvail(fs))} />
+              ) : (
+                <button className="fl sp-avail-date" onClick={() => setFs({ ...fs, [AVAIL_KEY]: { from: today } })}>
+                  תאריך…
+                </button>
+              )}
+            </span>
             <select className="sp-sort" aria-label="מיון" value={prefs.sort} onChange={(e) => setPrefs((p) => ({ ...p, sort: e.target.value as CatalogSort, col: null }))}>
               {SORTS.filter((s) => prices || s.id !== "price").map((s) => (
                 <option key={s.id} value={s.id}>
@@ -191,15 +213,17 @@ export default function SuppliersPage() {
         </label>
         {wide && (
           <span className="seg" role="group" aria-label="תצוגה">
-            <button className={prefs.view === "cards" ? "on" : ""} aria-pressed={prefs.view === "cards"} onClick={() => setPrefs((p) => ({ ...p, view: "cards" }))}>
+            <button className={view === "cards" ? "on" : ""} aria-pressed={view === "cards"} onClick={() => setPrefs((p) => ({ ...p, view: "cards", viewSet: true }))}>
               ▦ כרטיסים
             </button>
-            <button className={prefs.view === "table" ? "on" : ""} aria-pressed={prefs.view === "table"} onClick={() => setPrefs((p) => ({ ...p, view: "table" }))}>
+            <button className={view === "table" ? "on" : ""} aria-pressed={view === "table"} onClick={() => setPrefs((p) => ({ ...p, view: "table", viewSet: true }))}>
               ☰ טבלה
             </button>
           </span>
         )}
       </div>
+
+      <EventFileSuppliers />
 
       {undo && (
         <div className="banner sp-undo" role="status">
@@ -242,11 +266,31 @@ export default function SuppliersPage() {
             )}
           </div>
         </div>
-      ) : prefs.group ? (
+      ) : prefs.group && !wide ? (
+        // טלפון: אקורדיון לפי סוג
         groups.map((g) => (
           <Fold key={g.id} id={"type-" + g.id} defaultOpen title={<>{g.icon} {g.label}</>} summary={`${g.items.length}`}>
             {body(g.items)}
           </Fold>
+        ))
+      ) : prefs.group && !table ? (
+        // מחשב: רשת אחת, כותרת סוג = תווית דקה לכל רוחב הרשת (בלי כרטיסים ענקיים וריקים)
+        <div className="sc-grid" data-grouped="1">
+          {groups.map((g) => [
+            <h2 key={"h-" + g.id} className="sc-ghead" data-group={g.id}>
+              {g.icon} {g.label} <span className="muted">{g.items.length}</span>
+            </h2>,
+            ...g.items.map((s) => <SupplierCard key={s.id} s={s} st={statsOf(stats, s.id)} prices={prices} onEdit={() => setEditing(s.id)} onAddToEvent={() => setToEvent(s)} />),
+          ])}
+        </div>
+      ) : prefs.group ? (
+        groups.map((g) => (
+          <section key={g.id} className="sp-tgroup" data-group={g.id}>
+            <h2 className="sc-ghead">
+              {g.icon} {g.label} <span className="muted">{g.items.length}</span>
+            </h2>
+            {body(g.items)}
+          </section>
         ))
       ) : (
         body(rows)
@@ -273,6 +317,9 @@ function ImportModal({ onClose }: { onClose(): void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [preview, setPreview] = useState<ReturnType<typeof buildSuppliers> | null>(null);
+  // הדבקה: ספק בכל שורה, "שם · טלפון · קטגוריה"
+  const [paste, setPaste] = useState("");
+  const pasted = useMemo(() => (paste.trim() ? parsePastedSuppliers(paste, db.suppliers, () => "sp_" + uid()) : null), [paste, db.suppliers]);
   const load = async (rows: Promise<string[][]> | string[][]) => {
     setBusy(true);
     setErr("");
@@ -331,6 +378,41 @@ function ImportModal({ onClose }: { onClose(): void }) {
           </button>
         </div>
       )}
+      <details className="as-more imp-paste" open={!!paste}>
+        <summary>📋 או הדבקה של רשימה</summary>
+        <p className="muted" style={{ fontSize: 14 }}>
+          ספק בכל שורה: <b>שם · טלפון · קטגוריה</b> (אפשר גם פסיק או טאב, ובכל סדר)
+        </p>
+        <textarea rows={5} aria-label="הדבקת רשימת ספקים" placeholder={"סטודיו אור · 050-1234567 · צילום\nפרחי השדה, 052-7654321, פרחים"} value={paste} onChange={(e) => setPaste(e.target.value)} />
+        {pasted && (
+          <div className="imp-prev" data-testid="paste-preview">
+            <b>{pasted.add.length} ספקים חדשים</b>
+            {pasted.skipped.length > 0 && <span className="muted"> · {pasted.skipped.length} דולגו (בלי שם או כבר בקטלוג)</span>}
+            <div className="sup-preview">
+              {pasted.add.slice(0, 8).map((s) => (
+                <div key={s.id}>
+                  {SUPPLIER_CATEGORIES.find((c) => c.id === s.category)?.icon} {s.name} {s.phone && <span className="muted" dir="ltr">{s.phone}</span>}
+                  {s.dupOf && <span className="tag t-gold"> קיים כבר: {s.dupOf}</span>}
+                </div>
+              ))}
+              {pasted.add.length > 8 && <div className="muted">ועוד {pasted.add.length - 8}…</div>}
+            </div>
+            <button
+              className="btn pri"
+              style={{ marginTop: 10 }}
+              disabled={!pasted.add.length || busy}
+              onClick={async () => {
+                setBusy(true);
+                for (const { dupOf: _d, ...s } of pasted.add) await save("suppliers", cleanSupplier(s));
+                toast(`נוספו ${pasted.add.length} ספקים`);
+                onClose();
+              }}
+            >
+              הוספה לקטלוג ({pasted.add.length})
+            </button>
+          </div>
+        )}
+      </details>
     </Modal>
   );
 }

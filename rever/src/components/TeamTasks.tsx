@@ -1,4 +1,5 @@
 "use client";
+import { useTaskDone } from "./TaskSheet";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -26,13 +27,15 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
   const done = all.filter((t) => t.status === "done");
   const name = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const leadOf = (id?: string) => db.leads.find((l) => l.id === id);
-  const toggle = (t: TeamTask) => save("tasks", { ...t, status: t.status === "done" ? "open" : "done" });
+  const toggle = useTaskDone();
 
   const row = (t: TeamTask) => {
     const l = !leadId ? leadOf(t.lead_id) : undefined;
     return (
       <div key={t.id} className={"tt-row" + (t.status === "done" ? " done" : "")}>
-        <input type="checkbox" checked={t.status === "done"} onChange={() => toggle(t)} aria-label={t.title} />
+        <label className="chk-hit">
+          <input type="checkbox" checked={t.status === "done"} onChange={() => toggle(t)} aria-label={t.title} />
+        </label>
         <button className="tt-title" onClick={() => setEditing(t)}>
           {t.title}
           {t.notes && <span className="muted"> 📝</span>}

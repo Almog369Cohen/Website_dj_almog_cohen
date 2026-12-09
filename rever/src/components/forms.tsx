@@ -155,15 +155,27 @@ function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void;
 }
 
 /* ---------------- פולואפ ---------------- */
-/** מה קרה בשיחה (פולואפ): נרשם בהיסטוריה כשיחה, וקובע "קשר אחרון". "לא ענו" מציע אוטומטית עוד יומיים */
+/** תווית קצרה לזמן הפולואפ: "מחר 10:00" / "יום ה׳ 10:00" / "12.3 10:00" */
+export function followupLabel(iso: string, now = new Date()) {
+  const d = new Date(iso);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(now)) / 86400000);
+  const hm = d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const when = diff === 0 ? "היום" : diff === 1 ? "מחר" : diff > 1 && diff < 7 ? d.toLocaleDateString("he-IL", { weekday: "long" }) : `${d.getDate()}.${d.getMonth() + 1}`;
+  return `${when} ${hm}`;
+}
+
+/** מה קרה בשיחה (לא חובה): נרשם בהיסטוריה כשיחה וקובע "קשר אחרון". "לא ענו" מסמן גם "עוד יומיים" */
 export const FOLLOW_OUTCOMES = [
   { id: "answered", label: "📞 ענו", log: "שיחה: ענו" },
   { id: "no_answer", label: "📵 לא ענו", log: "שיחה: לא ענו", days: 2 },
   { id: "call_back", label: "🔁 ביקשו לחזור", log: "שיחה: ביקשו לחזור" },
   { id: "lost", label: "✕ לא רלוונטי", log: "שיחה: לא רלוונטי" },
 ] as const;
+
+/** פולואפ: צ'יפ אחד = נשמר מיד (10:00) עם "ביטול"; תאריך אחר / הערה = למטה. בטלפון גיליון מלמטה. למעלה: מה קרה בשיחה */
 export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { updateLead, log } = useStore();
+  const { updateLead, toast, log } = useStore();
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(10, 0, 0, 0);
@@ -171,30 +183,33 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
   const [note, setNote] = useState(lead.followup_note ?? "");
   const [outcome, setOutcome] = useState<(typeof FOLLOW_OUTCOMES)[number]["id"] | "">("");
   const [lost, setLost] = useState(false);
-  const quick = (days: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    d.setHours(10, 0, 0, 0);
-    setWhen(toLocalInput(d.toISOString()));
-  };
-  const pick = (o: (typeof FOLLOW_OUTCOMES)[number]) => {
-    setOutcome(o.id);
-    if ("days" in o) quick(o.days);
-    if (o.id === "call_back" && !note) setNote("ביקשו שנחזור אליהם");
-  };
-  const logOutcome = async () => {
+  const prev = { next_followup: lead.next_followup, followup_note: lead.followup_note, last_contact: lead.last_contact };
+  /** תוצאת השיחה (אם נבחרה): שורת "שיחה" בהיסטוריה + קשר אחרון */
+  const logOutcome = async (): Promise<Partial<Lead>> => {
     const o = FOLLOW_OUTCOMES.find((x) => x.id === outcome);
     if (!o) return {};
     await log(lead.id, "call", o.log + (note && o.id !== "answered" ? ` · ${note}` : ""));
     return { last_contact: new Date().toISOString() };
   };
+  const commit = async (iso: string, n = note) => {
+    const extra = await logOutcome();
+    const patch = { next_followup: iso, followup_note: n || undefined, ...extra };
+    await updateLead(lead, patch);
+    onClose();
+    toast(`נקבע ל${followupLabel(iso)}`, { undo: () => void updateLead({ ...lead, ...patch }, prev) });
+  };
+  const quick = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    d.setHours(10, 0, 0, 0);
+    return d.toISOString();
+  };
+  const cur = lead.next_followup ? new Date(lead.next_followup).getTime() : 0;
   if (lost) return <LostModal lead={lead} onClose={onClose} />;
   return (
-    <Modal title={`פולואפ: ${lead.name}`} onClose={onClose}>
-      <div className="field" style={{ border: "none" }}>
-        <span>מה קרה?</span>
-      </div>
-      <div className="row" style={{ flexWrap: "wrap", marginBottom: 8 }} role="group" aria-label="תוצאת השיחה">
+    <Modal title={`פולואפ: ${lead.name}`} onClose={onClose} sheet>
+      <div className="row fu-outcome" style={{ flexWrap: "wrap", gap: 6, marginBottom: 8 }} role="group" aria-label="מה קרה בשיחה">
+        <span className="muted">מה קרה?</span>
         {FOLLOW_OUTCOMES.map((o) => (
           <button
             key={o.id}
@@ -207,48 +222,51 @@ export function FollowupModal({ lead, onClose }: { lead: Lead; onClose: () => vo
                 await updateLead(lead, { last_contact: new Date().toISOString() });
                 return setLost(true);
               }
-              pick(o);
+              setOutcome(outcome === o.id ? "" : o.id);
+              if ("days" in o) setWhen(toLocalInput(quick(o.days)));
+              if (o.id === "call_back" && !note) setNote("ביקשו שנחזור אליהם");
             }}
           >
             {o.label}
           </button>
         ))}
       </div>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        {[
-          ["מחר", 1],
-          ["בעוד יומיים", 2],
-          ["בעוד 3 ימים", 3],
-          ["בעוד שבוע", 7],
-        ].map(([l, d]) => (
-          <button key={l} type="button" className="btn sm" onClick={() => quick(d as number)}>
-            {l}
-          </button>
-        ))}
+      <div className="fu-quick" role="group" aria-label="מתי (נשמר מיד)">
+        {(
+          [
+            ["מחר", 1],
+            ["עוד יומיים", 2],
+            ["שבוע", 7],
+          ] as const
+        ).map(([l, d]) => {
+          const iso = quick(d);
+          const on = cur === new Date(iso).getTime();
+          return (
+            <button key={l} type="button" className={"chip" + (on ? " on" : "")} aria-pressed={on} onClick={() => void commit(iso)}>
+              {l}
+            </button>
+          );
+        })}
       </div>
-      <Field label="הפולואפ הבא">
-        <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-      </Field>
+      <p className="muted fu-hint">לחיצה שומרת מיד (10:00). אפשר לבטל בהודעה שלמטה.</p>
       <Field label="מה לעשות">
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="למשל: לבדוק אם ראו את ההצעה" />
       </Field>
+      <Field label="תאריך ושעה אחרים">
+        <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+      </Field>
       <div className="mfoot">
-        <button
-          className="btn pri"
-          onClick={async () => {
-            const extra = await logOutcome();
-            await updateLead(lead, { next_followup: fromLocalInput(when), followup_note: note || undefined, ...extra });
-            onClose();
-          }}
-        >
+        <button className="btn pri" onClick={() => void commit(fromLocalInput(when) ?? quick(1))}>
           שמירה
         </button>
         <button
           className="btn"
           onClick={async () => {
             const extra = await logOutcome();
-            await updateLead(lead, { next_followup: undefined, followup_note: undefined, pending_message: undefined, ...extra });
+            const patch = { next_followup: undefined, followup_note: undefined, pending_message: undefined, ...extra };
+            await updateLead(lead, patch);
             onClose();
+            toast("בלי פולואפ", { undo: () => void updateLead({ ...lead, ...patch }, { ...prev, pending_message: lead.pending_message }) });
           }}
         >
           ללא פולואפ

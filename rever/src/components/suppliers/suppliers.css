@@ -6,11 +6,12 @@
 
 .sf{display:grid;gap:10px;margin:14px 0 6px;min-width:0}
 .sf-price{display:flex;align-items:center;gap:8px;min-width:0}
-.sf-price input{flex:1;min-width:0;width:100%;height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;font-size:15px}
+.sf-price input{flex:1;min-width:0;width:100%}
 
 /* ── בשורת ה-FilterBar: פנוי בתאריך + מיון ── */
-.sp-avail{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 12px;cursor:pointer;white-space:nowrap}
-.sp-avail input{border:none;background:transparent;font:inherit;font-size:14px;height:32px;max-width:150px}
+.sp-avail{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sp-avail-l{color:var(--muted);white-space:nowrap}
+.sp-avail input{border:1px solid var(--line);border-radius:20px;padding:0 10px;font:inherit;background:#fff}
 .sp-sort{height:40px;border:1px solid var(--line);border-radius:20px;background:#fff;padding:0 10px;font:inherit;font-size:14px;max-width:210px}
 
 /* ── שורת תצוגה ── */
@@ -23,7 +24,12 @@
 .sp-page .fold .fold-t{font-size:16px;font-weight:800}
 
 /* ── כרטיסים ── */
-.sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+/* כותרת סוג במחשב: תווית דקה לכל רוחב הרשת */
+.sc-ghead{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;margin:10px 0 -2px;padding-bottom:6px;border-bottom:1px solid var(--line);color:#3c414d}
+.sc-grid>.sc-ghead:first-child{margin-top:0}
+.sp-tgroup{margin-bottom:16px}
+.sp-tgroup .sc-ghead{margin-bottom:8px}
 .sp-page>.sc-grid{margin-top:4px}
 .sc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0;transition:border-color .15s,box-shadow .15s}
 .sc:hover{border-color:#e3cfa5;box-shadow:0 4px 14px rgba(184,137,58,.10)}
@@ -51,7 +57,6 @@
 .sp-table{height:auto;max-height:calc(100vh - 220px);min-height:0;contain:none}
 .fold .sp-table{border:none;box-shadow:none;max-height:none}
 .sp-table .lg-tr.off .lg-td{color:var(--muted)}
-.sp-table .lg-td .btn.sm{height:34px}
 
 /* ── עריכה מהירה (חלונית) ── */
 .sd-back{position:fixed;inset:0;z-index:56;background:rgba(15,17,22,.3);display:flex;justify-content:flex-start}
@@ -88,8 +93,8 @@
 .mg-manual{display:grid;gap:8px;padding:12px;border:1px dashed var(--line);border-radius:12px}
 
 @media (max-width:900px){
-  .sp-avail{flex:1 1 100%;order:3;justify-content:space-between;min-height:44px;white-space:nowrap}
-  .sp-avail input{font-size:16px;flex:1;min-width:0;max-width:none;text-align:left}
+  .sp-avail{flex:1 1 100%;order:3}
+  .sp-avail input{flex:1;min-width:0}
   .sp-sort{flex:1 1 40%;min-width:0;max-width:none;min-height:44px;font-size:16px}
   /* חלונית העריכה: מלמטה */
   .sd-back{align-items:flex-end}
@@ -105,3 +110,33 @@
 }
 /* טקסט בכרטיס: 14px ומעלה (גם תגיות) */
 .sc .tag,.sc small,.sc .btn.sm{font-size:14px}
+
+/* ── כרטיס ספק (/suppliers/view): פעולות בשורת הכותרת, צ'יפ "נסגר ב-N", פגישות ביומן ── */
+.vs-sub{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vs-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vs-empty{padding:4px 0}
+.vs-mlist{display:grid;gap:2px;margin-top:6px}
+.vs-mlist .trow span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-open{margin-top:12px}
+@media (max-width:900px){
+  .vs-act{width:100%;margin-inline-start:0}
+}
+
+/* ── ספקים מתיקי האירוע שעוד לא בקטלוג ── */
+.efs{display:grid;gap:2px}
+.efs-all{gap:8px;padding:4px 0}
+.efs-row{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(140px,200px) auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line2)}
+.efs-nm{display:flex;flex-direction:column;min-width:0}
+.efs-nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.efs-row select{border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;padding:0 8px;min-width:0}
+.efs-match{white-space:nowrap}
+.efs-foot{gap:10px;flex-wrap:wrap;margin-top:10px}
+.imp-paste{margin-top:14px}
+.imp-paste textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;margin-top:6px}
+@media (max-width:900px){
+  .efs-row{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"c n" ". s" ". b"}
+  .efs-row>input{grid-area:c}
+  .efs-row>.efs-nm{grid-area:n}
+  .efs-row>select,.efs-row>.efs-match{grid-area:s;width:100%}
+  .efs-row>.btn{grid-area:b;justify-self:start}
+}

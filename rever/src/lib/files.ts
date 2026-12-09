@@ -6,7 +6,9 @@ import type { FileDoc } from "./types";
  */
 export const FILE_PATH = /^(events|suppliers)\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9._-]{1,200}$/;
 export const MAX_FILE_MB = 20;
-export function checkFileRow(r: Partial<Record<keyof FileDoc, unknown>>): string | null {
+/** קישור שנשמר במערכת: רק https:// (חייב להתאים ל-HTTPS_URL ב-Code.gs) */
+export const HTTPS_URL = /^https:\/\/\S+$/i;
+export function checkFileRow(r: Partial<Record<keyof FileDoc, unknown>>, prev?: { url?: unknown } | null): string | null {
   if (!String(r.name ?? "").trim() || String(r.name).length > 120) return "חסר שם למסמך";
   if (!["contract", "quote", "receipt", "other"].includes(String(r.kind))) return "סוג מסמך לא תקין";
   if (!!r.lead_id === !!r.supplier_id) return "מסמך שייך לאירוע או לספק";
@@ -15,7 +17,7 @@ export function checkFileRow(r: Partial<Record<keyof FileDoc, unknown>>): string
   if (path && !FILE_PATH.test(path)) return "נתיב קובץ לא תקין";
   // הקובץ חייב להיות תחת התיקייה של אותו אירוע / ספק (לא קובץ של מישהו אחר)
   if (path && !path.startsWith(r.lead_id ? `events/${r.lead_id}/` : `suppliers/${r.supplier_id}/`)) return "נתיב קובץ לא תקין";
-  if (url && !/^https?:\/\/\S+$/i.test(url)) return "קישור לא תקין (צריך להתחיל ב-https://)";
+  if (url && !HTTPS_URL.test(url) && !(prev && String(prev.url ?? "") === url)) return "קישור לא תקין (צריך להתחיל ב-https://)"; // קישור ישן שלא השתנה: נשאר
   return null;
 }
 

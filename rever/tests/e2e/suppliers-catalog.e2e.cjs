@@ -67,7 +67,8 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
     const shown = await count();
     const labels = await p.locator('.sc .sc-id small').allInnerTexts();
     check(shown === chipN && labels.length === shown && labels.every((t) => t.startsWith('צילום')), `${tag} סינון לפי סוג: צילום (${chipN}) = ${shown} כרטיסים, כולם צילום`);
-    check(await p.locator('.fold[data-fold="type-photo"]').count() === 1, `${tag} קיבוץ לפי סוג: כותרת "צילום" מתקפלת`);
+    if (mobile) check(await p.locator('.fold[data-fold="type-photo"]').count() === 1, `${tag} קיבוץ לפי סוג (טלפון): כותרת "צילום" מתקפלת`);
+    else check(await p.locator('.sc-grid > .sc-ghead[data-group=photo]').count() === 1 && await p.locator('.fold[data-fold^="type-"]').count() === 0, `${tag} קיבוץ לפי סוג (מחשב): תווית "צילום" ברשת אחת, בלי אקורדיון`);
     check((await p.locator('.fb-adv i').innerText()) === '1' && (await p.locator('.fb-tag').innerText()).includes('צילום'), `${tag} מונה סינונים פעילים (1) ותגית "סוג: צילום"`);
     // שני סוגים = או
     const dj = p.locator('.fb-chips .fl', { hasText: 'DJ' });
@@ -106,13 +107,19 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
 
     // פנוי בתאריך (בשורת הסינון): syn1 משובץ ל"שירן ועומר"
     const evDate = (await db(p)).leads.find((l) => l.id === 'l3').event_date;
+    // צ'יפ "השבוע": מסנן ונספר; לחיצה נוספת מבטלת
+    await p.locator('.sp-avail .fl', { hasText: 'השבוע' }).click(); await p.waitForTimeout(150);
+    check(await p.locator('.fb-chips .fl', { hasText: 'פנוי השבוע' }).count() === 1 && await count() <= all, `${tag} "פנוי השבוע": צ'יפ פעיל, ${await count()} ספקים`);
+    await p.locator('.sp-avail .fl', { hasText: 'השבוע' }).click(); await p.waitForTimeout(150);
+    check(await count() === all, `${tag} לחיצה נוספת על "השבוע" מבטלת`);
+    await p.locator('.sp-avail-date').click();
     await p.locator('.sp-avail input').fill(evDate); await p.waitForTimeout(150);
     check((await p.locator('.fb-adv i').innerText()) === '1' && await p.locator('.fb-chips .fl', { hasText: 'פנוי ב-' }).count() === 1, `${tag} "פנוי בתאריך" נספר בסינונים ומוצג כצ'יפ`);
     await search.fill('ספק בדיקה 1'); await p.waitForTimeout(150);
     const names = await p.locator('.sc .sc-name').allInnerTexts();
     check(!names.includes('ספק בדיקה 1') && names.includes('ספק בדיקה 10'), `${tag} פנוי ב-${evDate}: "ספק בדיקה 1" (משובץ) לא מופיע`);
     await clearAll();
-    check(await count() === all && (await p.locator('.sp-avail input').inputValue()) === '', `${tag} "נקה הכל" מנקה גם את התאריך`);
+    check(await count() === all && (await p.locator('.sp-avail input').count()) === 0, `${tag} "נקה הכל" מנקה גם את התאריך`);
 
     // עריכה מהירה: חלונית, שדה נשמר ביציאה ממנו, "✓ נשמר"
     await search.fill('ספק בדיקה 3'); await p.waitForTimeout(150);
@@ -201,11 +208,37 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
       await p.locator('.sp-undo .btn').click(); await p.waitForTimeout(400);
       d = await db(p);
       check(!d.suppliers.find((s) => s.id === 'synDup').merged_into, `${tag} ביטול איחוד: הספק חזר`);
+
+      // ספקים מתיקי האירוע שעוד לא בקטלוג (מ"שירן ועומר" בדמו): הוספה = ספק בקטלוג + חיבור השורה באירוע
+      const efs = p.locator('[data-fold="event-file-suppliers"]');
+      check(await efs.count() === 1 && /ספקים מתיקי האירוע שעוד לא בקטלוג/.test(await efs.locator('summary').innerText()), `${tag} פאנל "ספקים מתיקי האירוע שעוד לא בקטלוג"`);
+      if (!(await efs.getAttribute('open'))) await efs.locator('summary').click();
+      const row = efs.locator('.efs-row[data-orphan="מירב איפור ושיער"]');
+      check(await row.count() === 1 && (await row.locator('select').inputValue()) === 'makeup', `${tag} "מירב איפור ושיער" מוצע, סוג לפי התפקיד: איפור ושיער`);
+      check(await efs.locator('.efs-row[data-orphan="די ג\'יי לדוגמה"]').count() === 0, `${tag} "די ג'יי לדוגמה" (גרש שונה מהקטלוג) לא מוצע שוב`);
+      await shot(p, `event-file-suppliers-${dev}`);
+      await row.locator('.btn').click(); await p.waitForTimeout(500);
+      d = await db(p);
+      const meirav = d.suppliers.find((s) => s.name === 'מירב איפור ושיער');
+      const s5 = JSON.parse(d.event_plans.find((x) => x.id === 'l3').suppliers).find((x) => x.id === 's5');
+      check(meirav && meirav.category === 'makeup' && s5.supplier_id === meirav.id && s5.show_client === true, `${tag} נוסף לקטלוג ומחובר באירוע (supplier_id), "הזוג רואה" לא השתנה`);
+      check(await efs.locator('.efs-row[data-orphan="מירב איפור ושיער"]').count() === 0, `${tag} הספק יצא מהפאנל`);
+
+      // ייבוא: הדבקה של רשימה
+      await p.locator('.top .btn', { hasText: 'ייבוא' }).click();
+      const imp = p.locator('.modal');
+      await imp.locator('.imp-paste summary').click();
+      await imp.locator('.imp-paste textarea').fill('הסעות הבדיקה · 053-9990001 · הסעות\nפרחי הבדיקה, 053-9990002, פרחים\nספק בדיקה 5');
+      check((await imp.locator('[data-testid=paste-preview]').innerText()).includes('2 ספקים חדשים'), `${tag} הדבקה: תצוגה מקדימה (2 חדשים, אחד כבר בקטלוג)`);
+      await imp.locator('[data-testid=paste-preview] .btn.pri').click(); await p.waitForTimeout(500);
+      d = await db(p);
+      check(d.suppliers.some((s) => s.name === 'הסעות הבדיקה' && s.category === 'transport' && s.phone === '053-9990001') && d.suppliers.some((s) => s.name === 'פרחי הבדיקה' && s.category === 'flowers'), `${tag} הדבקה: נוספו לקטלוג עם סוג וטלפון`);
     } else {
-      // 44px בטלפון, טקסט 14px ומעלה
+      // 44px מגע בטלפון, טקסט 14px ומעלה
       const small = await p.evaluate(() => [...document.querySelectorAll('.sp-page button, .sp-page a.ib, .sp-page a.btn, .sp-page select, .sp-page input:not([type=checkbox]), .sp-page a.sc-ig')]
         .filter((e) => e.offsetParent)
-        .map((e) => [e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().height)])
+        // מטרת מגע: הגובה + הרחבה שקופה (::after עם inset שלילי — צ'יפים 40 נראים / 44 למגע, מערכת הגדלים)
+        .map((e) => { const a = getComputedStyle(e, '::after'); const x = a.content !== 'none' && a.position === 'absolute' ? Math.max(0, -parseFloat(a.top)) : 0; return [e.textContent.trim().slice(0, 20) || e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().height + 2 * x)]; })
         .filter(([, h]) => h < 44));
       check(small.length === 0, `${tag} כל הכפתורים והשדות 44px ומעלה ${small.length ? JSON.stringify(small.slice(0, 5)) : ''}`);
       const tiny = await p.evaluate(() => [...document.querySelectorAll('.sp-page .sc *')].filter((e) => e.childNodes.length && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).length);
@@ -215,6 +248,25 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
       check((await p.locator('.sc[data-supplier=syn0] a.ib.wa').getAttribute('href')).startsWith('https://wa.me/'), `${tag} כפתור 💬 וואטסאפ בכרטיס`);
     }
     check(await noHScroll(p), `${tag} בלי גלילה לרוחב בסוף`);
+    check(errs.length === 0, `${tag} בלי שגיאות JS ${errs.slice(0, 3).join(' | ')}`);
+    await ctx.close();
+  }
+  // מסך רחב: טבלה כברירת מחדל (יותר מ-20 ספקים); כרטיסים = רשת אחת בלי כרטיסי ענק
+  for (const w of [1440, 1920]) {
+    const ctx = await br.newContext({ viewport: { width: w, height: 1000 }, locale: 'he-IL' });
+    const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    const tag = `[${w}]`;
+    await login(p); await seed(p);
+    await p.goto(B + '/suppliers'); await p.waitForSelector('.sp-table, .sc');
+    check(await p.locator('.sp-table').count() > 0, `${tag} ברירת מחדל: טבלה (יותר מ-20 ספקים)`);
+    await shot(p, `table-default-${w}`);
+    await p.locator('.seg button', { hasText: 'כרטיסים' }).click(); await p.waitForSelector('.sc');
+    const g = await p.evaluate(() => { const grid = document.querySelector('.sc-grid'); const cards = [...grid.querySelectorAll('.sc')].slice(0, 8).map((c) => c.getBoundingClientRect()); const tops = new Set(cards.map((r) => Math.round(r.top))); return { cols: cards.filter((r) => Math.round(r.top) === Math.round(cards[0].top)).length, maxW: Math.max(...cards.map((r) => r.width)), grids: document.querySelectorAll('.sc-grid').length, rows: tops.size }; });
+    check(g.grids === 1 && g.cols >= 3 && g.maxW < 520, `${tag} כרטיסים: רשת אחת, ${g.cols} בשורה, רוחב כרטיס ${Math.round(g.maxW)}px`);
+    check(await noHScroll(p), `${tag} בלי גלילה לרוחב`);
+    await shot(p, `cards-${w}`);
+    await p.reload(); await p.waitForSelector('.sc');
+    check(await p.locator('.sp-table').count() === 0, `${tag} הבחירה (כרטיסים) נזכרת אחרי רענון`);
     check(errs.length === 0, `${tag} בלי שגיאות JS ${errs.slice(0, 3).join(' | ')}`);
     await ctx.close();
   }

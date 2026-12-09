@@ -46,6 +46,14 @@ export function LeadHero({ l, onFollowup }: { l: Lead; onFollowup(): void }) {
   const guests = l.guests ? `${l.guests}` : (l.guests_text || "").trim();
   const notes = String(l.call_notes || "").trim().split(/\n+/).map((x) => x.trim()).filter(Boolean);
   const open = isOpenLead(l);
+  const done = async () => {
+    const prev = { next_followup: l.next_followup, followup_note: l.followup_note };
+    const patch = { next_followup: undefined, followup_note: undefined };
+    const ok = await updateLead(l, patch);
+    if (ok === false) return;
+    await log(l.id, "note", `✓ פולואפ בוצע${l.followup_note ? `: ${l.followup_note}` : ""}`);
+    toast("✓ הפולואפ בוצע", { undo: () => void updateLead({ ...l, ...patch }, prev) });
+  };
   const setFu = async (n: number, label: string) => {
     const ok = await updateLead(l, { next_followup: inDays(n) });
     if (ok === false) return;
@@ -82,10 +90,19 @@ export function LeadHero({ l, onFollowup }: { l: Lead; onFollowup(): void }) {
       {open && (
         <div className="lh-row">
           {l.next_followup ? (
-            <button className={"chip fu" + (isOverdue(l.next_followup) ? " late" : "")} onClick={onFollowup}>
-              ⏰ פולואפ {relDay(l.next_followup)}
-              {l.followup_note ? ` · ${l.followup_note}` : ""}
-            </button>
+            <>
+              <button className={"chip fu" + (isOverdue(l.next_followup) ? " late" : "")} onClick={onFollowup} data-testid="hero-fu">
+                ⏰ פולואפ {relDay(l.next_followup)}
+                {l.followup_note ? ` · ${l.followup_note}` : ""}
+              </button>
+              {/* בוצע: הפולואפ יורד (עם ביטול). דחה: חלון הפולואפ (מחר / יומיים / שבוע / אחר) */}
+              <button className="chip" data-testid="hero-fu-done" onClick={done}>
+                ✓ בוצע
+              </button>
+              <button className="chip" data-testid="hero-fu-snooze" onClick={onFollowup}>
+                ↻ דחה
+              </button>
+            </>
           ) : (
             <>
               <span className="muted">פולואפ:</span>

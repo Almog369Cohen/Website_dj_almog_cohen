@@ -21,6 +21,8 @@ interface GcalStatus {
   /** בטיחות: מצב ניסיון קבוע, יומן ניסיון, מחיקות שנעצרו, תוצאת הבדיקה האחרונה */
   dry_run?: boolean;
   read_only?: boolean;
+  /** חיבור ישן עם הרשאת כתיבה בגוגל: כדאי לחבר מחדש (הכל ממילא קריאה בלבד) */
+  wide_scope?: boolean;
   test_cal?: string | null;
   held?: number;
   held_detail?: { cal: string; name: string; n: number; reason: "gone" | "unmapped"; sample: string[] }[];
@@ -74,7 +76,7 @@ export function GcalSettings() {
     load();
     const back = new URLSearchParams(window.location.search).get("gcal");
     if (back) {
-      const msg: Record<string, string> = { connected: "יומן Google חובר ✓ מצב ניסיון דלוק: לחצו \"בדיקה בלי לשנות\", ואז כבו אותו כדי לסנכרן באמת", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב" };
+      const msg: Record<string, string> = { connected: "יומן Google חובר ✓ מצב ניסיון דלוק: לחצו \"בדיקה בלי לשנות\", ואז כבו אותו כדי לסנכרן באמת", cancelled: "החיבור בוטל", denied: "החיבור נדחה. נסו שוב מהמערכת", expired: "עבר יותר מדי זמן. נסו שוב", error: "החיבור לגוגל נכשל. נסו שוב", wrong_account: "החשבון הזה לא מורשה. התחברו עם חשבון הגוגל של רבר" };
       toast(msg[back] ?? back);
       window.history.replaceState(null, "", window.location.pathname);
       if (back === "connected") setTimeout(load, 1500);
@@ -100,7 +102,7 @@ export function GcalSettings() {
       ) : (
         <>
           <p className="muted" style={{ fontSize: 13.5 }}>
-            סנכרון בשני הכיוונים כל 5 דקות, רק עם היומנים שבוחרים כאן: כל יומן ב-Google = קטגוריה במערכת (בצבע של היומן). פגישה מהמערכת נכתבת ליומן של הקטגוריה שלה, ותאריכי חתונה של אירועים סגורים ליומן של &quot;אירוע&quot;. יומנים שלא נבחרו (אישיים, ימי הולדת): לא נוגעים בהם.
+            קריאה מיומן Google כל 5 דקות, רק מהיומנים שבוחרים כאן: כל יומן ב-Google = קטגוריה במערכת (בצבע של היומן). המערכת לא כותבת ולא מוחקת כלום ב-Google. יומנים שלא נבחרו (אישיים, ימי הולדת): לא נוגעים בהם.
           </p>
           <div className="field">
             <span>מצב</span>
@@ -114,6 +116,24 @@ export function GcalSettings() {
           )}
           {st.connected && st.last_result && <div className="muted" style={{ fontSize: 13 }}>{summary(st.last_result)}</div>}
           {st.error && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{st.error}</div>}
+          {st.connected && st.wide_scope && (
+            <div className="banner" role="note" style={{ marginTop: 8 }} data-testid="gcal-wide-scope">
+              כדאי לחבר מחדש כדי לצמצם הרשאות{" "}
+              <button
+                className="btn sm"
+                disabled={!!busy || !st.configured}
+                onClick={() => {
+                  if (!confirm("לחבר מחדש את יומן Google?\n\nהחיבור הנוכחי יבוטל, ותתבקשו לאשר שוב בגוגל (הרשאות קריאה בלבד). ההגדרות נשמרות.")) return;
+                  run("reconnect", async () => {
+                    const r = await gcalCall<{ url: string }>("gcal_reconnect");
+                    window.location.href = r.url;
+                  });
+                }}
+              >
+                {busy === "reconnect" ? "פותח את Google…" : "חיבור מחדש"}
+              </button>
+            </div>
+          )}
           {!st.configured && <div className="banner" style={{ marginTop: 8 }}>חסרים פרטי החיבור של Google בשרת (מדריך: docs/GOOGLE-CALENDAR.md).</div>}
           {err && <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>}
           {st.connected && <GcalCalendars onSaved={load} />}
@@ -299,21 +319,8 @@ function GcalSafety({ st, busy, run }: { st: GcalStatus; busy: string; run: Run 
     <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
       <b>🛡️ בטיחות</b>
       <label className="row" style={{ gap: 6, marginTop: 6, fontSize: 14, fontWeight: 600 }}>
-        <input
-          type="checkbox"
-          checked={st.read_only !== false}
-          disabled={!!busy}
-          onChange={(e) => {
-            const on = e.target.checked;
-            if (!on && !confirm("לכבות 'קריאה בלבד'?\n\nמעכשיו המערכת תכתוב ותמחק ביומני Google של רבר.")) return;
-            run("ro", async () => {
-              await gcalCall("gcal_read_only_save", on ? { read_only: true } : { read_only: false, confirm: true });
-              await refreshAll();
-              toast(on ? "קריאה בלבד מגוגל: דלוק" : "המערכת תכתוב ליומני Google מהסנכרון הבא");
-            });
-          }}
-        />
-        קריאה בלבד מגוגל (מומלץ)
+        <input type="checkbox" checked disabled readOnly />
+        קריאה בלבד מגוגל (קבוע)
       </label>
       <p className="muted" style={{ fontSize: 13 }}>
         {st.read_only !== false

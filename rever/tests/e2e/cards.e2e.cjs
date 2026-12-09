@@ -49,8 +49,9 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     const nx = p.locator('.nextup');
     check((await nx.innerText()).includes('לאשר מול האולם שעת הקמה') && (await nx.innerText()).includes('באיחור יומיים') && (await nx.innerText()).includes('ארד'), `${tag} מה הלאה: המשימה המוקדמת, באיחור יומיים, על ארד`);
     check(await nx.evaluate((e) => e.classList.contains('late')), `${tag} מה הלאה: מסומן באיחור`);
-    const doneBox = await nx.getByRole('button', { name: '✓ הושלם' }).boundingBox();
-    check(doneBox.height >= 44, `${tag} "✓ הושלם" לפחות 44px (${Math.round(doneBox.height)})`);
+    // מטרת המגע: הכפתור + הרחבה שקופה (::after עם inset שלילי)
+    const doneHit = await nx.getByRole('button', { name: '✓ הושלם' }).evaluate((e) => { const b = e.getBoundingClientRect(), a = getComputedStyle(e, '::after'); const x = a.content !== 'none' && a.position === 'absolute' ? Math.max(0, -parseFloat(a.top)) : 0; return b.height + 2 * x; });
+    check(doneHit >= 44, `${tag} "✓ הושלם": מטרת מגע לפחות 44px (${Math.round(doneHit)})`);
     await nx.getByRole('button', { name: '✓ הושלם' }).click(); await p.waitForTimeout(300);
     check((await lsDb(p)).tasks.find((t) => t.id === 'c-late').status === 'done', `${tag} "✓ הושלם" במקום: המשימה סומנה`);
     check((await nx.innerText()).includes('לשלוח לו"ז סופי לספקים'), `${tag} מה הלאה עובר למשימה הבאה (לא למשימה של הזוג)`);
@@ -77,7 +78,7 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     const gTop = (await p.locator('details[data-fold="guests"]').boundingBox()).y;
     check(await expanded(p, 'guests') === 'true' && gTop >= -5 && gTop < 200, `${tag} קיצור "מוזמנים": נפתח וגלל אליו (${Math.round(gTop)})`);
     // איפה אני: בגלילה, הקיצור של החלק שעל המסך מסומן (cur) ונראה בשורה (בטלפון היא רחבה מהמסך)
-    const scrollToSec = (id) => p.evaluate((id) => { const el = document.querySelector(`details[data-fold="${id}"]`); window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 70); }, id);
+    const scrollToSec = (id) => p.evaluate((id) => { const el = document.querySelector(`details[data-fold="${id}"]`); const bar = document.querySelector('.acc-jump')?.getBoundingClientRect().height ?? 60; window.scrollTo(0, el.getBoundingClientRect().top + scrollY - bar - 4); }, id); // מתחת לשורת הקיצורים הדביקה
     const curChip = async () => {
       const c = p.locator('.acc-jump-b.cur');
       if (!(await c.count())) return { id: null };
@@ -129,7 +130,9 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
 
     // ── כרטיס ליד: חלקים מקופלים + פס פעולות בטלפון ──
     await p.goto(B + '/leads/view?id=l3'); await p.waitForSelector('.lead-acc details[data-fold]');
-    check(await expanded(p, 'details') === 'true' && await expanded(p, 'history') === 'false', `${tag} כרטיס ליד: "פרטי הליד" פתוח, השאר סגורים`);
+    // מחשב: "פרטי הליד" פתוח. טלפון: מקופל (הפולואפ הבא כבר בראש הכרטיס, סקירת UX)
+    const detailsOpen = dev === '390' ? 'false' : 'true';
+    check(await expanded(p, 'details') === detailsOpen && await expanded(p, 'history') === 'false', `${tag} כרטיס ליד: "פרטי הליד" ${dev === '390' ? 'מקופל' : 'פתוח'}, השאר סגורים`);
     const hsum = await p.locator('details[data-fold="history"] > summary .fold-sum').innerText();
     check(hsum.length > 0, `${tag} כרטיס ליד: שורת סיכום להיסטוריה: ${hsum}`);
     await p.locator('details[data-fold="contacts"] > summary').click();
@@ -140,7 +143,7 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     if (dev === '390') {
       const bar = await p.locator('.lead-bar').boundingBox();
       const nav = (await p.locator('.tabbar').boundingBox()) ?? (await p.locator('.side').boundingBox()); // הסרגל התחתון
-      const fab = await p.locator('.fab').boundingBox();
+      const fab = (await p.locator('.fab').count()) ? await p.locator('.fab').boundingBox() : null; // בכרטיס אין ＋ צף
       check(!fab || fab.y + fab.height <= (await p.locator('.lead-bar').boundingBox()).y + 1, `${tag} הכפתור ＋ הצף מעל הפס, לא מכסה פעולה`);
       check(bar && bar.y + bar.height <= nav.y + 1 && bar.y > vp.height * 0.6, `${tag} פס פעולות בתחתית, מעל התפריט (פס ${Math.round(bar.y)}-${Math.round(bar.y + bar.height)}, תפריט ${Math.round(nav.y)})`);
       const btns = await p.locator('.lead-bar > *').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).fontSize)]));
