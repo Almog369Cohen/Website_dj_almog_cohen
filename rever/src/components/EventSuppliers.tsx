@@ -47,6 +47,8 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
         const isOpen = open === s.id;
         return (
           <div key={s.id} className={"evs-row" + (isOpen ? " open" : "")}>
+            {/* ✕ בשורת הכותרת (לא בתוך הכרטיס): כך הקטגוריה מיושרת עם השדות שמתחתיה */}
+            <div className="evs-hrow">
             <button type="button" className="evs-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.id)}>
               <span className="evs-ic" aria-hidden>
                 {icon}
@@ -66,6 +68,10 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
               </span>
             </button>
             {isOpen && (
+              <IconButton size="sm" tone="danger" className="evs-x" label={`הסרה מהאירוע: ${s.name || "ספק"}`} onClick={() => setAll(fresh().suppliers.filter((x) => x.id !== s.id))} />
+            )}
+            </div>
+            {isOpen && (
           <div className="evs-card">
             <div className="evs-top">
               <select
@@ -81,11 +87,10 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
                   </option>
                 ))}
               </select>
-              <IconButton size="sm" tone="danger" className="evs-x" label={`הסרה מהאירוע: ${s.name || "ספק"}`} onClick={() => setAll(fresh().suppliers.filter((x) => x.id !== s.id))} />
             </div>
             <div className="evs-two">
               <CommitInput live={`suppliers:${s.id}:name`} className="cell" aria-label="שם" placeholder="שם הספק" value={s.name} onCommit={(val) => set(s.id, { name: val })} />
-              <CommitInput live={`suppliers:${s.id}:phone`} className="cell" aria-label="טלפון" placeholder="טלפון" dir="ltr" type="tel" value={s.phone ?? ""} onCommit={(val) => set(s.id, { phone: val })} />
+              <CommitInput live={`suppliers:${s.id}:phone`} className="cell evs-phone" aria-label="טלפון" placeholder="טלפון" dir="ltr" type="tel" value={s.phone ?? ""} onCommit={(val) => set(s.id, { phone: val })} />
             </div>
             <div className="evs-sw">
               <label className="evs-l">

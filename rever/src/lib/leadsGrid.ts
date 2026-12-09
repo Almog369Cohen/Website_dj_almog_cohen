@@ -3,6 +3,7 @@
  * פונקציות טהורות: הטבלה (src/components/LeadsGrid.tsx) והבדיקות (tests/leads-grid.test.ts) משתמשות באותו קוד.
  */
 import type { Lead } from "./types";
+import { parsePreferred, rangeMs } from "./preferredDate";
 /** עמודה: מפתח בליד + סוג (מ-SHEET_FIELDS) */
 export interface Col { key: string; kind: string }
 
@@ -96,6 +97,8 @@ export const isDateColumn = (f: Col) => f.kind === "date" || DATE_KEYS.has(f.key
 export function sortValue(l: Lead, f: Col, nameOf: (id?: string) => string | undefined): string | number {
   const v = (l as unknown as Record<string, unknown>)[f.key];
   if (f.kind === "member") return (nameOf(v as string) ?? "").toString();
+  // תאריך מועדף חופשי: לפי תחילת הטווח המשוער ("קיץ 27" = 1.6.27)
+  if (f.key === "preferred_date") return rangeMs(parsePreferred(v, l.inquiry_at || l.created_at))[0];
   if (isDateColumn(f)) {
     const t = looseDate(v);
     return Number.isNaN(t) ? NaN : t;

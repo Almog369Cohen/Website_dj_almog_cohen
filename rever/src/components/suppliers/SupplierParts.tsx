@@ -64,7 +64,7 @@ export function SupplierCard({ s, st, prices, onEdit, onAddToEvent }: { s: Catal
         </span>
         {s.notes && <span className="sc-notes" title={s.notes}>📝 {s.notes}</span>}
       </div>
-      <div className="sc-act">
+      <div className={"sc-act" + (s.phone ? "" : " nophone")}>
         {s.phone && (
           <a className="ib" href={telHref(s.phone)} aria-label={`התקשרות ל${s.name}`}>
             📞
@@ -78,7 +78,7 @@ export function SupplierCard({ s, st, prices, onEdit, onAddToEvent }: { s: Catal
         <button className="btn sm sc-add" onClick={onAddToEvent}>
           ＋ לאירוע
         </button>
-        <Link className="btn sm ml" href={`/suppliers/view?id=${encodeURIComponent(s.id)}`}>
+        <Link className="btn sm" href={`/suppliers/view?id=${encodeURIComponent(s.id)}`}>
           כרטיס ספק
         </Link>
       </div>
