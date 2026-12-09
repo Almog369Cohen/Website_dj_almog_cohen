@@ -125,15 +125,16 @@
 .tb-add-line .tb-add-title{flex:1;min-width:0}
 .tb-add:not(.open){padding-block:10px}
 .tb-add-chips[hidden]{display:none}
-/* טלפון: הרשימה קודם. שורת סינון אחת (גוללת), אחריה המשימות, ורק אז שבוע + מספרים */
+/* טלפון: שורת סינון אחת (גוללת), רצועת השבוע מתחתיה, ואז המשימות. הפקדים מעל הרשימה כדי שבחירת יום לא תזיז אותם */
 @media screen and (max-width:900px){
   .tb-day{display:flex;flex-direction:column;gap:12px}
   .tb-day>.tb-filters{order:1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
   .tb-day>.tb-filters::-webkit-scrollbar{display:none}
   .tb-day>.tb-filters>*{flex:none}
-  .tb-day>.tb-list{order:2}
-  .tb-day>.tb-strip{order:3}
+  .tb-day>.tb-strip{order:2;padding:4px}
+  .tb-day>.tb-list{order:3}
   .tb-day>.tb-kpis{order:4}
+  .tb-day>.tb-caltodos{order:5}
 }
 /* "מהיומן של ליאל" — פריטים מגוגל, לקריאה */
 .tb-caltodos>summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:700;cursor:pointer;list-style:none;padding:2px 0}
@@ -148,3 +149,26 @@
 .tb-sec.far>summary h3{margin:0}
 .tb-stale-p{font-size:13.5px;margin:8px 0}
 .tb-stale .tb-row{cursor:pointer}
+/* טלפון: ראש הדף צפוף, כדי שהמשימה הראשונה תיראה בלי גלילה */
+@media screen and (max-width:720px){
+  .tb-bar{flex-wrap:nowrap;gap:8px}
+  .tb-bar>.seg.tb-views{flex:1;min-width:0}
+  .tb-bar>.chip,.tb-bar>.tb-reset{flex:none}
+  .tb-add:not(.open){padding:6px}
+  .tb-day{gap:8px}
+  .tb-day>.tb-strip{padding:2px}
+  .tb-strip-d{padding:3px 0;gap:0}
+  .tb-strip-d small{font-size:11px}
+  .tb-day>.tb-list{padding-top:8px}
+}
+/* טלפון, "לפי אדם": אדם מתחת לאדם, בלי גלילה הצידה */
+@media screen and (max-width:720px){
+  .tb-cols.people{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);overflow-x:visible;scroll-snap-type:none}
+  .tb-cols.people>.tb-col{min-height:0}
+  .tb-cols.people h3{white-space:normal}
+}
+@media screen and (max-width:720px){
+  .tb{gap:10px}
+  .tb>.top .sub{display:none}
+  .tb>.top h1{margin:0}
+}
