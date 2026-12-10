@@ -135,7 +135,7 @@ const nextWd = (wd) => { for (let n = 7; n < 14; n++) if (new Date(day(n) + 'T12
       const side = p.locator('.ev-side');
       await side.waitFor();
       const sb = await side.boundingBox(), mb = await p.locator('.ev-main').boundingBox();
-      check(sb.x < mb.x && sb.width > mb.width * 0.4 && sb.width < mb.width * 0.6, `[${dev}] פאנל צד 1/3 (${Math.round(sb.width)} מול ${Math.round(mb.width)})`);
+      check(sb.x < mb.x && sb.width >= 300 && sb.width <= 362 && mb.width > sb.width, `[${dev}] פאנל צד ברוחב קבוע, החלקים בשאר (${Math.round(sb.width)} מול ${Math.round(mb.width)})`);
       const txt = await side.innerText();
       check(/מוכנות/.test(txt) && /הבא:/.test(txt) && /ספקים/.test(txt) && /כסף/.test(txt) && /קישור ללקוח/.test(txt), `[${dev}] בפאנל: מוכנות, הבא, ספקים, כסף, קישור ללקוח`);
       check(/\d+\/\d+ סגורים/.test(txt), `[${dev}] ספקים x/y`);

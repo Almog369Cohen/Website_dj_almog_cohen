@@ -25,7 +25,7 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   const tabs = await p.locator('.tabbar .tab-i').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.innerText.replace(/\s+/g, ' ').trim(), l: r.left, r: r.right, h: r.height, w: r.width }; }));
   check(tabs.length === 6 && tabs.every((t) => t.l >= 0 && t.r <= 390 && t.h >= 44 && t.w >= 44), `סרגל תחתון: ${tabs.map((t) => t.t).join(' | ')}`);
   check(/היום/.test(tabs[0].t) && /לידים/.test(tabs[1].t) && /אירועים/.test(tabs[2].t) && /יומן/.test(tabs[3].t) && /משימות/.test(tabs[4].t) && /עוד/.test(tabs[5].t), 'הסדר: היום · לידים · אירועים · יומן · משימות · עוד (אותם שמות כמו בתפריט הצד)');
-  check(!(await p.locator('.side').isVisible()), 'בטלפון אין תפריט צד');
+  check(!(await p.locator('aside.side').isVisible()), 'בטלפון אין תפריט צד');
   // "היום": 4 מדדים + "הבא בתור" (ולא שתי העמודות)
   check(await p.locator('.today-kpis .tk').count() === 4, '"היום": 4 מדדים');
   check(await p.locator('.next-up').isVisible() && !(await p.locator('.today-cols').isVisible()), 'טלפון: "הבא בתור" ברשימה אחת');
@@ -98,7 +98,7 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   const q = await d.newPage(); const e2 = []; q.on('pageerror', (e) => e2.push(e.message));
   await login(q);
   await q.goto(B + '/today'); await q.waitForSelector('.today-kpis');
-  check(await q.locator('.side').isVisible() && !(await q.locator('.tabbar').isVisible()) && !(await q.locator('.fab').isVisible()), 'מחשב: תפריט צד, בלי סרגל תחתון ובלי כפתור צף');
+  check(await q.locator('aside.side').isVisible() && !(await q.locator('.tabbar').isVisible()) && !(await q.locator('.fab').isVisible()), 'מחשב: תפריט צד, בלי סרגל תחתון ובלי כפתור צף');
   await q.waitForSelector('.today-grid');
   check(await q.locator('.today-grid .today-side').isVisible() && !(await q.locator('.next-up').isVisible()), 'מחשב: שתי עמודות (פעולות / יומן)');
   const heads = await q.locator('.today-grid').innerText();

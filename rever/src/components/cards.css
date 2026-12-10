@@ -88,8 +88,8 @@
 .evd-now{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--gold);border-radius:20px;padding:1px 8px;flex:none}
 .evd-arr{margin-top:6px}
 .evd-arr summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
-/* מחשב רחב: החלקים ב-2/3, פאנל צד קבוע ב-1/3 */
-.ev-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(300px,1fr);gap:20px;align-items:start}
+/* מחשב רחב: החלקים ברוחב הגמיש, פאנל צד ברוחב קבוע (חוק הפריסה: בלי יחס קבוע) */
+.ev-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:20px;align-items:start}
 .ev-side{position:sticky;top:16px;display:flex;flex-direction:column;gap:12px}
 .ev-side .nextup{margin:0}
 .ev-side-c{padding:12px 14px}
@@ -131,3 +131,13 @@ button.ev-side-row:hover b{text-decoration:underline}
 .ev-grid .ev-main{padding-bottom:40vh} /* החלקים האחרונים יכולים להגיע לראש המסך (סימון "איפה אני") */
 .ev-grid .tbl :is(input,select).cell:not([type=checkbox]){min-width:88px}
 .ev-grid .tablewrap{overflow-x:auto} /* עמודה צרה (2/3 מסך): בחירה לא נמעכת */
+/* קישור ללקוח בתוך כרטיס האירוע: לפי הרוחב של עמודת החלקים, לא של המסך (חוק הפריסה) */
+.ev-grid .ev-main{container:evmain/inline-size}
+.ev-grid .portalgrid{grid-template-columns:minmax(0,1fr) 320px}
+.ev-grid .portalgrid>.card{grid-column:1}
+.ev-grid .portalgrid>.phone-wrap{grid-column:2;grid-row:1/span 2}
+@container evmain (min-width:1180px){
+  .ev-grid .portalgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 320px}
+  .ev-grid .portalgrid>.card{grid-column:auto}
+  .ev-grid .portalgrid>.phone-wrap{grid-column:3;grid-row:1/span 2}
+}
