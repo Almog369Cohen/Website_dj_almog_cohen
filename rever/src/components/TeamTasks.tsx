@@ -79,7 +79,7 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
           setDue("");
         }}
       >
-        <input className="search" placeholder="+ משימה חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+        <input className="search" placeholder={leadId ? "＋ משימה" : "+ משימה חדשה"} aria-label="משימת צוות חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
         <select aria-label="אחראי" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
           <option value="">ללא אחראי</option>
           {db.members.filter((m) => m.active).map((m) => (
@@ -93,6 +93,11 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
           הוספה
         </button>
       </form>
+      {leadId && (
+        <p className="muted tt-private" data-testid="tt-private">
+          🔒 רק הצוות רואה. המשימות האלה לא מופיעות בדף של הלקוח
+        </p>
+      )}
       {!open.length && <div className="muted tt-empty">{scope === "mine" && !leadId ? "אין לך משימות פתוחות 🎉" : "אין משימות פתוחות"}</div>}
       {open.map(row)}
       {done.length > 0 && (

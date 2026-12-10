@@ -93,7 +93,11 @@ export function Board({ id, scope, tools = true, children }: { id: string; scope
   const gripDown = useCallback((e: React.PointerEvent, sid: string) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* מצביע שכבר שוחרר: ממשיכים בלי לכידה */
+    }
     drag.current = { id: sid, over: null };
     setDragId(sid);
   }, []);
@@ -115,7 +119,11 @@ export function Board({ id, scope, tools = true, children }: { id: string; scope
     (e: React.PointerEvent) => {
       const d = drag.current;
       drag.current = null;
-      (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+      try {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      } catch {
+        /* כבר שוחרר */
+      }
       setDragId(null);
       setOverId(null);
       if (d && d.over && d.over !== d.id) commit(moveTo(order, d.id, d.over), d.id);

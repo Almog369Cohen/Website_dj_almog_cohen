@@ -33,3 +33,7 @@
   .bsec:hover>.bsec-h .bsec-move,.bsec-move:focus-within{opacity:1}
 }
 @media (prefers-reduced-motion:reduce){.bsec-move{transition:none}}
+/* טאב הכנה: הערות פנימיות + ביום האירוע, זה ליד זה כשיש מקום */
+.prep-internal{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
+.prep-h3{font-size:15px;font-weight:800;margin:0 0 8px}
+.prep-h3 .muted{font-weight:500;font-size:13px}

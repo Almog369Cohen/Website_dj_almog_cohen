@@ -12,6 +12,7 @@ import { DOC_STATUS, DOC_TYPES, PORTAL_SECTIONS, SUPPLIER_CATEGORIES } from "@/l
 import { copyText, nis, relDay, shortDate, todayYmd, uid } from "@/lib/format";
 import { AccJump, useNarrow } from "@/components/SectionJump";
 import { Fold, useFolds } from "@/components/Fold";
+import { Board, Section } from "@/components/Board";
 import { suggestedIds } from "@/lib/catalog";
 import { eventSummaries, lateText, nextUp } from "@/lib/cardSummary";
 import { TaskSheet, useTaskDone } from "@/components/TaskSheet";
@@ -81,7 +82,7 @@ function EventCard({ l }: { l: Lead }) {
   const stage = eventStage(days);
   const foldDefaults = useMemo(() => stageFolds(stage), [stage]);
   const folds = useFolds(foldDefaults, l.id);
-  const wide = useNarrow(1279) === false; // מחשב רחב: החלקים ב-2/3 ופאנל צד קבוע ב-1/3
+  const wide = useNarrow(1279) === false; // מחשב רחב: החלקים ברוחב הגמיש ופאנל צד ברוחב קבוע
   const [current, setCurrent] = useState<Tab | undefined>();
   // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
   const openSection = useCallback((id: Tab, smooth = true) => {
@@ -632,115 +633,109 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
 function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: number | null; savePlan: (p: Partial<EventPlan>) => void; fresh: () => PlanView }) {
   const { db, settings } = useStore();
   const contract = v.plan.contract_status ?? "none";
+  const openTasks = db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done").length;
+  const CONTRACT = { none: "טרם נשלח", sent: "נשלח", signed: "נחתם ✓" } as const;
+  // חוק הפריסה: כל החלקים ברוחב מלא, אחד מתחת לשני. הערות פנימיות ו"ביום האירוע" בחלק מקופל בתחתית
   return (
-    <div className="eventgrid">
-      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        <Fold id="ev-checklist" title="✅ צ'קליסט הכנה" summary={eventProgress(v, daysUntil(l.event_date)).label} defaultOpen>
-          <Checklist v={v} fresh={fresh} savePlan={savePlan} />
-        </Fold>
-        <Fold id="ev-team-tasks" title="📋 משימות צוות לאירוע" summary={`${db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done").length} פתוחות`}>
-          <TeamTasks leadId={l.id} />
-        </Fold>
-      </div>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        <div className="card">
-          <h2>📝 חוזה</h2>
-          <div className="seg">
-            {(
-              [
-                ["none", "טרם נשלח"],
-                ["sent", "נשלח"],
-                ["signed", "נחתם ✓"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                className={contract === k ? "on" : ""}
-                onClick={() => savePlan({ contract_status: k, checklist: JSON.stringify({ ...fresh().checklist, contract: k === "signed" }) })} // חוזה ⇔ צ'קליסט, בשני הכיוונים
-              >
-                {label}
+    <Board id="ev-prep" scope={l.id}>
+      <Section id="checklist" title="✅ צ'קליסט הכנה" width="full" summary={eventProgress(v, daysUntil(l.event_date)).label} defaultOpen>
+        <Checklist v={v} fresh={fresh} savePlan={savePlan} head={false} />
+      </Section>
+      <Section id="team-tasks" title="📋 משימות צוות" width="full" summary={openTasks ? `${openTasks} פתוחות` : "אין פתוחות"} defaultOpen>
+        <TeamTasks leadId={l.id} />
+      </Section>
+      <Section id="contract" title="📝 חוזה" width="full" summary={CONTRACT[contract]} defaultOpen>
+        <div className="seg">
+          {(
+            [
+              ["none", "טרם נשלח"],
+              ["sent", "נשלח"],
+              ["signed", "נחתם ✓"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              className={contract === k ? "on" : ""}
+              onClick={() => savePlan({ contract_status: k, checklist: JSON.stringify({ ...fresh().checklist, contract: k === "signed" }) })} // חוזה ⇔ צ'קליסט, בשני הכיוונים
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Section>
+      {days !== null && days <= 0 && (
+        <Section id="after" title="⭐ אחרי האירוע" width="full" summary={`${AFTER_STEPS.filter((s) => v.after[s.id]).length}/${AFTER_STEPS.length}`} defaultOpen>
+          <div className="row" style={{ flexWrap: "wrap", marginBottom: 12 }}>
+            <a
+              className="btn wa-ic"
+              href={waLink(l.phone, fillTemplate(db.templates.find((t) => t.name.includes("תודה"))?.body ?? "תודה שבחרתם בנו! נשמח להמלצה 🙏", l, settings))}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => savePlan({ after: JSON.stringify({ ...v.after, review_asked: true }) })}
+            >
+              ⭐ בקשת המלצה
+            </a>
+            <a className="btn wa-ic" href={waLink(l.phone, `היי ${l.name}, אשמח אם תשלחו לנו כמה תמונות וסרטונים מהאירוע 📸🙏`)} target="_blank" rel="noreferrer">
+              📸 בקשת צילומים
+            </a>
+          </div>
+          <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+            {AFTER_STEPS.map((s) => (
+              <button key={s.id} className={"fl" + (v.after[s.id] ? " on" : "")} onClick={() => savePlan({ after: JSON.stringify({ ...v.after, [s.id]: !v.after[s.id] }) })}>
+                {v.after[s.id] ? "✓ " : ""}
+                {s.label}
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="card">
-          <h2>
-            🔒 הערות פנימיות
-            <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
-              הלקוח לא רואה
-            </span>
-          </h2>
-          <CommitArea
-            live="plan:internal_notes"
-            maxLength={5000}
-            className="internal-notes"
-            value={v.plan.internal_notes ?? ""}
-            placeholder="מה הצוות צריך לדעת, ולא הלקוח"
-            onCommit={(val) => savePlan({ internal_notes: val || undefined })}
-          />
-        </div>
-
-        <div className="card">
-          <h2>📞 ביום האירוע</h2>
-          <div className="form">
-            <div className="f">
-              <FieldLabel>איש קשר</FieldLabel>
-              <CommitInput live="plan:contact_name" value={v.plan.contact_name ?? ""} onCommit={(val) => savePlan({ contact_name: val || undefined })} />
-            </div>
-            <div className="f">
-              <FieldLabel>טלפון</FieldLabel>
-              <div className="row" style={{ gap: 8 }}>
-                <CommitInput live="plan:contact_phone" dir="ltr" type="tel" inputMode="tel" style={{ flex: 1, minWidth: 0 }} value={v.plan.contact_phone ?? ""} onCommit={(val) => savePlan({ contact_phone: val || undefined })} />
-                {v.plan.contact_phone && (
-                  <>
-                    <a className="ib" href={`tel:${v.plan.contact_phone}`} aria-label={`שיחה: ${v.plan.contact_name || "איש הקשר"}`}>
-                      📞
-                    </a>
-                    <a className="ib wa" href={waLink(v.plan.contact_phone, `היי${v.plan.contact_name ? " " + v.plan.contact_name : ""}, `)} target="_blank" rel="noreferrer" aria-label={`וואטסאפ: ${v.plan.contact_name || "איש הקשר"}`}>
-                      💬
-                    </a>
-                  </>
-                )}
+        </Section>
+      )}
+      <Section id="internal" title="🔒 הערות פנימיות וביום האירוע" width="full" summary={[v.plan.internal_notes ? "יש הערות" : "", v.plan.contact_name ?? ""].filter(Boolean).join(" · ") || "הלקוח לא רואה"}>
+        <div className="prep-internal">
+          <div>
+            <h3 className="prep-h3">
+              🔒 הערות פנימיות <span className="muted">· הלקוח לא רואה</span>
+            </h3>
+            <CommitArea
+              live="plan:internal_notes"
+              maxLength={5000}
+              className="internal-notes"
+              value={v.plan.internal_notes ?? ""}
+              placeholder="מה הצוות צריך לדעת, ולא הלקוח"
+              onCommit={(val) => savePlan({ internal_notes: val || undefined })}
+            />
+          </div>
+          <div>
+            <h3 className="prep-h3">📞 ביום האירוע</h3>
+            <div className="form">
+              <div className="f">
+                <FieldLabel>איש קשר</FieldLabel>
+                <CommitInput live="plan:contact_name" value={v.plan.contact_name ?? ""} onCommit={(val) => savePlan({ contact_name: val || undefined })} />
+              </div>
+              <div className="f">
+                <FieldLabel>טלפון</FieldLabel>
+                <div className="row" style={{ gap: 8 }}>
+                  <CommitInput live="plan:contact_phone" dir="ltr" type="tel" inputMode="tel" style={{ flex: 1, minWidth: 0 }} value={v.plan.contact_phone ?? ""} onCommit={(val) => savePlan({ contact_phone: val || undefined })} />
+                  {v.plan.contact_phone && (
+                    <>
+                      <a className="ib" href={`tel:${v.plan.contact_phone}`} aria-label={`שיחה: ${v.plan.contact_name || "איש הקשר"}`}>
+                        📞
+                      </a>
+                      <a className="ib wa" href={waLink(v.plan.contact_phone, `היי${v.plan.contact_name ? " " + v.plan.contact_name : ""}, `)} target="_blank" rel="noreferrer" aria-label={`וואטסאפ: ${v.plan.contact_name || "איש הקשר"}`}>
+                        💬
+                      </a>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="f full">
+                <FieldLabel>מה שסיכמנו עם הלקוח (מוצג ללקוח בפרטי האירוע)</FieldLabel>
+                <CommitArea live="plan:requests" maxLength={5000} value={v.plan.requests ?? ""} onCommit={(val) => savePlan({ requests: val || undefined })} />
               </div>
             </div>
-            <div className="f full">
-              <FieldLabel>מה שסיכמנו עם הלקוח (מוצג ללקוח בפרטי האירוע)</FieldLabel>
-              <CommitArea live="plan:requests" maxLength={5000} value={v.plan.requests ?? ""} onCommit={(val) => savePlan({ requests: val || undefined })} />
-            </div>
           </div>
         </div>
-
-        {days !== null && days <= 0 && (
-          <div className="card">
-            <h2>⭐ אחרי האירוע</h2>
-            <div className="row" style={{ flexWrap: "wrap", marginBottom: 12 }}>
-              <a
-                className="btn wa-ic"
-                href={waLink(l.phone, fillTemplate(db.templates.find((t) => t.name.includes("תודה"))?.body ?? "תודה שבחרתם בנו! נשמח להמלצה 🙏", l, settings))}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => savePlan({ after: JSON.stringify({ ...v.after, review_asked: true }) })}
-              >
-                ⭐ בקשת המלצה
-              </a>
-              <a className="btn wa-ic" href={waLink(l.phone, `היי ${l.name}, אשמח אם תשלחו לנו כמה תמונות וסרטונים מהאירוע 📸🙏`)} target="_blank" rel="noreferrer">
-                📸 בקשת צילומים
-              </a>
-            </div>
-            <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-              {AFTER_STEPS.map((s) => (
-                <button key={s.id} className={"fl" + (v.after[s.id] ? " on" : "")} onClick={() => savePlan({ after: JSON.stringify({ ...v.after, [s.id]: !v.after[s.id] }) })}>
-                  {v.after[s.id] ? "✓ " : ""}
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+      </Section>
+    </Board>
   );
 }
 

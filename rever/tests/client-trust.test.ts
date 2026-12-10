@@ -46,4 +46,15 @@ ok("כל המשימות בוצעו: אין צעד הבא", () => {
   const v = both(lead, { id: "e", client_tasks: JSON.stringify([{ id: "t1", title: "x", done: true }]), portal_sections: JSON.stringify({ tasks: true }) } as EventPlan, M);
   assert.equal(v.next_step, undefined);
 });
+ok("משימות צוות (רק הצוות רואה) לא יוצאות לדף הלקוח, גם כשכל החלקים פתוחים ויש הערות פנימיות", () => {
+  const all = JSON.stringify({ status: true, tasks: true, guests: true, timeline: true, payments: true, suppliers: true, details: true });
+  const plan = { id: "e", client_tasks: tasks, portal_sections: all, internal_notes: "הערה-פנימית-סודית" } as EventPlan;
+  const db = { payments: [], docs: [], settings: [{ id: "main", business_name: "רבר" }], members: M, tasks: [{ id: "tk1", title: "משימת-צוות-סודית", lead_id: "e", status: "open" }] } as unknown as DB;
+  const a = JSON.stringify(clientView({ lead, plan, db }));
+  const b = JSON.stringify((ctx.clientView_ as (...a: unknown[]) => unknown)(lead, plan, [], [], [{ id: "main", business_name: "רבר" }], M, []));
+  for (const out of [a, b]) {
+    assert.ok(!out.includes("משימת-צוות-סודית"), "משימת צוות דלפה לדף הלקוח");
+    assert.ok(!out.includes("הערה-פנימית-סודית"), "הערה פנימית דלפה לדף הלקוח");
+  }
+});
 console.log(`\n✓ כל ${n} הבדיקות עברו`);

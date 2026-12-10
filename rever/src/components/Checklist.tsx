@@ -16,7 +16,7 @@ const SECTIONS: { id: CheckSection; title: string }[] = [
  * צ'קליסט הכנה שאפשר לערוך: בוצע/לא בוצע, תאריך יעד, הערה, גרירה לשינוי סדר, חלוקה ל"לפני" ו"אחרי".
  * לחיצה על שם הפריט פותחת עריכה. פריטים קבועים אפשר לשנות אבל לא למחוק.
  */
-export function Checklist({ v, fresh, savePlan }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
+export function Checklist({ v, fresh, savePlan, head = true }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void; /** false: בתוך Section שכבר נותן כותרת */ head?: boolean }) {
   const { log } = useStore();
   const items = checkItems(v);
   const r = readiness(v);
@@ -38,15 +38,24 @@ export function Checklist({ v, fresh, savePlan }: { v: PlanView; fresh: () => Pl
 
   return (
     <div className={"card" + (arrange ? " ck-arranging" : "")}>
-      <h2>
-        ✅ צ'קליסט הכנה
-        <span className="r muted" style={{ fontSize: 14, fontWeight: 500 }}>
-          מוכנות {r.pct}% · {r.done}/{r.total}
-        </span>
-        <button type="button" className={"btn sm ck-arrange" + (arrange ? " on" : "")} aria-pressed={arrange} onClick={() => setArrange(!arrange)}>
-          {arrange ? "✓ סיום סידור" : "↕ סידור"}
-        </button>
-      </h2>
+      {head ? (
+        <h2>
+          ✅ צ'קליסט הכנה
+          <span className="r muted" style={{ fontSize: 14, fontWeight: 500 }}>
+            מוכנות {r.pct}% · {r.done}/{r.total}
+          </span>
+          <button type="button" className={"btn sm ck-arrange" + (arrange ? " on" : "")} aria-pressed={arrange} onClick={() => setArrange(!arrange)}>
+            {arrange ? "✓ סיום סידור" : "↕ סידור"}
+          </button>
+        </h2>
+      ) : (
+        // בתוך Section: הכותרת והמוכנות כבר בראש החלק, כאן רק "סידור"
+        <div className="ck-bar">
+          <button type="button" className={"btn sm ck-arrange" + (arrange ? " on" : "")} aria-pressed={arrange} onClick={() => setArrange(!arrange)}>
+            {arrange ? "✓ סיום סידור" : "↕ סידור"}
+          </button>
+        </div>
+      )}
       {SECTIONS.map((s) => {
         const list = items.filter((i) => i.section === s.id);
         return (

@@ -50,7 +50,8 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     check(listTxt === head && prep.startsWith('מוכנות ' + head), `[${dev}] מוכנות אחת: רשימה "${listTxt}" = כרטיס "${head}" = הכנה "${prep}"`);
     if (!(await p.locator('details[data-fold="prep"]').evaluate((d) => d.open))) await p.locator('details[data-fold="prep"] > summary').click();
     await p.waitForSelector('.ck-row');
-    const ckHead = await p.locator('.card h2', { hasText: "צ'קליסט הכנה" }).locator('.r').innerText();
+    const ckHead = await p.locator('[data-sec=checklist] > .bsec-h .fold-sum').innerText(); // חוק הפריסה: הכותרת והמוכנות בראש החלק, בלי כותרת כפולה
+    check((await p.locator('[data-sec=checklist] .fold-body h2').count()) === 0, `[${dev}] צ'קליסט: בלי כותרת כפולה בתוך החלק`);
     check(ckHead.includes(head.split(' · ')[1]) && ckHead.includes(head.split(' · ')[0]), `[${dev}] הצ'קליסט: "${ckHead}"`);
     // ── 2. אוטומטי: "ספקים" מסומן ✕ ידנית בדמו (גובר) → "ידני"; חוזה נחתם = אוטומטי ✓ עם תגית ──
     // בדמו: 3/5 ספקים אישרו, ו"ספקים" מסומן ✕ ידנית (מסכים עם האוטומטי) → מוצג האוטומטי
