@@ -167,9 +167,12 @@ export default function Team() {
                     </label>
                   </td>
                   <td>
-                    <button className="btn sm" onClick={() => setPinFor(m)}>
-                      {m.has_pin ? "🔑 החלפה" : "🔑 קביעה"}
-                    </button>
+                    {/* קוד אישי: מנהל לכל אחד, עובד רק לעצמו (השרת חוסם בכל מקרה) */}
+                    {(me?.role === "admin" || m.id === me?.id) && (
+                      <button className="btn sm" onClick={() => setPinFor(m)}>
+                        {m.has_pin ? "🔑 החלפה" : "🔑 קביעה"}
+                      </button>
+                    )}
                     {me?.role === "admin" && onServer() && m.active && (
                       // לינק אישי: פותח ישר את מסך הקוד של העובד (בלי רשימת הצוות). הלינק לבד לא נותן גישה: הקוד חובה
                       <span className="row" style={{ gap: 4, marginTop: 4, flexWrap: "wrap" }}>
