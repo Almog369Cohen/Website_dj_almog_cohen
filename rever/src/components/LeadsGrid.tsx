@@ -8,6 +8,7 @@ import { H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFr
 import { HandlingSelect, OwnerSelect } from "./LeadSheet";
 import { FollowupPicker } from "./FollowupPicker";
 import { fuChip } from "@/lib/followChip";
+import { waLink } from "@/lib/whatsapp";
 import { DupBadge } from "./Dupes";
 import { ImportantBadge } from "./Important";
 import { ClosedTag, PreferredChip } from "./LeadActions";
@@ -220,6 +221,9 @@ export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty,
       <div className={"lg-bar" + (wide ? "" : " narrow")}>
         <span className="muted lg-count" aria-live="polite">
           {sorted.length.toLocaleString("he-IL")} לידים
+        </span>
+        <span className="muted lg-legend" data-testid="star-legend">
+          ⭐ = פולואפ / לא זמין – נשאר בראש 14 יום
         </span>
         {wide && (
           <>
@@ -463,9 +467,15 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
   if (f.kind === "phone")
     return (
       <div className="lg-td num" role="gridcell" dir="ltr">
-        <a href={`tel:${l.phone}`} onClick={stop}>
-          {l.phone}
+        <a href={`tel:${l.phone}`} onClick={stop} aria-label={`שיחה: ${l.name}`}>
+          📞 {l.phone}
         </a>
+        {l.phone && (
+          // וואטסאפ ישירות (wa.me, בלי טקסט): לשיחה מהירה. הודעה עם תבנית: מכרטיס הליד
+          <a className="lg-wa" href={waLink(l.phone, "").replace(/\?text=$/, "")} target="_blank" rel="noopener noreferrer" onClick={stop} aria-label={`וואטסאפ: ${l.name}`} title="וואטסאפ">
+            💬
+          </a>
+        )}
       </div>
     );
   if (f.key === "preferred_date")

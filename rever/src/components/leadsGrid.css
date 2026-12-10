@@ -174,3 +174,5 @@
 .fp-d.on { background: var(--gold); color: #fff; border-color: var(--gold) }
 .fp-note { display: grid; gap: 4px }
 @media (max-width:700px){.fp-d{width:44px;height:44px}.fp-grid{gap:0}}
+.lg-wa { margin-inline-start: 8px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px }
+.lg-legend { font-size: 12.5px }

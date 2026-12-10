@@ -52,7 +52,8 @@ const seed = (LS) => {
 
   // ── 15. 💬 בתא הטלפון ──
   await p.goto(B + '/leads'); await p.waitForSelector('.lg-tr');
-  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('rever-leads-grid') && !k.endsWith(':fu')) { const v = JSON.parse(localStorage.getItem(k)); v.hidden = (v.hidden || []).filter((x) => x !== 'phone'); localStorage.setItem(k, JSON.stringify(v)); } });
+  // עמודת הטלפון מוסתרת כברירת מחדל: מציגים אותה (סדר: אחרי השם)
+  await p.evaluate(() => { const k = 'rever-leads-grid:m-gal'; const v = JSON.parse(localStorage.getItem(k) || '{}'); v.order = ['name', 'phone', ...(v.order || []).filter((x) => x !== 'phone' && x !== 'name')]; v.hidden = (v.hidden || []).filter((x) => x !== 'phone'); localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem(k + ':fu', '1'); });
   await p.reload(); await p.waitForSelector('.lg-tr');
   await p.locator('input.search').fill('זוג וואטסאפ'); await p.waitForTimeout(400);
   const wa = p.locator('.lg-tr', { hasText: 'זוג וואטסאפ בדיקה' }).locator('a.lg-wa');

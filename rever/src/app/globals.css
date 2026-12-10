@@ -1074,9 +1074,9 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 
 /* לוגו רבר */
 .brand-logo{display:block;object-fit:contain;height:auto}
-.brand-logo.side{width:150px}
-.brand-logo.bar{width:78px}
-.brand-logo.login{width:190px;margin:0 auto}
+.brand-logo.bl-side{width:150px}
+.brand-logo.bl-bar{width:78px}
+.brand-logo.bl-login{width:190px;margin:0 auto}
 .brand{flex-direction:column;align-items:flex-start;gap:4px}
 .brand-sub{color:#9aa1ad;font-size:12px;padding-inline-start:6px}
 /* "לחזור היום" / "נופלים בין הכיסאות": כשיש כפתורי פעולה, הטקסט לא נדחס לעמודה צרה. השורה נשברת: פרטים למעלה, פעולות בשורה משלהן */
