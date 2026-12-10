@@ -1108,3 +1108,15 @@ summary:not(.fold-h){display:list-item;line-height:32px}
   .side .nav{padding-top:8px;padding-bottom:8px}
   .side .foot{gap:4px;padding-bottom:4px}
 }
+
+/* ספקי האירוע: תצוגת טבלה / כרטיסים (EventSuppliers) */
+.evs-mode{margin:0 0 8px}
+.evs-tablewrap{overflow-x:auto;max-width:100%}
+.evs-table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
+.evs-table th{text-align:start;font-weight:600;font-size:12.5px;color:var(--muted);padding:6px 4px;border-bottom:1px solid var(--line)}
+.evs-table td{padding:4px;border-bottom:1px solid var(--line);vertical-align:middle}
+.evs-table th:nth-child(1){width:22%}.evs-table th:nth-child(2){width:24%}.evs-table th:nth-child(4){width:22%}
+.evs-table .cell{width:100%;min-width:0}
+.evs-linkc{display:flex;gap:4px;align-items:center}
+@media (max-width:640px){.evs-table{min-width:560px}}
+.sup-more>summary{cursor:pointer;font-weight:600;margin-top:10px}

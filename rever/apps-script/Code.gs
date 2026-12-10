@@ -40,7 +40,7 @@ var TABLES = {
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"], ["cal_item_id", "מפריט ביומן"]]],
-  suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"], ["contact_name", "איש קשר"], ["region", "אזור"], ["price_min", "מחיר מ (פנימי)"], ["price_max", "מחיר עד (פנימי)"], ["created_at", "נוסף"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"]]],
+  suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"], ["contact_name", "איש קשר"], ["region", "אזור"], ["price_min", "מחיר מ (פנימי)"], ["price_max", "מחיר עד (פנימי)"], ["created_at", "נוסף"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"], ["social_url", "עמוד לרשתות"]]],
   event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["supplier_layout", "תצוגת ספקים לזוג"]]],
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
 };
@@ -1591,6 +1591,16 @@ function hhmm_(raw) {
   if (h > 23 || mi > 59) return undefined;
   return (h < 10 ? "0" : "") + h + ":" + (mi < 10 ? "0" : "") + mi;
 }
+/**
+ * מה שיוצא לזוג על ספק: רשימה סגורה בלבד (חייב להתאים ל-CLIENT_SUPPLIER_FIELDS ב-src/lib/portal.ts).
+ * חוזה (contract_url / contract_note), טלפון, עלות, פירוט פנימי ולינק: לעולם לא נשלחים, גם לספק שאישר
+ */
+var CLIENT_SUPPLIER_FIELDS = ["name", "cat", "closed", "instagram", "price", "includes", "time", "place"];
+function pickClientSupplier_(item) {
+  var out = {};
+  CLIENT_SUPPLIER_FIELDS.forEach(function (k) { if (item[k] !== undefined) out[k] = item[k]; });
+  return out;
+}
 /** הספקים שהזוג רואה, לפי קטגוריה (חייב להתאים ל-clientSuppliers ב-src/lib/portal.ts) */
 function clientSuppliers_(plan, catalog) {
   var key = function (name, cat) { return String(name == null ? "" : name).trim().toLowerCase() + "|" + (typeof cat === "string" && cat ? cat : "other"); };
@@ -1630,7 +1640,7 @@ function clientSuppliers_(plan, catalog) {
   });
   return Object.keys(SUP_CATS).map(function (id) {
     var items = rows.filter(function (r) { return r.cat === id; }).map(function (r) { return r.item; });
-    items = items.filter(function (i) { return i.closed; }).concat(items.filter(function (i) { return !i.closed; }));
+    items = items.filter(function (i) { return i.closed; }).concat(items.filter(function (i) { return !i.closed; })).map(pickClientSupplier_);
     return { category: SUP_CATS[id][0], icon: SUP_CATS[id][1], closed: items.some(function (i) { return i.closed; }), items: items };
   }).filter(function (g) { return g.items.length; });
 }

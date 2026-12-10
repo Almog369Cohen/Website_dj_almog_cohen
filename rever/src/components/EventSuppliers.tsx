@@ -1,10 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAdminMode } from "./AdminMode";
-import { CommitInput, IconButton } from "./ui";
+import { CommitInput, IconButton, Seg } from "./ui";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
-import { catalogFromEvent, findInCatalog } from "@/lib/catalog";
+import { catalogByName, catalogFromEvent, fillFromCatalog, findInCatalog } from "@/lib/catalog";
 import { migrateSupplierCosts, moneyItems } from "@/lib/money";
 import type { PlanView } from "@/lib/events";
 import { nis, uid } from "@/lib/format";
@@ -14,6 +14,8 @@ import { safeUrl } from "./SupplierModal";
 import { T } from "./Labels";
 import { SupplierArrival } from "./SupplierArrival";
 
+const VIEW_KEY = "rever-evs-view";
+const LIST_ID = "evs-catalog-names";
 export const catLabel = (s: { role?: string; category?: string; name: string }) => s.role || SUPPLIER_CATEGORIES.find((c) => c.id === s.category)?.label || s.name;
 
 /**
@@ -24,9 +26,39 @@ export const catLabel = (s: { role?: string; category?: string; name: string }) 
 export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
   const { db, save, toast, can, lead } = useStore();
   const [open, setOpen] = useState<string | null>(null);
+  const [mode, setMode] = useState<"cards" | "table">("cards");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(VIEW_KEY) === "table") setMode("table");
+    } catch {
+      /* */
+    }
+  }, []);
+  const pickMode = (m: "cards" | "table") => {
+    setMode(m);
+    try {
+      localStorage.setItem(VIEW_KEY, m);
+    } catch {
+      /* */
+    }
+  };
   const setAll = (list: Supplier[]) => savePlan({ suppliers: JSON.stringify(list) });
   const set = (id: string, patch: Partial<Supplier>) => setAll(fresh().suppliers.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const confirmed = v.suppliers.filter((s) => s.confirmed).length;
+  const catalog = db.suppliers.filter((c) => c.active !== false && !c.merged_into);
+  /** שם הספק: בחירה מהקטלוג ממלאת קטגוריה, פירוט, לינק ומחיר ללקוח (רק מה שריק) ומקשרת; שם אחר = רק השם */
+  const setName = (s: Supplier, val: string) => {
+    const c = catalogByName(val, catalog);
+    if (c && c.id !== s.supplier_id) {
+      set(s.id, fillFromCatalog({ ...s, name: val }, c, can("prices")));
+      toast(`מולא מהקטלוג: ${c.name}`);
+    } else if (val !== s.name) set(s.id, { name: val });
+  };
+  const setLink = (s: Supplier, val: string) => {
+    const u = safeUrl(val);
+    if (val.trim() && !u) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
+    if (u !== (s.link || undefined)) set(s.id, { link: u });
+  };
 
   return (
     <div className="card evs">
@@ -36,8 +68,63 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
           {v.suppliers.length ? `${confirmed}/${v.suppliers.length} אישרו` : ""}
         </span>
       </h2>
+      {/* שם הספק: הצעות מהקטלוג (בחירה ממלאת לבד) */}
+      <datalist id={LIST_ID}>
+        {catalog.map((c) => (
+          <option key={c.id} value={c.name}>
+            {SUPPLIER_CATEGORIES.find((x) => x.id === c.category)?.label ?? ""}
+          </option>
+        ))}
+      </datalist>
+      {!!v.suppliers.length && <Seg className="evs-mode" label="תצוגת ספקים" value={mode} onChange={pickMode} options={[{ id: "cards", label: "כרטיסים" }, { id: "table", label: "טבלה" }]} />}
       {!v.suppliers.length && <div className="muted" style={{ fontSize: 14 }}>עוד אין ספקים באירוע. "נסגר" בקטלוג למעלה מוסיף ספק, או מוסיפים ידנית.</div>}
-      {v.suppliers.map((s) => {
+      {mode === "table" && !!v.suppliers.length && (
+        <div className="evs-tablewrap">
+          <table className="evs-table" data-testid="evs-table">
+            <thead>
+              <tr>
+                <th scope="col">סוג שירות</th>
+                <th scope="col">שם ספק</th>
+                <th scope="col">פירוט</th>
+                <th scope="col">לינק</th>
+              </tr>
+            </thead>
+            <tbody>
+              {v.suppliers.map((s) => (
+                <tr key={s.id}>
+                  <td>
+                    <select className="cell" aria-label={`סוג שירות: ${s.name || "ספק"}`} value={s.category ?? ""} onChange={(e) => set(s.id, { category: e.target.value || undefined, role: SUPPLIER_CATEGORIES.find((x) => x.id === e.target.value)?.label ?? s.role })}>
+                      <option value="">{s.role || "—"}</option>
+                      {SUPPLIER_CATEGORIES.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.icon} {x.label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <CommitInput live={`suppliers:${s.id}:name`} className="cell" list={LIST_ID} aria-label={`שם ספק: ${s.name || "ספק"}`} placeholder="שם הספק" value={s.name} onCommit={(val) => setName(s, val)} />
+                  </td>
+                  <td>
+                    <CommitInput live={`suppliers:${s.id}:details`} className="cell" maxLength={300} aria-label={`פירוט: ${s.name || "ספק"}`} placeholder="פירוט" value={s.details ?? ""} onCommit={(val) => val.trim() !== (s.details ?? "") && set(s.id, { details: val.trim() || undefined })} />
+                  </td>
+                  <td>
+                    <div className="evs-linkc">
+                    <CommitInput live={`suppliers:${s.id}:link`} className="cell" dir="ltr" type="url" aria-label={`לינק: ${s.name || "ספק"}`} placeholder="https://" value={s.link ?? ""} onCommit={(val) => setLink(s, val)} />
+                    {s.link && (
+                      <a className="link" href={s.link} target="_blank" rel="noreferrer noopener" aria-label={`פתיחת הלינק של ${s.name}`}>
+                        ↗
+                      </a>
+                    )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {mode === "cards" && v.suppliers.map((s) => {
         const c = s.name?.trim() ? findInCatalog(s, db.suppliers) : undefined;
         const icon = SUPPLIER_CATEGORIES.find((x) => x.id === s.category)?.icon ?? "🧩";
         // מחיר בשורה: התג ללקוח, ואם אין, המחיר בשורת הכסף של הספק (רק למי שרואה מחירים)
@@ -89,8 +176,12 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
               </select>
             </div>
             <div className="evs-two">
-              <CommitInput live={`suppliers:${s.id}:name`} className="cell" aria-label="שם" placeholder="שם הספק" value={s.name} onCommit={(val) => set(s.id, { name: val })} />
+              <CommitInput live={`suppliers:${s.id}:name`} className="cell" list={LIST_ID} aria-label="שם" placeholder="שם הספק (מהקטלוג או חדש)" value={s.name} onCommit={(val) => setName(s, val)} />
               <CommitInput live={`suppliers:${s.id}:phone`} className="cell evs-phone" aria-label="טלפון" placeholder="טלפון" dir="ltr" type="tel" value={s.phone ?? ""} onCommit={(val) => set(s.id, { phone: val })} />
+            </div>
+            <div className="evs-two">
+              <CommitInput live={`suppliers:${s.id}:details`} className="cell" maxLength={300} aria-label={`פירוט: ${s.name}`} placeholder="פירוט (מה סוכם לאירוע)" value={s.details ?? ""} onCommit={(val) => val.trim() !== (s.details ?? "") && set(s.id, { details: val.trim() || undefined })} />
+              <CommitInput live={`suppliers:${s.id}:link`} className="cell" dir="ltr" type="url" aria-label={`לינק: ${s.name}`} placeholder="🔗 לינק (https://)" value={s.link ?? ""} onCommit={(val) => setLink(s, val)} />
             </div>
             <div className="evs-sw">
               <label className="evs-l">

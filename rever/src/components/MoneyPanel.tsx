@@ -8,6 +8,7 @@ import { Fragment, useState } from "react";
 import { useAdminMode } from "./AdminMode";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
+import { SupplierMoneyHint } from "./SupplierMoneyHint";
 import { FEE_ITEM_LABEL, VAT_NOTE, feeItem, moneyItems, moneyOf, planRevealsHidden, todayIL } from "@/lib/money";
 import { nis, shortDate, uid } from "@/lib/format";
 import { PAY_METHODS, type Lead, type MoneyItem, type MoneyPaid, type MoneyPay, type PayMethod } from "@/lib/types";
@@ -67,6 +68,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
         )}
       </div>
 
+      <SupplierMoneyHint l={l} />
       <Fold id="money-table" title="🧾 טבלת הכספים" summary={`${own.length} שורות · ${nis(m.total)}`} defaultOpen>
       <div className="card">
         <h2>

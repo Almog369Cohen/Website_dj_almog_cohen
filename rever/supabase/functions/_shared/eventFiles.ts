@@ -21,7 +21,18 @@ const hkey = (h: any) => String(h ?? "").replace(/\s+/g, " ").trim().replace(/[\
 export const driveId = (url: any) => String(url ?? "").match(/\/d\/([A-Za-z0-9_-]{15,})/)?.[1] ?? (/^[A-Za-z0-9_-]{15,}$/.test(String(url ?? "").trim()) ? String(url).trim() : null);
 
 /* ───────── קריאת הקובץ ───────── */
-const TAB = { expenses: /הוצאות|תשלומים/, gantt: /גאנט|gantt/i, guests: /מוזמנים/, options: /^ספקים$/, venues: /אולמות/, contacts: /אנשי\s*קשר|פרטי\s*(ה)?זוג|^פרטים$/ };
+const TAB = { expenses: /הוצאות|תשלומים/, gantt: /גאנט|gantt/i, guests: /מוזמנים/, options: /^ספקים$/, venues: /אולמות/, contacts: /אנשי\s*קשר|פרטי\s*(ה)?זוג|^פרטים$/, supplierList: /^רשימת\s*ספקים/ };
+/** "רשימת ספקים…" (למשל "רשימת ספקים Dream Plan Rever"): ספקי האירוע, שורה לכל ספק */
+const SUPLIST_COLS = { service: ["סוגשירות", "שירות", "סוג", "קטגוריה", "תחום"], name: ["שםספק", "שםהספק", "ספק", "שם"], details: ["פירוט", "פרטים", "תיאור", "מהכולל", "כולל"], link: ["לינק", "קישור", "אתר", "אינסטגרם", "instagram", "עמוד"] };
+/** לינק לספק: רק https/http, או handle של אינסטגרם → https://instagram.com/<handle>. אחר = כלום */
+export function supplierLink(v: any): string | undefined {
+  const s = String(v ?? "").trim();
+  if (!s) return undefined;
+  if (/^https?:\/\/[^\s<>"']+$/i.test(s)) return s.slice(0, 300);
+  if (/^www\.[^\s<>"']+$/i.test(s)) return ("https://" + s).slice(0, 300);
+  const h = s.match(/^@?([A-Za-z0-9._]{2,30})$/)?.[1];
+  return h ? `https://instagram.com/${h}` : undefined;
+}
 /** הזוג ואנשי הקשר (לשונית "אנשי קשר" / "פרטי הזוג"). הפורמט בתיקים האמיתיים לא ידוע: לפי כותרות, ואם אין, לא נכנס כלום */
 const CONTACT_COLS = { name: ["שם", "שםמלא", "איששקשר"], role: ["תפקיד", "קרבה", "קשר", "מי", "תיאור"], phone: ["טלפון", "נייד", "פלאפון", "מספרטלפון"] };
 const EXP_COLS = {
@@ -78,9 +89,9 @@ const isTotal = (s: any) => /סה.?כ|total|סיכום/i.test(String(s ?? ""));
 export function parseSheets(sheets: Sheet[], fileId: string) {
   const ex: any[] = [];
   const find = (re: any) => sheets.find((s: any) => re.test(s.name.trim()));
-  const tabs: any = { expenses: find(TAB.expenses), gantt: find(TAB.gantt), guests: find(TAB.guests), options: find(TAB.options), venues: find(TAB.venues), contacts: find(TAB.contacts) };
+  const tabs: any = { expenses: find(TAB.expenses), gantt: find(TAB.gantt), guests: find(TAB.guests), options: find(TAB.options), venues: find(TAB.venues), contacts: find(TAB.contacts), supplierList: find(TAB.supplierList) };
   const template = tabs.expenses || tabs.gantt ? "A" : "B";
-  const out: any = { fileId, template, money: [], gantt: [], guestsRows: null, options: [], ex, tabs: sheets.map((s: any) => s.name) };
+  const out: any = { fileId, template, money: [], gantt: [], guestsRows: null, options: [], supplierList: [], ex, tabs: sheets.map((s: any) => s.name) };
   const X = (tab: any, row: any, what: any) => ex.push({ file: fileId, tab, row, what });
   if (template === "A") {
     for (const k of ["expenses", "gantt", "guests"]) if (!tabs[k]) X(k, 0, `חסרה לשונית "${{ expenses: "הוצאות ותשלומים", gantt: "גאנט", guests: "מוזמנים" }[k]}"`);
@@ -164,6 +175,21 @@ export function parseSheets(sheets: Sheet[], fileId: string) {
     }
   } else {
     X("", 0, `תבנית ישנה (${sheets.length} לשוניות, בלי "הוצאות ותשלומים"): לבדיקה ידנית`);
+  }
+  // "רשימת ספקים…": סוג שירות, שם, פירוט, לינק (בכל תבנית; קריאה בלבד)
+  if (tabs.supplierList) {
+    const h = headerOf(tabs.supplierList.rows, SUPLIST_COLS, 2);
+    if (!h || h.map.name === undefined) X(tabs.supplierList.name, 1, "רשימת ספקים: לא נמצאו כותרות (שם ספק / סוג שירות)");
+    else {
+      const m = h.map, cell = (r: any, k: any) => (m[k] === undefined ? "" : String(r[m[k]] ?? "").trim());
+      tabs.supplierList.rows.slice(h.at + 1).forEach((r: any, i: any) => {
+        const name = cell(r, "name"), service = cell(r, "service");
+        if (!name || isTotal(name) || isTotal(service)) return;
+        const raw = cell(r, "link"), link = supplierLink(raw);
+        if (raw && !link) X(tabs.supplierList.name, h.at + 2 + i, "לינק לא תקין (לא נשמר)");
+        out.supplierList.push({ name: name.slice(0, 120), service: service.slice(0, 120), details: cell(r, "details").slice(0, 300) || undefined, link });
+      });
+    }
   }
   if (tabs.guests) out.guestsRows = tabs.guests.rows;
   out.contacts = [];
@@ -285,6 +311,21 @@ export function planImport(files: any[], existing: any, opts: any = {}) {
       seen.add(norm(it.supplier));
       const c = byName.get(norm(it.supplier));
       sup.push({ id: "sf_" + sha(lead.id + "|" + it.supplier).slice(0, 10), role: it.service, name: it.supplier, category: c?.category ?? catOf(it.service, it.supplier), confirmed: true, show_client: false, ...(c ? { supplier_id: c.id } : {}) });
+    }
+    // + "רשימת ספקים…": ספק שכבר נבנה מההוצאות (אותו שם) רק מקבל פירוט / לינק אם חסרים. אחר = ספק חדש (לא מאושר)
+    for (const x of parsed.supplierList ?? []) {
+      const k = norm(x.name);
+      if (!k) continue;
+      const had = sup.find((s: any) => norm(s.name) === k);
+      if (had) {
+        if (x.details && !had.details) had.details = x.details;
+        if (x.link && !had.link) had.link = x.link;
+        if (x.service && !had.role) had.role = x.service;
+        continue;
+      }
+      seen.add(k);
+      const c = byName.get(k);
+      sup.push({ id: "sl_" + sha(lead.id + "|" + x.name).slice(0, 10), role: x.service || "", name: x.name, category: c?.category ?? catOf(x.service, x.name), confirmed: false, show_client: false, ...(x.details ? { details: x.details } : {}), ...(x.link ? { link: x.link } : {}), ...(c ? { supplier_id: c.id } : {}) });
     }
     if (sup.length) {
       if (emptyJson(plan?.suppliers)) {

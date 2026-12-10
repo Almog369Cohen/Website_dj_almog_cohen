@@ -28,6 +28,7 @@ import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } from "@/lib/tasks";
 import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
+import { printHtml, timelinePrintHtml } from "@/lib/printTimeline";
 import { GuestList } from "@/components/GuestList";
 import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
@@ -572,6 +573,9 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
               </a>
               <button className="btn sm" onClick={() => copyText(timelineText(l, v)).then((ok) => toast(ok ? "הלו״ז הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
                 📋 העתקה
+              </button>
+              <button className="btn sm desk-only" data-testid="tl-print" onClick={() => printHtml(timelinePrintHtml(l, v))}>
+                🖨 הדפסה
               </button>
             </>
           )}

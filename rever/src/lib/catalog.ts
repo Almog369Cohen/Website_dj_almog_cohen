@@ -141,6 +141,27 @@ export function catalogFromEvent(ev: Supplier): CatalogSupplier {
   return { id: "sp_" + uid(), category: ev.category || categoryId(ev.role), name: ev.name.trim(), phone: ev.phone || undefined, active: true };
 }
 
+/** ספק פעיל בקטלוג לפי שם מדויק (בלי רווחים / אותיות גדולות). לבחירה מהרשימה בשדה השם */
+export function catalogByName(name: unknown, catalog: CatalogSupplier[]): CatalogSupplier | undefined {
+  const k = String(name ?? "").trim().toLowerCase();
+  return k ? catalog.find((c) => c.active !== false && !c.merged_into && c.name.trim().toLowerCase() === k) : undefined;
+}
+/**
+ * ספק אירוע שנבחר מהקטלוג: קישור (supplier_id) + מילוי של מה שעוד ריק: קטגוריה, פירוט (מה כולל), לינק (עמוד לרשתות, אחרת אינסטגרם)
+ * ומחיר ללקוח (מהקטלוג, רק למי שרואה מחירים). לא דורס מה שכבר הוזן לאירוע
+ */
+export function fillFromCatalog(s: Supplier, c: CatalogSupplier, prices: boolean): Partial<Supplier> {
+  const link = /^https:\/\/\S+$/i.test(String(c.social_url ?? "").trim()) ? String(c.social_url).trim() : instagramUrl(instagramHandle(c.instagram));
+  const cat = SUPPLIER_CATEGORIES.find((x) => x.id === c.category);
+  const p: Partial<Supplier> = { name: c.name, supplier_id: c.id };
+  if (!s.category && c.category) p.category = c.category;
+  if (!s.role && cat) p.role = cat.label;
+  if (!s.details && c.includes) p.details = c.includes;
+  if (!s.link && link) p.link = link;
+  if (!s.client_price && prices && Number(c.price_min) > 0) p.client_price = "₪" + Number(c.price_min).toLocaleString("he-IL");
+  return p;
+}
+
 export type HistoryStatus = "הוצע" | "נסגר" | "בוטל";
 export interface HistoryRow { lead: Lead; status: HistoryStatus; date?: string; price: number; cost: number; contract_url?: string }
 

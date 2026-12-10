@@ -27,6 +27,9 @@ import { CategoriesModal } from "@/components/CalendarCats";
 import { TaskSheet, useToggleDone } from "@/components/TaskSheet";
 import { QuickTask } from "@/components/QuickAdd";
 import { EditGoogleItem, useGcalWrite } from "@/components/GcalMeetingForms";
+import { useCalDrag } from "@/components/CalDrag";
+import { dragKind, dropPatch, dropText } from "@/lib/calDrag";
+import { legendItems } from "@/lib/meetingKinds";
 import { creatorName, linkParts, recurrenceText } from "@/lib/gcalDetails";
 import { nameSuggestions } from "../../../../supabase/functions/_shared/meetingLink";
 import type { Member } from "@/lib/types";
@@ -68,7 +71,7 @@ function calName(c: CalendarCat, members: Pick<Member, "id" | "name" | "google_e
 
 /** יומן בסגנון Google Calendar (מפרט הצוות): לו״ז, יום, 3 ימים, שבוע וחודש; מגירה מימין; החלקה הצידה; חלון אירוע מלא */
 export default function CalendarPage() {
-  const { db, settings, can, me } = useStore();
+  const { db, settings, can, me, updateLead, save, toast } = useStore();
   const now = new Date();
   const [view, setView] = useState<CalView>("month");
   const [cursor, setCursor] = useState(today0);
@@ -146,6 +149,42 @@ export default function CalendarPage() {
     [items, hidden, catsKey, tasksOn], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const index = useMemo(() => groupByDay(visible), [visible]);
+  // גרירה: רק פולואפ ומשימת צוות (src/lib/calDrag.ts). נשמר בליד / במשימה, אף פעם לא בגוגל. ביטול בהודעה
+  const gcBody = useRef<HTMLDivElement>(null);
+  useCalDrag({
+    root: gcBody,
+    hourPx: HOUR_PX,
+    find: (k) => items.find((a) => a.key === k),
+    onLocked: () => toast("🔒 מגוגל – קריאה בלבד. משנים ביומן גוגל"),
+    onDrop: async (a, t) => {
+      const kind = dragKind(a);
+      if (kind === "followup") {
+        const l = db.leads.find((x) => x.id === a.lead_id);
+        const pt = l && dropPatch("followup", { start: a.start }, t);
+        if (!l || !pt) return;
+        const ok = await updateLead(l, { next_followup: pt.value });
+        if (ok === false) return;
+        toast(`הפולואפ של ${l.name} הועבר ל${dropText(t, time(a.start))}`, { undo: () => void updateLead({ ...l, next_followup: pt.value }, { next_followup: pt.old }) });
+      } else if (kind === "task") {
+        const tk = db.tasks.find((x) => x.id === a.task_id);
+        const pt = tk && dropPatch("task", { start: a.start, due: tk.due }, t);
+        if (!tk || !pt) return;
+        const n = { ...tk, due: pt.value };
+        await save("tasks", n, tk);
+        toast(`המשימה הועברה ל${dropText({ day: t.day })}`, { undo: () => void save("tasks", { ...n, due: pt.old }, n) });
+      }
+    },
+  });
+  const legend = (
+    <div className="gc-legend" role="list" aria-label="מקרא" data-testid="cal-legend">
+      {legendItems(settings).map((k) => (
+        <span key={k.id} role="listitem" className={"gc-leg c-" + k.color}>
+          <i aria-hidden="true" />
+          {k.label}
+        </span>
+      ))}
+    </div>
+  );
   const byDay = (d: Date) => index.get(dayKeyOf(d)) ?? [];
   const days = view === "list" ? [] : viewDays(view, cursor);
 
@@ -169,7 +208,7 @@ export default function CalendarPage() {
   const editing = modal?.itemId ? db.calendar_items.find((c) => c.id === modal.itemId) : undefined;
   // כותרת נקייה: בלי ✓ / ⓖ / "פגישה:" (בוצע = מחוק ושקוף, ב-CSS)
   const label = (a: AgendaItem) => a.title.replace(/^(פגישה|פולואפ): /, "");
-  const tip = (a: AgendaItem) => `${a.allDay ? "כל היום" : time(a.start)} · ${a.title}${a.status ? (a.status === "done" ? " · בוצע" : " · בוטל") : ""}`;
+  const tip = (a: AgendaItem) => `${a.allDay ? "כל היום" : time(a.start)} · ${a.title}${a.status ? (a.status === "done" ? " · בוצע" : " · בוטל") : ""}${a.src === "google" ? " · 🔒 מגוגל – קריאה בלבד" : dragKind(a) ? " · אפשר לגרור" : ""}`;
   const openDay = (d: Date) => {
     setCursor(d);
     pickView("day");
@@ -309,6 +348,7 @@ export default function CalendarPage() {
           </button>
           {mini}
           {myCals}
+          {legend}
           <p className="muted gc-gnote">העריכה של אירועים מגוגל נעשית ביומן גוגל</p>
         </aside>
       )}
@@ -369,7 +409,8 @@ export default function CalendarPage() {
           {narrow && miniOpen && mini}
         </div>
 
-        <div className="gc-body" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+        {!wide && !narrow && legend}
+        <div className="gc-body" ref={gcBody} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
           <div className="gc-swipe" ref={swipeEl}>
           {view === "list" && <ScheduleView index={index} from={listFrom} now={now} label={label} color={color} onItem={onItem} ini={ini} />}
           {view === "month" && (
@@ -447,6 +488,7 @@ export default function CalendarPage() {
             </div>
             <hr />
             {myCals}
+            {legend}
             <div className="gc-sync">
               <GcalSyncButton />
             </div>
@@ -786,9 +828,9 @@ function TimeGrid(p: {
           const all = perDay[i].filter((a) => a.allDay);
           const cap = 2;
           return (
-            <div key={ymd(d)} className="tg-allcell">
+            <div key={ymd(d)} className="tg-allcell" data-day={ymd(d)}>
               {all.slice(0, all.length > cap ? cap - 1 : cap).map((a) => (
-                <button key={a.key} className={"ev solid " + p.color(a)} onClick={(e) => p.onItem(e, a)} title={p.tip(a)}>
+                <button key={a.key} className={"ev solid " + p.color(a)} onClick={(e) => p.onItem(e, a)} title={p.tip(a)} {...dragAttrs(a)}>
                   <span className="ev-t">{p.label(a)}</span>
                 </button>
               ))}
@@ -820,7 +862,7 @@ function TimeGrid(p: {
           );
           const nowMin = sameDay(d, p.now) ? p.now.getHours() * 60 + p.now.getMinutes() : -1;
           return (
-            <div key={ymd(d)} className="tg-col" style={{ height: 24 * HOUR_PX }}>
+            <div key={ymd(d)} className="tg-col" data-day={ymd(d)} style={{ height: 24 * HOUR_PX }}>
               {hours.map((h) => (
                 <button key={h} className="tg-slot" style={{ height: HOUR_PX }} onClick={() => p.onSlot(d, h)} aria-label={`הוספה ב-${h}:00`} />
               ))}
@@ -834,6 +876,7 @@ function TimeGrid(p: {
                     style={{ top: y(top), height: h, ...pos(col, span, n, reserve) }}
                     onClick={(e) => p.onItem(e, it)}
                     title={p.tip(it)}
+                    {...dragAttrs(it)}
                   >
                     {short ? (
                       <span className="tx1">
@@ -878,6 +921,9 @@ function TimeGrid(p: {
     </div>
   );
 }
+
+/** גרירה: מזהה לפריט שאפשר לגרור / לנעול; פריט מגוגל מסומן (🔒 במעבר עכבר) */
+const dragAttrs = (a: AgendaItem) => ({ "data-drag-key": a.key, ...(dragKind(a) ? { "data-drag": "1" } : a.src === "google" ? { "data-gsrc": "1" } : {}) });
 
 /** מיני-חודש (כמו בצד של Google Calendar): נקודה מתחת ליום שיש בו משהו; לחיצה עוברת ליום */
 function MiniMonth(p: { month: Date; sel: Date; now: Date; has(d: Date): boolean; onPick(d: Date): void; onMonth(n: number): void }) {
@@ -977,6 +1023,7 @@ function MonthGrid(p: {
           <div
             key={ymd(d)}
             className={"d" + (out ? " out" : "") + (sameDay(d, p.now) ? " today" : "")}
+            data-day={ymd(d)}
             onClick={() => (p.narrow ? p.onDay(d) : p.onCreate(d))}
           >
             <button className="num" onClick={(e) => (e.stopPropagation(), p.onDay(d))} aria-label={`תצוגת יום: ${d.getDate()}`}>
@@ -986,7 +1033,7 @@ function MonthGrid(p: {
               // כמו בגוגל: אירוע של יום שלם / בטלפון = פס צבע מלא; במחשב פריט עם שעה = נקודה + שעה + כותרת
               const solid = p.narrow || a.allDay;
               return (
-                <button key={a.key} className={"ev " + (solid ? "solid " : "dotted ") + p.color(a)} onClick={(e) => (p.narrow ? (e.stopPropagation(), p.onDay(d)) : p.onItem(e, a))} title={p.tip(a)}>
+                <button key={a.key} className={"ev " + (solid ? "solid " : "dotted ") + p.color(a)} onClick={(e) => (p.narrow ? (e.stopPropagation(), p.onDay(d)) : p.onItem(e, a))} title={p.tip(a)} {...dragAttrs(a)}>
                   {!solid && <i className="ev-dot" />}
                   <span className="ev-t">
                     {!solid && <bdi className="ev-tm">{time(a.start)}</bdi>}{" "}

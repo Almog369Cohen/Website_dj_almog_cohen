@@ -190,6 +190,17 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
 }
 
 /**
+ * מה שיוצא לזוג על ספק: רשימה סגורה בלבד (חייב להתאים ל-CLIENT_SUPPLIER_FIELDS ב-apps-script/Code.gs).
+ * חוזה (contract_url / contract_note), טלפון, עלות, פירוט פנימי ולינק: לעולם לא נשלחים, גם לספק שאישר
+ */
+export const CLIENT_SUPPLIER_FIELDS = ["name", "cat", "closed", "instagram", "price", "includes", "time", "place"] as const;
+const pickClientSupplier = (item: ClientSupplier): ClientSupplier => {
+  const out: Record<string, unknown> = {};
+  for (const k of CLIENT_SUPPLIER_FIELDS) if ((item as unknown as Record<string, unknown>)[k] !== undefined) out[k] = (item as unknown as Record<string, unknown>)[k];
+  return out as unknown as ClientSupplier;
+};
+
+/**
  * הספקים שהזוג רואה, לפי קטגוריה:
  * - הספקים מהקטלוג שהוצעו לזוג (event_plans.suggested_suppliers), גם אם הושבתו בקטלוג.
  * - ספקי האירוע שסומנו "ללקוח" (event_plans.suppliers) ולא הופיעו כבר.
@@ -232,7 +243,7 @@ export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_s
   return SUPPLIER_CATEGORIES.map((c) => {
     const items = rows.filter((r) => r.cat === c.id).map((r) => r.item);
     items.sort((a, b) => Number(b.closed) - Number(a.closed)); // יציב: סגורים קודם, אחר כך לפי הסדר
-    return { category: c.label, icon: c.icon, closed: items.some((i) => i.closed), items };
+    return { category: c.label, icon: c.icon, closed: items.some((i) => i.closed), items: items.map(pickClientSupplier) };
   }).filter((g) => g.items.length);
 }
 
