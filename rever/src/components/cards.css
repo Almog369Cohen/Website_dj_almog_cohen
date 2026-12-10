@@ -141,3 +141,27 @@ button.ev-side-row:hover b{text-decoration:underline}
   .ev-grid .portalgrid>.card{grid-column:auto}
   .ev-grid .portalgrid>.phone-wrap{grid-column:3;grid-row:1/span 2}
 }
+/* כספים פתוחים: בלי פאנל צד, הטבלה ברוחב מלא. בשאר: פאנל הצד לא גבוה מהמסך (גלילה בתוכו) */
+.ev-grid.ev-grid-full{grid-template-columns:minmax(0,1fr)}
+.ev-side{max-height:calc(100vh - 32px);overflow:auto}
+/* טבלת הכספים: ברוחב מלא בלי גלילה הצידה ב-1366 / 1440 / 1920. רוחבים גמישים, ההערה נשברת, פרטי מנהל בשורה מקופלת */
+.money-tbl{table-layout:auto}
+.money-tbl th{white-space:normal;line-height:1.25;vertical-align:bottom}
+.money-tbl :is(th,td){padding-inline:6px}
+.money-tbl .m-th-sub{display:block;font-size:11.5px;font-weight:500}
+.money-tbl .money-note{white-space:normal;max-width:none;overflow:visible;overflow-wrap:anywhere;margin-top:2px}
+.ev-grid .money-tbl :is(input,select).cell:not([type=checkbox]),.money-tbl :is(input,select).cell:not([type=checkbox]){min-width:72px}
+.money-tbl input[type=date].cell{width:128px;min-width:0;padding-inline:4px}
+.money-tbl .m-th-show{white-space:nowrap}
+/* השירות והספק מקבלים את המקום הפנוי; מספרים צרים */
+.money-tbl tr.mrow>td:nth-child(2) .cell{min-width:150px}
+.money-tbl tr.mrow>td:nth-child(3) .cell{min-width:120px}
+.money-tbl .m-acts{white-space:nowrap;text-align:left}
+.money-tbl .m-acts>*+*{margin-inline-start:4px}
+.money-tbl .m-adm-b.on{background:var(--text);color:#fff;border-color:var(--text)}
+.money-tbl tr.m-admin td{background:#fff8ef}
+.m-admin-in{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px}
+.m-admin-f{display:flex;align-items:center;gap:8px;font-size:13.5px;flex-wrap:wrap}
+.m-admin-f .cell{width:130px;border:1px solid var(--line);background:#fff}
+.m-admin-total td{font-size:13.5px}
+@media (max-width:1500px){.money-tbl .m-adm-t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}}

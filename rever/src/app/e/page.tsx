@@ -9,7 +9,7 @@ import { framedCrossOrigin } from "@/lib/frame";
 import { clientSession, PortalError } from "@/lib/portalClient";
 import { TaskList, type SaveState } from "@/components/TaskList";
 import type { ClientTask } from "@/lib/tasks";
-import type { Guest } from "@/lib/types";
+import { PAY_METHODS, type Guest, type PayMethod } from "@/lib/types";
 import { GuestList } from "@/components/GuestList";
 import { clientText } from "@/lib/labels";
 import { ClientSuppliers } from "./Suppliers";
@@ -320,7 +320,15 @@ function Portal() {
                   <tbody>
                     {p.items.map((it, i) => (
                       <tr key={i}>
-                        <td>{it.service}</td>
+                        <td>
+                          {it.service}
+                          {/* "להראות ללקוח" (show_pay) בטבלת הכספים: מקדמה, נותר, מועד ושיטה */}
+                          {it.deposit !== undefined && (
+                            <small className="exp-pay" data-testid="client-pay">
+                              {[it.deposit > 0 ? `מקדמה ${nis(it.deposit)}` : "", `נותר ${nis(it.remaining ?? 0)}`, it.due ? `עד ${dm(it.due)}` : "", it.method ? PAY_METHODS[it.method as PayMethod] ?? "" : ""].filter(Boolean).join(" · ")}
+                            </small>
+                          )}
+                        </td>
                         <td>{it.supplier ?? ""}</td>
                         <td>{nis(it.price)}</td>
                       </tr>

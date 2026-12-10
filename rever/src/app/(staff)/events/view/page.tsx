@@ -83,6 +83,8 @@ function EventCard({ l }: { l: Lead }) {
   const foldDefaults = useMemo(() => stageFolds(stage), [stage]);
   const folds = useFolds(foldDefaults, l.id);
   const wide = useNarrow(1279) === false; // מחשב רחב: החלקים ברוחב הגמיש ופאנל צד ברוחב קבוע
+  // כספים פתוחים: הטבלה צריכה את כל הרוחב. פאנל הצד יורד, והמוכנות + "הבא" עולים לראש הכרטיס (כמו במסך צר)
+  const side = wide && !(can("prices") && folds.ready && folds.isOpen("payments"));
   const [current, setCurrent] = useState<Tab | undefined>();
   // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
   const openSection = useCallback((id: Tab, smooth = true) => {
@@ -210,7 +212,7 @@ function EventCard({ l }: { l: Lead }) {
             {l.guests ? ` · 👥 ${l.guests}` : ""}
           </div>
         </div>
-        {!wide && (
+        {!side && (
         <div className="ml ev-ready">
           <div className="row ev-ready-l">
             <span>{r.phase === "after" ? "אחרי האירוע" : "מוכנות"}</span>
@@ -294,8 +296,8 @@ function EventCard({ l }: { l: Lead }) {
         </form>
       )}
       {stage === "day" && <EventDayCard l={l} v={v} days={days!} onEdit={() => openSection("timeline")} />}
-      {!wide && <NextUpRow l={l} onAll={() => openSection("prep")} />}
-      <div className={wide ? "ev-grid" : "ev-one"}>
+      {!side && <NextUpRow l={l} onAll={() => openSection("prep")} />}
+      <div className={wide ? "ev-grid" + (side ? "" : " ev-grid-full") : "ev-one"}>
       <div className="ev-main">
       <AccJump current={current} items={TABS.filter((t) => t.show).map((t) => ({ id: t.id, label: <T k={`tab.${t.id}` as LabelKey} />, on: folds.isOpen(t.id) }))} onJump={(id) => openSection(id as Tab)} />
       {folds.ready &&
@@ -327,7 +329,7 @@ function EventCard({ l }: { l: Lead }) {
           </Fold>
         ))}
       </div>
-      {wide && (
+      {side && (
         <aside className="ev-side" aria-label="תמונת מצב">
           <div className="card ev-side-c">
             <div className="ev-side-r">
