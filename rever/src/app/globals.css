@@ -1083,3 +1083,14 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .fu{flex-wrap:wrap;row-gap:8px}
 .fu .why{flex:1 1 220px}
 .fu>.lead-acts{flex:1 1 100%;max-width:none;justify-content:flex-end}
+.meet-break{display:inline-flex;gap:4px;margin-inline-start:8px;flex-wrap:wrap;vertical-align:middle}
+/* תפריט הצד: הקישורים נגללים בפנים, שורת המשתמש דביקה בתחתית; מסך נמוך = ריווח קטן יותר */
+.side-nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin;scrollbar-color:#3a4150 transparent;margin:0 -6px;padding:0 6px}
+.side .foot{flex:none;margin-top:0;padding-top:8px;border-top:1px solid #262b36}
+@media (max-height:820px){
+  .side{padding-top:14px;padding-bottom:10px;gap:2px}
+  .side .brand{padding-bottom:12px}
+  .side-nav{gap:2px}
+  .side .nav{padding-top:8px;padding-bottom:8px}
+  .side .foot{gap:4px;padding-bottom:4px}
+}

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { calendarCats, catOf, isTaskItem, type AgendaItem } from "@/lib/agenda";
+import { calendarCats, catOf, isTaskLike, type AgendaItem } from "@/lib/agenda";
 import { shortDate, time } from "@/lib/format";
 import { createdBy, linkParts, recurringCount } from "@/lib/gcalDetails";
 import type { CalendarItem, TeamTask } from "@/lib/types";
@@ -33,7 +33,7 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
   if (item) {
     const fromG = item.source === "google";
     const ro = fromG && db.settings[0]?.gcal_read_only !== false;
-    const checkable = isTaskItem({ cat: item.cat || item.kind, kind: item.kind });
+    const checkable = isTaskLike({ cat: item.cat || item.kind, kind: item.kind, title: item.title });
     const done = !!item.done_at;
     const cat = catOf(cats, item.cat || item.kind, item.kind);
     return (

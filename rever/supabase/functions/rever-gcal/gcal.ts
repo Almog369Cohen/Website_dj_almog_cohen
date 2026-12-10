@@ -24,6 +24,7 @@ import { linkByPhone, phoneIndex, LINK_CATS } from "../_shared/meetingLink.ts";
 import { makeEventImport } from "./eventImport.ts";
 import { canRules, makeRules, type Who } from "./rules.ts";
 import { recheckDups } from "../_shared/dupRecheck.ts";
+import { runAutoTasks } from "./autoTasks.ts";
 import { cleanDescription, personEmail, safeHtmlLink } from "../_shared/gcalText.ts";
 import { applyTokenSecret } from "../_shared/tokenSecret.ts";
 import { DEFAULT_EXTRA_CATS, defaultCalMapping, gcalCalMap, isEventTitle, nearestCalColor, sameWedding, TASKS_CAT } from "../_shared/calCats.ts";
@@ -980,8 +981,10 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         ...(held ? {} : { gcal_push_since: runStart, gcal_last_mode: testCal }),
         ...(backfill && !stats.skipped.length ? { gcal_details_v: DETAILS_V } : {}),
       });
-      if (localChanged && opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: ["calendar_items"] }).catch(log);
-      return { ok: true, ...stats };
+      // משימות / פולואפ מהיומן → משימות צוות (רק אצלנו, אף פעם לא לגוגל). שגיאה כאן לא מפילה את הסנכרון
+      const auto_tasks = await autoTasks(cfg).catch((e) => (log(e), 0));
+      if ((localChanged || auto_tasks) && opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: auto_tasks ? ["calendar_items", "tasks"] : ["calendar_items"] }).catch(log);
+      return { ok: true, ...stats, auto_tasks };
     } catch (e) {
       const msg = e instanceof GcalAuthError ? e.message : "הסנכרון עם Google נכשל. ננסה שוב בעוד כמה דקות";
       if (!(e instanceof GcalAuthError)) log(e);
@@ -991,6 +994,9 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       await db.rpc("rever_unlock", { p_key: "gcal-sync" });
     }
   }
+
+  /** משימות / פולואפ מהיומן → משימות צוות (autoTasks.ts) */
+  const autoTasks = (cfg: Record<string, string>) => runAutoTasks({ db, all: (t, c) => all(t, c), allIn, setConfig, now }, cfg);
 
   /* ───────── חיבור ───────── */
   function connectUrl(me: Row, cfg: Record<string, string>, write = false) {

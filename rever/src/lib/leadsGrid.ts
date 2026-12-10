@@ -24,7 +24,7 @@ export const NAME_KEY = "name";
 export const ROW_H: Record<Density, number> = { comfortable: 48, compact: 36 };
 export const MIN_W = 70, MAX_W = 600;
 const KIND_W: Record<string, number> = { followup: 150, status: 190, member: 150, long: 240, phone: 130, email: 200, url: 100, date: 120, multi: 200, choice: 160, text: 140 };
-export const defaultWidth = (f: Col) => (f.key === NAME_KEY ? 200 : KIND_W[f.kind] ?? 140);
+export const defaultWidth = (f: Col) => (f.key === NAME_KEY ? 260 : KIND_W[f.kind] ?? 140);
 
 /** ברירת מחדל: העמודות ב-visible מוצגות בסדר הזה, והשאר מוסתרות (אפשר להציג מ"⚙️ עמודות"). בלי visible: הכל */
 export const defaultPrefs = (fields: { key: string }[], visible?: string[]): GridPrefs => {
