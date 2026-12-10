@@ -324,6 +324,9 @@ export interface Supplier {
   client_price?: string;
   /** "מה השירות כולל" לאירוע הזה (בלי = מהקטלוג) */
   includes?: string;
+  /** פירוט (מה בדיוק סוכם לאירוע הזה) ולינק (עמוד / אתר / אינסטגרם, https). מתיק האירוע או ידני */
+  details?: string;
+  link?: string;
   /** ביום האירוע: שעת הגעה ("16:30") ומיקום / הערה. מוצג לזוג בתצוגת "ציר זמן" (כשהספק מוצג לזוג) */
   arrival_time?: string;
   arrival_note?: string;
@@ -369,6 +372,8 @@ export interface CatalogSupplier {
   includes?: string;
   /** חוזה כללי (קישור ל-Drive/PDF), הערה ותוקף. מנהלים בלבד */
   contract_url?: string; contract_note?: string; contract_until?: string;
+  /** עמוד לרשתות / אתר (https). מתמלא לבד בספק אירוע שנבחר מהקטלוג (מיגרציה 039) */
+  social_url?: string;
   /** איש קשר אצל הספק (פנימי) */
   contact_name?: string;
   /** אזור עבודה (טקסט חופשי, למשל "מרכז", "צפון") */

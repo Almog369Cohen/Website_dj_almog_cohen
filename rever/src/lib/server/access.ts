@@ -20,7 +20,7 @@ const COLUMNS: Record<Table, string[]> = {
   guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at", "row_rev"],
-  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev", "includes", "contact_name", "region", "price_min", "price_max"],
+  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev", "includes", "contact_name", "region", "price_min", "price_max", "social_url"],
   event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by", "supplier_layout"],
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];

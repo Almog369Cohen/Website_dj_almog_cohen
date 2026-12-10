@@ -286,7 +286,7 @@ async function main() {
   await ok("קטלוג ספקים: עובד תפעול מוסיף ורואה (כולל טלפון פנימי); מוחק רק עם הרשאת מחיקה; הצעה לזוג נשמרת", async () => {
     tables.suppliers = [];
     await writeRow(pub("sapir"), "suppliers", { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, hack: "x" });
-    assert.deepEqual(tables.suppliers[0], { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, contract_url: null, contract_note: null, contract_until: null, includes: null, contact_name: null, region: null, price_min: null, price_max: null, row_rev: 1 });
+    assert.deepEqual(tables.suppliers[0], { id: "sp1", category: "photo", name: "סטודיו", instagram: "studio", phone: "050-1", notes: "פנימי", active: true, contract_url: null, contract_note: null, contract_until: null, includes: null, contact_name: null, region: null, price_min: null, price_max: null, social_url: null, row_rev: 1 });
     assert.equal((await readAll(pub("arad"))).suppliers[0].phone, "050-1");
     await denied(deleteRow(pub("sapir"), "suppliers", "sp1"));
     await writeRow(pub("arad"), "event_plans", { ...tables.event_plans[0], suggested_suppliers: "[\"sp1\"]" });
