@@ -63,3 +63,4 @@ textarea.tk-in{min-height:70px;resize:vertical}
 .tk .tk-ok{flex:1;background:var(--tk-ink);color:#fff;border-radius:14px;padding:13px;font-weight:700}
 .tk .tk-cancel{border:1px solid var(--tk-line);border-radius:14px;padding:13px 14px;background:#fff}
 .tk .tk-del{border:1px solid #f0d3d9;color:var(--tk-rose);border-radius:14px;padding:13px 14px;font-weight:600}
+.tk-hint{margin:6px 0 0;font-size:13.5px;color:var(--muted,#6b6b6b)}

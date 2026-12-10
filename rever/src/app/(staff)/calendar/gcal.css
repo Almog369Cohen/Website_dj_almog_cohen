@@ -199,3 +199,19 @@ button.gc-title h1{overflow:hidden;text-overflow:ellipsis}
 .gc-fab-back{position:fixed;inset:0;z-index:41;background:rgba(255,255,255,.6)}
 .gc-fab-menu{position:fixed;left:16px;bottom:calc(148px + env(safe-area-inset-bottom));z-index:42;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .gc-fab-menu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border:0;border-radius:22px;background:#fff;font:inherit;font-size:15px;font-weight:500;color:#3c4043;cursor:pointer;box-shadow:0 1px 3px rgba(60,64,67,.3),0 2px 6px rgba(60,64,67,.15)}
+
+/* גרירה (CalDrag.tsx): רק פולואפ ומשימת צוות, עכבר / עט */
+@media (pointer:fine){
+  .gc [data-drag]{cursor:grab}
+  .gc .tg-ev[data-gsrc]:hover::after{content:"🔒";position:absolute;top:1px;inset-inline-end:3px;font-size:10px;line-height:1}
+  .gc .ev[data-gsrc]:hover::after{content:"🔒";font-size:10px;margin-inline-start:auto}
+}
+.cal-drag-on,.cal-drag-on *{cursor:grabbing!important;user-select:none}
+.gc .cal-dragging{pointer-events:none;opacity:.9;z-index:40;box-shadow:0 6px 18px rgba(0,0,0,.28);overflow:visible!important}
+.gc .cal-dragging[data-drag-to]:not([data-drag-to=""])::before{content:attr(data-drag-to);position:absolute;bottom:calc(100% + 4px);inset-inline-start:0;background:#202124;color:#fff;font-size:12px;line-height:18px;padding:2px 8px;border-radius:4px;white-space:nowrap;z-index:41}
+.gc .cal-drop{outline:2px dashed var(--gblue,#1a73e8);outline-offset:-2px;background-color:color-mix(in srgb,var(--gblue,#1a73e8) 6%,transparent)}
+/* מקרא קבוע: ארבעת הסוגים */
+.gc-legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px;color:var(--muted,#5f6368);margin:10px 0 4px}
+.gc-side .gc-legend{flex-direction:column;gap:6px;margin:14px 4px 6px}
+.gc-leg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.gc-leg i{width:12px;height:12px;border-radius:3px;background:var(--c,currentColor);flex:none}

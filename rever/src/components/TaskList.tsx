@@ -83,6 +83,12 @@ export function TaskList(props: {
       <div className="tk-bar">
         <span style={{ width: `${p.pct}%` }} />
       </div>
+      {/* דף הזוג: מה עושים כאן, בשורה אחת */}
+      {(props.variant ?? "portal") === "portal" && !readOnly && tasks.length > 0 && (
+        <p className="tk-hint" data-testid="tk-hint">
+          סמנו ✓ כשהשלמתם
+        </p>
+      )}
 
       {tasks.length > 0 && (
         <div className="tk-filters" role="tablist">
