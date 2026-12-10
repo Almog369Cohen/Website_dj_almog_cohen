@@ -128,6 +128,19 @@ export function sameWedding(title: unknown, leadName: unknown): boolean {
  * אותו כלל במסך (src/lib/agenda.ts) ובסנכרון (rever-gcal)
  */
 export const TASKS_CAT = "tasks";
+/**
+ * פגישות עם לקוחות (נספרות ב"X פגישות" במסך היום, ובמקרא היומן): לקוח חדש / לקוח קיים. מקום אחד לכל המערכת.
+ * לא נספרות: פגישת לקוח & ספק, פגישה כללית, משימות ופולואפ.
+ */
+export const CLIENT_MEETING_CATS = ["new_client", "existing_client"];
+export const CLIENT_MEETING_SHORT: Record<string, string> = { new_client: "לקוח חדש", existing_client: "לקוח קיים" };
+/** כמה פגישות לקוח: סה"כ ולפי קטגוריה (לפי הסדר של CLIENT_MEETING_CATS, רק מה שיש) */
+export function countClientMeetings(items: { cat?: string }[]): { total: number; by: { id: string; n: number }[] } {
+  const by = CLIENT_MEETING_CATS.map((id) => ({ id, n: items.filter((a) => a.cat === id).length })).filter((x) => x.n > 0);
+  return { total: by.reduce((s, x) => s + x.n, 0), by };
+}
+/** כל קטגוריות הפגישה (לא משימות): לא הופכות למשימת צוות אוטומטית */
+export const MEETING_CATS = [...CLIENT_MEETING_CATS, "supplier_client", "meeting"];
 /** משימה פתוחה עם תאריך יעד. משימת זוג (who = couple, מתבנית האירוע) לא ביומן: הזוג עושה, ההפקה עוקבת בכרטיס */
 export const taskOnCalendar = (t: { due?: unknown; status?: unknown; title?: unknown; who?: unknown }) =>
   typeof t.due === "string" && /^\d{4}-\d{2}-\d{2}/.test(t.due) && t.status !== "done" && t.who !== "couple" && !!String(t.title ?? "").trim();

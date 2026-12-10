@@ -12,6 +12,7 @@ import {
   daysInRange,
   groupByDay,
   isTaskItem,
+  isTaskLike,
   layoutGrid,
   stepCursor,
   viewDays,
@@ -466,6 +467,8 @@ export default function CalendarPage() {
         const t = sheet.task_id ? db.tasks.find((x) => x.id === sheet.task_id) : undefined;
         if (t) return <TaskSheet task={t} onClose={() => setSheet(null)} />;
         const it = sheet.item_id ? db.calendar_items.find((x) => x.id === sheet.item_id) : undefined;
+        // משימה ביומן בלי משימת צוות (קטגוריית משימות / "משימה:"): חלון קטן עם "✓ הושלם" (נשמר אצלנו בלבד) וקישור, בלי לצאת מהיומן
+        if (it && isTaskLike({ cat: it.cat || it.kind, kind: it.kind, title: it.title })) return <TaskSheet item={it} onClose={() => setSheet(null)} onEditItem={() => (setSheet(null), setModal({ itemId: it.id }))} />;
         return <EventSheet a={sheet} item={it} cats={cats} onClose={() => setSheet(null)} onEdit={it ? () => (setSheet(null), setModal({ itemId: it.id })) : undefined} />;
       })()}
       {modal && <CalendarModal item={editing} date={modal.date} hour={modal.hour} onClose={() => setModal(null)} />}

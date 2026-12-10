@@ -164,6 +164,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <BrandLogo size="side" tone="light" />
             <small className="brand-sub">מערכת ניהול</small>
           </div>
+          {/* הקישורים בגלילה פנימית; שורת המשתמש נשארת בתחתית (מסך נמוך, למשל 1366×768: כל הפריטים נגישים) */}
+          <nav className="side-nav" aria-label="ניווט ראשי">
           <button type="button" className="nav nav-search" onClick={() => setSearching(true)} title="חיפוש בכל המערכת (⌘K / Ctrl+K)">
             <span className="e" aria-hidden="true">🔍</span>
             חיפוש
@@ -177,6 +179,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
             </Link>
           ))}
+          </nav>
           <div className="foot">
             {mode === "demo" && <span className="mode">גרסת הדגמה · השינויים נשמרים רק במכשיר הזה</span>}
             {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגיליון גוגל"}</span>}

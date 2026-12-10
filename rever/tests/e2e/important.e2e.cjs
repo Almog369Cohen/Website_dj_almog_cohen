@@ -50,7 +50,7 @@ const seed = (LS) => {
     await chip.click(); await p.waitForTimeout(300);
     const n = +(await p.locator('.lg-count').textContent()).replace(/\D/g, '');
     const names = await p.locator(dev === '390' ? '.lead-card' : '.lg-row, [role=row]').allInnerTexts();
-    check(n >= 1 && names.some((t) => t.includes('זוג חשוב לבדיקה') && t.includes('⭐ חשוב')) && !names.some((t) => t.includes('זוג פולואפ ישן')), `[${dev}] סינון חשובים: ${n}, עם ⭐ ליד השם`);
+    check(n >= 1 && names.some((t) => t.includes('זוג חשוב לבדיקה') && t.includes('⭐')) && !names.some((t) => t.includes('זוג פולואפ ישן')), `[${dev}] סינון חשובים: ${n}, עם ⭐ ליד השם`);
 
     // כרטיס הליד
     await p.goto(B + '/leads/view?id=imp1'); await p.waitForSelector('.lead-hero');

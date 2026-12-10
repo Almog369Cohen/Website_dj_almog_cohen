@@ -18,9 +18,16 @@ export function useWatch(): Map<string, Watch> {
   return watchOf(db);
 }
 
-export function ImportantBadge({ l, left }: { l: Lead; left?: boolean }) {
+export function ImportantBadge({ l, left, icon }: { l: Lead; left?: boolean; icon?: boolean }) {
   const w = useWatch().get(l.id);
   if (!w) return null;
+  // ברשימה: אייקון קטן בלבד (לא שובר את השורה)
+  if (icon)
+    return (
+      <span className="imp-ico" role="img" aria-label={`⭐ חשוב · נשארו ${w.left} ימים`} title={`⭐ חשוב: פולואפ / לא זמין · נשארו ${w.left} ימים`}>
+        ⭐
+      </span>
+    );
   return (
     <>
       <span className="tag imp-tag" title={`מצב טיפול פולואפ / לא זמין: נקודה חשובה ל-14 יום (נשארו ${w.left})`}>⭐ חשוב</span>

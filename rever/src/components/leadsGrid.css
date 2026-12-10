@@ -114,9 +114,15 @@
 .pick-opt { text-align: start; padding: 12px 10px; border-radius: 10px; border: none; background: none; color: inherit }
 .pick-opt.on { background: var(--line2); font-weight: 700 }
 /* עמודת השם: שם בשורה אחת, גיל / "לא רלוונטי" בשורה שנייה */
-.lg-td.pin { flex-wrap: wrap; align-content: center; row-gap: 0 }
-.lg-td.pin .lg-age { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis }
-.lg-td.pin .lg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
+.lg-td.pin { flex-wrap: nowrap }
+.lg-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; overflow: hidden }
+.lg-nm1 { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden }
+.lg-nm1 > :not(.lg-name) { flex: none }
+.lg-td.pin .lg-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100% }
+.lg-td.pin .lg-age { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2 }
+.lg-noname { color: var(--muted); font-style: italic }
+.lg-mail { color: var(--dim) }
+.imp-ico { line-height: 1; cursor: default }
 
 @media (max-width: 900px) {
   .leads-top { flex-wrap: nowrap; align-items: flex-start }
@@ -168,3 +174,5 @@
 .fp-d.on { background: var(--gold); color: #fff; border-color: var(--gold) }
 .fp-note { display: grid; gap: 4px }
 @media (max-width:700px){.fp-d{width:44px;height:44px}.fp-grid{gap:0}}
+.lg-wa { margin-inline-start: 8px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px }
+.lg-legend { font-size: 12.5px }

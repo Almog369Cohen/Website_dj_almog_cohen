@@ -217,7 +217,7 @@ function StaleGroup({ list, open }: { list: TeamTask[]; open(t: TeamTask): void 
   );
 }
 
-// ───── "מהיומן של ליאל": פריטי משימות מיומן Google (קריאה בלבד) ─────
+// ───── "מהיומן של רבר": פריטי משימות מיומן Google (קריאה בלבד) ─────
 function CalTodos({ today }: { today: string }) {
   const { db, calDone, save, toast, me } = useStore();
   const [n, setN] = useState(5);
@@ -231,7 +231,7 @@ function CalTodos({ today }: { today: string }) {
   return (
     <details className="card tb-caltodos" open data-testid="cal-todos">
       <summary>
-        <span aria-hidden="true">📅</span> מהיומן של ליאל <span className="tb-cnt">{list.length}</span>
+        <span aria-hidden="true">📅</span> מהיומן של רבר <span className="tb-cnt">{list.length}</span>
         <small className="muted"> · מיומן Google, לקריאה. ✓ נשמר רק ברבר</small>
       </summary>
       {list.slice(0, n).map((c) => {

@@ -1,6 +1,8 @@
 import type { CalendarKind, DB, Settings } from "./types";
 import { firstLine } from "./gcalDetails";
 import { DEFAULT_EXTRA_CATS, isEventTitle, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT, titleStatus } from "../../supabase/functions/_shared/calCats";
+/** פגישות לקוח (לקוח חדש / לקוח קיים): המיפוי היחיד, גם למקרא היומן */
+export { CLIENT_MEETING_CATS, CLIENT_MEETING_SHORT, countClientMeetings } from "../../supabase/functions/_shared/calCats";
 export { TASKS_CAT, taskCalTitle, taskOnCalendar };
 
 export interface AgendaItem {
@@ -268,6 +270,8 @@ export function daysInRange(index: Map<string, unknown[]>, from: Date, days: num
 /** כל מה שמופיע ביומן: פריטים ידניים + אירועים של לקוחות סגורים + פולואפים של לידים פתוחים */
 /** פריט ביומן שהוא משימה (נסגר ב"✓ הושלם"): קטגוריית משימות או תזכורת. פגישה / אירוע = לא */
 export const isTaskItem = (c: { cat?: string; kind?: string }) => c.cat === TASKS_CAT || c.kind === "followup";
+/** משימה ביומן: קטגוריית משימות / פולואפ, או כותרת שמתחילה ב"משימה:" (פריט מגוגל שנרשם כך) */
+export const isTaskLike = (c: { cat?: string; kind?: string; title?: string }) => isTaskItem(c) || /^\s*משימה\s*:/.test(c.title ?? "");
 
 export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaItem[] {
   const showDone = opts.showDone !== false; // ברירת מחדל: מה שהושלם מוצג מחוק
@@ -295,7 +299,7 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
       title: ts.title,
       ...(c.done_at ? { status: "done" as const } : ts.status ? { status: ts.status } : {}),
       ...(locked ? { locked: true } : {}),
-      ...(!linked && isTaskItem({ cat: c.cat || c.kind, kind: c.kind }) ? { checkable: true } : {}),
+      ...(!linked && isTaskLike({ cat: c.cat || c.kind, kind: c.kind, title: c.title }) ? { checkable: true } : {}),
       sub: [c.kind === "meeting" ? "פגישה" : c.kind === "event" ? "אירוע" : "תזכורת", c.location, l?.event_type].filter(Boolean).join(" · "),
       start: c.start,
       end: c.ends_at,

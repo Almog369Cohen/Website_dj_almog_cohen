@@ -16,7 +16,7 @@ import { FollowupModal, LeadModal } from "@/components/forms";
 import { stuckLeads } from "@/lib/leads";
 import { ImportantBadge } from "@/components/Important";
 import { usePullSheet } from "@/components/ImportSheet";
-import { agendaItems } from "@/lib/agenda";
+import { CLIENT_MEETING_SHORT, agendaItems, calendarCats, catOf, countClientMeetings } from "@/lib/agenda";
 import { daysUntil, eventTodos } from "@/lib/events";
 import { DemoGuide } from "@/components/DemoGuide";
 import { TeamTasks } from "@/components/TeamTasks";
@@ -63,7 +63,10 @@ export default function TodayPage() {
   const tomorrowEnd = endOfDay(new Date(now.getTime() + 86400000));
   // משימות הצוות מופיעות למטה ברשימה משלהן: לא פעמיים
   const agenda = agendaItems(db).filter((a) => !a.task_id && new Date(a.start) >= startOfDay() && new Date(a.start) <= tomorrowEnd);
-  const meetingsToday = agenda.filter((a) => a.kind === "meeting" && new Date(a.start) <= endOfDay()).length;
+  // "X פגישות": רק פגישות לקוח (לקוח חדש / לקוח קיים, calCats.CLIENT_MEETING_CATS). לא לקוח&ספק, משימות ופולואפ
+  const meetBreak = countClientMeetings(agenda.filter((a) => new Date(a.start) <= endOfDay()));
+  const meetingsToday = meetBreak.total;
+  const meetCats = calendarCats(settings);
   const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date).length;
   const myOpen = myOpenTasks;
   const weekAgo = now.getTime() - 7 * 86400000;
@@ -265,6 +268,15 @@ export default function TodayPage() {
           </h1>
           <div className="sub">
             יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} · <span className="tnum">{meetingsToday}</span> פגישות
+            {meetBreak.by.length > 0 && (
+              <span className="meet-break" data-testid="meet-break">
+                {meetBreak.by.map((x) => (
+                  <span key={x.id} className={"tag c-" + catOf(meetCats, x.id).color}>
+                    {x.n} {CLIENT_MEETING_SHORT[x.id]}
+                  </span>
+                ))}
+              </span>
+            )}
           </div>
         </div>
         {db.settings[0]?.sheet_url && !onServer() && (

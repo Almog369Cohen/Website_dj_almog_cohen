@@ -8,6 +8,7 @@ import { H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFr
 import { HandlingSelect, OwnerSelect } from "./LeadSheet";
 import { FollowupPicker } from "./FollowupPicker";
 import { fuChip } from "@/lib/followChip";
+import { waLink } from "@/lib/whatsapp";
 import { DupBadge } from "./Dupes";
 import { ImportantBadge } from "./Important";
 import { ClosedTag, PreferredChip } from "./LeadActions";
@@ -221,6 +222,9 @@ export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty,
         <span className="muted lg-count" aria-live="polite">
           {sorted.length.toLocaleString("he-IL")} לידים
         </span>
+        <span className="muted lg-legend" data-testid="star-legend">
+          ⭐ = פולואפ / לא זמין – נשאר בראש 14 יום
+        </span>
         {wide && (
           <>
             <span className="seg lg-density" role="group" aria-label="צפיפות">
@@ -395,6 +399,12 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
   );
 }
 
+/** ליד בלי שם, או ששדה השם שלו הוא מייל: "ללא שם" (תצוגה בלבד) */
+const MAILISH = /^\S+@\S+\.\S+$/;
+const noName = (l: Lead) => !String(l.name ?? "").trim() || MAILISH.test(String(l.name).trim());
+const shownName = (l: Lead) => (noName(l) ? "ללא שם" : l.name);
+const nameMail = (l: Lead) => (MAILISH.test(String(l.name ?? "").trim()) ? String(l.name).trim() : String(l.email ?? "").trim());
+
 function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(): void; onLost(): void; picked?: boolean; toggle?: Toggle }) {
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   if (f.key === NAME_KEY)
@@ -413,13 +423,27 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
             onChange={() => {}}
           />
         )}
-        {/* קישור אמיתי: ⌘ / Ctrl + לחיצה = לשונית חדשה */}
-        <Link className="lg-name" href={`/leads/view?id=${encodeURIComponent(l.id)}`} onClick={(e) => e.stopPropagation()} tabIndex={-1}>
-          <b>{l.name}</b>
-        </Link>{" "}
-        <ImportantBadge l={l} /> <DupBadge l={l} /> {openFollowup(l)}
-        {/* שורה שנייה: גיל הליד, או (ליד סגור בחיפוש) "לא רלוונטי · להחזיר לטיפול" */}
-        {isOpenLead(l) ? <AgeLine l={l} /> : <span className="lg-age lg-closed-line"><ClosedTag l={l} /></span>}
+        {/* שתי שורות קבועות (גובה שורה אחד): שם + ⭐ / כפול / פולואפ בלי לשבור, ומתחת גיל הליד / מייל / "לא רלוונטי" */}
+        <div className="lg-nm">
+          <div className="lg-nm1">
+            {/* קישור אמיתי: ⌘ / Ctrl + לחיצה = לשונית חדשה */}
+            <Link className="lg-name" href={`/leads/view?id=${encodeURIComponent(l.id)}`} onClick={(e) => e.stopPropagation()} tabIndex={-1} title={shownName(l)}>
+              <b className={noName(l) ? "lg-noname" : undefined}>{shownName(l)}</b>
+            </Link>
+            <ImportantBadge l={l} icon />
+            <DupBadge l={l} />
+            {openFollowup(l)}
+          </div>
+          {noName(l) && nameMail(l) ? (
+            <small className="lg-age lg-mail" dir="ltr">{nameMail(l)}</small>
+          ) : isOpenLead(l) ? (
+            <AgeLine l={l} />
+          ) : (
+            <span className="lg-age lg-closed-line">
+              <ClosedTag l={l} />
+            </span>
+          )}
+        </div>
       </div>
     );
   if (f.kind === "status")
@@ -443,9 +467,15 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
   if (f.kind === "phone")
     return (
       <div className="lg-td num" role="gridcell" dir="ltr">
-        <a href={`tel:${l.phone}`} onClick={stop}>
-          {l.phone}
+        <a href={`tel:${l.phone}`} onClick={stop} aria-label={`שיחה: ${l.name}`}>
+          📞 {l.phone}
         </a>
+        {l.phone && (
+          // וואטסאפ ישירות (wa.me, בלי טקסט): לשיחה מהירה. הודעה עם תבנית: מכרטיס הליד
+          <a className="lg-wa" href={waLink(l.phone, "").replace(/\?text=$/, "")} target="_blank" rel="noopener noreferrer" onClick={stop} aria-label={`וואטסאפ: ${l.name}`} title="וואטסאפ">
+            💬
+          </a>
+        )}
       </div>
     );
   if (f.key === "preferred_date")
@@ -532,7 +562,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
             }}
           >
             <div className="lc2-l1">
-              <b className="lc2-name">{l.name}</b> <ImportantBadge l={l} /> <DupBadge l={l} />
+              <b className={"lc2-name" + (noName(l) ? " lg-noname" : "")}>{shownName(l)}</b> <ImportantBadge l={l} icon /> <DupBadge l={l} />
               {sel?.has(l.id) && <span className="sr-only">(נבחר)</span>}
               {isOpenLead(l) ? (
                 <button type="button" className={"tag s-" + l.status + " lc2-pill"} onClick={(e) => (e.stopPropagation(), setSheet({ kind: "status", l }))}>
