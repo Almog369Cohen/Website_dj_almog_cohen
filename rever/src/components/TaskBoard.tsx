@@ -330,7 +330,7 @@ function QuickAdd({ view }: { view: TaskView }) {
         ))}
         <label className={"chip tb-sel" + (/^\d{4}/.test(when) ? " on" : "")}>
           📅
-          <input type="date" aria-label="תאריך" value={/^\d{4}/.test(when) ? when : ""} onChange={(e) => setWhen(e.target.value || "none")} />
+          <input type="date" lang="he-IL" aria-label="תאריך" value={/^\d{4}/.test(when) ? when : ""} onChange={(e) => setWhen(e.target.value || "none")} />
         </label>
       </div>
     </form>

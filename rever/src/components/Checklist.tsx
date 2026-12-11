@@ -125,7 +125,7 @@ function Row(p: {
           </label>
           <label>
             תאריך יעד
-            <input type="date" dir="ltr" value={it.due ?? ""} onChange={(e) => p.onChange({ due: e.target.value || undefined })} />
+            <input type="date" lang="he-IL" dir="ltr" value={it.due ?? ""} onChange={(e) => p.onChange({ due: e.target.value || undefined })} />
           </label>
           <label className="wide">
             הערות

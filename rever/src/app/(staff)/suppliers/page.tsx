@@ -187,7 +187,7 @@ export default function SuppliersPage() {
                 </button>
               ))}
               {date && !date.preset ? (
-                <input type="date" aria-label="פנוי בתאריך" value={date.from} onChange={(e) => setFs(e.target.value ? { ...fs, [AVAIL_KEY]: { from: e.target.value } } : noAvail(fs))} />
+                <input type="date" lang="he-IL" aria-label="פנוי בתאריך" value={date.from} onChange={(e) => setFs(e.target.value ? { ...fs, [AVAIL_KEY]: { from: e.target.value } } : noAvail(fs))} />
               ) : (
                 <button className="fl sp-avail-date" onClick={() => setFs({ ...fs, [AVAIL_KEY]: { from: today } })}>
                   תאריך…

@@ -86,7 +86,7 @@ function SheetInput({ l, f, onWon, onLost }: { l: Lead; f: SheetField; onWon(): 
     case "long":
       return <CommitArea live={live} rows={2} maxLength={5000} value={val} placeholder="—" onCommit={set} aria-label={f.label} />;
     case "date":
-      return <input type="date" className="inline-date" value={val.slice(0, 10)} onChange={(e) => set(e.target.value)} aria-label={f.label} />;
+      return <input type="date" lang="he-IL" className="inline-date" value={val.slice(0, 10)} onChange={(e) => set(e.target.value)} aria-label={f.label} />;
     case "multi": {
       const cur = listOf(val);
       const all = [...(f.options ?? []), ...cur.filter((x) => !f.options?.includes(x))];

@@ -57,9 +57,12 @@ function SupplierView() {
           </h1>
           <div className="sub vs-sub">
             {cat?.label}
-            <span className="tag t-gold vs-chip">
-              נסגר ב-{h.closed} אירועים{h.suggested ? ` · הוצע ב-${h.suggested}` : ""}
-            </span>
+            {/* 0 = בלי צ'יפ (לא "נסגר ב-0 אירועים") */}
+            {(h.closed > 0 || h.suggested > 0) && (
+              <span className="tag t-gold vs-chip" data-testid="vs-chip">
+                {[h.closed > 0 ? `נסגר ב-${h.closed} אירועים` : "", h.suggested > 0 ? `הוצע ב-${h.suggested}` : ""].filter(Boolean).join(" · ")}
+              </span>
+            )}
           </div>
         </div>
         {/* שורת פעולות: שיחה · וואטסאפ · אינסטגרם · עריכה */}
@@ -109,9 +112,10 @@ function SupplierView() {
       )}
 
       <div className="bal-grid">
-        <div className="card">
+        {/* היסטוריה: רק כשיש מה להראות */}
+        {h.rows.length > 0 && (
+        <div className="card" data-testid="vs-history">
           <h2>🗂️ היסטוריה</h2>
-          {!h.rows.length && <div className="muted vs-empty">עוד לא הוצע או נסגר באף אירוע.</div>}
           {h.rows.length > 0 && (
             <div className="tablewrap">
               <table className="tbl">
@@ -156,6 +160,7 @@ function SupplierView() {
             </div>
           )}
         </div>
+        )}
 
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <FilesPanel supplierId={s.id} title="📎 חוזים וקבצים" zipName={`מסמכים - ${s.name}`} formOnDemand />

@@ -54,6 +54,19 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
       toast(`מולא מהקטלוג: ${c.name}`);
     } else if (val !== s.name) set(s.id, { name: val });
   };
+  // "+ ספק ידני": טיוטה מקומית בלבד (לא נשמרת, לא נספרת) עד שמוזן שם. יוצאים בלי שם = נעלמת
+  const [draft, setDraft] = useState<string | null>(null);
+  const commitDraft = (val: string) => {
+    const name = val.trim();
+    setDraft(null);
+    if (!name) return;
+    const id = uid();
+    const base: Supplier = { id, role: "", name, confirmed: false, show_client: false };
+    const c = catalogByName(name, catalog);
+    setAll([...fresh().suppliers, c ? { ...base, ...fillFromCatalog(base, c, can("prices")) } : base]);
+    if (c) toast(`מולא מהקטלוג: ${c.name}`);
+    setOpen(id); // נפתח לעריכה
+  };
   const setLink = (s: Supplier, val: string) => {
     const u = safeUrl(val);
     if (val.trim() && !u) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
@@ -257,17 +270,32 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
           </div>
         );
       })}
-      <button
-        className="link"
-        style={{ marginTop: 8 }}
-        onClick={() => {
-          const id = uid();
-          setAll([...fresh().suppliers, { id, role: "", name: "", confirmed: false, show_client: false }]);
-          setOpen(id); // ספק חדש: נפתח ישר לעריכה
-        }}
-      >
-        + ספק ידני
-      </button>
+      {draft !== null ? (
+        // טיוטה מקומית: יציאה מהשורה (לא לכפתור שבתוכה) = נשמרת אם יש שם, אחרת נעלמת
+        <div className="evs-draft" data-testid="evs-draft" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && commitDraft(draft)}>
+          <input
+            className="cell"
+            autoFocus
+            list={LIST_ID}
+            maxLength={120}
+            aria-label="שם הספק החדש"
+            placeholder="שם הספק (מהקטלוג או חדש), Enter לשמירה"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.preventDefault(), commitDraft(draft));
+              if (e.key === "Escape") setDraft(null);
+            }}
+          />
+          <IconButton size="sm" label="ביטול הספק החדש" onMouseDown={(e) => e.preventDefault()} onClick={() => setDraft(null)}>
+            ✕
+          </IconButton>
+        </div>
+      ) : (
+        <button className="link" style={{ marginTop: 8 }} onClick={() => setDraft("")}>
+          + ספק ידני
+        </button>
+      )}
     </div>
   );
 }

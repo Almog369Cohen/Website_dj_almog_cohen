@@ -290,7 +290,7 @@ function EventCard({ l }: { l: Lead }) {
           <b>⏳ עדיין אין תאריך</b>
           <span>עד שיהיה תאריך האירוע לא מופיע ביומן.</span>
           <DateSuggest l={l} />
-          <input type="date" aria-label="תאריך האירוע" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" lang="he-IL" aria-label="תאריך האירוע" value={date} onChange={(e) => setDate(e.target.value)} />
           <button className="btn sm pri" disabled={!date}>
             קביעת תאריך
           </button>

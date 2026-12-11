@@ -84,7 +84,7 @@ function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void;
           </select>
         </Field>
         <Field label="תאריך אירוע">
-          <input type="date" value={f.event_date ?? ""} onChange={(e) => set({ event_date: e.target.value || undefined })} />
+          <input type="date" lang="he-IL" value={f.event_date ?? ""} onChange={(e) => set({ event_date: e.target.value || undefined })} />
         </Field>
         <Field label="מספר מוזמנים">
           <LiveText {...lt("guests")} type="number" min={0} value={f.guests === undefined || f.guests === null ? "" : String(f.guests)} onChange={(v) => set({ guests: num(v) })} />
@@ -461,7 +461,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
         }}
       >
         <Field label="תאריך האירוע (אפשר לקבוע אחר כך)">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input type="date" lang="he-IL" value={date} onChange={(e) => setDate(e.target.value)} />
           {!lead.event_date && pref.raw && pref.precision !== "day" && <small className="muted">הזוג כתב: &quot;{pref.raw}&quot;</small>}
         </Field>
         <Field label="כמות מוזמנים">

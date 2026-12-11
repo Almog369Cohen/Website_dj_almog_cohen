@@ -1120,3 +1120,13 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .evs-linkc{display:flex;gap:4px;align-items:center}
 @media (max-width:640px){.evs-table{min-width:560px}}
 .sup-more>summary{cursor:pointer;font-weight:600;margin-top:10px}
+
+/* הגדרות > צוות: כל ההרשאות בעמודה אחת, נשברת לשורות (נכנס ב-1366 בלי גלילה הצידה) */
+.team-tbl td{vertical-align:top}
+.team-perms{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:6px 14px;min-width:300px}
+.team-perm{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;cursor:pointer}
+.team-perm-l{color:var(--ink,#222)}
+.team-tbl .titleinput{min-width:0;max-width:220px}
+@media (max-width:640px){.team-perms{grid-template-columns:1fr;min-width:0}}
+.evs-draft{display:flex;gap:6px;align-items:center;margin-top:8px}
+.evs-draft .cell{flex:1;min-width:0;border:1px solid var(--line);background:#fff;height:38px}

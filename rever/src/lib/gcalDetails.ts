@@ -45,3 +45,20 @@ export function recurrenceText(item: Pick<CalendarItem, "recurring_event_id">, i
   if (gaps.every((g) => g >= 28 && g <= 31)) return "כל חודש";
   return "חוזר";
 }
+
+/**
+ * "פתח בגוגל ↗" לפריט מגוגל: הקישור ששמרנו מגוגל (html_link), ואם אין, נבנה מ-gcal_id + היומן של הקטגוריה (eid כמו של גוגל).
+ * בלי יומן ידוע: היום ביומן גוגל. רק קישור לפתיחה, בלי שום כתיבה. "" = פריט לא מגוגל
+ */
+export function googleOpenLink(item: Pick<CalendarItem, "source" | "html_link" | "gcal_id" | "start">, calId?: string): string {
+  if (item.source !== "google") return "";
+  if (item.html_link && /^https:\/\/(www\.google\.com|calendar\.google\.com)\//.test(item.html_link)) return item.html_link;
+  if (!item.gcal_id && !item.html_link) return "";
+  if (item.gcal_id && calId) {
+    const raw = new TextEncoder().encode(`${item.gcal_id} ${calId}`);
+    const eid = btoa(String.fromCharCode(...raw)).replace(/=+$/, "");
+    return `https://www.google.com/calendar/event?eid=${encodeURIComponent(eid)}`;
+  }
+  const d = new Date(item.start);
+  return isNaN(+d) ? "https://calendar.google.com/calendar/r" : `https://calendar.google.com/calendar/r/day/${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
