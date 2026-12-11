@@ -59,6 +59,18 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
     });
     check(tbl.sw <= tbl.cw + 1 && tbl.doc <= 1, `[${dev}] טבלת הכספים בלי גלילה הצידה (${tbl.sw}/${tbl.cw})`);
     if (!phone) check(tbl.tw >= tbl.bw * 0.97, `[${dev}] הטבלה ברוחב מלא (${Math.round(tbl.tw)}/${Math.round(tbl.bw)})`);
+    // בלי סתירה: "שולם" (תוכנית התשלומים) מול המקדמות בשורות; אין נתון = "—", לא ₪0; מחירים ב-₪ עם פסיקים
+    if (!phone) {
+      const paidCard = await p.locator('[data-testid=money-paid]').innerText();
+      const depTot = (await p.locator('[data-testid=money-dep-total]').innerText()).trim();
+      const rowsLeft = await p.locator('.money-tbl tr.mrow').evaluateAll((rs) => rs.map((r) => r.querySelector('td.num')?.innerText.trim()));
+      check(/₪15,000/.test(paidCard) && /תוכנית התשלומים/.test(paidCard), `[${dev}] "שולם" למעלה: לפי תוכנית התשלומים (${paidCard.replace(/\s+/g, ' ')})`);
+      check(depTot === '—' && rowsLeft.every((x) => x === '—'), `[${dev}] בלי מקדמות בשורות: סיכום ונותר "—" ולא ₪0 / המחיר המלא (${depTot} · ${rowsLeft.join(',')})`);
+      const footer = await p.locator('.money-tbl tfoot').innerText();
+      check(!/₪0(?![\d,])/.test(footer), `[${dev}] אין "₪0" בשורת הסיכום`);
+      const price = await p.locator('.money-tbl tr.mrow').first().getByLabel(`מחיר ${svc}`).inputValue();
+      check(/^₪\d{1,3}(,\d{3})+$/.test(price), `[${dev}] מחיר מוצג כ-₪ עם פסיקים (${price})`);
+    }
     if (!phone) {
       const note = await p.locator('.money-tbl .money-note').first().evaluate((e) => ({ h: e.getBoundingClientRect().height, sw: e.scrollWidth, cw: e.clientWidth, lh: parseFloat(getComputedStyle(e).lineHeight) || 16 }));
       check(note.h > note.lh * 1.5 && note.sw <= note.cw + 1, `[${dev}] ההערה נשברת לשורות (${Math.round(note.h)}px)`);
@@ -106,6 +118,10 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
       await row.locator(`label.switch:has(input[aria-label="להראות ללקוח את פרטי התשלום: ${svc}"])`).click();
       await p.waitForTimeout(500);
       const it = await p.evaluate((LS) => JSON.parse(JSON.parse(localStorage.getItem(LS)).leads.find((x) => x.id === 'l3').money_items)[0], LS);
+      if (!phone) {
+        check(/מקדמות שהוזנו בשורות/.test(await p.locator('[data-testid=money-dep-total]').innerText()), `[${dev}] יש מקדמה בשורה: הסיכום נקרא "מקדמות שהוזנו בשורות"`);
+        check(/שונות ממה שנרשם כשולם/.test(await p.locator('[data-testid=money-dep-note]').innerText()), `[${dev}] הסבר כשהמקדמות בשורות שונות מ"שולם"`);
+      }
       check(it.show_pay === true && it.deposit === 2500 && it.method === 'bit' && it.due === '2030-02-03', `[${dev}] נשמר: show_pay, מקדמה, מועד, שיטה`);
       const c = await ctx.newPage();
       await c.goto(`${B}/e?k=${K}`);

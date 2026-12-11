@@ -35,6 +35,10 @@ export function MoneyPanel({ l }: { l: Lead }) {
   const am = useAdminMode(); // עלות, שולם לספק ורווח: רק במצב מנהל פתוח
   const showCost = am.on;
   const deposits = own.reduce((s, i) => s + (Number(i.deposit) || 0), 0);
+  const hasDeposits = own.some((i) => Number(i.deposit) > 0); // מקדמות שהוזנו בשורות (מושג אחר מ"שולם" בתוכנית)
+  const tracked = m.plan.length > 0; // יש תוכנית תשלומים: "שולם" / "נותר" הם עובדה
+  const money = (v: string) => (v && Number(v) ? nis(Number(v)) : v); // ₪9,000 כשלא עורכים
+  const num = (v: string) => Number(String(v).replace(/[^\d.]/g, "")) || 0;
   const cols = 6 + (canMark ? 5 : 0); // כל העמודות בטבלה (לשורת "פרטי מנהל")
 
   const saveItems = (items: MoneyItem[]) => {
@@ -56,13 +60,15 @@ export function MoneyPanel({ l }: { l: Lead }) {
         </div>
         {canMark && (
           <>
-            <div>
+            {/* "שולם" = מה שנרשם בתוכנית התשלומים. אין תוכנית = אין נתון: "—", לא ₪0 */}
+            <div data-testid="money-paid">
               <small>שולם</small>
-              <b style={{ color: "var(--green)" }}>{nis(m.paid)}</b>
+              <b style={{ color: tracked ? "var(--green)" : undefined }}>{tracked ? nis(m.paid) : "—"}</b>
+              <small className="muted">{tracked ? "לפי תוכנית התשלומים" : "עוד אין תשלומים רשומים"}</small>
             </div>
-            <div>
+            <div data-testid="money-left">
               <small>נותר לתשלום</small>
-              <b className={m.remaining > 0 ? "late" : ""}>{nis(m.remaining)}</b>
+              <b className={tracked && m.remaining > 0 ? "late" : ""}>{tracked ? nis(m.remaining) : "—"}</b>
             </div>
           </>
         )}
@@ -133,7 +139,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                       <CommitInput live={`money:${i.id}:supplier`} className="cell" value={i.supplier ?? ""} placeholder="שם הספק" onCommit={(val) => setItem(i.id, { supplier: val || undefined })} />
                     </td>
                     <td>
-                      <CommitInput live={`money:${i.id}:price`} className="cell" type="number" inputMode="numeric" value={i.price ? String(i.price) : ""} onCommit={(val) => Number(val || 0) !== i.price && setItem(i.id, { price: Number(val) || 0 })} />
+                      <CommitInput live={`money:${i.id}:price`} className="cell num" inputMode="numeric" aria-label={`מחיר ${i.service}`} display={money} value={i.price ? String(i.price) : ""} onCommit={(val) => num(val) !== i.price && setItem(i.id, { price: num(val) })} />
                     </td>
                     <td>
                       <label className="switch" title="להציג את השורה לזוג">
@@ -145,18 +151,20 @@ export function MoneyPanel({ l }: { l: Lead }) {
                       <td>
                         <CommitInput
                           live={`money:${i.id}:deposit`}
-                          className="cell"
-                          type="number"
+                          className="cell num"
                           inputMode="numeric"
                           aria-label={`מקדמה ${i.service}`}
+                          placeholder="—"
+                          display={money}
                           value={i.deposit ? String(i.deposit) : ""}
-                          onCommit={(val) => (Number(val) || undefined) !== (i.deposit || undefined) && setItem(i.id, { deposit: Number(val) || undefined })}
+                          onCommit={(val) => (num(val) || undefined) !== (i.deposit || undefined) && setItem(i.id, { deposit: num(val) || undefined })}
                         />
                       </td>
                     )}
                     {canMark && (
                       <td className="num">
-                        <b className={remaining > 0 && i.due && i.due < today ? "late" : ""}>{nis(remaining)}</b>
+                        {/* אין מקדמה בשורה = אין נתון לשורה: "—" (לא המחיר המלא כ"נותר") */}
+                        {Number(i.deposit) > 0 ? <b className={remaining > 0 && i.due && i.due < today ? "late" : ""}>{nis(remaining)}</b> : <span className="muted">—</span>}
                       </td>
                     )}
                     {canMark && (
@@ -266,13 +274,15 @@ export function MoneyPanel({ l }: { l: Lead }) {
                   </td>
                   <td></td>
                   {canMark && (
-                    <td>
-                      <b>{nis(deposits)}</b>
+                    <td data-testid="money-dep-total">
+                      {hasDeposits ? <b>{nis(deposits)}</b> : <span className="muted">—</span>}
+                      {hasDeposits && <small className="m-foot-l">מקדמות שהוזנו בשורות</small>}
                     </td>
                   )}
                   {canMark && (
                     <td>
-                      <b>{nis(Math.max(0, m.total - deposits))}</b>
+                      {hasDeposits ? <b>{nis(Math.max(0, m.total - deposits))}</b> : <span className="muted">—</span>}
+                      {hasDeposits && <small className="m-foot-l">לפי השורות</small>}
                     </td>
                   )}
                   {canMark && <td colSpan={3}></td>}
@@ -290,6 +300,11 @@ export function MoneyPanel({ l }: { l: Lead }) {
             )}
           </table>
         </div>
+        {canMark && hasDeposits && Math.abs(deposits - m.paid) > 0.5 && (
+          <p className="muted m-dep-note" data-testid="money-dep-note">
+            ℹ️ המקדמות שהוזנו בשורות ({nis(deposits)}) {tracked ? `שונות ממה שנרשם כשולם בתוכנית התשלומים (${nis(m.paid)})` : "עוד לא נרשמו כתשלום"}. &quot;שולם&quot; למעלה נספר רק מתוכנית התשלומים.
+          </p>
+        )}
         <button className="link" style={{ marginTop: 10 }} onClick={() => saveItems([...own, { id: uid(), service: "", price: 0, show_client: true }])}>
           + שורה
         </button>

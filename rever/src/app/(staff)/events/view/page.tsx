@@ -88,18 +88,38 @@ function EventCard({ l }: { l: Lead }) {
   const side = wide && !(can("prices") && folds.ready && folds.isOpen("payments"));
   const [current, setCurrent] = useState<Tab | undefined>();
   // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
-  const openSection = useCallback((id: Tab, smooth = true) => {
+  // קפיצה לחלק (מיידית, בלי גלילה חלקה): החלק "נעוץ" כמודגש עד שגוללים משם (גם כשהדף לא יכול לגלול עד שהחלק בראש המסך).
+  // pinY = איפה הקפיצה נחתה. כל גלילה אחרת (גלגלת, פס גלילה, מקלדת) משחררת. יישור חוזר רק אם לא גללו בינתיים:
+  // חלקים שנפתחו מעליו וסיימו להיטען מזיזים אותו (אחרת הקפיצה נוחתת על החלק שלפניו)
+  const pin = useRef<Tab | null>(null);
+  const pinY = useRef<number | null>(null);
+  const openSection = useCallback((id: Tab) => {
     folds.set(id, true);
     setCurrent(id);
+    pin.current = id;
+    pinY.current = null;
     history.replaceState(null, "", "#" + id);
-    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-fold="${id}"]`)?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" })));
+    const el = () => document.querySelector<HTMLElement>(`[data-fold="${id}"]`);
+    const go = () => {
+      const e = el();
+      if (!e || pin.current !== id) return;
+      if (pinY.current !== null && Math.abs(window.scrollY - pinY.current) > 4) return; // גללו מכאן: לא מושכים חזרה
+      const top = e.getBoundingClientRect().top;
+      const want = parseFloat(getComputedStyle(e).scrollMarginTop) || 0;
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (pinY.current === null || (Math.abs(top - want) > 8 && !(atBottom && top > want))) e.scrollIntoView({ block: "start" });
+      pinY.current = window.scrollY;
+    };
+    requestAnimationFrame(() => requestAnimationFrame(go));
+    setTimeout(go, 400);
+    setTimeout(go, 1000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folds.set]);
   useEffect(() => {
     if (!folds.ready) return;
     const read = () => {
       const h = window.location.hash.slice(1) as Tab;
-      if (["timeline", "suppliers", "prep", "tasks", "guests", "docs", "payments", "portal"].includes(h)) openSection(h, false);
+      if (["timeline", "suppliers", "prep", "tasks", "guests", "docs", "payments", "portal"].includes(h)) openSection(h);
     };
     read();
     window.addEventListener("hashchange", read);
@@ -140,7 +160,11 @@ function EventCard({ l }: { l: Lead }) {
     let raf = 0;
     const spy = () => {
       raf = 0;
-      const line = (document.querySelector(".acc-jump")?.getBoundingClientRect().bottom ?? 0) + 16;
+      // קו הבדיקה: מתחת לשורת הקיצורים, ולפחות ב-scroll-margin של החלקים + 8. קפיצה לחלק מביאה אותו ל-72px מלמעלה;
+      // קו נמוך מזה סימן את החלק שלפניו (לו״ז כשרואים ספקים, מסמכים כשרואים כספים)
+      const first = document.querySelector(`details[data-fold="${ids[0]}"]`);
+      const margin = first ? parseFloat(getComputedStyle(first).scrollMarginTop) || 0 : 0;
+      const line = Math.max((document.querySelector(".acc-jump")?.getBoundingClientRect().bottom ?? 0) + 16, margin + 8);
       let at: Tab | undefined;
       for (const id of ids) {
         const el = document.querySelector(`details[data-fold="${id}"]`);
@@ -151,6 +175,12 @@ function EventCard({ l }: { l: Lead }) {
         const last = [...ids].reverse().find((id) => (document.querySelector(`details[data-fold="${id}"]`)?.getBoundingClientRect().top ?? 1e9) < window.innerHeight);
         if (last) at = last;
       }
+      // אחרי קפיצה: החלק שנבחר נשאר מודגש כל עוד הוא על המסך ולא גללו ביד
+      if (pin.current && pinY.current !== null && Math.abs(window.scrollY - pinY.current) > 4) pin.current = null;
+      const pinned = pin.current && document.querySelector(`details[data-fold="${pin.current}"]`)?.getBoundingClientRect();
+      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      // נעוץ רק כשהוא ממש מתחת לשורה, או בסוף הדף (שם הוא לא יכול לעלות לראש המסך)
+      if (pinned && pinned.bottom > line && (pinned.top <= line + 24 || (end && pinned.top < window.innerHeight))) at = pin.current!;
       setCurrent((c) => (c === at ? c : at));
     };
     const on = () => {

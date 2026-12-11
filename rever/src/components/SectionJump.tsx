@@ -1,6 +1,6 @@
 "use client";
 import "./cards.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * שורת קיצורים דביקה לכרטיס שבנוי מחלקים מקופלים (Fold): נגיעה פותחת את החלק וגוללת אליו.
@@ -17,8 +17,25 @@ export function AccJump({ items, onJump, current }: { items: { id: string; label
     if (c.left >= n.left + 8 && c.right <= n.right - 8) return; // כבר נראה
     nav.scrollBy({ left: c.left + c.width / 2 - (n.left + n.width / 2) }); // מיידי: גם בכניסה מקישור (#), הקיצור כבר במקום
   }, [current]);
+  // דהייה רק בקצה שיש מעבר לו עוד קיצורים (בעברית "הסוף" הוא שמאל): בלי חצי צ'יפ חתוך בלי סימן
+  const ref = useRef<HTMLElement>(null);
+  const [fade, setFade] = useState("");
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav) return;
+    const f = () => {
+      const x = Math.abs(nav.scrollLeft);
+      const more = nav.scrollWidth - nav.clientWidth;
+      setFade(more <= 1 ? "" : [x > 1 ? "start" : "", x < more - 1 ? "end" : ""].filter(Boolean).join(" "));
+    };
+    f();
+    nav.addEventListener("scroll", f, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(f) : null;
+    ro?.observe(nav);
+    return () => (nav.removeEventListener("scroll", f), ro?.disconnect());
+  }, [items.length]);
   return (
-    <nav className="acc-jump" aria-label="קיצורים לחלקים">
+    <nav className="acc-jump" aria-label="קיצורים לחלקים" ref={ref} data-fade={fade || undefined}>
       {items.map((x) => (
         <button key={x.id} type="button" data-jump={x.id} className={"acc-jump-b" + (x.on ? " on" : "") + (current === x.id ? " cur" : "")} aria-current={current === x.id ? "true" : undefined} onClick={() => onJump(x.id)}>
           {x.label}
