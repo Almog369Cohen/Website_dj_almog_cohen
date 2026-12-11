@@ -179,3 +179,13 @@
 .lg-th:last-child .lg-resize{left:0;width:5px}.lg-th:last-child .lg-resize::after{left:0}
 .lg-td.pin .lg-closed{display:inline-flex;align-items:center;gap:4px;max-width:100%}.lg-td.pin .lg-closed .tag{padding:0 6px;font-size:12px;line-height:18px;flex:none}.lg-td.pin .lg-closed .link{flex:none;font-size:12.5px}
 .lg-td.num > a{display:inline-flex;align-items:center;min-height:24px}
+/* עמודה צרה (מסך קטן): כותרת קצרה במקום חיתוך */
+.lg-th { container-type: inline-size }
+.lg-short { display: none }
+@container (max-width: 108px) {
+  .lg-label .lg-full { display: none }
+  .lg-label .lg-short { display: inline }
+}
+/* טלפון: מספר + 💬 נכנסים גם בעמודה הצרה */
+.lg-td.num { gap: 4px; padding-inline: 8px }
+.lg-td.num .lg-wa { margin-inline-start: 2px }

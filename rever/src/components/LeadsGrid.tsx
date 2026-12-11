@@ -15,7 +15,7 @@ import { ClosedTag, PreferredChip } from "./LeadActions";
 import { isOpenLead } from "@/lib/leadList";
 import { ageDays } from "@/lib/followPlan";
 import { isOverdue, relDay, shortDate } from "@/lib/format";
-import { looseDate, NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
+import { looseDate, NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, minWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
 import "./leadsGrid.css";
 
 /**
@@ -31,6 +31,8 @@ export const GRID_FIELDS: Col[] = [...SHEET_FIELDS, { key: "next_followup", labe
 /** ברירת מחדל (1366×768 בלי גלילה הצידה): שם · טלפון (📞 / 💬) · מצב טיפול · 📅 פולואפ · מטפל · תאריך מועדף · מקור.
  * "תאריך פניה" לא בברירת המחדל: כפול לשורה "לפני X ימים" שמתחת לשם (אפשר להוסיף מ"⚙️ עמודות") */
 export const DEFAULT_COLUMNS = ["name", "phone", "handling_status", "next_followup", "assigned_to", "preferred_date", "source"];
+/** כותרת קצרה לעמודה צרה (מסך קטן): בלי חיתוך */
+const SHORT_LABEL: Record<string, string> = { handling_status: "מצב", next_followup: "📅", assigned_to: "מטפל", preferred_date: "מועדף", inquiry_at: "פניה", source: "מקור", phone: "טלפון", name: "שם" };
 /** עמודה → שדה בסינון (src/lib/leadFilters.ts) */
 export const COLUMN_FILTER: Record<string, string> = { handling_status: "status", assigned_to: "owner", source: "source", inquiry_at: "inquiry", preferred_date: "preferred", regions: "region", guests_text: "guests", next_followup: "followup", event_file_url: "file" };
 
@@ -297,16 +299,18 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
     return () => (el.removeEventListener("scroll", on), ro.disconnect(), cancelAnimationFrame(raf));
   }, []);
   const w = (f: Col) => live[f.key] ?? prefs.widths[f.key] ?? defaultWidth(f);
-  // העמודה האחרונה מתמלאת עד הקצה (בלי רווח ריק בצד)
-  const template = cols.map((f, i) => (i === cols.length - 1 ? `minmax(${w(f)}px, 1fr)` : w(f) + "px")).join(" ");
-  const total = cols.reduce((s, f) => s + w(f), 0);
+  const fixed = (f: Col) => live[f.key] !== undefined || prefs.widths[f.key] !== undefined;
+  // עמודות גמישות: מתכווצות עד המינימום (בלי גלילה הצידה במסך קטן) ומתרחבות לפי המשקל. עמודה ששינו את רוחבה = קבועה
+  const template = cols.map((f) => (fixed(f) ? w(f) + "px" : `minmax(${minWidth(f)}px, ${w(f)}fr)`)).join(" ");
+  const total = cols.reduce((s, f) => s + (fixed(f) ? w(f) : minWidth(f)), 0);
   const { start, end, top, bottom } = windowRange(view.top, view.h, rowH, rows.length);
 
   const startResize = (f: Col, e: React.PointerEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const x0 = e.clientX, w0 = w(f);
     const el = e.currentTarget as HTMLElement;
+    // מתחילים מהרוחב שרואים (עמודה גמישה), לא מהמשקל
+    const x0 = e.clientX, w0 = fixed(f) ? w(f) : Math.round(el.parentElement?.getBoundingClientRect().width ?? w(f));
     el.setPointerCapture(e.pointerId);
     // ימין-לשמאל: גוררים את הקצה השמאלי שמאלה = רחב יותר
     const move = (ev: PointerEvent) => setLive({ [f.key]: clampW(w0 + (x0 - ev.clientX)) });
@@ -394,7 +398,10 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
               data-movable={f.key !== NAME_KEY || undefined}
             >
               <button className="lg-sort" onPointerDown={(e) => startMove(f, e)} onClick={() => (moved.current ? (moved.current = false) : sortBy(f))} title="לחיצה: מיון · גרירה: שינוי סדר">
-                <span className="lg-label">{f.label}</span>
+                <span className="lg-label" title={f.label}>
+                  <span className="lg-full">{f.label}</span>
+                  {SHORT_LABEL[f.key] && <span className="lg-short">{SHORT_LABEL[f.key]}</span>}
+                </span>
                 {prefs.sort?.key === f.key && <span aria-hidden="true">{prefs.sort.dir === 1 ? " ▲" : " ▼"}</span>}
               </button>
               {fk && (

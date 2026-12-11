@@ -27,6 +27,12 @@ const KIND_W: Record<string, number> = { followup: 150, status: 190, member: 150
 /** רוחב לפי עמודה (ברירת המחדל נכנסת ב-1366×768 בלי גלילה הצידה), אחרת לפי סוג */
 const KEY_W: Record<string, number> = { [NAME_KEY]: 220, phone: 150, handling_status: 160, next_followup: 132, assigned_to: 118, preferred_date: 118, source: 108, inquiry_at: 96 };
 export const defaultWidth = (f: Col) => KEY_W[f.key] ?? KIND_W[f.kind] ?? 140;
+/**
+ * רוחב מינימלי: העמודות גמישות (minmax(מינימום, משקל fr)) ומתכווצות עד כאן. ברירת המחדל (7 עמודות) = 760px,
+ * כלומר נכנסת בלי גלילה הצידה מ-780px תוכן (מחשב נייד 1093×560) ומעלה. עמודה שהמשתמש שינה את רוחבה = קבועה
+ */
+const KEY_MIN: Record<string, number> = { [NAME_KEY]: 140, phone: 150, handling_status: 120, next_followup: 100, assigned_to: 80, preferred_date: 90, source: 80, inquiry_at: 84 };
+export const minWidth = (f: Col) => KEY_MIN[f.key] ?? Math.min(110, Math.round((KIND_W[f.kind] ?? 140) * 0.7));
 
 /** ברירת מחדל: העמודות ב-visible מוצגות בסדר הזה, והשאר מוסתרות (אפשר להציג מ"⚙️ עמודות"). בלי visible: הכל */
 export const defaultPrefs = (fields: { key: string }[], visible?: string[]): GridPrefs => {

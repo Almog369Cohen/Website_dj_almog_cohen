@@ -81,6 +81,41 @@ const seed = (LS) => {
   const sent = u ? new URL(u).searchParams.get('text') : null;
   check(sent === msg && u.startsWith('https://wa.me/972501234567'), `15. composer → ?text= (${sent === msg ? 'זהה' : JSON.stringify(sent)})`);
   check(!errs.length, `בלי שגיאות JS ${errs.join(' | ')}`);
+
+  // ── מחשב נייד קטן 1093×560 (תוכן ~800px): כל עמודות ברירת המחדל בלי גלילה ובלי חיתוך ──
+  {
+    const c2 = await br.newContext({ viewport: { width: 1093, height: 560 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
+    const q = await c2.newPage(); const e2 = []; q.on('pageerror', (e) => e2.push(e.message));
+    await q.goto(B + '/'); await q.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    for (const d of '1111') await q.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
+    await q.waitForTimeout(700);
+    await q.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('rever-leads-grid')) localStorage.removeItem(k); });
+    await q.goto(B + '/leads'); await q.waitForSelector('.lg-tr'); await q.waitForTimeout(300);
+    const r = await q.evaluate(() => {
+      const wrap = document.querySelector('.lg-wrap');
+      const wb = wrap.getBoundingClientRect();
+      const ths = [...document.querySelectorAll('.lg-th')];
+      const out = ths.filter((t) => { const b = t.getBoundingClientRect(); return b.left < wb.left - 1 || b.right > wb.right + 1; }).map((t) => t.dataset.key);
+      const cutHead = ths.filter((t) => { const s = t.querySelector('.lg-sort'); return s && s.scrollWidth > s.clientWidth + 1; }).map((t) => t.dataset.key);
+      const keys = ths.map((t) => t.dataset.key);
+      const cutCells = [];
+      for (const row of [...document.querySelectorAll('.lg-tr')].slice(0, 10))
+        [...row.children].forEach((td, i) => { if (['phone', 'preferred_date', 'source'].includes(keys[i]) && td.scrollWidth > td.clientWidth + 1) cutCells.push(keys[i] + ':' + td.textContent.trim()); });
+      // 📞 והמספר לא חופפים ל-💬
+      for (const td of document.querySelectorAll('.lg-td.num')) {
+        const a = td.querySelector('a[href^="tel:"]')?.getBoundingClientRect(), w = td.querySelector('.lg-wa')?.getBoundingClientRect(), tb = td.getBoundingClientRect();
+        if (a && w && (Math.min(a.right, w.right) - Math.max(a.left, w.left) > 0.5 || a.left < tb.left - 0.5 || w.left < tb.left - 0.5)) cutCells.push('phone-overlap:' + td.textContent.trim());
+      }
+      return { sw: wrap.scrollWidth, cw: wrap.clientWidth, content: Math.round(wb.width), keys, out, cutHead, cutCells };
+    });
+    check(r.keys.join(',') === 'name,phone,handling_status,next_followup,assigned_to,preferred_date,source', `1093: כל 7 העמודות (${r.keys.join(' · ')})`);
+    check(r.sw <= r.cw + 1 && r.out.length === 0, `1093: בלי גלילה הצידה (${r.sw} ≤ ${r.cw}, תוכן ${r.content}px), כל העמודות בתוך הטבלה`);
+    check(r.cutHead.length === 0, `1093: כותרות לא חתוכות ${r.cutHead.join(',')}`);
+    check(r.cutCells.length === 0, `1093: טלפון / תאריך מועדף / מקור לא חתוכים ${r.cutCells.join(' | ')}`);
+    await q.screenshot({ path: 'leads-1093.png' });
+    check(!e2.length, `1093: בלי שגיאות JS ${e2.join(' | ')}`);
+    await c2.close();
+  }
   await br.close();
   if (bad.length) { console.log(`✗ ${bad.length} נכשלו`); process.exit(1); }
   console.log('כל הבדיקות עברו');
