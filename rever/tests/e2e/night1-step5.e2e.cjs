@@ -26,6 +26,16 @@ const seed = (LS) => {
   await p.evaluate(seed, LS);
   await p.goto(B + '/leads'); await p.waitForSelector('.lg-tr');
 
+  // ── B3: ברירת המחדל ב-1366: 📞/💬 גלוי, בלי גלילה הצידה, "מקור" לא חתוך ──
+  const cols = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
+  const sw = await p.locator('.lg-wrap').evaluate((e) => [e.scrollWidth, e.clientWidth]);
+  check(cols.join(',') === 'name,phone,handling_status,next_followup,assigned_to,preferred_date,source', `B3. עמודות: ${cols.join(' · ')}`);
+  check(sw[0] <= sw[1] + 1, `B3. בלי גלילה הצידה ב-1366 (${sw[0]} ≤ ${sw[1]})`);
+  const srcClip = await p.locator('.lg-tr .lg-td').evaluateAll((els) => els.filter((e) => e.closest('.lg-tr') && e === e.parentElement.lastElementChild).slice(0, 20).filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  check(srcClip.length === 0, `B3. "מקור" לא חתוך ${srcClip.join(' | ')}`);
+  check((await p.locator('.lg-tr a.lg-wa').count()) > 0, 'B3. 💬 בטבלה כברירת מחדל');
+  await p.screenshot({ path: 'leads-1366-b3.png' });
+
   // ── 16. מקרא ⭐ ──
   const legend = await p.locator('[data-testid=star-legend]').innerText().catch(() => '');
   check(legend.includes('⭐') && legend.includes('פולואפ / לא זמין') && legend.includes('14 יום'), `16. מקרא: "${legend}"`);

@@ -26,6 +26,10 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
     db.calendar_items = db.calendar_items.filter((c) => !(c.lead_id === l.id));
     db.tasks.push({ id: 'drag-t1', title: 'משימת גרירה', due: day, status: 'open', created_at: new Date().toISOString() });
     db.calendar_items.push({ id: 'drag-g1', kind: 'meeting', title: 'פגישה מגוגל לגרירה', start: at(14), ends_at: at(15), cat: 'new_client', source: 'google', gcal_id: 'gdrag1' });
+    // הקטגוריות של המשרד (כמו אצל ליאל): המקרא לוקח מהן שם וצבע
+    const cats = JSON.parse(db.settings[0].calendar_cats || '[]');
+    for (const c of [{ id: 'new_client', label: 'פגישה עם לקוח חדש', color: 'violet' }, { id: 'supplier_client', label: 'פגישת לקוח & ספק', color: 'blue' }, { id: 'existing_client', label: 'סבב אולמות\\פגישת לקוח', color: 'gold' }]) if (!cats.some((x) => x.id === c.id)) cats.push(c);
+    db.settings[0].calendar_cats = JSON.stringify(cats);
     localStorage.setItem(LS, JSON.stringify(db));
     localStorage.setItem('rever-cal-view', 'day');
     localStorage.removeItem('rever-cal-hidden');
@@ -47,7 +51,7 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
   // מקרא
   const leg = p.getByTestId('cal-legend');
   const legTxt = (await leg.allInnerTexts()).join(' ');
-  check(await leg.isVisible() && ['משימות', 'פגישה עם לקוח חדש', 'לקוח & ספק', 'לקוח קיים / סבב לוקיישנים'].every((t) => legTxt.includes(t)), `מקרא: ${legTxt.replace(/\s+/g, ' · ')}`);
+  check(await leg.isVisible() && ['משימות', 'פגישה עם לקוח חדש', 'פגישת לקוח & ספק', 'סבב אולמות\\פגישת לקוח'].every((t) => legTxt.includes(t)), `מקרא: ${legTxt.replace(/\s+/g, ' · ')}`);
   check(await leg.locator('.gc-leg i').count() === 4, 'מקרא: 4 ריבועי צבע');
 
   // פולואפ: 10:00 → 12:00 (2 שעות = 96px), תווית בזמן הגרירה

@@ -15,7 +15,7 @@ import { ClosedTag, PreferredChip } from "./LeadActions";
 import { isOpenLead } from "@/lib/leadList";
 import { ageDays } from "@/lib/followPlan";
 import { isOverdue, relDay, shortDate } from "@/lib/format";
-import { NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
+import { looseDate, NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
 import "./leadsGrid.css";
 
 /**
@@ -28,7 +28,9 @@ type Col = Omit<SheetField, "key" | "kind"> & { key: string; kind: SheetField["k
 /** עמודות הטבלה: עמודות הגיליון + פולואפ + מקור */
 export const GRID_FIELDS: Col[] = [...SHEET_FIELDS, { key: "next_followup", label: "📅 פולואפ", kind: "followup" }, { key: "source", label: "מקור", kind: "choice" }];
 /** ברירת המחדל (האפיון): תאריך פניה, שם הזוג, סטאטוס, מטפל, פולואפ, תאריך מועדף, מקור. השאר מ"⚙️ עמודות" */
-export const DEFAULT_COLUMNS = ["inquiry_at", "name", "handling_status", "next_followup", "assigned_to", "preferred_date", "source"];
+/** ברירת מחדל (1366×768 בלי גלילה הצידה): שם · טלפון (📞 / 💬) · מצב טיפול · 📅 פולואפ · מטפל · תאריך מועדף · מקור.
+ * "תאריך פניה" לא בברירת המחדל: כפול לשורה "לפני X ימים" שמתחת לשם (אפשר להוסיף מ"⚙️ עמודות") */
+export const DEFAULT_COLUMNS = ["name", "phone", "handling_status", "next_followup", "assigned_to", "preferred_date", "source"];
 /** עמודה → שדה בסינון (src/lib/leadFilters.ts) */
 export const COLUMN_FILTER: Record<string, string> = { handling_status: "status", assigned_to: "owner", source: "source", inquiry_at: "inquiry", preferred_date: "preferred", regions: "region", guests_text: "guests", next_followup: "followup", event_file_url: "file" };
 
@@ -36,14 +38,24 @@ const PREFS_KEY = (id: string) => `rever-leads-grid:${id}`;
 const loadPrefs = (id: string): GridPrefs => {
   try {
     const p = sanitizePrefs(JSON.parse(localStorage.getItem(PREFS_KEY(id)) || "null"), GRID_FIELDS, DEFAULT_COLUMNS);
+    let out = p;
     // פעם אחת לכל משתמש: "📅 פולואפ" עובר ליד מצב הטיפול ומוצג (אחר כך אפשר להזיז / להסתיר)
     if (!localStorage.getItem(PREFS_KEY(id) + ":fu")) {
       localStorage.setItem(PREFS_KEY(id) + ":fu", "1");
-      const order = p.order.filter((k) => k !== "next_followup");
+      const order = out.order.filter((k) => k !== "next_followup");
       order.splice(order.indexOf("handling_status") + 1, 0, "next_followup");
-      return { ...p, order, hidden: p.hidden.filter((k) => k !== "next_followup") };
+      out = { ...out, order, hidden: out.hidden.filter((k) => k !== "next_followup") };
     }
-    return p;
+    // פעם אחת: טלפון (📞 / 💬) מוצג ליד השם; "תאריך פניה" מוסתר (כפול לשורה שמתחת לשם); רוחב ברירת המחדל (בלי גלילה ב-1366)
+    if (!localStorage.getItem(PREFS_KEY(id) + ":ph")) {
+      localStorage.setItem(PREFS_KEY(id) + ":ph", "1");
+      const order = out.order.filter((k) => k !== "phone");
+      order.splice(order.indexOf(NAME_KEY) + 1, 0, "phone");
+      const widths = { ...out.widths };
+      for (const k of ["phone", "handling_status", "next_followup", "assigned_to", "preferred_date", "source", "inquiry_at", NAME_KEY]) delete widths[k];
+      out = { ...out, order, widths, hidden: [...new Set([...out.hidden.filter((k) => k !== "phone"), "inquiry_at"])] };
+    }
+    return out;
   } catch {
     return defaultPrefs(GRID_FIELDS, DEFAULT_COLUMNS);
   }
@@ -125,11 +137,21 @@ export function GridSortSelect({ prefs, setPrefs }: { prefs: GridPrefs; setPrefs
 /** ערך תא (תצוגה): רשימה = מופרד בנקודה, תאריך = קצר */
 export function cellText(l: Lead, key: string): string {
   const f = GRID_FIELDS.find((x) => x.key === key);
+  // תאריך פניה: מהגיליון (inquiry_at), ולליד שנוצר במערכת: מתי נוצר (כמו "לפני X ימים" שמתחת לשם)
+  if (key === "inquiry_at") return inquiryText(l);
   const v = (l as unknown as Record<string, unknown>)[key];
   if (v === undefined || v === null || v === "") return "";
   if (f?.kind === "multi") return listOf(String(v)).join(" · ");
   if (f?.kind === "date") return shortDate(String(v));
   return String(v);
+}
+
+function inquiryText(l: Lead): string {
+  let t = looseDate(l.inquiry_at);
+  if (!Number.isFinite(t)) t = Date.parse(String(l.created_at ?? ""));
+  if (!Number.isFinite(t)) return String(l.inquiry_at ?? "");
+  const d = new Date(t);
+  return `${d.getUTCDate()}.${d.getUTCMonth() + 1}.${String(d.getUTCFullYear()).slice(2)}`;
 }
 
 /** פולואפ שהגיע (בתוך עמודת השם / הכרטיס) */

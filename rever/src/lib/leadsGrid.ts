@@ -24,7 +24,9 @@ export const NAME_KEY = "name";
 export const ROW_H: Record<Density, number> = { comfortable: 48, compact: 36 };
 export const MIN_W = 70, MAX_W = 600;
 const KIND_W: Record<string, number> = { followup: 150, status: 190, member: 150, long: 240, phone: 130, email: 200, url: 100, date: 120, multi: 200, choice: 160, text: 140 };
-export const defaultWidth = (f: Col) => (f.key === NAME_KEY ? 260 : KIND_W[f.kind] ?? 140);
+/** רוחב לפי עמודה (ברירת המחדל נכנסת ב-1366×768 בלי גלילה הצידה), אחרת לפי סוג */
+const KEY_W: Record<string, number> = { [NAME_KEY]: 220, phone: 150, handling_status: 160, next_followup: 132, assigned_to: 118, preferred_date: 118, source: 108, inquiry_at: 96 };
+export const defaultWidth = (f: Col) => KEY_W[f.key] ?? KIND_W[f.kind] ?? 140;
 
 /** ברירת מחדל: העמודות ב-visible מוצגות בסדר הזה, והשאר מוסתרות (אפשר להציג מ"⚙️ עמודות"). בלי visible: הכל */
 export const defaultPrefs = (fields: { key: string }[], visible?: string[]): GridPrefs => {
@@ -85,7 +87,8 @@ export function sortValue(l: Lead, f: Col, nameOf: (id?: string) => string | und
   // תאריך מועדף חופשי: לפי תחילת הטווח המשוער ("קיץ 27" = 1.6.27)
   if (f.key === "preferred_date") return rangeMs(parsePreferred(v, l.inquiry_at || l.created_at))[0];
   if (isDateColumn(f)) {
-    const t = looseDate(v);
+    let t = looseDate(v);
+    if (f.key === "inquiry_at" && Number.isNaN(t)) t = Date.parse(String(l.created_at ?? "")); // ליד שנוצר במערכת: מתי נוצר
     return Number.isNaN(t) ? NaN : t;
   }
   return String(v ?? "").trim();

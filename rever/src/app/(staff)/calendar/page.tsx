@@ -178,9 +178,9 @@ export default function CalendarPage() {
   const legend = (
     <div className="gc-legend" role="list" aria-label="מקרא" data-testid="cal-legend">
       {legendItems(settings).map((k) => (
-        <span key={k.id} role="listitem" className={"gc-leg c-" + k.color}>
+        <span key={k.id} role="listitem" className={"gc-leg c-" + k.color} title={k.label}>
           <i aria-hidden="true" />
-          {k.label}
+          <b>{k.label}</b>
         </span>
       ))}
     </div>
@@ -346,9 +346,10 @@ export default function CalendarPage() {
           <button className="gc-create" onClick={() => setModal({ date: createDate })}>
             <span aria-hidden>＋</span> יצירה
           </button>
+          {/* מקרא קומפקטי בראש העמודה (לפני "היומנים שלי"): נראה כולו גם ב-1366×768 */}
+          {legend}
           {mini}
           {myCals}
-          {legend}
           <p className="muted gc-gnote">העריכה של אירועים מגוגל נעשית ביומן גוגל</p>
         </aside>
       )}

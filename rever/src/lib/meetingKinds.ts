@@ -18,7 +18,11 @@ const FALLBACK: Record<MeetingKind, CalendarCat["color"]> = { tasks: "teal", new
 /** המקרא: ארבעת הסוגים עם הצבע הנוכחי שלהם */
 export function legendItems(settings?: Pick<Settings, "calendar_cats">) {
   const cats = calendarCats(settings);
-  return MEETING_KINDS.map((k) => ({ ...k, color: cats.find((c) => c.id === k.cat)?.color ?? FALLBACK[k.id] }));
+  // השם והצבע מהקטגוריה, בדיוק כמו ב"היומנים שלי" (calendar_cats). סוג שאין לו קטגוריה במשרד הזה: לא במקרא
+  return MEETING_KINDS.flatMap((k) => {
+    const c = cats.find((x) => x.id === k.cat);
+    return c ? [{ ...k, label: c.label || k.label, color: c.color ?? FALLBACK[k.id] }] : [];
+  });
 }
 /** לאיזה סוג שייך פריט ביומן (לפי הקטגוריה; משימת צוות = משימות). אחר = null */
 export function kindOf(a: { cat?: string; task_id?: string }): MeetingKind | null {

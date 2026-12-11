@@ -35,7 +35,7 @@ const seed = (p) => p.evaluate((LS) => {
   const total = await p.locator('.lg-count').innerText();
   check(/1,2\d\d/.test(total), `${total} בטבלה`);
   const cols0 = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
-  check(JSON.stringify(cols0) === JSON.stringify(['name', 'inquiry_at', 'handling_status', 'next_followup', 'assigned_to', 'preferred_date', 'source']), 'עמודות ברירת המחדל: שם, תאריך פניה, סטאטוס, 📅 פולואפ, מטפל, תאריך מועדף, מקור');
+  check(JSON.stringify(cols0) === JSON.stringify(['name', 'phone', 'handling_status', 'next_followup', 'assigned_to', 'preferred_date', 'source']), 'עמודות ברירת המחדל: שם, טלפון (📞 / 💬), סטאטוס, 📅 פולואפ, מטפל, תאריך מועדף, מקור');
   const domRows = await p.locator('.lg-tr').count();
   check(domRows < 60, `חלון גלילה: ${domRows} שורות ב-DOM מתוך 1,200+`);
 
@@ -70,21 +70,26 @@ const seed = (p) => p.evaluate((LS) => {
   await p.waitForTimeout(200);
   const w1 = (await th.boundingBox()).width;
   check(w1 > w0 + 60, `רוחב עמודת תאריך מועדף: ${Math.round(w0)} → ${Math.round(w1)}`);
-  // סדר: גרירת "בטיפול של" לפני "תאריך פניה"
+  // סדר: גרירת "בטיפול של" לפני "מצב טיפול"
   await p.locator('.lg-wrap').evaluate((el) => { el.scrollLeft = 0; }); await p.waitForTimeout(100);
-  const from = await p.locator('.lg-th[data-key=assigned_to] .lg-sort').boundingBox(), to = await p.locator('.lg-th[data-key=inquiry_at]').boundingBox();
+  const from = await p.locator('.lg-th[data-key=assigned_to] .lg-sort').boundingBox(), to = await p.locator('.lg-th[data-key=handling_status]').boundingBox();
   await p.mouse.move(from.x + 20, from.y + from.height / 2); await p.mouse.down();
   await p.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
   await p.mouse.up();
   await p.waitForTimeout(200);
   const order1 = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
-  check(order1.indexOf('assigned_to') < order1.indexOf('inquiry_at') && order1[0] === 'name', 'גרירה: "בטיפול של" עבר לפני "תאריך פניה" (השם נשאר ראשון)');
-  // הסתרה: "מקור", הצגה: "טלפון"
+  check(order1.indexOf('assigned_to') < order1.indexOf('handling_status') && order1[0] === 'name', 'גרירה: "בטיפול של" עבר לפני "מצב טיפול" (השם נשאר ראשון)');
+  // הסתרה: "מקור", הצגה: "תאריך פניה"
   await p.getByRole('button', { name: '⚙️ עמודות' }).click();
   await p.locator('.lg-col', { hasText: /^\s*מקור/ }).locator('input').uncheck();
-  await p.locator('.lg-col', { hasText: /^\s*טלפון/ }).locator('input').check();
+  await p.locator('.lg-col', { hasText: /^\s*תאריך פניה/ }).locator('input').check();
   await p.keyboard.press('Escape');
-  check(await p.locator('.lg-th[data-key=source]').count() === 0 && await p.locator('.lg-th[data-key=phone]').count() === 1, 'הסתרת "מקור" והצגת "טלפון"');
+  check(await p.locator('.lg-th[data-key=source]').count() === 0 && await p.locator('.lg-th[data-key=inquiry_at]').count() === 1, 'הסתרת "מקור" והצגת "תאריך פניה"');
+  {
+    const idx = (await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key))).indexOf('inquiry_at');
+    const vals = await p.locator('.lg-tr').evaluateAll((rows, i) => rows.slice(0, 10).map((r) => r.children[i]?.textContent.trim() ?? ''), idx);
+    check(vals.length > 0 && vals.every((v) => /^\d{1,2}\.\d{1,2}\.\d{2}$/.test(v)), `"תאריך פניה" מלא בכל השורות (${vals.slice(0, 3).join(', ')})`);
+  }
   const order1b = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
   if (OUT) await p.screenshot({ path: `${OUT}/leads-grid-1280.png` });
   // רענון: הכל נשמר
