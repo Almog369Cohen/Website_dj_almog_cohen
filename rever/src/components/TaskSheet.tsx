@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { calendarCats, catOf, isTaskLike, type AgendaItem } from "@/lib/agenda";
 import { shortDate, time } from "@/lib/format";
-import { createdBy, linkParts, recurringCount } from "@/lib/gcalDetails";
+import { createdBy, linkParts, recurrenceText } from "@/lib/gcalDetails";
 import type { CalendarItem, TeamTask } from "@/lib/types";
 import { Modal, FieldLabel } from "./ui";
 
@@ -61,11 +61,12 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
           )}
           {(() => {
             const who = createdBy(item, db.members);
-            const rec = recurringCount(item, db.calendar_items);
-            return who || item.recurring_event_id ? (
+            // החזרה כמו בחלון האירוע ביומן: הכלל ("🔁 כל שבוע"), לא מספר מופעים
+            const rec = item.recurring_event_id ? recurrenceText(item, db.calendar_items) || "חוזר קבוע" : "";
+            return who || rec ? (
               <div className="tsheet-meta" style={{ marginTop: 8 }}>
                 {who && <span data-testid="tsheet-creator">✍️ נוצר ע״י {who}</span>}
-                {item.recurring_event_id && <span>🔁 חוזר קבוע{rec > 1 ? ` · ${rec} מופעים בטווח` : ""}</span>}
+                {rec && <span>🔁 {rec}</span>}
               </div>
             ) : null;
           })()}
