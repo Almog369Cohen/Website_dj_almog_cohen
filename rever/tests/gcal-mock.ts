@@ -17,6 +17,8 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
   const sheetLog: { method: string; path: string }[] = [];
   let sheetsDenied = false;
   const titles = new Map<string, string>();
+  /** gid של לשונית (sheetId): ברירת מחדל 0 לראשונה, 1000+i לשאר */
+  const gids = new Map<string, Map<string, number>>();
   let rate429 = 0;
   let clock = Date.parse("2026-12-01T08:00:00Z");
   let seq = 0, ver = 0, accessN = 0;
@@ -90,7 +92,17 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
       if (meta) {
         const b = sheets.get(decodeURIComponent(meta[1]));
         if (!b) return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
-        return json({ properties: { title: titles.get(decodeURIComponent(meta[1])) ?? "" }, sheets: [...b.keys()].map((t) => ({ properties: { title: t } })) });
+        const gm = gids.get(decodeURIComponent(meta[1]));
+        return json({ properties: { title: titles.get(decodeURIComponent(meta[1])) ?? "" }, sheets: [...b.keys()].map((t, i) => ({ properties: { title: t, sheetId: gm?.get(t) ?? (i === 0 ? 0 : 1000 + i) } })) });
+      }
+      // לשונית אחת: /values/'<שם>'
+      const one = /^\/spreadsheets\/([^/]+)\/values\/(.+)$/.exec(path);
+      if (one && !one[2].startsWith(":")) {
+        const bk = sheets.get(decodeURIComponent(one[1]));
+        if (!bk) return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
+        const name = decodeURIComponent(one[2]).replace(/^'|'$/g, "").replace(/''/g, "'");
+        if (!bk.has(name)) return json({ error: { code: 400, message: "Unable to parse range: " + name } }, 400);
+        return json({ range: name, values: bk.get(name) });
       }
       const m = /^\/spreadsheets\/([^/]+)\/values:batchGet$/.exec(path);
       const book = m ? sheets.get(decodeURIComponent(m[1])) : undefined;
@@ -228,6 +240,9 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
       accessValid = false;
     },
     /** גיליון: מזהה → לשוניות (השורה הראשונה = כותרות). setSheet מחליף לגמרי (למשל: מיון מחדש) */
+    setGid(id: string, tab: string, gid: number) {
+      gids.set(id, (gids.get(id) ?? new Map()).set(tab, gid));
+    },
     setSheet(id: string, tabs: Record<string, string[][]>, title?: string) {
       sheets.set(id, new Map(Object.entries(tabs).map(([k, v]) => [k, v.map((r) => [...r])])));
       if (title !== undefined) titles.set(id, title);
