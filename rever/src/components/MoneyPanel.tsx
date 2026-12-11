@@ -97,7 +97,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                 {canMark && <th>מועד</th>}
                 {canMark && <th>שיטה</th>}
                 {canMark && (
-                  <th title="להראות ללקוח גם מקדמה, נותר, מועד ושיטה">
+                  <th title="להראות ללקוח גם מקדמה, נותר, מועד ושיטה" data-card="להראות ללקוח">
                     <span className="m-th-show">להראות ללקוח</span> <small className="m-th-sub">פרטי תשלום</small>
                   </th>
                 )}

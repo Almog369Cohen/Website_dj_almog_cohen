@@ -13,7 +13,7 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
   const br = await chromium.launch();
   const bad = [];
   const check = (c, m) => (console.log((c ? '✓ ' : '✗ ') + m), c || bad.push(m));
-  for (const [dev, vp] of [['1366', { width: 1366, height: 768 }], ['1440', { width: 1440, height: 900 }], ['1920', { width: 1920, height: 1080 }], ['390', { width: 390, height: 844 }]]) {
+  for (const [dev, vp] of [['1366', { width: 1366, height: 768 }], ['1093', { width: 1093, height: 560 }], ['1440', { width: 1440, height: 900 }], ['1920', { width: 1920, height: 1080 }], ['390', { width: 390, height: 844 }]]) {
     const phone = dev === '390';
     const ctx = await br.newContext({ viewport: vp, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: phone, hasTouch: phone });
     const p = await ctx.newPage();
@@ -79,6 +79,23 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
       check(heads.some((h) => /להראות ללקוח/.test(h)), `[${dev}] המתג נקרא "להראות ללקוח"`);
     }
 
+    // ── 1ב. כל רוחב תוכן מ-680px ומעלה: בלי גלילה הצידה (רק פעם אחת, ב-1093) ──
+    if (dev === '1093') {
+      const bad2 = [];
+      for (const w of [901, 948, 1000, 1093, 1180, 1279, 1280, 1366, 1600]) {
+        await p.setViewportSize({ width: w, height: 700 });
+        await p.waitForTimeout(250);
+        const r = await p.locator('.money-tbl').evaluate((t) => { const wr = t.closest('.tablewrap'); return { sw: wr.scrollWidth, cw: wr.clientWidth, body: Math.round(t.closest('.fold-body').getBoundingClientRect().width) }; });
+        if (r.sw > r.cw + 1) bad2.push(`${w}: ${r.sw}/${r.cw} (חלק ${r.body}px)`);
+      }
+      await p.setViewportSize(vp);
+      await p.waitForTimeout(250);
+      check(bad2.length === 0, `[${dev}] רוחבי מסך 901–1600: טבלת הכספים בלי גלילה הצידה${bad2.length ? ' · ' + bad2.join(' | ') : ''}`);
+      const two = await p.locator('.money-tbl tr.mrow').first().evaluate((r) => getComputedStyle(r).display);
+      const lbl = await p.locator('.money-tbl tr.mrow').first().locator('td').nth(5).evaluate((td) => getComputedStyle(td, '::before').content);
+      check(two === 'grid' && /מקדמה/.test(lbl), `[${dev}] חלק צר: שורה בשתי שורות עם שם העמודה מעל הערך (${two}, ${lbl})`);
+    }
+
     // ── 2. מצב מנהל: עלות / שולם לספק / רווח בשורה מקופלת ──
     if (!phone) {
       await p.locator('.ev-top .more-btn, .ev-top button[aria-label*="עוד"]').first().click().catch(() => {});
@@ -97,8 +114,8 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
       check(tbl2[0] <= tbl2[1] + 1, `[${dev}] מצב מנהל: בלי גלילה הצידה (${tbl2[0]}/${tbl2[1]})`);
     }
 
-    // ── 3. שאר החלקים: פאנל הצד חוזר, לא גבוה מהמסך ──
-    if (!phone) {
+    // ── 3. שאר החלקים: פאנל הצד חוזר, לא גבוה מהמסך (פאנל צד רק מ-1280) ──
+    if (!phone && vp.width >= 1280) {
       await openOnly('timeline');
       const side = p.locator('aside.ev-side');
       check((await side.count()) === 1, `[${dev}] חלק אחר: פאנל הצד חוזר`);
