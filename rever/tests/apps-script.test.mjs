@@ -300,8 +300,8 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], ...keep });
   // דליפה: סה"כ ונותר רק מהשורות הגלויות (שורה מוסתרת לא ניתנת לחישוב מההפרש)
   const l0 = ctx.readTable_("leads")[0], keepLead = { money_items: l0.money_items, money_plan: l0.money_plan };
-  ctx.writeRow_("leads", { ...l0, money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "b", service: "צילום", price: 9500 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000, paid: { date: "2026-01-01", amount: 5000, method: "bit" } }, { id: "p2", name: "יתרה", amount: 24500 }]) });
-  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) }); // כבוי כברירת מחדל
+  ctx.writeRow_("leads", { ...l0, money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000, show_client: true }, { id: "b", service: "צילום", price: 9500, show_client: true }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000, paid: { date: "2026-01-01", amount: 5000, method: "bit" } }, { id: "p2", name: "יתרה", amount: 24500 }]) });
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ ...OLD_ON, payments: true, payment_plan: true }) }); // כבוי כברירת מחדל
   const mv = call({ action: "portal_view", session }).view;
   ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify(OLD_ON) });
   assert.equal(call({ action: "portal_view", session }).view.payments, undefined); // ברירת מחדל: הזוג לא רואה תשלומים
@@ -612,7 +612,7 @@ ok("תצוגה מקדימה: רק לעובד מחובר; בלי מחירים+כ�
   assert.equal(call({ action: "portal_preview", portal_token: TOK }).code, "auth");
   const arad = call({ action: "login", staff_id: "arad", pin: "333333" }).token;
   call({ action: "upsert", token: gal, table: "members", row: { ...ctx.publicMember_(ctx.readTable_("members").find((m) => m.id === "arad")), can_prices: false, can_finance: false, can_portal: true } });
-  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) });
+  ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], portal_sections: JSON.stringify({ ...OLD_ON, payments: true, payment_plan: true }) });
   const v = call({ action: "portal_preview", token: arad, portal_token: ctx.readTable_("event_plans")[0].portal_token }).view;
   assert.equal(v.payments, undefined); assert.equal(v.sections.payments, false);
   assert.ok(call({ action: "portal_preview", token: gal, portal_token: ctx.readTable_("event_plans")[0].portal_token }).view.payments);
@@ -792,17 +792,17 @@ ok("טקסטים ערוכים: רק מנהל שומר, השרת מנקה (בלי
   call({ action: "upsert", token: gal, table: "settings", row: { ...ctx.readTable_("settings")[0], labels: "" } });
 });
 ok("תוכנית שחושפת שורה מוסתרת: לזוג רק שמות ותאריכים (pending), בשני ה-runtimes", () => {
-  const lead = { ...ctx.readTable_("leads")[0], money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 22000, due: "2027-01-01", paid: { date: "2026-12-01", amount: 22000 } }]) };
-  const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) }, [], [], ctx.readTable_("settings"), [], [])));
+  const lead = { ...ctx.readTable_("leads")[0], money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000, show_client: true }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 22000, due: "2027-01-01", paid: { date: "2026-12-01", amount: 22000 } }]) };
+  const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ ...OLD_ON, payments: true, payment_plan: true }) }, [], [], ctx.readTable_("settings"), [], [])));
   assert.equal(v.payments.pending, true);
   assert.deepEqual(v.payments.plan, [{ name: "הכל", due: "2027-01-01" }]);
   assert.equal(v.payments.paid, undefined); assert.equal(v.payments.balance, undefined);
   for (const leak of ["22000", "2000,", "עמלה"]) assert.ok(!JSON.stringify(v).includes(leak), leak);
 });
 ok("טבלת הכספים לזוג: מקדמה / נותר / מועד / שיטה רק בשורה שסומן לה 'ללקוח: תשלום', זהה ל-portal.ts; עלות אף פעם", async () => {
-  const items = [{ id: "a", service: "אולם", supplier: "גן", price: 20000, deposit: 6000, due: "2027-01-01", method: "transfer", show_pay: true, cost: 15000 }, { id: "b", service: "צילום", price: 8000, deposit: 2000, due: "2027-02-01", method: "bit", cost: 5000 }];
+  const items = [{ id: "a", service: "אולם", supplier: "גן", price: 20000, deposit: 6000, due: "2027-01-01", method: "transfer", show_pay: true, cost: 15000, show_client: true }, { id: "b", service: "צילום", price: 8000, deposit: 2000, due: "2027-02-01", method: "bit", cost: 5000, show_client: true }];
   const lead = { ...ctx.readTable_("leads")[0], money_items: JSON.stringify(items), money_plan: "" };
-  const plan = { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) };
+  const plan = { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ ...OLD_ON, payments: true, payment_plan: true }) };
   const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, plan, [], [], ctx.readTable_("settings"), [], [])));
   assert.deepEqual(v.payments.items, [{ service: "אולם", supplier: "גן", price: 20000, deposit: 6000, remaining: 14000, due: "2027-01-01", method: "transfer" }, { service: "צילום", price: 8000 }]);
   if (process.env.REVER_RUNTIME === "edge") { // רץ עם tsx: אותה תוצאה מ-portal.ts

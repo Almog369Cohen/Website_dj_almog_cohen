@@ -11,19 +11,19 @@ import type { DB, EventPlan, Lead } from "../src/lib/types";
 const OLD_ON = { status: true, tasks: true, guests: true, timeline: true, suppliers: true, details: true, payments: false }; // ברירת המחדל הישנה, במפורש (היום הכל כבוי)
 
 const lead = { id: "L3", name: "שירן ועומר", phone: "0500000003", event_type: "חתונה", event_date: "2026-11-30", guests: 400, venue: "אולם הגן", source: "אינסטגרם", status: "won", price: 30000, assigned_to: "m-gal", notes: "הערה פנימית בליד", created_at: "x",
-  money_items: JSON.stringify([{ id: "i1", service: "אולם", supplier: "אולם הגן", price: 20000 }, { id: "i2", service: "צילום", supplier: "סטודיו", price: 7500 }, { id: "i3", service: "פנימי-מוסתר", supplier: "x", price: 2500, show_client: false }]),
+  money_items: JSON.stringify([{ id: "i1", service: "אולם", supplier: "אולם הגן", price: 20000, show_client: true }, { id: "i2", service: "צילום", supplier: "סטודיו", price: 7500, show_client: true }, { id: "i3", service: "פנימי-מוסתר", supplier: "x", price: 2500, show_client: false }]),
   money_plan: JSON.stringify([{ id: "a", name: "מקדמה", amount: 10000, due: "2026-10-03", paid: { date: "2026-10-03", amount: 10000, method: "transfer", note: "אסמכתא פנימית 77" } }, { id: "b", name: "ביניים", amount: 5000, due: "2026-11-08", paid: { date: "2026-11-08", amount: 5000, method: "bit" } }, { id: "c", name: "אחרון", amount: 12500, due: "2026-11-23" }]) } as Lead; // תוכנית = 27,500 = הסכום הגלוי
 const plan: EventPlan = {
   id: "L3",
   portal_token: "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   portal_enabled: true,
-  portal_sections: JSON.stringify({ ...OLD_ON, payments: true }), // תשלומים כבויים כברירת מחדל: בבדיקות האלה הצוות הדליק
+  portal_sections: JSON.stringify({ ...OLD_ON, payments: true, payment_plan: true, day_contact: true }), // תשלומים כבויים כברירת מחדל: בבדיקות האלה הצוות הדליק
   client_steps: JSON.stringify(["contract", "deposit", "meeting", "suppliers", "timeline"]), // השלבים: כבויים עד שהצוות בוחר
   timeline: JSON.stringify([
     { id: "1", time: "00:30", title: "סיום ופירוק", who: "גל", show_client: false },
-    { id: "2", time: "19:30", title: "קבלת פנים", who: "אולם" },
+    { id: "2", time: "19:30", title: "קבלת פנים", who: "אולם", show_client: true },
     { id: "3", time: "16:00", title: "הקמה", who: "גל", show_client: false },
-    { id: "4", time: "21:00", title: "חופה", who: "רב" },
+    { id: "4", time: "21:00", title: "חופה", who: "רב", show_client: true },
   ]),
   suppliers: JSON.stringify([
     { id: "s1", role: "DJ", name: "די ג'יי", phone: "050", cost: 8000, confirmed: true, category: "dj", show_client: true },
@@ -90,7 +90,8 @@ ok("ספקים מוצעים מהקטלוג: באקורדיון לפי קטגור
   assert.deepEqual(J(gs), J(ts));
   assert.deepEqual(ts.suppliers, [
     { category: "הפקה / עיצוב", icon: "🎨", closed: false, items: [{ name: "פרחי בר", cat: "design", closed: false }] }, // אינסטגרם לא תקין לא נשלח
-    { category: "צילום", icon: "📸", closed: true, items: [{ name: "סטודיו אור", cat: "photo", closed: true, instagram: "studio.or" }, { name: "רגעים", cat: "photo", closed: false, instagram: "regaim.il" }] },
+    // פרטיות קודם (11.12): "נסגר" רק מספק שמסומן "הזוג רואה". סטודיו אור נסגר אבל מוסתר, אז אצל הזוג הוא הצעה פתוחה
+    { category: "צילום", icon: "📸", closed: false, items: [{ name: "רגעים", cat: "photo", closed: false, instagram: "regaim.il" }, { name: "סטודיו אור", cat: "photo", closed: false, instagram: "studio.or" }] },
     { category: "DJ", icon: "🎧", closed: false, items: [{ name: "די ג'יי", cat: "dj", closed: false }] },
     { category: "אחר", icon: "🤝", closed: false, items: [{ name: "בלי קטגוריה", cat: "other", closed: false }] },
   ]);
@@ -144,7 +145,7 @@ ok("דליפה: סה\"כ ונותר מחושבים רק מהשורות הגלו�
   const gs = (l: Lead) => J((ctx.clientView_ as (...a: unknown[]) => unknown)(l, plan, db.payments, db.docs, db.settings, db.members)) as ReturnType<typeof clientView>;
   const items = (arr: unknown[]) => ({ ...lead, money_items: JSON.stringify(arr) }) as Lead;
   const cases: [Lead, number][] = [
-    [items([{ id: "a", service: "אולם", price: 20000 }, { id: "b", service: "צילום", price: 9500 }, { id: "h", service: "עמלה", price: 1777, show_client: false }]), 29500],
+    [items([{ id: "a", service: "אולם", price: 20000, show_client: true }, { id: "b", service: "צילום", price: 9500, show_client: true }, { id: "h", service: "עמלה", price: 1777, show_client: false }]), 29500],
     [items([{ id: "h1", service: "עמלה", price: 1777, show_client: false }, { id: "h2", service: "פנימי", price: 3333, show_client: false }]), 0], // הכל מוסתר: לא חוזרים למחיר הליד
     [items([]), 30000], // אין שורות בכלל: מחיר הליד
   ];
@@ -333,7 +334,7 @@ ok("כלל אחד לגלוי/מוסתר (שני השרתים): שורה עם מ�
   vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx3);
   const both = (l: Lead) => [JSON.parse(JSON.stringify(clientView({ lead: l, plan, db }).payments)), JSON.parse(JSON.stringify((ctx3.clientView_ as (...a: unknown[]) => { payments: unknown })(l, plan, db.payments, db.docs, db.settings, db.members).payments))];
   // (א) 1000 עם שם + 777 בלי שם שירות + מוסתרת; תוכנית 1777. קודם: total 1000 מול תוכנית 1777 = דליפה של 777
-  const a = { ...lead, money_items: JSON.stringify([{ id: "1", service: "אולם", price: 1000 }, { id: "2", service: "", supplier: "ספק", price: 777 }, { id: "3", service: "עמלה", price: 500, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 1777 }]) } as Lead;
+  const a = { ...lead, money_items: JSON.stringify([{ id: "1", service: "אולם", price: 1000, show_client: true }, { id: "2", service: "", supplier: "ספק", price: 777, show_client: true }, { id: "3", service: "עמלה", price: 500, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 1777 }]) } as Lead;
   for (const pay of both(a)) {
     assert.equal(pay.total, 1777);
     assert.equal(pay.pending, undefined); // התוכנית תואמת לגלוי (1777): אין מה להסתיר
@@ -341,7 +342,7 @@ ok("כלל אחד לגלוי/מוסתר (שני השרתים): שורה עם מ�
     assert.ok(!JSON.stringify(pay).includes("500") && !JSON.stringify(pay).includes("עמלה"));
   }
   // (ב) מוסתרת עם מחיר 0 (נוצרת בהעברת עלויות): לא מפעילה הסתרה, גם כשהתוכנית לא תואמת
-  const b = { ...lead, money_items: JSON.stringify([{ id: "1", service: "אולם", price: 1000 }, { id: "mi_s3", service: "תאורה", price: 0, show_client: false, cost: 3000 }]), money_plan: JSON.stringify([{ id: "p", name: "מקדמה", amount: 400 }]) } as Lead;
+  const b = { ...lead, money_items: JSON.stringify([{ id: "1", service: "אולם", price: 1000, show_client: true }, { id: "mi_s3", service: "תאורה", price: 0, show_client: false, cost: 3000 }]), money_plan: JSON.stringify([{ id: "p", name: "מקדמה", amount: 400 }]) } as Lead;
   for (const pay of both(b)) {
     assert.equal(pay.pending, undefined);
     assert.equal(pay.plan[0].amount, 400);
@@ -385,9 +386,9 @@ ok("ברירת מחדל: הכל כבוי. אירוע חדש = 0 סעיפים ל�
 
 ok("פרטי תשלום לזוג (show_pay): שיטה רק מפתח מוכר ותאריך רק YYYY-MM-DD, בשני השרתים", () => {
   const items = [
-    { id: "a", service: "צילום", price: 8000, deposit: 2000, show_pay: true, method: "bit", due: "2027-01-05" },
-    { id: "b", service: "DJ", price: 6000, deposit: 0, show_pay: true, method: "<script>", due: "5 בינואר" },
-    { id: "c", service: "הפקה", price: 1000, show_pay: true, method: "constructor", due: "2027-1-5T00:00" },
+    { id: "a", service: "צילום", price: 8000, deposit: 2000, show_pay: true, method: "bit", due: "2027-01-05", show_client: true },
+    { id: "b", service: "DJ", price: 6000, deposit: 0, show_pay: true, method: "<script>", due: "5 בינואר", show_client: true },
+    { id: "c", service: "הפקה", price: 1000, show_pay: true, method: "constructor", due: "2027-1-5T00:00", show_client: true },
   ];
   const l2 = { ...lead, money_items: JSON.stringify(items), money_plan: "[]" } as Lead;
   const p2 = { ...plan, portal_sections: JSON.stringify({ payments: true }) };

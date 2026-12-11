@@ -17,7 +17,7 @@ let seq = 0;
 const L = (x: Partial<Lead>): Lead => ({ id: "L" + ++seq, name: "זוג סינתטי " + seq, phone: "050", status: "won", event_type: "חתונה", source: "אתר", created_at: "2026-01-01T00:00:00Z", ...x }) as Lead;
 const items = (xs: object[]) => JSON.stringify(xs.map((x, i) => ({ id: "i" + i, service: "שירות " + i, show_client: true, ...x })));
 const pays = (xs: [number, boolean][]) => JSON.stringify(xs.map(([amount, paid], i) => ({ id: "p" + i, name: "תשלום " + i, amount, ...(paid ? { paid: { date: "2026-02-01", amount, method: "transfer" } } : {}) })));
-const plan = { id: "x", portal_enabled: true, portal_sections: JSON.stringify({ payments: true }) } as EventPlan;
+const plan = { id: "x", portal_enabled: true, portal_sections: JSON.stringify({ payments: true, payment_plan: true }) } as EventPlan; // פרטיות קודם: תוכנית התשלומים במתג נפרד
 const db = { payments: [], docs: [], settings: [{ id: "main", business_name: "רבר", vat_rate: 18 }], members: [] } as unknown as Pick<DB, "payments" | "docs" | "settings" | "members">;
 const ctx: Record<string, unknown> = {};
 vm.createContext(ctx);

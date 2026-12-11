@@ -27,10 +27,10 @@ const tasks = JSON.stringify([
   { id: "t4", title: "טעימות", order: 3 },
 ]);
 
-ok("מפיק: שם, תפקיד, טלפון (המטפל בליד)", () => {
-  const v = both(lead, { id: "e", updated_at: "2026-12-08T10:00:00.000Z" } as EventPlan, M);
+ok("מפיק: כשהודלק + 'טלפון אישי' = שם, תפקיד, טלפון (המטפל בליד). updated_at לא נשלח", () => {
+  const v = both(lead, { id: "e", updated_at: "2026-12-08T10:00:00.000Z", portal_sections: JSON.stringify({ producer: true, producer_phone: true }) } as EventPlan, M);
   assert.deepEqual(v.producer, { name: "ליאל", title: "מפיקה", phone: "050-1112233" });
-  assert.equal(v.updated_at, "2026-12-08T10:00:00.000Z");
+  assert.equal(v.updated_at, undefined);
 });
 ok("בלי מטפל: אין מפיק (לא עובד אחר)", () => {
   const v = both({ ...lead, assigned_to: "" }, { id: "e" } as EventPlan, M);
@@ -58,12 +58,15 @@ ok("משימות צוות (רק הצוות רואה) לא יוצאות לדף ה
     assert.ok(!out.includes("הערה-פנימית-סודית"), "הערה פנימית דלפה לדף הלקוח");
   }
 });
-ok("מועצה 11.12: המפיק מוסתר כשהצוות כיבה (producer=false), ומוצג כברירת מחדל. שמירת מתג אחר לא מוחקת אותו", () => {
-  const off = both(lead, { id: "e", portal_sections: JSON.stringify({ producer: false, timeline: true }) } as EventPlan, M);
-  assert.equal(off.producer, undefined, "המפיק יצא למרות שכובה");
-  assert.ok(!JSON.stringify(off).includes("050-1112233"), "הטלפון האישי של המפיק יצא");
-  const def = both(lead, { id: "e", portal_sections: JSON.stringify({ timeline: true }) } as EventPlan, M);
-  assert.equal(def.producer?.name, "ליאל");
+ok("פרטיות קודם (11.12): המפיק כבוי כברירת מחדל; כשהודלק בלי 'טלפון אישי' = שם ותפקיד בלבד", () => {
+  for (const ps of [{}, { timeline: true }, { producer: false }]) {
+    const off = both(lead, { id: "e", portal_sections: JSON.stringify(ps) } as EventPlan, M);
+    assert.equal(off.producer, undefined, "המפיק יצא בלי שהודלק");
+    assert.ok(!JSON.stringify(off).includes("050-1112233"), "הטלפון האישי של המפיק יצא");
+  }
+  const on = both(lead, { id: "e", portal_sections: JSON.stringify({ producer: true }) } as EventPlan, M);
+  assert.deepEqual(on.producer, { name: "ליאל", title: "מפיקה" });
+  assert.ok(!JSON.stringify(on).includes("050-1112233"), "טלפון אישי יצא בלי סימון");
 });
 ok("מועצה 11.12: ספק – הערת יום האירוע (place) לא יוצאת לזוג, ספק שלא הוצע ולא מוצג לא מגיע בכלל", () => {
   const sup = JSON.stringify([
@@ -90,5 +93,22 @@ ok("מועצה 11.12: בתבנית לו\"ז, הקמה ופירוק נוצרים 
     const rows = timelineTemplate(t);
     for (const r of rows) assert.equal(r.show_client === false, /הגעת ספקים|פירוק/.test(r.title), `${t}: ${r.title}`);
   }
+});
+ok("פרטיות קודם (11.12): ברירת מחדל מוסתרת – שורת כסף / לו\"ז בלי סימון, איש קשר ביום, תוכנית תשלומים; רק true מפורש פותח; זהה בשני השרתים", () => {
+  const L2 = { ...lead, money_items: JSON.stringify([{ id: "a", service: "אולם-גלוי", price: 1000, show_client: true }, { id: "b", service: "שורה-בלי-סימון", price: 2222 }]), money_plan: JSON.stringify([{ id: "p", name: "תשלום-סודי", amount: 1000, paid: { date: "2026-01-01", amount: 1000 } }]) } as Lead;
+  const base = { id: "e", contact_name: "איש-קשר-סודי", timeline: JSON.stringify([{ id: "1", time: "19:00", title: "שורה-מסומנת", show_client: true }, { id: "2", time: "20:00", title: "שורה-לא-מסומנת" }]) };
+  const mk = (ps: object) => ({ ...base, portal_sections: JSON.stringify(ps) }) as EventPlan;
+  const run = (plan: EventPlan) => {
+    const a = JSON.parse(JSON.stringify(clientView({ lead: L2, plan, db: { payments: [], docs: [], settings: [{ id: "main", business_name: "רבר" }], members: M } as unknown as DB })));
+    const b = JSON.parse(JSON.stringify((ctx.clientView_ as (...x: unknown[]) => unknown)(L2, plan, [], [], [{ id: "main", business_name: "רבר" }], M, [])));
+    assert.deepEqual(a, b, "portal.ts ו-Code.gs שונים");
+    return JSON.stringify(a);
+  };
+  const off = run(mk({ payments: true, timeline: true, details: true }));
+  for (const secret of ["שורה-בלי-סימון", "2222", "שורה-לא-מסומנת", "איש-קשר-סודי", "תשלום-סודי"]) assert.ok(!off.includes(secret), "יצא בלי שהודלק: " + secret);
+  assert.ok(off.includes("אולם-גלוי") && off.includes("שורה-מסומנת"));
+  const on = run(mk({ payments: true, timeline: true, details: true, day_contact: true, payment_plan: true }));
+  assert.ok(on.includes("איש-קשר-סודי") && on.includes("תשלום-סודי"));
+  assert.ok(!on.includes("שורה-בלי-סימון") && !on.includes("שורה-לא-מסומנת"));
 });
 console.log(`\n✓ כל ${n} הבדיקות עברו`);

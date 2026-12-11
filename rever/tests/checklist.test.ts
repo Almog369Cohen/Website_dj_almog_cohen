@@ -99,7 +99,8 @@ ok("דף הלקוח: הערות, תאריכי יעד ושמות פנימיים �
   const flat = JSON.stringify(ts);
   for (const secret of ["הערה-סודית", "2031-07-07", "שם-פנימי-סודי", "חוזה-פנימי", "check_meta", "c_s"]) assert.ok(!flat.includes(secret), "דלף: " + secret);
   assert.deepEqual(J(gs.clientView_(lead, plan, [], [], d.settings, [])), J(ts));
-  assert.equal(ts.readiness, readiness(view(plan)).pct);
+  // פרטיות קודם (11.12): האחוז לזוג רק מהשלבים שנבחרו לו, לא מכל הצ'קליסט הפנימי
+  assert.equal(ts.readiness, Math.round((ts.steps!.filter((s) => s.done).length / ts.steps!.length) * 100));
   assert.ok(ts.steps!.some((s) => s.label === "החוזה נחתם" && s.done)); // הלקוח רואה את השם שלו, לא את השם הפנימי
 });
 

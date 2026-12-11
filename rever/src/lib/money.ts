@@ -65,8 +65,8 @@ export function moneyOf(l: Lead, now = today(), vatRate = 18) {
  * כלל אחד, בכל מקום (clientView, Code.gs, ההתראה לצוות):
  * מוסתרת = show_client כבוי ויש לה מחיר. גלויה = כל שורה אחרת שיש לה שם שירות או מחיר (גם בלי שם: מוצגת כ"שירות").
  */
-export const isHiddenItem = (i: MoneyItem) => i.show_client === false && (Number(i.price) || 0) !== 0;
-export const isVisibleItem = (i: MoneyItem) => i.show_client !== false && (!!String(i.service ?? "").trim() || (Number(i.price) || 0) !== 0);
+export const isHiddenItem = (i: MoneyItem) => i.show_client !== true && (Number(i.price) || 0) !== 0; // פרטיות קודם: רק true מפורש גלוי
+export const isVisibleItem = (i: MoneyItem) => i.show_client === true && (!!String(i.service ?? "").trim() || (Number(i.price) || 0) !== 0);
 export function planRevealsHidden(l: Pick<Lead, "money_items" | "money_plan" | "price" | "fee_type" | "fee_value" | "fee_vat" | "fee_show_client">, vatRate = 18) {
   const own = moneyItems(l), plan = moneyPlan(l);
   const fee = feeItem(l, vatRate);

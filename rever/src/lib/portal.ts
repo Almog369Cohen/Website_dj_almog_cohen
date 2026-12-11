@@ -1,7 +1,7 @@
 import type { MoneyItem } from "./types";
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { PAY_METHODS, SUPPLIER_CATEGORIES } from "./types";
-import { byTime, isDone, planView, readiness } from "./events";
+import { byTime, isDone, planView } from "./events";
 import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
@@ -29,11 +29,16 @@ export const CLIENT_STEP_LABELS: Record<string, string> = {
 export const DEFAULT_CLIENT_STEPS: string[] = [];
 export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: false, tasks: false, guests: false, timeline: false, payments: false, suppliers: false, details: false };
 /** מה הלקוח רואה: רק מה שנשמר במפורש כ-true. חסר / ריק / כל ערך אחר = מוסתר */
-/** המפיק/ה (שם, תפקיד וטלפון של המטפל בליד) מוצג לזוג אלא אם הצוות כיבה במפורש (portal_sections.producer === false). חייב להתאים ל-Code.gs */
+/** המפיק/ה (שם ותפקיד של המטפל בליד): רק אם הצוות הדליק (portal_sections.producer === true). חייב להתאים ל-Code.gs */
 export function producerShown(raw: unknown): boolean {
-  const s = parse<Record<string, unknown> | null>(typeof raw === "string" ? raw : JSON.stringify(raw ?? {}), {}) ?? {};
-  return s.producer !== false;
+  return rawSections(raw).producer === true; // פרטיות קודם (אלמוג 11.12): כבוי עד שמדליקים
 }
+/** הטלפון האישי של המפיק/ה: רק אם סומן במפורש (אחרת הזוג מקבל את טלפון העסק ב-contact) */
+export const producerPhoneShown = (raw: unknown) => rawSections(raw).producer_phone === true;
+/** שם איש הקשר ביום האירוע: רק אם סומן במפורש (גם כש"פרטי האירוע" דלוק) */
+export const dayContactShown = (raw: unknown) => rawSections(raw).day_contact === true;
+/** תוכנית התשלומים (סכומים, שולם, נותר): מתג נפרד, כבוי */
+export const payPlanShown = (raw: unknown) => rawSections(raw).payment_plan === true;
 /** כל המתגים השמורים (כולל producer), כדי ששמירה של מתג אחד לא תמחק אחר */
 export function rawSections(raw: unknown): Record<string, unknown> {
   return parse<Record<string, unknown> | null>(typeof raw === "string" ? raw : JSON.stringify(raw ?? {}), {}) ?? {};
@@ -133,15 +138,16 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     contact: { name: settings?.business_name || "", phone: settings?.contact_phone || undefined }, // העסק, לא העובד המטפל
     labels: clientLabels(settings?.labels),
     // אמון: מי המפיק (חייב להתאים ל-clientView_ ב-Code.gs)
-    ...(owner?.name && producerShown(plan.portal_sections) ? { producer: { name: owner.name, ...(owner.title ? { title: owner.title } : {}), ...(owner.phone ? { phone: owner.phone } : {}) } } : {}),
-    ...(plan.updated_at ? { updated_at: plan.updated_at } : {}),
+    ...(owner?.name && producerShown(plan.portal_sections) ? { producer: { name: owner.name, ...(owner.title ? { title: owner.title } : {}), ...(owner.phone && producerPhoneShown(plan.portal_sections) ? { phone: owner.phone } : {}) } } : {}),
+    // בלי updated_at: מטא-דאטה פנימית (מועצה 11.12)
   };
 
   if (sections.status) {
-    view.readiness = readiness(pv).pct;
+    // האחוז רק מהשלבים שהצוות בחר להציג, לא מבדיקות פנימיות (פרטיות קודם, 11.12). חייב להתאים ל-Code.gs
     view.steps = parse<string[]>(plan.client_steps, DEFAULT_CLIENT_STEPS)
       .filter((id) => CLIENT_STEP_LABELS[id])
       .map((id) => ({ label: CLIENT_STEP_LABELS[id], done: isDone(pv, id) }));
+    if (view.steps.length) view.readiness = Math.round((view.steps.filter((x) => x.done).length / view.steps.length) * 100);
   }
   if (sections.tasks) {
     view.tasks = {
@@ -157,7 +163,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
   }
   if (sections.timeline) {
     view.timeline = parse<TimelineItem[]>(plan.timeline, [])
-      .filter((t) => t.show_client !== false && t.title)
+      .filter((t) => t.show_client === true && t.title) // רק שורה שסומנה "ללקוח" (פרטיות קודם)
       .sort(byTime)
       .map((t) => ({ time: t.time, title: t.title }));
   }
@@ -170,7 +176,9 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     // בלי שורות בכלל: מחיר הליד (ושורת שכר ההפקה, אם גלויה, נוספת עליו)
     const total = (moneyItems(lead).length ? 0 : Number(lead.price) || 0) + items.reduce((s, i) => s + i.price, 0);
     // תוכנית שלא תואמת לסכום הגלוי כשיש שורה מוסתרת: ההפרש (או מה ששולם) חושף אותה. שולחים רק שמות ותאריכים
-    view.payments = planRevealsHidden(lead, vat)
+    view.payments = !payPlanShown(plan.portal_sections)
+      ? { total, vat_included: true, items, plan: [] } // בלי תוכנית / שולם / נותר עד שמדליקים "תוכנית תשלומים"
+      : planRevealsHidden(lead, vat)
       ? { total, vat_included: true, items, plan: m.plan.map((p) => ({ name: p.name, due: p.due || undefined })), pending: true }
       : {
           total,
@@ -191,7 +199,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
       venue: lead.venue,
       arrival: tl.find((t) => /קבלת פנים|הגעת אורחים/.test(t.title))?.time,
       guests: lead.guests,
-      day_contact: plan.contact_name || undefined,
+      day_contact: dayContactShown(plan.portal_sections) ? plan.contact_name || undefined : undefined,
       requests: plan.requests || undefined,
     };
   }
@@ -221,8 +229,8 @@ export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_s
   const known = (cat: unknown) => (SUPPLIER_CATEGORIES.some((c) => c.id === cat) ? (cat as string) : "other");
   const raw = parse<unknown>(plan.suppliers, []);
   const own = (Array.isArray(raw) ? raw : []).filter((x): x is Supplier => !!x && typeof x === "object");
-  // "סגור": גם מספק אירוע שלא מוצג, כדי שספק שהוצע מהקטלוג ונסגר יסומן "נסגר" אצל הזוג (בכוונה; הזוג כבר ראה אותו כהצעה)
-  const closedKeys = new Set(own.filter((x) => x.confirmed && x.name).map((x) => key(x.name, x.category)));
+  // "סגור" רק מספק שמסומן "הזוג רואה" (פרטיות קודם, 11.12). חייב להתאים ל-Code.gs
+  const closedKeys = new Set(own.filter((x) => x.confirmed && x.name && x.show_client === true).map((x) => key(x.name, x.category)));
   const catOf = (x: Supplier) => catalog.find((c) => (x.supplier_id && c.id === x.supplier_id) || key(c.name, c.category) === key(x.name, known(x.category)));
   const txt = (v: unknown, n: number) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
   const rows: { cat: string; k: string; item: ClientSupplier }[] = [];

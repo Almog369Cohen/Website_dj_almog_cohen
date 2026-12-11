@@ -1608,7 +1608,7 @@ function clientSuppliers_(plan, catalog) {
   var raw = parse_(plan.suppliers, []);
   var own = (Array.isArray(raw) ? raw : []).filter(function (x) { return x && typeof x === "object"; });
   var closed = {};
-  own.forEach(function (x) { if (x.confirmed && x.name) closed[key(x.name, x.category)] = 1; }); // "סגור" גם מספק לא מוצג: הצעה מהקטלוג שנסגרה (בכוונה)
+  own.forEach(function (x) { if (x.confirmed && x.name && x.show_client === true) closed[key(x.name, x.category)] = 1; }); // "סגור" רק מספק שמוצג לזוג
   var rows = [];
   // תג מחיר ללקוח (ידני לאירוע) ו"מה השירות כולל" (מהקטלוג, או דריסה לאירוע). חייב להתאים ל-clientSuppliers ב-portal.ts
   var txt = function (v, n) { return String(v == null ? "" : v).replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n); };
@@ -1798,17 +1798,17 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     labels: clientLabels_(settings.labels)
   };
   // אמון: מי המפיק (חייב להתאים ל-clientView ב-portal.ts)
-  if (owner && owner.name && s.producer !== false) { // המפיק/ה: מוצג אלא אם כובה במפורש (חייב להתאים ל-producerShown ב-portal.ts)
+  if (owner && owner.name && s.producer === true) { // המפיק/ה: רק כשהודלק (חייב להתאים ל-producerShown ב-portal.ts)
     view.producer = { name: String(owner.name) };
     if (owner.title) view.producer.title = String(owner.title);
-    if (owner.phone) view.producer.phone = String(owner.phone);
+    if (owner.phone && s.producer_phone === true) view.producer.phone = String(owner.phone); // טלפון אישי רק כשסומן
   }
-  if (plan.updated_at) view.updated_at = String(plan.updated_at);
   if (sections.status) {
     var rd = readiness_(lead, plan, Number(settings.vat_rate) || 18);
-    view.readiness = rd.pct;
     view.steps = parse_(plan.client_steps, DEFAULT_CLIENT_STEPS).filter(function (id) { return CLIENT_STEP_LABELS[id]; })
       .map(function (id) { return { label: CLIENT_STEP_LABELS[id], done: checkDone_(rd.checklist, rd.auto, id) }; });
+    // האחוז רק מהשלבים שנבחרו לזוג (חייב להתאים ל-portal.ts)
+    if (view.steps.length) view.readiness = Math.round(view.steps.filter(function (x) { return x.done; }).length / view.steps.length * 100);
   }
   if (sections.tasks) {
     view.tasks = { list: viewTasks_(plan.client_tasks), rev: Number(plan.client_tasks_rev) || 0, partners: partners_(lead, plan), dismissed: sanitizeDismissed_(parse_(plan.dismissed_suggestions, [])) };
@@ -1816,7 +1816,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     if (nxt) { view.next_step = { title: nxt.title }; if (nxt.start) view.next_step.start = nxt.start; }
   }
   if (sections.timeline) {
-    view.timeline = parse_(plan.timeline, []).filter(function (t) { return t.show_client !== false && t.title; })
+    view.timeline = parse_(plan.timeline, []).filter(function (t) { return t.show_client === true && t.title; })
       .sort(function (a, b) { return timeKey_(a.time) - timeKey_(b.time); })
       .map(function (t) { return { time: t.time, title: t.title }; });
   }
@@ -1830,14 +1830,16 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     if (fee) items = items.concat([fee]);
     // הסה"כ והיתרה רק מהשורות הגלויות (חייב להתאים ל-clientView ב-src/lib/portal.ts)
     // כלל אחד (חייב להתאים ל-isVisibleItem / isHiddenItem ב-money.ts): גלויה = לא כבויה ויש שם או מחיר; מוסתרת = כבויה ויש מחיר
-    var visible = items.filter(function (i) { return i.show_client !== false && (String(i.service == null ? "" : i.service).trim() || (Number(i.price) || 0) !== 0); })
+    var visible = items.filter(function (i) { return i.show_client === true && (String(i.service == null ? "" : i.service).trim() || (Number(i.price) || 0) !== 0); })
       .map(function (i) { var o = { service: String(i.service == null ? "" : i.service).trim() || i.supplier || "שירות", supplier: i.supplier || undefined, price: Number(i.price) || 0 }; payOf_(i, o); return o; });
     var total = (base === null ? 0 : base) + visible.reduce(function (a, i) { return a + i.price; }, 0);
     var paid = mplan.reduce(function (a, p) { return a + (p.paid ? Number(p.paid.amount) || 0 : 0); }, 0);
     // חייב להתאים ל-planRevealsHidden ב-src/lib/money.ts: תוכנית שחושפת שורה מוסתרת = רק שמות ותאריכים
     var planned = mplan.reduce(function (a, p) { return a + (Number(p.amount) || 0); }, 0);
-    var reveals = mplan.length > 0 && items.some(function (i) { return i.show_client === false && (Number(i.price) || 0) !== 0; }) && Math.abs(planned - total) > 0.5;
-    if (reveals) {
+    var reveals = mplan.length > 0 && items.some(function (i) { return i.show_client !== true && (Number(i.price) || 0) !== 0; }) && Math.abs(planned - total) > 0.5;
+    if (s.payment_plan !== true) {
+      view.payments = { total: total, vat_included: true, items: visible, plan: [] }; // בלי תוכנית / שולם / נותר עד שמדליקים
+    } else if (reveals) {
       view.payments = { total: total, vat_included: true, items: visible, plan: mplan.map(function (p) { return { name: p.name, due: p.due || undefined }; }), pending: true };
     } else view.payments = {
       total: total, vat_included: true, paid: paid, balance: Math.max(0, total - paid),
@@ -1852,7 +1854,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
   if (sections.details) {
     var tl = view.timeline || [], arrival;
     tl.forEach(function (t) { if (!arrival && /קבלת פנים|הגעת אורחים/.test(t.title)) arrival = t.time; });
-    view.details = { venue: lead.venue, arrival: arrival, guests: lead.guests, day_contact: plan.contact_name || undefined, requests: plan.requests || undefined };
+    view.details = { venue: lead.venue, arrival: arrival, guests: lead.guests, day_contact: s.day_contact === true ? plan.contact_name || undefined : undefined, requests: plan.requests || undefined };
   }
   return JSON.parse(JSON.stringify(view)); // מסיר undefined, כמו JSON בצד השני
 }

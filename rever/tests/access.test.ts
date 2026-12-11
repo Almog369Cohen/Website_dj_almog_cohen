@@ -403,10 +403,10 @@ async function main() {
     // דליפה: סה"כ ונותר רק מהשורות הגלויות (שורה מוסתרת לא ניתנת לחישוב מההפרש)
     const keepLead = { money_items: tables.leads[0].money_items, money_plan: tables.leads[0].money_plan };
     Object.assign(tables.leads[0], {
-      money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000 }, { id: "b", service: "צילום", price: 9500 }, { id: "h", service: "עמלה", price: 2000, show_client: false }]),
+      money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000, show_client: true }, { id: "b", service: "צילום", price: 9500, show_client: true }, { id: "h", service: "עמלה", price: 2000, show_client: false }]),
       money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", amount: 5000, paid: { date: "2026-01-01", amount: 5000, method: "bit" } }, { id: "p2", name: "יתרה", amount: 24500 }]),
     });
-    tables.event_plans[0].portal_sections = JSON.stringify({ ...OLD_ON, payments: true }); // תשלומים כבויים כברירת מחדל: הצוות מדליק
+    tables.event_plans[0].portal_sections = JSON.stringify({ ...OLD_ON, payments: true, payment_plan: true }); // תשלומים כבויים כברירת מחדל: הצוות מדליק
     const mv = (await portalView(session))!;
     tables.event_plans[0].portal_sections = JSON.stringify(OLD_ON);
     assert.equal(mv.payments!.total, 29500);
@@ -479,7 +479,7 @@ async function main() {
     const { portalPreview } = await import("../src/lib/server/access");
     const tok = String(tables.event_plans[0].portal_token);
     assert.equal(await portalPreview(tok, null), null);
-    tables.event_plans[0].portal_sections = JSON.stringify({ ...OLD_ON, payments: true });
+    tables.event_plans[0].portal_sections = JSON.stringify({ ...OLD_ON, payments: true, payment_plan: true });
     const v = await portalPreview(tok, pub("sapir") as never);
     assert.equal(v!.payments, undefined);
     assert.ok((await portalPreview(tok, pub("gal")))!.payments);

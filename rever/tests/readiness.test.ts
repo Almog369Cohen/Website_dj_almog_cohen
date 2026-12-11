@@ -68,7 +68,7 @@ ok("תצוגה: בלי תיק = '—' (לא 0%); אחרי האירוע = 'אחר
   const before = planView(base({ checklist: JSON.stringify({ contract: true, meeting: true }) }), lead);
   assert.equal(eventProgress(before, 10).label, "מוכנות 25% · 2/8");
 });
-ok("אותו מספר בכל מקום: סיכום 'הכנה' בכרטיס, דף הלקוח (TS), ודף הלקוח בשרת (Code.gs)", () => {
+ok("סיכום 'הכנה' בכרטיס = הצ'קליסט המלא; לזוג רק מהשלבים שנבחרו; TS = Code.gs", () => {
   const plan = base({
     suppliers: JSON.stringify([sup(true), sup(true)]),
     contract_status: "signed",
@@ -83,12 +83,12 @@ ok("אותו מספר בכל מקום: סיכום 'הכנה' בכרטיס, דף 
   assert.deepEqual([r.done, r.total], [4, 8]); // חוזה, ספקים, מקדמה (אוטומטי) + פגישה (ידני)
   assert.match(eventSummaries(db, l, v, { prices: true, today: "2026-12-01" }).prep, /^מוכנות 50% · 4\/8/);
   const ts = clientView({ lead: l, plan, db });
-  assert.equal(ts.readiness, 50);
+  assert.equal(ts.readiness, 75); // פרטיות קודם: לזוג רק מהשלבים שנבחרו (3 מ-4), לא 4/8 הפנימי
   const ctx: Record<string, unknown> = {};
   vm.createContext(ctx);
   vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx);
   const gs = JSON.parse(JSON.stringify((ctx.clientView_ as (...a: unknown[]) => unknown)(l, plan, [], [], db.settings, [], []))) as typeof ts;
-  assert.equal(gs.readiness, 50);
+  assert.equal(gs.readiness, 75);
   assert.deepEqual(gs.steps, ts.steps);
   assert.deepEqual(ts.steps!.map((s) => s.done), [true, true, true, false]);
 });

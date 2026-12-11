@@ -277,12 +277,12 @@ function Portal() {
           {p && (p.total > 0 || p.plan.length > 0) && (
             <section className="sec">
               <h2 className="serif"><span className="ic" aria-hidden="true">💳</span>{tx("client.payments")}</h2>
-              {p.pending ? (
+              {p.pending || p.paid === undefined ? (
                 <>
                   <div className="pay3">
                     <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
                   </div>
-                  <p className="pay-note">{tx("client.payments_pending")}</p>
+                  {p.pending && <p className="pay-note">{tx("client.payments_pending")}</p>}
                 </>
               ) : (
                 <>

@@ -650,16 +650,25 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
           <CommitInput live={"timeline:" + t.id + ":title"} aria-label="מה קורה" className="tl-title" maxLength={200} value={t.title} placeholder="מה קורה" onCommit={(val) => set(t.id, { title: val })} />
           <CommitInput live={"timeline:" + t.id + ":who"} aria-label="מי אחראי" className="tl-who" maxLength={80} value={t.who ?? ""} placeholder="מי אחראי" onCommit={(val) => set(t.id, { who: val })} />
           <label className="switch" title="להציג ללקוח">
-            <input type="checkbox" aria-label={`להציג ללקוח: ${t.title || t.time || "שורה"}`} checked={t.show_client !== false} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
+            <input type="checkbox" aria-label={`להציג ללקוח: ${t.title || t.time || "שורה"}`} checked={t.show_client === true} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
             <span />
           </label>
           <IconButton size="sm" tone="danger" label={`הסרת השורה${t.title ? ": " + t.title : ""}`} onClick={() => onChange(fresh().timeline.filter((x) => x.id !== t.id))} />
         </div>
         );
       })}
-      <button className="link" style={{ marginTop: 10 }} onClick={() => onChange([...fresh().timeline, { id: uid(), time: "", title: "", who: "" }])}>
-        + שורה
-      </button>
+      <div className="row" style={{ marginTop: 10, gap: 14, flexWrap: "wrap" }}>
+        <button className="link" onClick={() => onChange([...fresh().timeline, { id: uid(), time: "", title: "", who: "" }])}>
+          + שורה
+        </button>
+        {/* פרטיות קודם: שורה חדשה מוסתרת מהזוג. הדלקה של כל השורות בלחיצה (חוץ מהקמה / פירוק) */}
+        {rows.some((t) => t.show_client !== true && t.title && !/הגעת ספקים|פירוק/.test(t.title)) && (
+          <button className="link" data-testid="tl-show-all" onClick={() => onChange(fresh().timeline.map((t) => (t.title && !/הגעת ספקים|פירוק/.test(t.title) ? { ...t, show_client: true } : t)))}>
+            👁 להציג לזוג את כל שורות הערב (בלי הקמה ופירוק)
+          </button>
+        )}
+      </div>
+      <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>שורה חדשה מוסתרת מהזוג עד שמדליקים "ללקוח".</div>
     </div>
   );
 }
@@ -744,7 +753,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
             <h3 className="prep-h3">📞 ביום האירוע</h3>
             <div className="form">
               <div className="f">
-                <FieldLabel>איש קשר (השם גלוי לזוג כש"פרטי האירוע" דלוק, הטלפון לא)</FieldLabel>
+                <FieldLabel>איש קשר (פנימי. השם יוצג לזוג רק אם מדליקים זאת בלשונית "קישור ללקוח")</FieldLabel>
                 <CommitInput live="plan:contact_name" value={v.plan.contact_name ?? ""} onCommit={(val) => savePlan({ contact_name: val || undefined })} />
               </div>
               <div className="f">
@@ -904,7 +913,12 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const shownText = shownWords.length > 1 ? shownWords.slice(0, -1).join(", ") + " ו" + shownWords[shownWords.length - 1] : shownWords[0] ?? "";
   const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם${shownText ? ", כל מה שחשוב במקום אחד: " + shownText : ""}.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
   const raw = rawSections(v.plan.portal_sections); // כולל "producer", כדי ששמירת מתג אחד לא תמחק אחר
-  const showProducer = producerShown(v.plan.portal_sections);
+  const shownNow = [
+    ...PORTAL_SECTIONS.filter((s) => sections[s.id]).map((s) => s.label.replace(/^\S+\s/, "")),
+    ...(producerShown(v.plan.portal_sections) ? ["המפיק/ה" + (raw.producer_phone === true ? " + טלפון אישי" : "")] : []),
+    ...(sections.details && raw.day_contact === true ? ["איש קשר ביום"] : []),
+    ...(sections.payments && raw.payment_plan === true ? ["תוכנית תשלומים"] : []),
+  ];
   const producer = db.members.find((m) => m.id === l.assigned_to);
   // התצוגה המקדימה נטענת מחדש אחרי שהשמירה הסתיימה (לא לפי ניחוש זמן): כל מתג מתעדכן מיד
   const [frame, setFrame] = useState(0);
@@ -1020,17 +1034,25 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
             </label>
           </div>
         ))}
-        <div className="trow">
-          <span>
-            👤 המפיק/ה שלכם{" "}
-            <span className="muted" style={{ fontSize: 13 }}>
-              ({producer?.name ? `${producer.name}${producer.phone ? ", כולל הטלפון האישי" : ""}` : "אין מטפל בליד, לא מוצג"})
+        {/* פרטיות קודם (11.12): כל אחד מאלה כבוי עד שמדליקים, וכתוב בדיוק מה ייחשף */}
+        {([
+          ["producer", "👤 המפיק/ה שלכם", producer?.name ? `שם${producer.title ? " ותפקיד" : ""}: ${producer.name}` : "אין מטפל בליד, לא יוצג", true],
+          ["producer_phone", "📱 גם הטלפון האישי של המפיק/ה", producer?.phone ? "בלי זה הזוג מקבל את טלפון העסק" : "אין טלפון שמור", raw.producer === true],
+          ["day_contact", "📞 שם איש הקשר ביום האירוע", "רק השם, בתוך פרטי האירוע. הטלפון לא נחשף", sections.details],
+          ["payment_plan", "🧾 תוכנית התשלומים", "סכומים ותאריכים, כמה שולם וכמה נותר (בתוך התשלומים)", sections.payments],
+        ] as [string, string, string, boolean][]).map(([k, label, hint, enabled]) => (
+          <div key={k} className={"trow" + (enabled ? "" : " muted")}>
+            <span>
+              {label} <span className="muted" style={{ fontSize: 13 }}>({hint})</span>
             </span>
-          </span>
-          <label className="switch ml">
-            <input type="checkbox" aria-label="הלקוח רואה: המפיק/ה שלכם" checked={showProducer} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...raw, ...sections, producer: e.target.checked }) })} />
-            <span />
-          </label>
+            <label className="switch ml">
+              <input type="checkbox" aria-label={`הלקוח רואה: ${label}`} disabled={!enabled} checked={raw[k] === true} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...raw, ...sections, [k]: e.target.checked }) })} />
+              <span />
+            </label>
+          </div>
+        ))}
+        <div className="banner" style={{ marginTop: 10 }} data-testid="portal-shown-summary">
+          👁 הזוג רואה עכשיו: {shownNow.length ? shownNow.join(" · ") : "רק את שם האירוע, התאריך ופרטי הקשר של העסק"}
         </div>
         <SupplierLayoutPicker plan={v.plan} savePlan={savePlan} onSaved={refresh} />
       </div>

@@ -90,7 +90,7 @@ function CloseModal({ s, l, admin, fresh, savePlan, onClose }: { s: CatalogSuppl
   const [showClient, setShowClient] = useState(false); // הזוג לא רואה עד שמדליקים
   // מחיר ידני בלי שורות: נשמר כשורה "מחיר שסוכם", כדי שהסכום הכולל לא יתאפס לסכום של הספק החדש
   const before = moneyItems(l);
-  const keep = !before.length && Number(l.price) > 0 ? [{ id: "mi_agreed", service: "מחיר שסוכם", price: Number(l.price) || 0, show_client: true }] : [];
+  const keep = !before.length && Number(l.price) > 0 ? [{ id: "mi_agreed", service: "מחיר שסוכם", price: Number(l.price) || 0, show_client: false }] : [];
   const oldTotal = before.length ? before.reduce((t, i) => t + (Number(i.price) || 0), 0) : Number(l.price) || 0;
   const newTotal = [...keep, ...before].reduce((t, i) => t + (Number(i.price) || 0), 0) + (Number(price) || 0);
   return (

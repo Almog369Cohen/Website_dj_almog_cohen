@@ -122,7 +122,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                         <span className="m-sum-n">
                           {nis(Number(i.price) || 0)}
                           {canMark && remaining > 0 && Number(i.deposit) > 0 && <small> · נותר {nis(remaining)}</small>}
-                          {i.show_client === false && <small> · מוסתר</small>}
+                          {i.show_client !== true && <small> · מוסתר</small>}
                         </span>
                         <span className="fold-chev" aria-hidden="true">⌄</span>
                       </button>
@@ -143,7 +143,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                     </td>
                     <td>
                       <label className="switch" title="להציג את השורה לזוג">
-                        <input type="checkbox" aria-label={`להציג ללקוח: ${i.service}`} checked={i.show_client !== false} onChange={(e) => setItem(i.id, { show_client: e.target.checked })} />
+                        <input type="checkbox" aria-label={`להציג ללקוח: ${i.service}`} checked={i.show_client === true} onChange={(e) => setItem(i.id, { show_client: e.target.checked })} />
                         <span />
                       </label>
                     </td>
@@ -254,7 +254,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                   <td className="num">{nis(fee.price)}</td>
                   <td>
                     <label className="switch" title={am.on ? "להציג את שורת שכר ההפקה לזוג" : "משנים במצב מנהל"}>
-                      <input type="checkbox" aria-label="להציג ללקוח: שכר הפקה" checked={fee.show_client !== false} disabled={!am.on} onChange={(e) => updateLead(l, { fee_show_client: e.target.checked })} />
+                      <input type="checkbox" aria-label="להציג ללקוח: שכר הפקה" checked={fee.show_client === true} disabled={!am.on} onChange={(e) => updateLead(l, { fee_show_client: e.target.checked })} />
                       <span />
                     </label>
                   </td>
@@ -305,7 +305,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
             ℹ️ המקדמות שהוזנו בשורות ({nis(deposits)}) {tracked ? `שונות ממה שנרשם כשולם בתוכנית התשלומים (${nis(m.paid)})` : "עוד לא נרשמו כתשלום"}. &quot;שולם&quot; למעלה נספר רק מתוכנית התשלומים.
           </p>
         )}
-        <button className="link" style={{ marginTop: 10 }} onClick={() => saveItems([...own, { id: uid(), service: "", price: 0, show_client: true }])}>
+        <button className="link" style={{ marginTop: 10 }} onClick={() => saveItems([...own, { id: uid(), service: "", price: 0, show_client: false }])}>
           + שורה
         </button>
         {own.length === 0 && l.price ? <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>כרגע הסכום הוא מחיר הליד ({nis(l.price)}). אפשר לפרט אותו כאן לשורות.</div> : null}

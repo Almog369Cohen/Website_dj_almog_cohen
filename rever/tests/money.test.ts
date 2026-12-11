@@ -38,7 +38,7 @@ ok("בלי הרשאת כספים: אי אפשר לסמן, לבטל או לשנו
   assert.equal(r.length, 3);
 });
 ok("התראה לצוות: תוכנית שחושפת שורה מוסתרת", () => {
-  const mi = (...rows: [number, boolean?, string?][]) => JSON.stringify(rows.map(([price, show, service], i) => ({ id: "i" + i, service: service ?? "s" + i, price, ...(show === false ? { show_client: false } : {}) })));
+  const mi = (...rows: [number, boolean?, string?][]) => JSON.stringify(rows.map(([price, show, service], i) => ({ id: "i" + i, service: service ?? "s" + i, price, show_client: show !== false })));
   const P = (...a: number[]) => JSON.stringify(a.map((amount, i) => ({ id: "p" + i, name: "n" + i, amount })));
   assert.equal(planRevealsHidden({ money_items: mi([20000], [9500], [2000, false]), money_plan: P(10000, 21500) }), true); // תוכנית על הסה"כ המלא
   assert.equal(planRevealsHidden({ money_items: mi([20000], [9500], [2000, false]), money_plan: P(10000, 19500) }), false); // תואמת לגלוי
@@ -51,7 +51,7 @@ ok("התראה לצוות: תוכנית שחושפת שורה מוסתרת", () 
   assert.equal(planRevealsHidden({ money_items: mi([20000], [0, false]), money_plan: P(15000) }), false);
 });
 ok("עלות פנימית: לא משנה את מה שהלקוח משלם, ולא מגיעה לדף הלקוח בשני השרתים", () => {
-  const lead = L({ id: "c", name: "דנה ויובל", money_items: JSON.stringify([{ id: "i1", service: "צילום", supplier: "סטודיו", price: 9000, cost: 7777, cost_paid: { date: "2026-11-02", amount: 7777, method: "bit", note: "סוד-ספק" } }]), money_plan: plan([9000, "2026-12-01"]) });
+  const lead = L({ id: "c", name: "דנה ויובל", money_items: JSON.stringify([{ id: "i1", service: "צילום", supplier: "סטודיו", price: 9000, show_client: true, cost: 7777, cost_paid: { date: "2026-11-02", amount: 7777, method: "bit", note: "סוד-ספק" } }]), money_plan: plan([9000, "2026-12-01"]) });
   const m = moneyOf(lead);
   assert.deepEqual([m.total, m.remaining], [9000, 9000]);
   const plan0 = { id: "c", portal_enabled: true, portal_sections: JSON.stringify({ payments: true }) } as EventPlan;
@@ -68,8 +68,8 @@ ok("עלות פנימית: לא משנה את מה שהלקוח משלם, ולא
 ok("מאזן אירוע: רווח = מה שהלקוח משלם פחות עלויות; מה שחייבים לנו ומה שאנחנו חייבים", () => {
   const items = JSON.stringify([
     { id: "a", service: "אולם", price: 20000, cost: 15000, cost_paid: { date: "2026-11-01", amount: 15000, method: "transfer" } },
-    { id: "b", service: "צילום", price: 8000, cost: 6000 },
-    { id: "c", service: "הפקה", price: 4000 },
+    { id: "b", service: "צילום", price: 8000, cost: 6000, show_client: true },
+    { id: "c", service: "הפקה", price: 4000, show_client: true },
   ]);
   const b = balanceOf(L({ id: "e", money_items: items, money_plan: plan([10000, "2026-11-01", 10000], [22000, "2026-12-01"]) }));
   assert.deepEqual([b.total, b.cost, b.profit, b.paid, b.owedToUs, b.costPaid, b.weOwe], [32000, 21000, 11000, 10000, 22000, 15000, 6000]);
@@ -79,9 +79,9 @@ ok("מאזן אירוע: רווח = מה שהלקוח משלם פחות עלוי
 });
 ok("סיכום חודשי: הכנסות ועלויות לפי חודש האירוע, הוצאות לפי התאריך שלהן; רווח נקי", () => {
   const leads = [
-    L({ id: "1", event_date: "2026-11-10", money_items: JSON.stringify([{ id: "a", service: "s", price: 30000, cost: 20000 }]) }),
+    L({ id: "1", event_date: "2026-11-10", money_items: JSON.stringify([{ id: "a", service: "s", price: 30000, cost: 20000, show_client: true }]) }),
     L({ id: "2", event_date: "2026-11-20", price: 10000 }),
-    L({ id: "3", event_date: "2026-12-05", money_items: JSON.stringify([{ id: "a", service: "s", price: 5000, cost: 1000 }]) }),
+    L({ id: "3", event_date: "2026-12-05", money_items: JSON.stringify([{ id: "a", service: "s", price: 5000, cost: 1000, show_client: true }]) }),
     L({ id: "4", event_date: "2026-11-15", status: "talk", price: 99999 }), // לא סגור
     L({ id: "5", event_date: "2027-01-03", price: 7000 }),
   ];
@@ -97,7 +97,7 @@ ok("סיכום חודשי: הכנסות ועלויות לפי חודש האיר�
 });
 ok("פתוחים: מי חייב לנו ולמי אנחנו חייבים, לפי תאריך האירוע; ליד שלא נסגר לא נכלל", () => {
   const leads = [
-    L({ id: "late", event_date: "2027-02-01", money_items: JSON.stringify([{ id: "a", service: "s", price: 1000, cost: 600 }]) }),
+    L({ id: "late", event_date: "2027-02-01", money_items: JSON.stringify([{ id: "a", service: "s", price: 1000, cost: 600, show_client: true }]) }),
     L({ id: "early", event_date: "2026-12-01", money_items: JSON.stringify([{ id: "a", service: "s", price: 2000, cost: 900, cost_paid: { date: "x", amount: 900, method: "cash" } }]), money_plan: plan([2000, "2026-11-01", 2000]) }),
     L({ id: "open", status: "quote", price: 5000 }),
   ];
