@@ -952,7 +952,7 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .compose-open{width:100%;justify-content:center}
 /* שורה שגוללת לרוחב: דהייה בקצה (בעברית התוכן ממשיך שמאלה) — רואים שיש עוד */
 @media screen and (max-width:900px){
-  .seg.tb-views,.tb-day>.tb-filters,.acc-jump{-webkit-mask-image:linear-gradient(to left,transparent 0,#000 28px);mask-image:linear-gradient(to left,transparent 0,#000 28px)}
+  .seg.tb-views,.tb-day>.tb-filters{-webkit-mask-image:linear-gradient(to left,transparent 0,#000 28px);mask-image:linear-gradient(to left,transparent 0,#000 28px)}
 }
 
 /* טלפון / דסקטופ: מה מוצג איפה (גלובלי: גם FilterBar במסכים אחרים משתמש בזה) */

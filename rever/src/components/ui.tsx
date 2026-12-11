@@ -314,16 +314,18 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string) 
       )}
     </>
   );
-  return { props, extra, locked: L.locked };
+  return { props, extra, locked: L.locked, focus };
 }
 
 type CommitProps<E> = Omit<E, "value" | "defaultValue" | "onChange" | "onBlur" | "onFocus" | "ref"> & { value: string; onCommit(v: string): void; live?: string };
 
-export function CommitInput({ value, onCommit, live, className, ...rest }: CommitProps<React.InputHTMLAttributes<HTMLInputElement>>) {
+/** display: איך הערך נראה כשלא עורכים (למשל ₪9,000). בעריכה: הערך הגולמי */
+export function CommitInput({ value, onCommit, live, className, display, ...rest }: CommitProps<React.InputHTMLAttributes<HTMLInputElement>> & { display?: (v: string) => string }) {
   const c = useCommit(value, onCommit, live);
+  const shown = display && !c.focus ? { value: display(c.props.value) } : null;
   return (
     <>
-      <input {...rest} {...c.props} className={(className ?? "") + (c.locked ? " locked" : "")} />
+      <input {...rest} {...c.props} {...shown} className={(className ?? "") + (c.locked ? " locked" : "")} />
       {c.extra}
     </>
   );

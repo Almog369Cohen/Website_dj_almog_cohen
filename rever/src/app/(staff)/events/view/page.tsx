@@ -88,11 +88,26 @@ function EventCard({ l }: { l: Lead }) {
   const side = wide && !(can("prices") && folds.ready && folds.isOpen("payments"));
   const [current, setCurrent] = useState<Tab | undefined>();
   // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
+  // קפיצה לחלק: החלק "נעוץ" כמודגש עד שהמשתמש גולל בעצמו (גם כשהדף לא יכול לגלול עד שהחלק בראש המסך),
+  // ויישור חוזר אחרי שחלקים שנפתחו מעליו סיימו להיטען (אחרת הגלילה נוחתת על החלק שלפניו)
+  const pin = useRef<Tab | null>(null);
   const openSection = useCallback((id: Tab, smooth = true) => {
     folds.set(id, true);
     setCurrent(id);
+    pin.current = id;
     history.replaceState(null, "", "#" + id);
-    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-fold="${id}"]`)?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" })));
+    const el = () => document.querySelector<HTMLElement>(`[data-fold="${id}"]`);
+    requestAnimationFrame(() => requestAnimationFrame(() => el()?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" })));
+    const align = () => {
+      const e = el();
+      if (!e || pin.current !== id) return;
+      const top = e.getBoundingClientRect().top;
+      const want = parseFloat(getComputedStyle(e).scrollMarginTop) || 0;
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (Math.abs(top - want) > 8 && !(atBottom && top > want)) e.scrollIntoView({ block: "start" });
+    };
+    setTimeout(align, 700);
+    setTimeout(align, 1400);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folds.set]);
   useEffect(() => {
@@ -140,7 +155,11 @@ function EventCard({ l }: { l: Lead }) {
     let raf = 0;
     const spy = () => {
       raf = 0;
-      const line = (document.querySelector(".acc-jump")?.getBoundingClientRect().bottom ?? 0) + 16;
+      // קו הבדיקה: מתחת לשורת הקיצורים, ולפחות ב-scroll-margin של החלקים + 8. קפיצה לחלק מביאה אותו ל-72px מלמעלה;
+      // קו נמוך מזה סימן את החלק שלפניו (לו״ז כשרואים ספקים, מסמכים כשרואים כספים)
+      const first = document.querySelector(`details[data-fold="${ids[0]}"]`);
+      const margin = first ? parseFloat(getComputedStyle(first).scrollMarginTop) || 0 : 0;
+      const line = Math.max((document.querySelector(".acc-jump")?.getBoundingClientRect().bottom ?? 0) + 16, margin + 8);
       let at: Tab | undefined;
       for (const id of ids) {
         const el = document.querySelector(`details[data-fold="${id}"]`);
@@ -151,18 +170,29 @@ function EventCard({ l }: { l: Lead }) {
         const last = [...ids].reverse().find((id) => (document.querySelector(`details[data-fold="${id}"]`)?.getBoundingClientRect().top ?? 1e9) < window.innerHeight);
         if (last) at = last;
       }
+      // אחרי קפיצה: החלק שנבחר נשאר מודגש כל עוד הוא על המסך ולא גללו ביד
+      const pinned = pin.current && document.querySelector(`details[data-fold="${pin.current}"]`)?.getBoundingClientRect();
+      if (pinned && pinned.top < window.innerHeight && pinned.bottom > line) at = pin.current!;
       setCurrent((c) => (c === at ? c : at));
     };
+    const unpin = () => (pin.current = null);
     const on = () => {
       if (!raf) raf = requestAnimationFrame(spy);
     };
     spy();
     window.addEventListener("scroll", on, { passive: true });
     window.addEventListener("resize", on);
+    // גלילה ביד משחררת את הנעיצה (גלגלת, מגע, מקלדת)
+    window.addEventListener("wheel", unpin, { passive: true });
+    window.addEventListener("touchmove", unpin, { passive: true });
+    window.addEventListener("keydown", unpin);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("scroll", on);
       window.removeEventListener("resize", on);
+      window.removeEventListener("wheel", unpin);
+      window.removeEventListener("touchmove", unpin);
+      window.removeEventListener("keydown", unpin);
     };
   }, [folds.ready, shown]);
   const typing = live.peers.filter((p) => p.at);
