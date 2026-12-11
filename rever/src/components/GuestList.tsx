@@ -73,6 +73,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
   const [preview, setPreview] = useState<ReturnType<typeof buildGuests> | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
+  const lockedForCouple = variant === "portal" && !isNew && edit?.added_by === "staff";
   const sum = useMemo(() => guestSummary(list), [list]);
   const groups = useMemo(() => [...new Set(list.map((g) => g.group_name).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, "he")), [list]);
   const shown = useMemo(() => {
@@ -255,6 +256,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
             className="gl-form"
             onSubmit={async (e) => {
               e.preventDefault();
+              if (lockedForCouple) return;
               if (!edit.name.trim()) return setMsg({ ok: false, text: "חסר שם" });
               // הגרסה שראינו +1: אם מישהו אחר שמר בינתיים, השרת דוחה ולא דורס
               const row = isNew ? edit : { ...edit, rev: (Number(edit.rev) || 0) + 1 };
@@ -325,14 +327,18 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
               <input maxLength={200} value={edit.notes ?? ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} />
             </label>
             {variant === "staff" && edit.added_by && <small className="gl-by">נוסף ע״י {edit.added_by === "couple" ? "הזוג" : edit.added_by}</small>}
+            {/* דף הזוג: מוזמן שהצוות הוסיף = לקריאה בלבד (השרת דוחה עריכה ומחיקה) */}
+            {lockedForCouple && <small className="gl-by" role="note">את המוזמן הזה הוסיף הצוות. לשינוי פנו אלינו</small>}
             <div className="gl-actions">
-              <button className="gl-btn pri" type="submit" disabled={busy}>
-                {busy ? "שומר…" : "שמירה"}
-              </button>
+              {!lockedForCouple && (
+                <button className="gl-btn pri" type="submit" disabled={busy}>
+                  {busy ? "שומר…" : "שמירה"}
+                </button>
+              )}
               <button className="gl-btn" type="button" onClick={() => setEdit(null)}>
                 ביטול
               </button>
-              {!isNew && (!canDelete || canDelete(edit)) && (
+              {!isNew && !lockedForCouple && (!canDelete || canDelete(edit)) && (
                 <button
                   className="gl-btn del"
                   type="button"

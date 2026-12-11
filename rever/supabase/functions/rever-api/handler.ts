@@ -48,7 +48,13 @@ export const RATE: Record<string, { ip: number; all?: number }> = {
    * אחרת מישהו מבחוץ, בלי קוד, היה יכול להציף אותו ולחסום את כל המשרד (429)
    */
   any: { ip: 600, all: 20000 },
+  /** בקשות של זוגות (כניסה, הדף, משימות, מוזמנים): מונה כללי נפרד מזה של כניסת הצוות, כך שהצפה בצד אחד לא חוסמת את השני */
+  any_portal: { ip: 600, all: 20000 },
+  /** לכל קישור / סשן של זוג, לדקה (בנוסף ל-IP): גם מכתובות רבות, קישור אחד לא מקבל יותר מזה */
+  portal_link: { ip: 120 },
 };
+/** פעולות הזוג (בלי אסימון עובד) */
+export const PORTAL_ACTIONS = ["portal_login", "portal_view", "portal_tasks", "portal_guests", "portal_guests_save"];
 export const RATE_ERROR = "יותר מדי בקשות כרגע. נסו שוב בעוד דקה";
 /** טעויות קוד מאותה רשת ב-10 דקות, ואז רק ממכשיר מוכר */
 export const IP_PIN_FAILS = 20;
@@ -333,7 +339,9 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       case "portal_guests_save": {
         const tokenPlan = action === "portal_login" ? plans?.find((x) => x.portal_token === p?.portal_token)?.id : null;
         const pid = String(tokenPlan ?? pidOf(p?.session) ?? "");
-        return { preload: ["members", "event_plans", "settings"], partial: scope(pid ? [pid] : []) };
+        // שמירת מוזמנים של הזוג: גם המזהים שנשלחו (לפי id), כדי שמזהה של מוזמן מאירוע אחר יתגלה ויידחה ("מוזמן לא נמצא")
+        const sent = action === "portal_guests_save" ? uniq(((Array.isArray(p?.upserts) ? p?.upserts : []) as Row[]).map((g) => g?.id)) : [];
+        return { preload: ["members", "event_plans", "settings"], partial: scope(pid ? [pid] : [], { guests: sent }) };
       }
       default:
         // פעולה שלא מופיעה כאן: בלי טעינה חלקית בכלל (כל טבלה שנקראת נטענת שלמה). בטוח, רק פחות מהיר
@@ -565,6 +573,8 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       backup_error: berr ? { at: berr.at ?? null, error: berr.error ?? null } : null,
       gcal_error: config.gcal_error || null,
       gcal_last_sync: config.gcal_last_sync || null,
+      // איזו כותרת כתובת הגיעה בבקשה הזו (מגבלת קצב לפי כתובת עובדת רק עם cf-connecting-ip)
+      ip_header: ipHeaderSeen,
     };
   }
 
@@ -702,23 +712,29 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
   }
 
   /**
-   * כתובת הלקוח לצורך מגבלת קצב. הבקשות ל-Supabase עוברות דרך Cloudflare והשער, שקובעים cf-connecting-ip / x-real-ip
-   * (הלקוח לא יכול לקבוע אותם). הכתובת הראשונה ב-x-forwarded-for כן ניתנת לזיוף, ולכן אם אין את הקודמים: האחרונה, שהשער הוסיף.
+   * כתובת הלקוח לצורך מגבלת קצב: רק cf-connecting-ip. Supabase (המארח) נמצא מאחורי Cloudflare, ש*כותב* את הכותרת הזו
+   * מהחיבור עצמו (ערך שהלקוח שלח נדרס). x-real-ip / x-forwarded-for: לא מתועד ב-Supabase מי כותב אותן ובאיזה סדר,
+   * והערך הראשון ב-x-forwarded-for בוודאות ניתן לזיוף, לכן לא משתמשים בהן.
+   * בלי cf-connecting-ip (ענף מקומי / שינוי אצל Supabase): null = "לא ידוע". ההחלטה השמרנית: לא מגבילים ולא חוסמים לפי
+   * כתובת בכלל (אחרת כל המשרד חולק "כתובת" אחת, או שמזייף חוסם אחרים), ונשארים המונים הכלליים, לפי קישור ולפי חשבון.
+   * מה הגיע בפועל: health → ip_header (לבדיקה אחרי פריסה)
    */
-  const clientIp = (req: Request) => {
-    const h = (k: string) => req.headers.get(k)?.trim();
-    const xff = (h("x-forwarded-for") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-    return (h("cf-connecting-ip") || h("x-real-ip") || xff[xff.length - 1] || "?").slice(0, 64);
+  let ipHeaderSeen: "cf-connecting-ip" | "none" | null = null;
+  const clientIp = (req: Request): string | null => {
+    const cf = req.headers.get("cf-connecting-ip")?.trim();
+    ipHeaderSeen = cf ? "cf-connecting-ip" : "none";
+    return cf && /^[0-9a-fA-F.:]{3,64}$/.test(cf) ? cf : null;
   };
+  const hex = (b: number[]) => b.map((x) => x.toString(16).padStart(2, "0")).join("");
   /**
    * false = חרגו מהמגבלה. תקלה במונה: בפעולות בלי הזדהות (כניסה / הגדרה ראשונה / רשימת הצוות) = נחסם (fail-closed);
    * בשאר = מאפשרים (ונרשם ביומן), כדי שהעבודה לא תיעצר בגלל המונה
    */
-  async function allowed(action: string, ip: string, limit: { ip: number; all?: number }, failClosed = false) {
+  async function allowed(action: string, ip: string | null, limit: { ip: number; all?: number }, failClosed = false) {
     const minute = Math.floor(Date.now() / 60000);
     try {
       const [a, b] = await Promise.all([
-        db.rpc("rever_hit", { p_key: `${action}:ip:${ip}:${minute}`, p_limit: limit.ip }),
+        ip ? db.rpc("rever_hit", { p_key: `${action}:ip:${ip}:${minute}`, p_limit: limit.ip }) : Promise.resolve({ data: true, error: null }),
         limit.all ? db.rpc("rever_hit", { p_key: `${action}:all:${minute}`, p_limit: limit.all }) : Promise.resolve({ data: true, error: null }),
       ]);
       if (a.error || b.error) throw a.error ?? b.error;
@@ -730,8 +746,19 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     }
   }
   /** טעויות קוד מאותה רשת (10 דקות): מעל IP_PIN_FAILS הכניסה מותרת רק ממכשיר מוכר (Code.gs, ip_blocked) */
-  const pinFailKey = (ip: string) => `pinfail:${ip}:${Math.floor(Date.now() / 600000)}`;
-  async function ipBlocked(ip: string) {
+  const pinFailKey = (ip: string | null) => `pinfail:${ip}:${Math.floor(Date.now() / 600000)}`;
+  /** חתימה ותוקף של אסימון עובד בלבד (verifyToken_ של Code.gs), בלי טבלאות. תקלה = לא תקין (נספר כבלי הזדהות) */
+  async function tokenSigned(token: unknown) {
+    try {
+      const config = await loadConfig();
+      return rt.invoke({ tables: {}, config }, "verifyToken_", [token]).result != null;
+    } catch (e) {
+      log(e);
+      return false;
+    }
+  }
+  async function ipBlocked(ip: string | null) {
+    if (!ip) return false; // בלי כתובת אמינה: אין חסימה לפי רשת (נשארת הנעילה לפי חשבון)
     try {
       const { data, error } = await db.rpc("rever_peek", { p_key: pinFailKey(ip) });
       if (error) throw error;
@@ -760,10 +787,21 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       // מגבלת קצב לפני טעינת הנתונים: לכל IP על כל בקשה, ומגבלה צמודה יותר לכניסות ולהחלפת קוד
       const ip = clientIp(req), action = String(parsed?.action ?? "");
       // קריאה פנימית מ-rever-mcp (באותו תהליך, עם מגבלת קצב משלו לכל מפתח): בלי המונה לפי IP
-      const unauth = UNAUTH_ACTIONS.includes(action) || !parsed?.token;
-      // המונה הכללי (all) רק לבקשות בלי הזדהות; עם אסימון: רק לפי IP (בקשה עם אסימון מזויף נדחית ב-Code.gs, אחרי המונה לפי IP)
-      if (!opts.internal && !(await allowed("any", ip, unauth ? RATE.any : { ip: RATE.any.ip }, unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
-      if (!opts.internal && RATE[action] && action !== "any" && !(await allowed(action, ip, RATE[action], unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      // אסימון שהחתימה / התוקף שלו לא תקינים = כמו בלי הזדהות (בדיקה זולה, בלי לטעון טבלאות): כך אסימון מזויף לא עוקף
+      // את המונה הכללי ולא גורם לטעינה בלי מגבלה
+      const signed = !!parsed?.token && !opts.internal && !UNAUTH_ACTIONS.includes(action) ? await tokenSigned(parsed.token) : !!parsed?.token;
+      const unauth = UNAUTH_ACTIONS.includes(action) || !signed;
+      const portal = PORTAL_ACTIONS.includes(action);
+      // המונה הכללי (all) רק לבקשות בלי הזדהות, ובנפרד לזוגות ולצוות; עם אסימון: רק לפי IP (אסימון מזויף נדחה ב-Code.gs).
+      // בלי כתובת אמינה (ip === null): בלי מונה לפי IP (אחרת כולם חולקים "כתובת" אחת), רק המונים הכלליים / לפי קישור
+      const anyLimit = portal ? RATE.any_portal : RATE.any;
+      if (!opts.internal && (unauth || ip) && !(await allowed(portal ? "any_portal" : "any", ip, unauth ? anyLimit : { ip: anyLimit.ip }, unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      if (!opts.internal && portal) {
+        // לכל קישור (כניסה) או סשן (שאר הפעולות): מזהה מגובב, לא הקישור עצמו
+        const subject = action === "portal_login" ? "t:" + hex(deps.sha256("portal:" + String(parsed?.portal_token ?? ""))).slice(0, 24) : "p:" + String(pidOf(parsed?.session) || "none").slice(0, 64);
+        if (!(await allowed("portal_link", subject, RATE.portal_link, true))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
+      }
+      if (!opts.internal && RATE[action] && action !== "any" && (ip || RATE[action].all) && !(await allowed(action, ip, RATE[action], unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
       // כניסת עובד: האם מהרשת הזו היו יותר מדי טעויות (הדפדפן לא קובע את זה)
       let reqBody = body;
       if (parsed && action === "login") {
@@ -828,7 +866,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       if (parsed && action === "guests_save") touched.push(String(parsed.lead_id ?? ""));
       const okBody = !/"error"/.test(r.body.slice(0, 20));
       // כניסה שנכשלה (קוד שגוי / עובד לא קיים / בהשהיה): נספרת לרשת
-      if (action === "login" && !okBody && /קוד שגוי|לא נמצא|יותר מדי ניסיונות/.test(r.body) && !opts.internal) await db.rpc("rever_hit", { p_key: pinFailKey(ip), p_limit: 1e9 }).then((x: { error: unknown }) => x.error && log(x.error), log);
+      if (action === "login" && !okBody && /קוד שגוי|לא נמצא|יותר מדי ניסיונות/.test(r.body) && !opts.internal && ip) await db.rpc("rever_hit", { p_key: pinFailKey(ip), p_limit: 1e9 }).then((x: { error: unknown }) => x.error && log(x.error), log);
       if (touched.length && okBody) ping(store.config, touched.filter(Boolean), { by: null });
       if (action === "logout" && okBody) await pruneDenied().catch(log);
       // שמירה של עובד: נקישה לערוץ המשרד (שמות הטבלאות בלבד), כדי שרשימות פתוחות אצל אחרים יתרעננו

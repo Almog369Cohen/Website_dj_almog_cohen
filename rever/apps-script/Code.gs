@@ -180,6 +180,7 @@ function handle_(req) {
   if (a === "set_pin") return withLock_(function () { var tk = verifyToken_(req.token); return setPin_(me, req.staff_id, req.pin, req.old_pin, !!(tk && tk.r)); });
   if (a === "portal_preview") { var pv = portalPreview_(req.portal_token); if (!can_(me, "prices")) { delete pv.view.payments; pv.view.sections.payments = false; } return pv; } // תצוגה מקדימה: רק עובד מחובר
   if (a === "guests_save") return staffGuestsSave_(me, req);
+  if (a === "portal_logout_all") return withLock_(function () { return portalLogoutAll_(me, String(req.id || "")); });
   if (a === "tasks_save") return withLock_(function () { if (leadGone_(req.id)) throw err_("הליד נמחק", "gone"); return saveTasks_(findRow_("event_plans", req.id) || { id: req.id }, req, false); });
   if (a === "my_prefs") return withLock_(function () { return myPrefs_(me, req); });
   if (a === "leads_bulk") return withLock_(function () { return leadsBulk_(me, req.items, req.note); });
@@ -454,10 +455,14 @@ function publicMember_(m) {
   o.handle = staffHandle_(m.id); // ללינק האישי (?u=)
   return o;
 }
+/**
+ * מסך "מי נכנס?" (בלי כניסה): רק מה שהמסך צריך. שם לתצוגה + ידית חתומה (במקום המזהה). בלי תפקיד, בלי "יש קוד",
+ * ובסדר לפי השם (לא לפי הרשאה), כך שהרשימה לא מגלה מי מנהל. עובד בלי קוד פשוט לא יצליח להיכנס ("קוד שגוי").
+ */
 function publicStaff_() {
   return readTable_("members").filter(function (m) { return m.active; }).map(function (m) {
-    return { id: staffHandle_(m.id), name: m.name, has_pin: !!m.pin_hash }; // מסך "מי נכנס?": שם בלבד; במקום המזהה, ידית חתומה
-  }).sort(function (a, b) { return a.role === b.role ? 0 : a.role === "admin" ? -1 : 1; });
+    return { id: staffHandle_(m.id), name: String(m.name || "") };
+  }).sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
 }
 
 function loadAll_(me) {
@@ -1233,7 +1238,11 @@ var DEFAULT_CLIENT_STEPS = []; // כבויים עד שהצוות בוחר (חי�
 var DOC_LABELS = { quote: "הצעת מחיר", invoice: "חשבונית מס", receipt: "קבלה" };
 var SUP_CATS = { venue: ["אולם / מקום", "🏛️"], catering: ["קייטרינג", "🍽️"], design: ["הפקה / עיצוב", "🎨"], flowers: ["פרחים", "💐"], photo: ["צילום", "📸"], video: ["וידאו", "🎥"], dj: ["DJ", "🎧"], light: ["תאורה והגברה", "💡"], attraction: ["אטרקציות", "🎉"], makeup: ["איפור ושיער", "💄"], transport: ["הסעות", "🚌"], other: ["אחר", "🤝"] };
 
-var CLIENT_DAYS = 90, CLIENT_MAX_TRIES = 5, CLIENT_LOCK_MIN = 15;
+/** סשן הזוג: 30 יום, ומתחדש בשימוש (portal_view מחזיר session חדש כשנשארו פחות מ-15 יום) */
+var CLIENT_DAYS = 30, CLIENT_RENEW_DAYS = 15, CLIENT_MAX_TRIES = 5, CLIENT_LOCK_MIN = 15;
+/** נעילה מדורגת אחרי כל 5 טעויות ברצף: רבע שעה, שעה, ואז 24 שעות. המונה מתאפס רק בכניסה נכונה או בקוד חדש */
+var CLIENT_LOCK_STEPS_MIN = [15, 60, 24 * 60];
+var CLIENT_FAILS_TEXT = "🔒 ניסיונות כניסה שגויים לדף הזוג";
 // חייב להתאים ל-src/lib/portal.ts
 var CLIENT_LOGIN_ERROR = "הקוד שגוי. אחרי 5 ניסיונות הכניסה ננעלת לרבע שעה";
 var CLIENT_LOCKED_ERROR = "יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה, או לבקש מאיתנו קוד חדש";
@@ -1250,7 +1259,7 @@ function verifyClientToken_(t) {
   if (p.length !== 2 || !safeEq_(sign_("client:" + p[0]), p[1])) return null;
   try {
     var o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0])).getDataAsString());
-    return o.typ === "client" && typeof o.pid === "string" && o.exp > Date.now() ? { pid: o.pid, v: Number(o.v) || 0 } : null;
+    return o.typ === "client" && typeof o.pid === "string" && o.exp > Date.now() ? { pid: o.pid, v: Number(o.v) || 0, exp: Number(o.exp) } : null;
   } catch (x) { return null; }
 }
 
@@ -1263,7 +1272,7 @@ function planBySession_(session) {
   var lead = findRow_("leads", plan.id);
   if (!lead) return null;
   if (lead.status !== "won" || lead.archived_at) throw err_(CLIENT_PAGE_INACTIVE, "inactive"); // לא רלוונטי: הודעה, לא חזרה למסך הקוד
-  return { plan: plan, lead: lead };
+  return { plan: plan, lead: lead, exp: s.exp };
 }
 function viewOf_(lead, plan) { return clientView_(lead, plan, readTable_("payments"), readTable_("docs"), readTable_("settings"), readTable_("members"), catalogForClient_()); }
 /** קטלוג הספקים לדף הלקוח: רק מזהה, קטגוריה, שם ואינסטגרם. גיליון ישן בלי הלשונית = רשימה ריקה */
@@ -1295,7 +1304,9 @@ function throttle_(kind, perMinute) {
   c.put(k, String(n), 120);
 }
 
-/** הזוג נכנס מהקישור האישי שלו + קוד. 5 טעויות נועלות את האירוע לרבע שעה */
+/** הזוג נכנס מהקישור האישי שלו + קוד. כל 5 טעויות ברצף נועלות: רבע שעה, שעה, 24 שעות */
+function clientWait_(ms) { var m = Math.ceil(ms / 60000); if (m <= 60) return m === 60 ? "שעה" : m + " דקות"; var h = Math.ceil(m / 60); return h + " שעות"; }
+function clientLockedText_(ms) { return ms <= CLIENT_LOCK_MIN * 60000 ? CLIENT_LOCKED_ERROR : "יותר מדי ניסיונות. אפשר לנסות שוב בעוד " + clientWait_(ms) + ", או לבקש מאיתנו קוד חדש"; }
 function portalLogin_(token, code) {
   var t = String(token == null ? "" : token).trim(), c = String(code == null ? "" : code).trim();
   if (t.length < 20) throw err_(CLIENT_LINK_INACTIVE);
@@ -1310,12 +1321,16 @@ function portalLogin_(token, code) {
     var lead = plan && findRow_("leads", plan.id);
     if (!plan || !plan.portal_enabled || !lead) throw err_(CLIENT_LINK_INACTIVE);
     if (lead.status !== "won" || lead.archived_at) throw err_(CLIENT_PAGE_INACTIVE, "inactive");
-    if (plan.portal_locked_until && new Date(plan.portal_locked_until).getTime() > now) throw err_(CLIENT_LOCKED_ERROR);
+    var until = plan.portal_locked_until ? new Date(plan.portal_locked_until).getTime() : 0;
+    if (until > now) throw err_(clientLockedText_(until - now));
     plan.portal_seq = (Number(plan.portal_seq) || 0) + 1; // כמו login_: ניסיון אחד לכל מצב, גם כשהקוד נכון
     if (!plan.portal_code || String(plan.portal_code) !== c) {
-      var fails = (Number(plan.portal_fails) || 0) + 1, lock = fails >= CLIENT_MAX_TRIES;
-      plan.portal_fails = lock ? 0 : fails; plan.portal_locked_until = lock ? new Date(now + CLIENT_LOCK_MIN * 60000).toISOString() : "";
+      // המונה ממשיך אחרי נעילה (לא מתאפס): כל 5 טעויות = נעילה ארוכה יותר. נרשם בהיסטוריה, כדי שהצוות יראה
+      var fails = (Number(plan.portal_fails) || 0) + 1, step = fails % CLIENT_MAX_TRIES === 0 ? fails / CLIENT_MAX_TRIES : 0;
+      var mins = step ? CLIENT_LOCK_STEPS_MIN[Math.min(step, CLIENT_LOCK_STEPS_MIN.length) - 1] : 0;
+      plan.portal_fails = fails; plan.portal_locked_until = mins ? new Date(now + mins * 60000).toISOString() : "";
       writeRow_("event_plans", plan);
+      if (mins) writeRow_("activities", { id: Utilities.getUuid(), lead_id: plan.id, kind: "note", text: CLIENT_FAILS_TEXT + ": " + fails + " ברצף. הכניסה נעולה ל" + clientWait_(mins * 60000), at: new Date(now).toISOString() });
       throw err_(CLIENT_LOGIN_ERROR);
     }
     plan.portal_fails = 0; plan.portal_locked_until = ""; writeRow_("event_plans", plan);
@@ -1338,7 +1353,24 @@ function portalView_(session) {
       if (!prev || new Date(now) - new Date(prev) >= 6 * 3600e3) writeRow_("activities", { id: Utilities.getUuid(), lead_id: d.plan.id, kind: "note", text: "👀 הלקוח צפה בדף האירוע", at: now });
     });
   }
-  return { view: viewOf_(d.lead, d.plan) };
+  var out = { view: viewOf_(d.lead, d.plan) };
+  // סשן מתחדש בשימוש: נשארו פחות מ-15 יום = סשן חדש של 30 יום (אותה גרסת קוד; "ניתוק כל המכשירים" עדיין מבטל)
+  if (d.exp - Date.now() < CLIENT_RENEW_DAYS * 86400000) out.session = makeClientToken_(d.plan.id, Number(d.plan.portal_code_ver) || 0);
+  return out;
+}
+
+/**
+ * "ניתוק כל המכשירים של הזוג" (הצוות, עם הרשאת קישור ללקוח): כל הכניסות של הזוג מפסיקות לעבוד, בלי להחליף את הקוד.
+ * מעלה את portal_code_ver (עותק ישן של הדף אצל הצוות לא מחזיר אותו: staleAccess_). נרשם בהיסטוריה
+ */
+function portalLogoutAll_(me, id) {
+  if (me.ai || !can_(me, "portal")) throw err_("אין הרשאה לקישור ללקוח");
+  var plan = id && findRow_("event_plans", id);
+  if (!plan || leadGone_(id)) throw err_("האירוע לא נמצא");
+  var ver = (Number(plan.portal_code_ver) || 0) + 1;
+  writeRow_("event_plans", { id: plan.id, portal_code_ver: ver });
+  writeRow_("activities", { id: Utilities.getUuid(), lead_id: plan.id, kind: "note", text: "🚪 הזוג נותק מכל המכשירים (" + me.name + ")", at: new Date().toISOString(), by: me.id });
+  return { ok: true, portal_code_ver: ver };
 }
 
 /** תצוגה מקדימה לצוות לפי הקישור הסודי: קריאה בלבד, לא נרשמת צפייה */
@@ -1393,21 +1425,35 @@ function sanitizeGuest_(x) {
   });
   return g;
 }
+/** מוזמן שהצוות הוסיף (חייב להתאים ל-staffGuest ב-src/lib/guests.ts) */
+var STAFF_GUEST_MSG = "את המוזמן הזה הוסיף הצוות. לשינוי פנו אלינו";
+function staffGuest_(g) { return !!g && !!g.added_by && g.added_by !== "couple"; }
+function sameGuest_(g, prev) {
+  return GUEST_VIEW.every(function (k) { return k === "rev" || String(g[k] == null ? "" : g[k]) === String(prev[k] == null ? "" : prev[k]); });
+}
 function applyGuestBatch_(existing, all, leadId, input, now, addedBy) {
   var ups = Array.isArray(input.upserts) ? input.upserts : [];
   var dels = Array.isArray(input.deletes) ? input.deletes.map(String) : [];
   if (ups.length > MAX_GUESTS || dels.length > MAX_GUESTS) throw err_("עד " + MAX_GUESTS + " מוזמנים לאירוע");
-  var mine = {};
+  var mine = {}, couple = !addedBy || addedBy === "couple";
   existing.forEach(function (g) { mine[g.id] = g; });
-  dels.forEach(function (id) { if (!mine[id]) throw err_("מוזמן לא נמצא"); });
+  dels.forEach(function (id) {
+    if (!mine[id]) throw err_("מוזמן לא נמצא");
+    if (couple && staffGuest_(mine[id])) throw err_(STAFF_GUEST_MSG);
+  });
   var rows = ups.map(function (u) {
     var g = sanitizeGuest_(u);
     if (all.some(function (x) { return x.id === g.id && x.lead_id !== leadId; })) throw err_("מוזמן לא נמצא");
     var prev = mine[g.id];
+    // הזוג לא עורך מוזמן שהצוות הוסיף. אותו ערך בדיוק (למשל ייבוא חוזר): פשוט לא נשמר
+    if (couple && prev && staffGuest_(prev)) {
+      if (sameGuest_(g, prev)) return null;
+      throw err_(STAFF_GUEST_MSG);
+    }
     g.rev = nextGuestRev_(prev, u && u.rev);
     g.lead_id = leadId; g.added_by = prev && prev.added_by ? prev.added_by : addedBy || "couple"; g.created_at = prev && prev.created_at ? prev.created_at : now;
     return g;
-  });
+  }).filter(Boolean);
   var after = {};
   existing.forEach(function (g) { after[g.id] = 1; });
   rows.forEach(function (g) { after[g.id] = 1; });

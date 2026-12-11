@@ -5,6 +5,7 @@ import { stripItemCosts } from "../money";
 import { isSupplierLayout } from "../supplierView";
 import { adminDb } from "./db";
 import { makeClientSession, readSession, verifyClientSession } from "./session";
+import { CLIENT_LOCK_STEPS_MIN, clientWait } from "../clientLock";
 
 /** העמודות שמותר לכתוב לכל טבלה (כל השאר נזרק). */
 const COLUMNS: Record<Table, string[]> = {
@@ -477,24 +478,32 @@ export async function deleteRow(me: Member, table: Table, id: string) {
 export const SEEN_TEXT = "👀 הלקוח צפה בדף האירוע";
 export const seenLogDue = (prev: unknown, now: string) => !prev || +new Date(now) - +new Date(String(prev)) >= 6 * 3600e3;
 
+/**
+ * דף הזוג: רק העמודות ש-clientView צריך (לא select("*")), כך שעמודה חדשה / פנימית לא נטענת בכלל.
+ * payments / docs לא בשימוש ב-clientView: לא נטענים. עמודה ש-clientView יתחיל לקרוא צריכה להיכנס כאן (אחרת: לא מוצגת)
+ */
+export const VIEW_LEAD_COLS = ["id", "name", "event_type", "event_date", "venue", "guests", "assigned_to", "status", "archived_at", "deleted_at", "price", "money_items", "money_plan", "fee_type", "fee_value", "fee_vat", "fee_show_client"];
+export const VIEW_PLAN_COLS = ["id", "portal_enabled", "portal_token", "portal_code_ver", "portal_sections", "client_steps", "client_tasks", "client_tasks_rev", "dismissed_suggestions", "contact_name", "requests", "supplier_layout", "suppliers", "suggested_suppliers", "timeline", "checklist", "extra_checks", "after", "check_meta", "contract_status", "partner_a", "partner_b", "updated_at"];
+export const VIEW_SETTINGS_COLS = ["id", "business_name", "contact_phone", "labels", "supplier_layout", "vat_rate"];
 async function buildView(plan: Record<string, unknown>) {
   const { clientView } = await import("../portal");
   const db = adminDb();
-  const [{ data: lead }, { data: payments }, { data: docs }, { data: settings }, { data: members }, { data: catalog }] = await Promise.all([
-    db.from("leads").select("*").eq("id", plan.id).maybeSingle(),
-    db.from("payments").select("*").eq("lead_id", plan.id),
-    db.from("docs").select("*").eq("lead_id", plan.id),
-    db.from("settings").select("*"),
+  type Rec = Record<string, unknown>;
+  const [{ data: leadRaw }, { data: settingsRaw }, { data: members }, { data: catalog }] = await Promise.all([
+    db.from("leads").select(VIEW_LEAD_COLS.join(",")).eq("id", plan.id).maybeSingle(),
+    db.from("settings").select(VIEW_SETTINGS_COLS.join(",")),
     db.from("members").select("id,name,title,phone"),
     db.from("suppliers").select("id,category,name,instagram,includes"), // בלי טלפון והערות
   ]);
-  if (!lead || lead.status !== "won" || lead.archived_at) return null;
+  const lead = leadRaw as unknown as Rec | null, settings = settingsRaw as unknown as Rec[] | null;
+  if (!lead || lead.status !== "won" || lead.archived_at || lead.deleted_at) return null;
   const clean = (rows: Record<string, unknown>[] | null) => (rows ?? []).map(stripNulls);
+  const onlyCols = (o: Record<string, unknown>, cols: string[]) => Object.fromEntries(cols.filter((k) => k in o).map((k) => [k, o[k]]));
   return clientView({
     lead: stripNulls(lead) as never,
-    plan: stripNulls(plan) as never,
+    plan: stripNulls(onlyCols(plan, VIEW_PLAN_COLS)) as never,
     db: {
-      payments: clean(payments) as never, docs: clean(docs) as never, settings: clean(settings) as never, members: clean(members) as never,
+      payments: [], docs: [], settings: clean(settings) as never, members: clean(members) as never,
       suppliers: clean(catalog).map((c) => ({ id: c.id, category: c.category, name: c.name, instagram: c.instagram, includes: c.includes })) as never,
     },
   });
@@ -517,9 +526,10 @@ export async function portalPreview(token: string, me: Member | null) {
   return v && forStaffPreview(v, memberCan(me, "prices") && memberCan(me, "admin_mode"));
 }
 async function previewByToken(token: string) {
-  const { data: plan } = await adminDb().from("event_plans").select("*").eq("portal_token", token).maybeSingle();
-  if (!plan || !plan.portal_enabled) return null;
-  return buildView(plan);
+  const { data: plan } = await adminDb().from("event_plans").select(VIEW_PLAN_COLS.join(",")).eq("portal_token", token).maybeSingle();
+  const p = plan as unknown as Record<string, unknown> | null;
+  if (!p || !p.portal_enabled) return null;
+  return buildView(p);
 }
 
 /** עדכון "השווה והחלף": מצליח רק אם השדה עדיין בערך שקראנו. מונע מרוץ בין בקשות שמגיעות במקביל. */
@@ -549,21 +559,26 @@ export async function portalLogin(token: unknown, code: unknown) {
   const plan = row && findByToken(lead ? [lead as never] : [], [stripNulls(row) as never], t);
   if (!plan && row?.portal_enabled && lead && (lead.status !== "won" || lead.archived_at)) throw new Forbidden((await import("../portal")).CLIENT_PAGE_INACTIVE);
   if (!plan) throw new Forbidden(CLIENT_LINK_INACTIVE);
-  let reserved = false;
+  let reserved = false, lockMin = 0, fails = 0;
   for (let i = 0; i < 10 && !reserved; i++) {
     const { data: cur } = await db.from("event_plans").select("portal_fails,portal_locked_until").eq("id", plan.id).maybeSingle();
     const now = Date.now();
     const until = cur?.portal_locked_until ? +new Date(String(cur.portal_locked_until)) : 0;
-    if (until > now) throw new Forbidden(CLIENT_LOCKED_ERROR);
-    const fails = (until ? 0 : Number(cur?.portal_fails) || 0) + 1; // נעילה שפגה = מתחילים מאפס
-    const lock = fails >= CLIENT_MAX_TRIES;
+    if (until > now) throw new Forbidden(until - now <= CLIENT_LOCK_MIN * 60000 ? CLIENT_LOCKED_ERROR : `יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${clientWait(until - now)}, או לבקש מאיתנו קוד חדש`);
+    // נעילה מדורגת (חייב להתאים ל-portalLogin_ ב-Code.gs): המונה לא מתאפס אחרי נעילה; כל 5 טעויות = רבע שעה, שעה, 24 שעות
+    fails = (Number(cur?.portal_fails) || 0) + 1;
+    const step = fails % CLIENT_MAX_TRIES === 0 ? fails / CLIENT_MAX_TRIES : 0;
+    lockMin = step ? CLIENT_LOCK_STEPS_MIN[Math.min(step, CLIENT_LOCK_STEPS_MIN.length) - 1] : 0;
     reserved = await casPlan(plan.id, "portal_fails", cur?.portal_fails ?? null, {
       portal_fails: fails,
-      portal_locked_until: lock ? new Date(now + CLIENT_LOCK_MIN * 60000).toISOString() : null,
+      portal_locked_until: lockMin ? new Date(now + lockMin * 60000).toISOString() : null,
     });
   }
   if (!reserved) throw new Forbidden(CLIENT_LOGIN_ERROR);
-  if (!plan.portal_code || String(plan.portal_code) !== c) throw new Forbidden(CLIENT_LOGIN_ERROR);
+  if (!plan.portal_code || String(plan.portal_code) !== c) {
+    if (lockMin) await db.from("activities").insert({ id: crypto.randomUUID(), lead_id: plan.id, kind: "note", text: `🔒 ניסיונות כניסה שגויים לדף הזוג: ${fails} ברצף. הכניסה נעולה ל${clientWait(lockMin * 60000)}`, at: new Date().toISOString() });
+    throw new Forbidden(CLIENT_LOGIN_ERROR);
+  }
   await db.from("event_plans").update({ portal_fails: 0, portal_locked_until: null }).eq("id", plan.id);
   return { session: makeClientSession(plan.id, Number(plan.portal_code_ver) || 0) };
 }

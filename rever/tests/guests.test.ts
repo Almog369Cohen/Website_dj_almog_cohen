@@ -60,8 +60,13 @@ ok("applyGuestBatch זהה בשני השרתים: אירוע אחר, זיוף, �
     { upserts: "nope", deletes: 5 },
   ];
   for (const inp of inputs) assert.deepEqual(plain(ts(() => applyGuestBatch(mine, all, "A", inp, "NOW"))), plain(gas("applyGuestBatch_", mine, all, "A", inp, "NOW")), JSON.stringify(inp).slice(0, 80));
-  const r = applyGuestBatch(mine, all, "A", inputs[0], "NOW");
-  assert.deepEqual(r.upserts.map((g) => [g.lead_id, g.added_by, g.created_at]), [["A", "ספיר", "t0"], ["A", "couple", "NOW"]]);
+  // הזוג: מוזמן שהצוות הוסיף לא נערך ולא נמחק (שני השרתים); הצוות: כן, והזיוף של lead_id / added_by / created_at לא עובר
+  assert.throws(() => applyGuestBatch(mine, all, "A", inputs[0], "NOW"), /הוסיף הצוות/);
+  assert.throws(() => applyGuestBatch(mine, all, "A", inputs[4], "NOW"), /הוסיף הצוות/);
+  assert.deepEqual(plain(gas("applyGuestBatch_", mine, all, "A", inputs[4], "NOW", "couple")), plain(ts(() => applyGuestBatch(mine, all, "A", inputs[4], "NOW", "couple"))));
+  assert.equal(applyGuestBatch(mine, all, "A", { upserts: [{ id: "m1", name: "קיים", rev: 1 }] }, "NOW").upserts.length, 0); // אותו דבר בדיוק: לא נשמר, בלי שגיאה
+  const r = applyGuestBatch(mine, all, "A", inputs[0], "NOW", "גל");
+  assert.deepEqual(r.upserts.map((g) => [g.lead_id, g.added_by, g.created_at]), [["A", "ספיר", "t0"], ["A", "גל", "NOW"]]);
   assert.throws(() => applyGuestBatch(mine, all, "A", inputs[5], "NOW"), /1500/);
 });
 

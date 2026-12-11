@@ -65,15 +65,15 @@ const gopts = (G: ReturnType<typeof makeGoogleMock>, errors: unknown[], o: Recor
 
   await ok("מגבלת קצב: המונה הכללי (any:all) רק לבקשות בלי הזדהות; עם אסימון רק לפי IP (אי אפשר לחסום את כל המשרד מבחוץ)", async () => {
     await pg.exec("delete from rate_hits");
-    await post({ action: "load", token: gal }, { "x-real-ip": "1.1.1.1" });
+    await post({ action: "load", token: gal }, { "cf-connecting-ip": "1.1.1.1" });
     assert.deepEqual((await q("select key from rate_hits where key like 'any:%' order by key")).map((r) => r.key.replace(/:\d+$/, "")), ["any:ip:1.1.1.1"]);
-    await post({ action: "staff" }, { "x-real-ip": "2.2.2.2" });
+    await post({ action: "staff" }, { "cf-connecting-ip": "2.2.2.2" });
     assert.deepEqual((await q("select key from rate_hits where key like 'any:%' order by key")).map((r) => r.key.replace(/:\d+$/, "")), ["any:all", "any:ip:1.1.1.1", "any:ip:2.2.2.2"]);
     // המונה הכללי מלא: בקשות בלי אסימון נחסמות, עובד מחובר ממשיך
     await pg.query("update rate_hits set n = $1 where key like 'any:all:%'", [RATE.any.all]);
-    const blocked = await api(new Request("https://x/f", { method: "POST", headers: { "x-real-ip": "3.3.3.3" }, body: JSON.stringify({ action: "staff" }) }));
+    const blocked = await api(new Request("https://x/f", { method: "POST", headers: { "cf-connecting-ip": "3.3.3.3" }, body: JSON.stringify({ action: "staff" }) }));
     assert.equal(blocked.status, 429);
-    assert.ok((await post({ action: "load", token: gal }, { "x-real-ip": "4.4.4.4" })).db);
+    assert.ok((await post({ action: "load", token: gal }, { "cf-connecting-ip": "4.4.4.4" })).db);
   });
 
   await ok("client_error: עד 60 לדקה בסך הכל; ua עד 120 תווים; תקרה של 5,000 שורות (הישנות נמחקות)", async () => {
@@ -89,7 +89,7 @@ const gopts = (G: ReturnType<typeof makeGoogleMock>, errors: unknown[], o: Recor
     // 60 בדקה מכל הכתובות יחד
     await pg.exec("delete from rate_hits");
     let last = 200;
-    for (let i = 0; i < 61; i++) last = (await api(new Request("https://x/f", { method: "POST", headers: { "x-real-ip": `9.9.${i}.1` }, body: JSON.stringify({ action: "client_error", message: "m" + i }) }))).status;
+    for (let i = 0; i < 61; i++) last = (await api(new Request("https://x/f", { method: "POST", headers: { "cf-connecting-ip": `9.9.${i}.1` }, body: JSON.stringify({ action: "client_error", message: "m" + i }) }))).status;
     assert.equal(last, 429);
   });
 

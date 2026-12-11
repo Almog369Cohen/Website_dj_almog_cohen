@@ -42,7 +42,7 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
   const pg = await freshPg();
   const api = makeHandler(pgSupabase(pg), CODE, () => {});
   const post = async (body: object, ip = "1.1.1.1"): Promise<R> =>
-    (await api(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": ip }, body: JSON.stringify(body) }))).json();
+    (await api(new Request("https://x/f", { method: "POST", headers: { "cf-connecting-ip": ip }, body: JSON.stringify(body) }))).json();
   const q = async (sql: string, p: unknown[] = []) => (await pg.query<R>(sql, p)).rows;
 
   await ok("client_error נשמר גם בלי כניסה, ומנוקה", async () => {
