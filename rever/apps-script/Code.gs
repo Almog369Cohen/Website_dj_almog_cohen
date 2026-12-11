@@ -1595,7 +1595,7 @@ function hhmm_(raw) {
  * מה שיוצא לזוג על ספק: רשימה סגורה בלבד (חייב להתאים ל-CLIENT_SUPPLIER_FIELDS ב-src/lib/portal.ts).
  * חוזה (contract_url / contract_note), טלפון, עלות, פירוט פנימי ולינק: לעולם לא נשלחים, גם לספק שאישר
  */
-var CLIENT_SUPPLIER_FIELDS = ["name", "cat", "closed", "instagram", "price", "includes", "time", "place"];
+var CLIENT_SUPPLIER_FIELDS = ["name", "cat", "closed", "instagram", "price", "includes", "time"]; // בלי "place": הערת יום האירוע נשארת פנימית
 function pickClientSupplier_(item) {
   var out = {};
   CLIENT_SUPPLIER_FIELDS.forEach(function (k) { if (item[k] !== undefined) out[k] = item[k]; });
@@ -1608,7 +1608,7 @@ function clientSuppliers_(plan, catalog) {
   var raw = parse_(plan.suppliers, []);
   var own = (Array.isArray(raw) ? raw : []).filter(function (x) { return x && typeof x === "object"; });
   var closed = {};
-  own.forEach(function (x) { if (x.confirmed && x.name) closed[key(x.name, x.category)] = 1; });
+  own.forEach(function (x) { if (x.confirmed && x.name) closed[key(x.name, x.category)] = 1; }); // "סגור" גם מספק לא מוצג: הצעה מהקטלוג שנסגרה (בכוונה)
   var rows = [];
   // תג מחיר ללקוח (ידני לאירוע) ו"מה השירות כולל" (מהקטלוג, או דריסה לאירוע). חייב להתאים ל-clientSuppliers ב-portal.ts
   var txt = function (v, n) { return String(v == null ? "" : v).replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n); };
@@ -1636,7 +1636,7 @@ function clientSuppliers_(plan, catalog) {
   own.forEach(function (x) {
     if (x.show_client !== true || !x.name) return; // רק ספק שסומן במפורש "הזוג רואה"
     var m = catalog.filter(function (c) { return (x.supplier_id && c.id === x.supplier_id) || key(c.name, c.category) === key(x.name, known(x.category)); })[0];
-    push(x.name, x.category, m && m.instagram, x.client_price, x.includes || (m && m.includes), x.arrival_time, x.arrival_note);
+    push(x.name, x.category, m && m.instagram, x.client_price, x.includes || (m && m.includes), x.arrival_time);
   });
   return Object.keys(SUP_CATS).map(function (id) {
     var items = rows.filter(function (r) { return r.cat === id; }).map(function (r) { return r.item; });
@@ -1798,7 +1798,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     labels: clientLabels_(settings.labels)
   };
   // אמון: מי המפיק (חייב להתאים ל-clientView ב-portal.ts)
-  if (owner && owner.name) {
+  if (owner && owner.name && s.producer !== false) { // המפיק/ה: מוצג אלא אם כובה במפורש (חייב להתאים ל-producerShown ב-portal.ts)
     view.producer = { name: String(owner.name) };
     if (owner.title) view.producer.title = String(owner.title);
     if (owner.phone) view.producer.phone = String(owner.phone);

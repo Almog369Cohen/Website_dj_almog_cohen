@@ -23,7 +23,7 @@ import { FilesPanel } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
 import { AFTER_STEPS, CHECKS, byTime, daysUntil, eventProgress, planOf, planView, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
-import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, allocatePlan, clientPath, clientView, forStaffPreview, newPortalCode, newPortalToken, PREVIEW_PATH } from "@/lib/portal";
+import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, producerShown, rawSections, allocatePlan, clientPath, clientView, forStaffPreview, newPortalCode, newPortalToken, PREVIEW_PATH } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } from "@/lib/tasks";
 import { TaskList } from "@/components/TaskList";
@@ -695,7 +695,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
           </div>
         </Section>
       )}
-      <Section id="internal" title="🔒 הערות פנימיות וביום האירוע" width="full" summary={[v.plan.internal_notes ? "יש הערות" : "", v.plan.contact_name ?? ""].filter(Boolean).join(" · ") || "הלקוח לא רואה"}>
+      <Section id="internal" title="🔒 הערות פנימיות וביום האירוע" width="full" summary={[v.plan.internal_notes ? "יש הערות" : "", v.plan.contact_name ?? ""].filter(Boolean).join(" · ") || "ההערות פנימיות"}>
         <div className="prep-internal">
           <div>
             <h3 className="prep-h3">
@@ -714,7 +714,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
             <h3 className="prep-h3">📞 ביום האירוע</h3>
             <div className="form">
               <div className="f">
-                <FieldLabel>איש קשר</FieldLabel>
+                <FieldLabel>איש קשר (השם גלוי לזוג כש"פרטי האירוע" דלוק, הטלפון לא)</FieldLabel>
                 <CommitInput live="plan:contact_name" value={v.plan.contact_name ?? ""} onCommit={(val) => savePlan({ contact_name: val || undefined })} />
               </div>
               <div className="f">
@@ -868,7 +868,14 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const nothingShown = !Object.values(sections).some(Boolean);
   const toSections = () => document.getElementById("portal-sections")?.scrollIntoView({ block: "start", behavior: "smooth" });
   // הודעה אחת: קישור + קוד, להעתקה או לשליחה בוואטסאפ (החלטת אלמוג: פשוט לזוג)
-  const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם, כל מה שחשוב במקום אחד: הלו״ז, המשימות שלכם ואנשי הקשר.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
+  // ההודעה מתארת רק את מה שבאמת דלוק (מועצה 11.12: לא להבטיח לזוג מה שלא יראה)
+  const SHOWN_WORDS: [keyof typeof sections, string][] = [["timeline", "הלו״ז"], ["tasks", "המשימות שלכם"], ["guests", "רשימת המוזמנים"], ["payments", "התשלומים"], ["suppliers", "הספקים"], ["details", "פרטי האירוע"], ["status", "סטטוס ההכנה"]];
+  const shownWords = SHOWN_WORDS.filter(([k]) => sections[k]).map(([, w]) => w);
+  const shownText = shownWords.length > 1 ? shownWords.slice(0, -1).join(", ") + " ו" + shownWords[shownWords.length - 1] : shownWords[0] ?? "";
+  const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם${shownText ? ", כל מה שחשוב במקום אחד: " + shownText : ""}.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
+  const raw = rawSections(v.plan.portal_sections); // כולל "producer", כדי ששמירת מתג אחד לא תמחק אחר
+  const showProducer = producerShown(v.plan.portal_sections);
+  const producer = db.members.find((m) => m.id === l.assigned_to);
   // התצוגה המקדימה נטענת מחדש אחרי שהשמירה הסתיימה (לא לפי ניחוש זמן): כל מתג מתעדכן מיד
   const [frame, setFrame] = useState(0);
   const refresh = () => setFrame((x) => x + 1);
@@ -887,7 +894,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
         {!enabled || !code ? (
           <>
             <p className="muted" style={{ fontSize: 14, lineHeight: 1.6, marginBottom: 12 }}>
-              דף אישי לאירוע, מהטלפון. הזוג מקבל קישור אישי וקוד בן 6 ספרות. הוא רואה לו״ז, תשלומים, ספקים ואיש קשר, ועורך רק את המשימות שלו. בלי עלויות, רווח או הערות פנימיות.
+              דף אישי לאירוע, מהטלפון. הזוג מקבל קישור אישי וקוד בן 6 ספרות, ורואה רק את מה שתדליקו ב"מה הלקוח רואה" למטה. עלויות, רווח, חוזים והערות פנימיות לא מגיעים לזוג אף פעם.
             </p>
             <button
               className="btn pri"
@@ -978,11 +985,23 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
               {s.label} {s.hint && <span className="muted" style={{ fontSize: 13 }}>({s.hint})</span>}
             </span>
             <label className="switch ml">
-              <input type="checkbox" aria-label={`הלקוח רואה: ${s.label}`} checked={sections[s.id]} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...sections, [s.id]: e.target.checked }) })} />
+              <input type="checkbox" aria-label={`הלקוח רואה: ${s.label}`} checked={sections[s.id]} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...raw, ...sections, [s.id]: e.target.checked }) })} />
               <span />
             </label>
           </div>
         ))}
+        <div className="trow">
+          <span>
+            👤 המפיק/ה שלכם{" "}
+            <span className="muted" style={{ fontSize: 13 }}>
+              ({producer?.name ? `${producer.name}${producer.phone ? ", כולל הטלפון האישי" : ""}` : "אין מטפל בליד, לא מוצג"})
+            </span>
+          </span>
+          <label className="switch ml">
+            <input type="checkbox" aria-label="הלקוח רואה: המפיק/ה שלכם" checked={showProducer} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...raw, ...sections, producer: e.target.checked }) })} />
+            <span />
+          </label>
+        </div>
         <SupplierLayoutPicker plan={v.plan} savePlan={savePlan} onSaved={refresh} />
       </div>
 
@@ -1005,7 +1024,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
           </div>
         ))}
         <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-          מה שמסומן ✓ נקבע בצ'קליסט בלשונית "הכנה". ספקים, שורות לו״ז ומסמכים נבחרים בלשוניות שלהם (מתג "ללקוח").
+          מה שמסומן ✓ נקבע בצ'קליסט בלשונית "הכנה". ספקים ושורות לו״ז נבחרים בלשוניות שלהם (מתג "ללקוח" / "הזוג רואה"). מסמכים לא מוצגים לזוג.
         </div>
       </div>
 
@@ -1065,7 +1084,8 @@ function GuestsTab({ l }: { l: Lead }) {
   const [base, setBase] = useState("");
   useEffect(() => setBase(window.location.origin + window.location.pathname.split("/events")[0]), []);
   // קישור לרשימת המוזמנים = הקישור האישי של הזוג, ישר ללשונית המוזמנים (עם הקוד: מי שיש לו הרשאת "קישור ללקוח")
-  const linkOk = can("portal") && !!plan?.portal_enabled && !!plan?.portal_token && l.status === "won";
+  // רק כשהחלק "המוזמנים שלנו" דלוק: אחרת הזוג מגיע ל"רשימת המוזמנים לא פתוחה" (מועצה 11.12)
+  const linkOk = can("portal") && !!plan?.portal_enabled && !!plan?.portal_token && l.status === "won" && sectionsOf(plan?.portal_sections).guests;
   const guestUrl = linkOk ? base + clientPath(plan!.portal_token!) + "#guests" : "";
   const guestMsg = `היי ${l.name} 🥂\nכאן ממלאים את רשימת המוזמנים שלכם (אפשר גם לייבא אקסל):\n\n🔗 ${guestUrl}\n🔑 קוד כניסה: ${plan?.portal_code ?? ""}`;
   return (

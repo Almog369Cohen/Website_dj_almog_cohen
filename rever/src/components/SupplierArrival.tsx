@@ -19,7 +19,7 @@ export function SupplierArrival({ s, set, onBad }: { s: Supplier; set: (id: stri
           dir="ltr"
           inputMode="numeric"
           aria-label={`שעת הגעה: ${s.name}`}
-          placeholder="שעת הגעה (16:30)"
+          placeholder="שעת הגעה (16:30, הזוג רואה)"
           maxLength={5}
           value={s.arrival_time ?? ""}
           onCommit={(val) => {
@@ -28,7 +28,7 @@ export function SupplierArrival({ s, set, onBad }: { s: Supplier; set: (id: stri
             if ((t ?? "") !== (s.arrival_time ?? "")) set(s.id, { arrival_time: t });
           }}
         />
-        <CommitInput live={`suppliers:${s.id}:arrival_note`} className="cell" aria-label={`מיקום / הערה ליום האירוע: ${s.name}`} maxLength={80} placeholder="מיקום / הערה (למשל: חדר ההתארגנות)" value={s.arrival_note ?? ""} onCommit={(val) => val.trim() !== (s.arrival_note ?? "") && set(s.id, { arrival_note: val.trim() || undefined })} />
+        <CommitInput live={`suppliers:${s.id}:arrival_note`} className="cell" aria-label={`מיקום / הערה ליום האירוע: ${s.name}`} maxLength={80} placeholder="מיקום / הערה לצוות (לא מוצג לזוג)" value={s.arrival_note ?? ""} onCommit={(val) => val.trim() !== (s.arrival_note ?? "") && set(s.id, { arrival_note: val.trim() || undefined })} />
       </div>
     </details>
   );

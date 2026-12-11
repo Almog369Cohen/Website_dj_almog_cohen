@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { clientView } from "../src/lib/portal";
+import { timelineTemplate } from "../src/lib/events";
 import type { DB, EventPlan, Lead, Member } from "../src/lib/types";
 
 let n = 0;
@@ -55,6 +56,39 @@ ok("משימות צוות (רק הצוות רואה) לא יוצאות לדף ה
   for (const out of [a, b]) {
     assert.ok(!out.includes("משימת-צוות-סודית"), "משימת צוות דלפה לדף הלקוח");
     assert.ok(!out.includes("הערה-פנימית-סודית"), "הערה פנימית דלפה לדף הלקוח");
+  }
+});
+ok("מועצה 11.12: המפיק מוסתר כשהצוות כיבה (producer=false), ומוצג כברירת מחדל. שמירת מתג אחר לא מוחקת אותו", () => {
+  const off = both(lead, { id: "e", portal_sections: JSON.stringify({ producer: false, timeline: true }) } as EventPlan, M);
+  assert.equal(off.producer, undefined, "המפיק יצא למרות שכובה");
+  assert.ok(!JSON.stringify(off).includes("050-1112233"), "הטלפון האישי של המפיק יצא");
+  const def = both(lead, { id: "e", portal_sections: JSON.stringify({ timeline: true }) } as EventPlan, M);
+  assert.equal(def.producer?.name, "ליאל");
+});
+ok("מועצה 11.12: ספק – הערת יום האירוע (place) לא יוצאת לזוג, ספק שלא הוצע ולא מוצג לא מגיע בכלל", () => {
+  const sup = JSON.stringify([
+    { id: "s1", name: "צלם-גלוי", category: "photo", show_client: true, confirmed: true, arrival_time: "16:30", arrival_note: "כניסה-מהחניה-סודית" },
+    { id: "s2", name: "די-ג'יי-מוסתר", category: "dj", show_client: false, confirmed: true },
+    { id: "s3", name: "די-ג'יי-מוסתר-2", category: "dj", show_client: false, confirmed: true, phone: "059" },
+  ]);
+  const catalog = [{ id: "c2", name: "די-ג'יי-מוסתר", category: "dj", instagram: "", includes: "" }];
+  const plan = { id: "e", suppliers: sup, suggested_suppliers: JSON.stringify(["c2"]), portal_sections: JSON.stringify({ suppliers: true }) } as EventPlan;
+  const a = JSON.parse(JSON.stringify(clientView({ lead, plan, db: { payments: [], docs: [], settings: [{ id: "main", business_name: "רבר" }], members: M, suppliers: catalog } as unknown as DB })));
+  const b = JSON.parse(JSON.stringify((ctx.clientView_ as (...x: unknown[]) => unknown)(lead, plan, [], [], [{ id: "main", business_name: "רבר" }], M, catalog)));
+  for (const v of [a, b]) {
+    const out = JSON.stringify(v);
+    assert.ok(!out.includes("כניסה-מהחניה-סודית"), "הערת יום האירוע של ספק דלפה לזוג");
+    assert.ok(out.includes("16:30"), "שעת ההגעה (מוצהרת במתג) לא יצאה");
+    const items = v.suppliers.flatMap((g: { items: { name: string; closed: boolean }[] }) => g.items);
+    assert.ok(!items.some((i: { name: string }) => i.name === "די-ג'יי-מוסתר-2"), "ספק מוסתר שלא הוצע דלף");
+    assert.equal(items.find((i: { name: string }) => i.name === "צלם-גלוי")?.closed, true);
+  }
+  assert.deepEqual(a.suppliers, b.suppliers, "portal.ts ו-Code.gs שולחים ספקים שונים");
+});
+ok("מועצה 11.12: בתבנית לו\"ז, הקמה ופירוק נוצרים 'לא ללקוח'; שאר הערב גלוי", () => {
+  for (const t of ["חתונה", "בר מצווה", "כנס חברה", "חינה"]) {
+    const rows = timelineTemplate(t);
+    for (const r of rows) assert.equal(r.show_client === false, /הגעת ספקים|פירוק/.test(r.title), `${t}: ${r.title}`);
   }
 });
 console.log(`\n✓ כל ${n} הבדיקות עברו`);

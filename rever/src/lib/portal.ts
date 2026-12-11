@@ -29,6 +29,15 @@ export const CLIENT_STEP_LABELS: Record<string, string> = {
 export const DEFAULT_CLIENT_STEPS: string[] = [];
 export const DEFAULT_SECTIONS: Record<PortalSection, boolean> = { status: false, tasks: false, guests: false, timeline: false, payments: false, suppliers: false, details: false };
 /** מה הלקוח רואה: רק מה שנשמר במפורש כ-true. חסר / ריק / כל ערך אחר = מוסתר */
+/** המפיק/ה (שם, תפקיד וטלפון של המטפל בליד) מוצג לזוג אלא אם הצוות כיבה במפורש (portal_sections.producer === false). חייב להתאים ל-Code.gs */
+export function producerShown(raw: unknown): boolean {
+  const s = parse<Record<string, unknown> | null>(typeof raw === "string" ? raw : JSON.stringify(raw ?? {}), {}) ?? {};
+  return s.producer !== false;
+}
+/** כל המתגים השמורים (כולל producer), כדי ששמירה של מתג אחד לא תמחק אחר */
+export function rawSections(raw: unknown): Record<string, unknown> {
+  return parse<Record<string, unknown> | null>(typeof raw === "string" ? raw : JSON.stringify(raw ?? {}), {}) ?? {};
+}
 export function sectionsOf(raw: unknown): Record<PortalSection, boolean> {
   const s = parse<Record<string, unknown> | null>(typeof raw === "string" ? raw : JSON.stringify(raw ?? {}), {}) ?? {};
   return Object.fromEntries((Object.keys(DEFAULT_SECTIONS) as PortalSection[]).map((k) => [k, s[k] === true])) as Record<PortalSection, boolean>;
@@ -124,7 +133,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     contact: { name: settings?.business_name || "", phone: settings?.contact_phone || undefined }, // העסק, לא העובד המטפל
     labels: clientLabels(settings?.labels),
     // אמון: מי המפיק (חייב להתאים ל-clientView_ ב-Code.gs)
-    ...(owner?.name ? { producer: { name: owner.name, ...(owner.title ? { title: owner.title } : {}), ...(owner.phone ? { phone: owner.phone } : {}) } } : {}),
+    ...(owner?.name && producerShown(plan.portal_sections) ? { producer: { name: owner.name, ...(owner.title ? { title: owner.title } : {}), ...(owner.phone ? { phone: owner.phone } : {}) } } : {}),
     ...(plan.updated_at ? { updated_at: plan.updated_at } : {}),
   };
 
@@ -193,7 +202,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
  * מה שיוצא לזוג על ספק: רשימה סגורה בלבד (חייב להתאים ל-CLIENT_SUPPLIER_FIELDS ב-apps-script/Code.gs).
  * חוזה (contract_url / contract_note), טלפון, עלות, פירוט פנימי ולינק: לעולם לא נשלחים, גם לספק שאישר
  */
-export const CLIENT_SUPPLIER_FIELDS = ["name", "cat", "closed", "instagram", "price", "includes", "time", "place"] as const;
+export const CLIENT_SUPPLIER_FIELDS = ["name", "cat", "closed", "instagram", "price", "includes", "time"] as const; // בלי "place": הערת יום האירוע של ספק נשארת פנימית (מועצה 11.12)
 const pickClientSupplier = (item: ClientSupplier): ClientSupplier => {
   const out: Record<string, unknown> = {};
   for (const k of CLIENT_SUPPLIER_FIELDS) if ((item as unknown as Record<string, unknown>)[k] !== undefined) out[k] = (item as unknown as Record<string, unknown>)[k];
@@ -212,6 +221,7 @@ export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_s
   const known = (cat: unknown) => (SUPPLIER_CATEGORIES.some((c) => c.id === cat) ? (cat as string) : "other");
   const raw = parse<unknown>(plan.suppliers, []);
   const own = (Array.isArray(raw) ? raw : []).filter((x): x is Supplier => !!x && typeof x === "object");
+  // "סגור": גם מספק אירוע שלא מוצג, כדי שספק שהוצע מהקטלוג ונסגר יסומן "נסגר" אצל הזוג (בכוונה; הזוג כבר ראה אותו כהצעה)
   const closedKeys = new Set(own.filter((x) => x.confirmed && x.name).map((x) => key(x.name, x.category)));
   const catOf = (x: Supplier) => catalog.find((c) => (x.supplier_id && c.id === x.supplier_id) || key(c.name, c.category) === key(x.name, known(x.category)));
   const txt = (v: unknown, n: number) => String(v ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -238,7 +248,7 @@ export function clientSuppliers(plan: Pick<EventPlan, "suppliers" | "suggested_s
   // רק ספק שסומן במפורש "הזוג רואה" (show_client === true)
   for (const x of own) if (x.show_client === true && x.name) {
     const m = catOf(x);
-    push(x.name, x.category, m?.instagram, x.client_price, x.includes || m?.includes, x.arrival_time, x.arrival_note);
+    push(x.name, x.category, m?.instagram, x.client_price, x.includes || m?.includes, x.arrival_time);
   }
   return SUPPLIER_CATEGORIES.map((c) => {
     const items = rows.filter((r) => r.cat === c.id).map((r) => r.item);

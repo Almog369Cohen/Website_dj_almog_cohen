@@ -338,8 +338,8 @@ export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string 
   { id: "tasks", label: "✅ המשימות שלנו", hint: "הזוג עורך" },
   { id: "guests", label: "👥 המוזמנים שלנו", hint: "הזוג עורך, מייבא ומייצא" },
   { id: "timeline", label: "🕒 לו״ז הערב", hint: "בלי \"מי אחראי\"" },
-  { id: "payments", label: "💳 התשלומים", hint: "בלי עלויות ורווח" },
-  { id: "suppliers", label: "🤝 ספקים", hint: "שם, מה כולל, ותג מחיר רק אם הוזן" },
+  { id: "payments", label: "💳 התשלומים", hint: "שורות \"ללקוח\", תוכנית התשלומים, כמה שולם וכמה נותר. בלי עלויות ורווח" },
+  { id: "suppliers", label: "🤝 ספקים", hint: "שם, מה כולל, שעת הגעה, ותג מחיר רק אם הוזן" },
   { id: "details", label: "📍 פרטי האירוע ומה שסיכמנו" },
 ];
 /**

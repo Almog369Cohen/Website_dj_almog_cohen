@@ -191,7 +191,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
                 </span>
                 אישר
               </label>
-              <label className="evs-l" title="הספק מוצג בדף הזוג: שם, עמוד לרשתות, מה כולל ותג מחיר (אם הוזן). בלי טלפון">
+              <label className="evs-l" title="הספק מוצג בדף הזוג: שם, עמוד לרשתות, מה כולל, שעת הגעה ותג מחיר (אם הוזן), והאם נסגר. בלי טלפון, חוזה או הערות">
                 <span className="switch">
                   <input type="checkbox" checked={!!s.show_client} onChange={(e) => set(s.id, { show_client: e.target.checked })} />
                   <span />

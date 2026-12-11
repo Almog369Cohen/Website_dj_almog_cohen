@@ -23,7 +23,9 @@ export const AFTER_STEPS: { id: string; label: string }[] = [
   { id: "skip", label: "לא צריך" },
 ];
 
-const T = (time: string, title: string, who = ""): TimelineItem => ({ id: uid(), time, title, who });
+// שורות צוות (הקמה / פירוק) נוצרות "לא ללקוח": הזוג רואה רק את ערב האירוע עצמו (מועצה 11.12)
+const INTERNAL_ROW = /הגעת ספקים|פירוק/;
+const T = (time: string, title: string, who = ""): TimelineItem => ({ id: uid(), time, title, who, ...(INTERNAL_ROW.test(title) ? { show_client: false } : {}) });
 
 /** תבניות לו״ז לפי סוג אירוע */
 export function timelineTemplate(eventType: string): TimelineItem[] {

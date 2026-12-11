@@ -485,7 +485,7 @@ async function buildView(plan: Record<string, unknown>) {
     db.from("payments").select("*").eq("lead_id", plan.id),
     db.from("docs").select("*").eq("lead_id", plan.id),
     db.from("settings").select("*"),
-    db.from("members").select("id,name,phone"),
+    db.from("members").select("id,name,title,phone"),
     db.from("suppliers").select("id,category,name,instagram,includes"), // בלי טלפון והערות
   ]);
   if (!lead || lead.status !== "won" || lead.archived_at) return null;

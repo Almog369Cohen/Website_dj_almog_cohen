@@ -108,10 +108,10 @@ const HIDDEN = ["תאורה סודית", "אולם נסתר", "עוגות טקס
     }
   });
 
-  await ok("שעת הגעה ומיקום עוברים לזוג (מנורמלים), תג מחיר רק אם הוזן; ציר הזמן של האירוע", () => {
+  await ok("שעת הגעה עוברת לזוג (מנורמלת); מיקום / הערה נשאר פנימי (מועצה 11.12); תג מחיר רק אם הוזן; ציר הזמן של האירוע", () => {
     const flat = flatSuppliers(views.timeline.suppliers);
     const by = (name: string) => flat.find((x) => x.name === name)!;
-    assert.deepEqual([by("די ג'יי גלעד").time, by("די ג'יי גלעד").place], ["18:00", "כניסה מהחניה"]);
+    assert.deepEqual([by("די ג'יי גלעד").time, by("די ג'יי גלעד").place], ["18:00", undefined]);
     assert.equal(by("נועה איפור ושיער").time, "09:05");
     assert.equal(by("סטודיו אור").price, "₪8,000");
     assert.equal(by("די ג'יי גלעד").price, undefined);
