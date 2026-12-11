@@ -1123,3 +1123,13 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 /* "היום": פירוט הפגישות בצבעי הקטגוריה */
 .meet-break .meet-chip{display:inline-flex;align-items:center;gap:5px;background:var(--cb,#eef0f3);color:var(--ct,var(--c,inherit));border:1px solid color-mix(in srgb,var(--c,#888) 30%,transparent);font-weight:600}
 .meet-break .meet-chip i{width:8px;height:8px;border-radius:50%;background:var(--c,currentColor)}
+
+/* הגדרות > צוות: כל ההרשאות בעמודה אחת, נשברת לשורות (נכנס ב-1366 בלי גלילה הצידה) */
+.team-tbl td{vertical-align:top}
+.team-perms{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:6px 14px;min-width:300px}
+.team-perm{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;cursor:pointer}
+.team-perm-l{color:var(--ink,#222)}
+.team-tbl .titleinput{min-width:0;max-width:220px}
+@media (max-width:640px){.team-perms{grid-template-columns:1fr;min-width:0}}
+.evs-draft{display:flex;gap:6px;align-items:center;margin-top:8px}
+.evs-draft .cell{flex:1;min-width:0;border:1px solid var(--line);background:#fff;height:38px}

@@ -30,7 +30,7 @@ import { EditGoogleItem, useGcalWrite } from "@/components/GcalMeetingForms";
 import { useCalDrag } from "@/components/CalDrag";
 import { dragKind, dropPatch, dropText } from "@/lib/calDrag";
 import { legendItems } from "@/lib/meetingKinds";
-import { creatorName, linkParts, recurrenceText } from "@/lib/gcalDetails";
+import { creatorName, googleOpenLink, linkParts, recurrenceText } from "@/lib/gcalDetails";
 import { nameSuggestions } from "../../../../supabase/functions/_shared/meetingLink";
 import type { Member } from "@/lib/types";
 import "./gcal.css";
@@ -570,8 +570,8 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
     <EventSheetFrame
       onClose={onClose}
       end={
-        item?.html_link ? (
-          <a className="btn sm" href={item.html_link} target="_blank" rel="noopener noreferrer">
+        item && googleOpenLink(item, cat.gcal_calendar_id) ? (
+          <a className="btn sm" href={googleOpenLink(item, cat.gcal_calendar_id)} target="_blank" rel="noopener noreferrer" data-testid="open-in-google">
             פתח בגוגל ↗
           </a>
         ) : null

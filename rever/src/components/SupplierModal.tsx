@@ -125,7 +125,7 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
             </div>
             <div className="f">
               <FieldLabel>בתוקף עד</FieldLabel>
-              <input type="date" value={f.contract_until ?? ""} onChange={(e) => setF({ ...f, contract_until: e.target.value || undefined })} />
+              <input type="date" lang="he-IL" value={f.contract_until ?? ""} onChange={(e) => setF({ ...f, contract_until: e.target.value || undefined })} />
             </div>
             <div className="f">
               <FieldLabel>הערת חוזה</FieldLabel>

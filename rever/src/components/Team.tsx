@@ -77,16 +77,13 @@ export default function Team() {
         לכל עובד פותחים או סוגרים: <b>רואה מחירים</b> (מחיר ללקוח, מקדמה, נותר, מועד ושיטת תשלום), <b>מצב מנהל</b> (עלות לרבר, שולם לספק, רווח ושכר הפקה, אחרי הקלדת הקוד שוב), <b>כספת</b> (מאזן, הוצאות העסק ותובנות), מחיקה, תבניות וקישור ללקוח. לעובד חדש הכל סגור. בלי הרשאה, המספרים לא נשלחים בכלל.
       </p>
       <div className="tablewrap">
-        <table className="tbl tbl-cards">
+        <table className="tbl tbl-cards team-tbl">
           <thead>
             <tr>
               <th>עובד</th>
               <th>הרשאה</th>
-              {PERMS.map((p) => (
-                <th key={p.id} title={p.hint}>
-                  {p.label}
-                </th>
-              ))}
+              {/* כל ההרשאות בעמודה אחת שנשברת לשורות: הטבלה נכנסת ב-1366 בלי גלילה הצידה (🔑 תמיד גלוי) */}
+              <th>הרשאות</th>
               <th>פעיל</th>
               <th>קוד</th>
               <th></th>
@@ -134,7 +131,7 @@ export default function Team() {
                           autoComplete="email"
                           style={{ textAlign: "right" }}
                           value={m.google_email ?? ""}
-                          placeholder="מייל גוגל (ל'נוצר ע״י' ביומן)"
+                          placeholder="מייל גוגל (לשם היוצר ביומן)"
                           onCommit={(val) => update(m, { google_email: val.trim().toLowerCase() || undefined })}
                         />
                       </div>
@@ -152,14 +149,19 @@ export default function Team() {
                       <option value="team">עובד</option>
                     </select>
                   </td>
-                  {PERMS.map((p) => (
-                    <td key={p.id}>
-                      <label className="switch" title={admin ? "למנהל יש הכל" : p.hint}>
-                        <input type="checkbox" aria-label={`${p.label}: ${m.name}`} disabled={admin} checked={admin || isOn(m, p.id)} onChange={(e) => update(m, flagsOf(p.id, e.target.checked))} />
-                        <span />
-                      </label>
-                    </td>
-                  ))}
+                  <td>
+                    <div className="team-perms">
+                      {PERMS.map((p) => (
+                        <label key={p.id} className="team-perm" title={admin ? "למנהל יש הכל" : p.hint}>
+                          <span className="switch">
+                            <input type="checkbox" aria-label={`${p.label}: ${m.name}`} disabled={admin} checked={admin || isOn(m, p.id)} onChange={(e) => update(m, flagsOf(p.id, e.target.checked))} />
+                            <span />
+                          </span>
+                          <span className="team-perm-l">{p.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </td>
                   <td>
                     <label className="switch">
                       <input type="checkbox" aria-label={`${m.name} פעיל`} checked={m.active} disabled={m.id === me?.id} onChange={(e) => update(m, { active: e.target.checked })} />

@@ -88,7 +88,7 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
             </option>
           ))}
         </select>
-        <input type="date" aria-label="עד מתי" value={due} onChange={(e) => setDue(e.target.value)} />
+        <input type="date" lang="he-IL" aria-label="עד מתי" value={due} onChange={(e) => setDue(e.target.value)} />
         <button className="btn pri" disabled={!title.trim()}>
           הוספה
         </button>
@@ -143,7 +143,7 @@ function TaskModal({ t, withLead, onClose }: { t: TeamTask; withLead: boolean; o
           </div>
           <div className="f">
             <FieldLabel>עד מתי</FieldLabel>
-            <input type="date" value={f.due ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
+            <input type="date" lang="he-IL" value={f.due ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
           </div>
           {withLead && (
             <div className="f full">

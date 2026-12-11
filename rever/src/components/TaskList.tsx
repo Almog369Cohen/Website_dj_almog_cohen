@@ -310,7 +310,7 @@ function Editor({ task, isNew, partners, onClose, onSave, onDelete }: { task: Cl
           </div>
           <div className="tk-f">
             <FieldLabel>מתי להתחיל</FieldLabel>
-            <input className="tk-in" type="date" value={t.start ?? ""} onChange={(e) => set({ start: e.target.value || undefined })} />
+            <input className="tk-in" type="date" lang="he-IL" value={t.start ?? ""} onChange={(e) => set({ start: e.target.value || undefined })} />
           </div>
         </div>
         <div className="tk-f">

@@ -125,7 +125,7 @@ export function NewLeadForm({ onClose, onSaved }: { onClose(): void; onSaved?(l:
           <span className="row" style={{ gap: 6 }}>
             <input style={{ flex: 1, minWidth: 0 }} value={pref} onChange={(e) => setPref(e.target.value)} placeholder='למשל: "אוגוסט 27", "קיץ", "12/9/27"' maxLength={120} />
             <input
-              type="date"
+              type="date" lang="he-IL"
               aria-label="בחירה מלוח שנה"
               style={{ width: 44, flex: "none" }}
               onChange={(e) => {

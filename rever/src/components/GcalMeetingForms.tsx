@@ -69,7 +69,7 @@ export function ScheduleMeeting({ l, mode, onClose }: { l: Lead; mode: "dry" | "
             <input required maxLength={300} value={f.title} onChange={(e) => set({ title: e.target.value })} />
           </Field>
           <Field label="תאריך">
-            <input type="date" required dir="ltr" value={f.date} onChange={(e) => set({ date: e.target.value })} />
+            <input type="date" lang="he-IL" required dir="ltr" value={f.date} onChange={(e) => set({ date: e.target.value })} />
           </Field>
           <Field label="שעה">
             <input type="time" required dir="ltr" value={f.time} onChange={(e) => set({ time: e.target.value })} />
@@ -155,7 +155,7 @@ export function EditGoogleItem({ item, mode, onClose }: { item: CalendarItem; mo
         {!item.all_day && (
           <>
             <Field label="תאריך">
-              <input type="date" required dir="ltr" value={f.date} onChange={(e) => set({ date: e.target.value })} />
+              <input type="date" lang="he-IL" required dir="ltr" value={f.date} onChange={(e) => set({ date: e.target.value })} />
             </Field>
             <Field label="שעה">
               <input type="time" required dir="ltr" value={f.time} onChange={(e) => set({ time: e.target.value })} />

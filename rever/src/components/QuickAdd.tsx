@@ -158,7 +158,7 @@ export function QuickTask({ onClose }: { onClose(): void }) {
       <div className="qa-two">
         <label className="qa-f">
           עד מתי
-          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+          <input type="date" lang="he-IL" value={due} onChange={(e) => setDue(e.target.value)} />
         </label>
         <label className="qa-f">
           אחראי

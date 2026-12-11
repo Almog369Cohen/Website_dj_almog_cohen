@@ -26,7 +26,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="he" dir="rtl" className={`${heebo.variable} ${frank.variable}`}>
+    <html lang="he-IL" dir="rtl" className={`${heebo.variable} ${frank.variable}`}>
       <body>{children}</body>
     </html>
   );

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { calendarCats, catOf, isTaskLike, type AgendaItem } from "@/lib/agenda";
 import { shortDate, time } from "@/lib/format";
-import { createdBy, linkParts, recurrenceText } from "@/lib/gcalDetails";
+import { createdBy, googleOpenLink, linkParts, recurrenceText } from "@/lib/gcalDetails";
 import type { CalendarItem, TeamTask } from "@/lib/types";
 import { Modal, FieldLabel } from "./ui";
 
@@ -36,6 +36,8 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
     const checkable = isTaskLike({ cat: item.cat || item.kind, kind: item.kind, title: item.title });
     const done = !!item.done_at;
     const cat = catOf(cats, item.cat || item.kind, item.kind);
+    // רק פתיחה בגוגל (קישור), בלי כתיבה
+    const gLink = googleOpenLink(item, cats.find((c) => c.id === (item.cat || item.kind))?.gcal_calendar_id);
     return (
       <Modal title={checkable ? "משימה ביומן" : "פרטי הפגישה"} onClose={onClose}>
         <div className={"tsheet" + (done ? " done" : "")}>
@@ -90,8 +92,8 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
                 ✏️ עריכה
               </button>
             )}
-            {item.html_link && (
-              <a className="btn sm" href={item.html_link} target="_blank" rel="noopener noreferrer">
+            {gLink && (
+              <a className="btn sm" href={gLink} target="_blank" rel="noopener noreferrer" data-testid="open-in-google">
                 פתח בגוגל ↗
               </a>
             )}
@@ -147,7 +149,7 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
           </div>
           <div className="f">
             <FieldLabel>עד מתי</FieldLabel>
-            <input type="date" value={f.due?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
+            <input type="date" lang="he-IL" value={f.due?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
           </div>
           <div className="f">
             <FieldLabel>אחראי</FieldLabel>

@@ -169,7 +169,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                     )}
                     {canMark && (
                       <td>
-                        <input className="cell" type="date" aria-label={`מועד לתשלום ${i.service}`} value={i.due ?? ""} onChange={(e) => e.target.value !== (i.due ?? "") && setItem(i.id, { due: e.target.value || undefined })} />
+                        <input className="cell" type="date" lang="he-IL" aria-label={`מועד לתשלום ${i.service}`} value={i.due ?? ""} onChange={(e) => e.target.value !== (i.due ?? "") && setItem(i.id, { due: e.target.value || undefined })} />
                       </td>
                     )}
                     {canMark && (
@@ -357,7 +357,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
                     <CommitInput live={`pay:${p.id}:amount`} className="cell" type="number" inputMode="numeric" value={p.amount ? String(p.amount) : ""} onCommit={(val) => Number(val || 0) !== p.amount && setPay(p.id, { amount: Number(val) || 0 })} />
                   </td>
                   <td>
-                    <input className="cell" type="date" value={p.due ?? ""} onChange={(e) => e.target.value !== (p.due ?? "") && setPay(p.id, { due: e.target.value || undefined })} />
+                    <input className="cell" type="date" lang="he-IL" value={p.due ?? ""} onChange={(e) => e.target.value !== (p.due ?? "") && setPay(p.id, { due: e.target.value || undefined })} />
                   </td>
                   <td>
                     {p.paid ? (
@@ -458,7 +458,7 @@ function PaidModal({ pay, onClose, onSave }: { pay: MoneyPay; onClose(): void; o
         <div className="form">
           <div className="f">
             <FieldLabel>מתי שולם</FieldLabel>
-            <input type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+            <input type="date" lang="he-IL" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           </div>
           <div className="f">
             <FieldLabel>כמה</FieldLabel>

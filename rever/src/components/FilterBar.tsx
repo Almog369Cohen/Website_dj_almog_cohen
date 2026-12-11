@@ -190,11 +190,11 @@ function Field<T>({ d, base, defs, state, setState, focused }: { d: FilterDef<T>
         <div className="fb-dates">
           <label>
             מ-
-            <input type="date" value={(state[d.key] as DateRange | undefined)?.from ?? ""} onChange={(e) => set({ ...((state[d.key] as DateRange) ?? {}), from: e.target.value || undefined })} />
+            <input type="date" lang="he-IL" value={(state[d.key] as DateRange | undefined)?.from ?? ""} onChange={(e) => set({ ...((state[d.key] as DateRange) ?? {}), from: e.target.value || undefined })} />
           </label>
           <label>
             עד
-            <input type="date" value={(state[d.key] as DateRange | undefined)?.to ?? ""} onChange={(e) => set({ ...((state[d.key] as DateRange) ?? {}), to: e.target.value || undefined })} />
+            <input type="date" lang="he-IL" value={(state[d.key] as DateRange | undefined)?.to ?? ""} onChange={(e) => set({ ...((state[d.key] as DateRange) ?? {}), to: e.target.value || undefined })} />
           </label>
         </div>
       )}

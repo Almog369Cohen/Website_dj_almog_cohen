@@ -288,7 +288,7 @@ function ExpenseModal({ exp, isNew, onClose }: { exp: Expense; isNew: boolean; o
         <div className="form">
           <div className="f">
             <FieldLabel>תאריך</FieldLabel>
-            <input type="date" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+            <input type="date" lang="he-IL" required value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
           </div>
           <div className="f">
             <FieldLabel>סכום</FieldLabel>
