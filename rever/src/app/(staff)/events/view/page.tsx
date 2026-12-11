@@ -88,33 +88,38 @@ function EventCard({ l }: { l: Lead }) {
   const side = wide && !(can("prices") && folds.ready && folds.isOpen("payments"));
   const [current, setCurrent] = useState<Tab | undefined>();
   // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
-  // קפיצה לחלק: החלק "נעוץ" כמודגש עד שהמשתמש גולל בעצמו (גם כשהדף לא יכול לגלול עד שהחלק בראש המסך),
-  // ויישור חוזר אחרי שחלקים שנפתחו מעליו סיימו להיטען (אחרת הגלילה נוחתת על החלק שלפניו)
+  // קפיצה לחלק (מיידית, בלי גלילה חלקה): החלק "נעוץ" כמודגש עד שגוללים משם (גם כשהדף לא יכול לגלול עד שהחלק בראש המסך).
+  // pinY = איפה הקפיצה נחתה. כל גלילה אחרת (גלגלת, פס גלילה, מקלדת) משחררת. יישור חוזר רק אם לא גללו בינתיים:
+  // חלקים שנפתחו מעליו וסיימו להיטען מזיזים אותו (אחרת הקפיצה נוחתת על החלק שלפניו)
   const pin = useRef<Tab | null>(null);
-  const openSection = useCallback((id: Tab, smooth = true) => {
+  const pinY = useRef<number | null>(null);
+  const openSection = useCallback((id: Tab) => {
     folds.set(id, true);
     setCurrent(id);
     pin.current = id;
+    pinY.current = null;
     history.replaceState(null, "", "#" + id);
     const el = () => document.querySelector<HTMLElement>(`[data-fold="${id}"]`);
-    requestAnimationFrame(() => requestAnimationFrame(() => el()?.scrollIntoView({ block: "start", behavior: smooth ? "smooth" : "auto" })));
-    const align = () => {
+    const go = () => {
       const e = el();
       if (!e || pin.current !== id) return;
+      if (pinY.current !== null && Math.abs(window.scrollY - pinY.current) > 4) return; // גללו מכאן: לא מושכים חזרה
       const top = e.getBoundingClientRect().top;
       const want = parseFloat(getComputedStyle(e).scrollMarginTop) || 0;
       const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      if (Math.abs(top - want) > 8 && !(atBottom && top > want)) e.scrollIntoView({ block: "start" });
+      if (pinY.current === null || (Math.abs(top - want) > 8 && !(atBottom && top > want))) e.scrollIntoView({ block: "start" });
+      pinY.current = window.scrollY;
     };
-    setTimeout(align, 700);
-    setTimeout(align, 1400);
+    requestAnimationFrame(() => requestAnimationFrame(go));
+    setTimeout(go, 400);
+    setTimeout(go, 1000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folds.set]);
   useEffect(() => {
     if (!folds.ready) return;
     const read = () => {
       const h = window.location.hash.slice(1) as Tab;
-      if (["timeline", "suppliers", "prep", "tasks", "guests", "docs", "payments", "portal"].includes(h)) openSection(h, false);
+      if (["timeline", "suppliers", "prep", "tasks", "guests", "docs", "payments", "portal"].includes(h)) openSection(h);
     };
     read();
     window.addEventListener("hashchange", read);
@@ -171,28 +176,23 @@ function EventCard({ l }: { l: Lead }) {
         if (last) at = last;
       }
       // אחרי קפיצה: החלק שנבחר נשאר מודגש כל עוד הוא על המסך ולא גללו ביד
+      if (pin.current && pinY.current !== null && Math.abs(window.scrollY - pinY.current) > 4) pin.current = null;
       const pinned = pin.current && document.querySelector(`details[data-fold="${pin.current}"]`)?.getBoundingClientRect();
-      if (pinned && pinned.top < window.innerHeight && pinned.bottom > line) at = pin.current!;
+      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      // נעוץ רק כשהוא ממש מתחת לשורה, או בסוף הדף (שם הוא לא יכול לעלות לראש המסך)
+      if (pinned && pinned.bottom > line && (pinned.top <= line + 24 || (end && pinned.top < window.innerHeight))) at = pin.current!;
       setCurrent((c) => (c === at ? c : at));
     };
-    const unpin = () => (pin.current = null);
     const on = () => {
       if (!raf) raf = requestAnimationFrame(spy);
     };
     spy();
     window.addEventListener("scroll", on, { passive: true });
     window.addEventListener("resize", on);
-    // גלילה ביד משחררת את הנעיצה (גלגלת, מגע, מקלדת)
-    window.addEventListener("wheel", unpin, { passive: true });
-    window.addEventListener("touchmove", unpin, { passive: true });
-    window.addEventListener("keydown", unpin);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("scroll", on);
       window.removeEventListener("resize", on);
-      window.removeEventListener("wheel", unpin);
-      window.removeEventListener("touchmove", unpin);
-      window.removeEventListener("keydown", unpin);
     };
   }, [folds.ready, shown]);
   const typing = live.peers.filter((p) => p.at);
