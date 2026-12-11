@@ -8,6 +8,7 @@ import { calendarCats } from "@/lib/agenda";
 import { EventFilesImport, type EventsImportStatus } from "./EventFilesImport";
 import { DupRecheck } from "./DupRecheck";
 import { GcalWriteAdvanced, type GcalWriteStatus } from "./GcalWrite";
+import { ClosedDates, type ClosedDatesStatus } from "./ClosedDates";
 
 /** הכתובת של rever-gcal: לצד rever-api באותו פרויקט */
 const gcalUrl = () => sheetsUrl()?.replace(/\/rever-api\/?$/, "/rever-gcal") ?? null;
@@ -35,6 +36,7 @@ interface GcalStatus {
   last_dry?: (NonNullable<GcalStatus["last_result"]> & { at: string; plan: string[] }) | null;
   intake?: IntakeStatus;
   events_import?: EventsImportStatus;
+  closed_dates?: ClosedDatesStatus;
 }
 interface IntakeStatus {
   /** שיוך אוטומטי של לידים חדשים (בתורות) + מי מקבל */
@@ -207,6 +209,7 @@ export function GcalSettings() {
         <EventFilesImport s={st.events_import} busy={busy} run={run} />
       </div>
     )}
+    {st?.connected && st.closed_dates && <ClosedDates status={st.closed_dates} />}
     <div className="card conn-card" id="dup-recheck" style={{ marginBottom: 20 }}>
       <DupRecheck busy={busy} run={run} />
     </div>

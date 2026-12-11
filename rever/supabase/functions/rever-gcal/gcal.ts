@@ -22,6 +22,7 @@ import { corsHeaders, officeTopicOf, type RealtimeOpts } from "../rever-api/hand
 import { makeIntake } from "./intake.ts";
 import { linkByPhone, phoneIndex, LINK_CATS } from "../_shared/meetingLink.ts";
 import { makeEventImport } from "./eventImport.ts";
+import { makeClosedDates } from "./closedDates.ts";
 import { canRules, makeRules, type Who } from "./rules.ts";
 import { recheckDups } from "../_shared/dupRecheck.ts";
 import { runAutoTasks } from "./autoTasks.ts";
@@ -366,6 +367,21 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     log,
     sleep: opts.sleep,
     batchId: opts.batchId,
+    ping: (cfg, tables) => {
+      if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
+    },
+  });
+
+  /** "📅 תאריכים מאירועים סגורים" (closedDates.ts): אותו טוקן (Sheets קריאה בלבד), אותו מנעול. כותב רק event_date שאושר */
+  const closed = makeClosedDates({
+    db,
+    config: () => config(),
+    setConfig: (v) => setConfig(v),
+    all: (t, c, k, fl) => all(t, c, k, fl),
+    sheetsGet: (cfg, path) => gcall(cfg, G.sheets ?? GOOGLE.sheets, "GET", path),
+    now,
+    log,
+    uuid: () => deps.uuid(),
     ping: (cfg, tables) => {
       if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
     },
@@ -1128,6 +1144,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       max_deletes: MAX_DELETES,
       intake: intake.status(cfg),
       events_import: events.status(cfg),
+      closed_dates: closed.status(cfg),
     };
   }
 
@@ -1525,6 +1542,17 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           } finally {
             await db.rpc("rever_unlock", { p_key: "gcal-sync" });
           }
+        }
+        // תאריכים מאירועים סגורים: בדיקה (הצעות) / אישור (רק מה שסומן) / ביטול העדכון האחרון. מנהל בלבד
+        if (action === "closed_dates_check") return json(await closed.check(a.cfg, typeof body.link === "string" ? body.link : ""));
+        if (action === "closed_dates_confirm") {
+          if (body.confirm !== true || !Array.isArray(body.items)) return json({ error: "העדכון דורש אישור מפורש" });
+          const items = (body.items as unknown[]).filter((x): x is Row => !!x && typeof x === "object").map((x) => ({ lead_id: String(x.lead_id ?? ""), current: typeof x.current === "string" && x.current ? x.current : null }));
+          return json(await closed.confirm(a.cfg, items, String(a.me.name ?? "")));
+        }
+        if (action === "closed_dates_undo") {
+          if (body.confirm !== true) return json({ error: "הביטול דורש אישור מפורש" });
+          return json(await closed.undo(a.cfg, String(a.me.name ?? "")));
         }
         if (action === "gcal_intake_mark_all") {
           const r = await intake.markAllRead();
