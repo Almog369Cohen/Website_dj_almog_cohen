@@ -1,0 +1,10 @@
+:HL["/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/_next/static/css/48b5f4b21d697c06.css","style"]
+:HL["/_next/static/css/2bc6e2285c944531.css","style"]
+:HL["/_next/static/css/759b7d924b4caa09.css","style"]
+4:[["children",{"s":"__PAGE__","h":160}]]
+3:[["children",{"s":"view","h":96,"c":"$Q4"}]]
+2:[["children",{"s":"suppliers","h":96,"c":"$Q3"}]]
+1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
+0:{"b":"o5VKRMJVO49If0MEJaSjH","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
