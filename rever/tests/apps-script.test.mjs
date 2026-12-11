@@ -651,9 +651,13 @@ ok("מוזמנים: זוג לא רואה ולא כותב מוזמנים של א�
   assert.match(call({ action: "portal_guests_save", session: sB, deletes: ["ga1"] }).error, /לא נמצא/);
   assert.equal(mine().find((g) => g.id === "ga1").name, "דוד בדיקה");
   ctx.writeRow_("guests", { ...mine().find((g) => g.id === "ga2"), added_by: "ספיר" });
-  call({ action: "portal_guests_save", session: sA, upserts: [{ id: "ga2", name: "רותי כהן", lead_id: "GB", added_by: "couple", rev: 2 }] });
+  // מוזמן שהצוות הוסיף: הזוג לא עורך ולא מוחק (גם לא בזיוף added_by); אותו ערך בדיוק (ייבוא חוזר) = לא נשמר, בלי שגיאה
+  assert.match(call({ action: "portal_guests_save", session: sA, upserts: [{ id: "ga2", name: "רותי כהן", lead_id: "GB", added_by: "couple", rev: 2 }] }).error, /הוסיף הצוות/);
+  assert.match(call({ action: "portal_guests_save", session: sA, deletes: ["ga2"] }).error, /הוסיף הצוות/);
+  const same = mine().find((g) => g.id === "ga2");
+  assert.ok(call({ action: "portal_guests_save", session: sA, upserts: [{ id: "ga2", name: same.name, phone: same.phone, side: same.side, rsvp: same.rsvp, rev: Number(same.rev) + 1 }] }).ok);
   const g2 = mine().find((g) => g.id === "ga2");
-  assert.equal(g2.lead_id, "GA"); assert.equal(g2.added_by, "ספיר"); assert.equal(g2.name, "רותי כהן");
+  assert.equal(g2.lead_id, "GA"); assert.equal(g2.added_by, "ספיר"); assert.equal(g2.name, "רותי"); assert.equal(g2.rev, same.rev);
   // קריאה: רק השדות של הזוג; שם העובד לא עובר (רק couple / staff)
   const read = call({ action: "portal_guests", session: sA }).guests;
   assert.ok(read.every((g) => Object.keys(g).every((k) => ["id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "notes", "added_by", "rev"].includes(k))));
@@ -687,16 +691,19 @@ ok("מוזמנים בצוות: כל עובד רואה, מוסיף, עורך ומ
   assert.equal(st().added_by, aradName); assert.equal(st().count, 30);
   call({ action: "upsert", token: liel, table: "guests", row: { ...st(), lead_id: "GB", rsvp: "yes", added_by: "x", rev: 2 } });
   assert.equal(st().lead_id, "GA"); assert.equal(st().rsvp, "yes"); assert.equal(st().added_by, aradName);
-  // עריכה בו-זמנית: שניהם פותחים בגרסה 2. הזוג שומר ראשון; הצוות לא דורס, ואחרי טעינה מחדש עובר
+  // מוזמן שהצוות הוסיף: הזוג לא עורך
   const sA2 = call({ action: "portal_login", portal_token: "tok_gaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", code: "131313" }).session;
-  const seen = st();
-  assert.equal(call({ action: "portal_guests_save", session: sA2, upserts: [{ id: "st1", name: "שם מהזוג", rev: 3 }] }).ok, true);
-  const c = call({ action: "upsert", token: liel, table: "guests", row: { ...seen, name: "שם מהצוות", rev: 3 } });
+  assert.match(call({ action: "portal_guests_save", session: sA2, upserts: [{ id: "st1", name: "שם מהזוג", rev: Number(st().rev) + 1 }] }).error, /הוסיף הצוות/);
+  // עריכה בו-זמנית של מוזמן שהזוג הוסיף: שניהם פותחים באותה גרסה. הזוג שומר ראשון; הצוות לא דורס, ואחרי טעינה מחדש עובר
+  const cg = () => ctx.readTable_("guests").find((g) => g.id === "ga1");
+  const seen = cg(), v = Number(seen.rev) || 0;
+  assert.equal(call({ action: "portal_guests_save", session: sA2, upserts: [{ id: "ga1", name: "שם מהזוג", rev: v + 1 }] }).ok, true);
+  const c = call({ action: "upsert", token: liel, table: "guests", row: { ...seen, name: "שם מהצוות", rev: v + 1 } });
   assert.equal(c.code, "conflict"); assert.match(c.error, /עודכן בינתיים/);
-  assert.equal(st().name, "שם מהזוג");
-  call({ action: "upsert", token: liel, table: "guests", row: { ...st(), rsvp: "no", rev: 4 } });
-  assert.equal(st().rsvp, "no"); assert.equal(st().name, "שם מהזוג");
-  assert.equal(call({ action: "portal_guests_save", session: sA2, upserts: [{ id: "st1", name: "ישן", rev: 4 }] }).code, "conflict");
+  assert.equal(cg().name, "שם מהזוג");
+  call({ action: "upsert", token: liel, table: "guests", row: { ...cg(), rsvp: "no", rev: v + 2 } });
+  assert.equal(cg().rsvp, "no"); assert.equal(cg().name, "שם מהזוג");
+  assert.equal(call({ action: "portal_guests_save", session: sA2, upserts: [{ id: "ga1", name: "ישן", rev: v + 2 }] }).code, "conflict");
   assert.match(call({ action: "upsert", token: arad, table: "guests", row: { id: "st2", lead_id: "NOPE", name: "x" } }).error, /לא נמצא/);
   assert.match(call({ action: "upsert", token: arad, table: "guests", row: { id: "st2", lead_id: "GA", name: "" } }).error, /חסר שם/);
   assert.equal(call({ action: "remove", token: arad, table: "guests", id: "st1" }).ok, true); // בלי הרשאת מחיקה
@@ -756,9 +763,11 @@ ok("זכור את המכשיר: אסימון ל-14 יום רק כשביקשו (�
   call({ action: "upsert", token: gal, table: "members", row: { ...m, active: false } });
   assert.equal(call({ action: "load", token: long }).code, "auth");
   call({ action: "upsert", token: gal, table: "members", row: { ...m, active: true } });
-  // רשימת "מי נכנס?" (בלי כניסה): שם בלבד, בלי תפקיד והרשאה
+  // רשימת "מי נכנס?" (בלי כניסה): רק ידית ושם. בלי תפקיד, בלי "יש קוד", בלי מזהה אמיתי; לפי השם (לא מנהלים קודם)
   const st = call({ action: "staff" }).staff;
-  assert.ok(st.length && st.every((x) => Object.keys(x).sort().join() === "has_pin,id,name"), JSON.stringify(st[0]));
+  assert.ok(st.length && st.every((x) => Object.keys(x).sort().join() === "id,name"), JSON.stringify(st[0]));
+  assert.ok(st.every((x) => /^h[\w-]{20}$/.test(x.id) && !ctx.readTable_("members").some((m) => m.id === x.id)));
+  assert.deepEqual(st.map((x) => x.name), [...st.map((x) => x.name)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
 });
 ok("קוד לעצמי דורש את הקוד הנוכחי; החלפת קוד מנתקת אסימונים ישנים (גם כשמנהל מאפס לעובד)", () => {
   const l1 = call({ action: "login", staff_id: "liel", pin: "222222" }).token;

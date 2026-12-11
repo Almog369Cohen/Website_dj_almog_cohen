@@ -918,6 +918,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
     ...(producerShown(v.plan.portal_sections) ? ["המפיק/ה" + (raw.producer_phone === true ? " + טלפון אישי" : "")] : []),
     ...(sections.details && raw.day_contact === true ? ["איש קשר ביום"] : []),
     ...(sections.payments && raw.payment_plan === true ? ["תוכנית תשלומים"] : []),
+    ...(sections.guests && raw.guest_notes === true ? ["הערות הצוות על מוזמנים"] : []),
   ];
   const producer = db.members.find((m) => m.id === l.assigned_to);
   // התצוגה המקדימה נטענת מחדש אחרי שהשמירה הסתיימה (לא לפי ניחוש זמן): כל מתג מתעדכן מיד
@@ -1040,6 +1041,7 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
           ["producer_phone", "📱 גם הטלפון האישי של המפיק/ה", producer?.phone ? "בלי זה הזוג מקבל את טלפון העסק" : "אין טלפון שמור", raw.producer === true],
           ["day_contact", "📞 שם איש הקשר ביום האירוע", "רק השם, בתוך פרטי האירוע. הטלפון לא נחשף", sections.details],
           ["payment_plan", "🧾 תוכנית התשלומים", "סכומים ותאריכים, כמה שולם וכמה נותר (בתוך התשלומים)", sections.payments],
+          ["guest_notes", "📝 הערות הצוות על מוזמנים", "הערות שהזוג עצמו כתב תמיד גלויות לו", sections.guests],
         ] as [string, string, string, boolean][]).map(([k, label, hint, enabled]) => (
           <div key={k} className={"trow" + (enabled ? "" : " muted")}>
             <span>

@@ -45,7 +45,7 @@ export function sessionOf(v?: string): { sid: string; v: number } | null {
 }
 
 /* ───── כניסת הזוג: אסימון חתום (נשמר בטלפון שלהם), נפרד לגמרי מסשן עובד ───── */
-const CLIENT_DAYS = 90;
+const CLIENT_DAYS = 30; // חייב להתאים ל-CLIENT_DAYS ב-Code.gs
 const csign = (data: string) => sign("client:" + data);
 
 export function makeClientSession(planId: string, ver: number) {

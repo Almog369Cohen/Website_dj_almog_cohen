@@ -27,18 +27,32 @@ export const RSVP: Record<GuestRsvp, string> = { pending: "ממתין", yes: "מ
  * שמירה של הזוג (או ייבוא): הוספות/עדכונים ומחיקות, רק באירוע שלהם.
  * מזהה שקיים באירוע אחר = נדחה. lead_id ו-added_by נקבעים כאן, לא ממה שנשלח. עד MAX_GUESTS שורות לאירוע.
  */
+/** מוזמן שהצוות הוסיף: הזוג לא עורך ולא מוחק (חייב להתאים ל-staffGuest_ ב-Code.gs) */
+export const STAFF_GUEST_MSG = "את המוזמן הזה הוסיף הצוות. לשינוי פנו אלינו";
+export const staffGuest = (g: { added_by?: unknown } | undefined) => !!g?.added_by && g.added_by !== "couple";
+// הערות על מוזמן של הצוות לא תמיד מגיעות לזוג (מתג guest_notes), ולכן לא משוות אותן: הזוג ממילא לא משנה שורה של הצוות
+const sameGuest = (g: Record<string, unknown>, prev: Record<string, unknown>) => GUEST_VIEW_FIELDS.every((k) => k === "rev" || k === "notes" || String(g[k] ?? "") === String(prev[k] ?? ""));
+
 export function applyGuestBatch(existing: Guest[], all: { id: string; lead_id?: string }[], leadId: string, input: { upserts?: unknown; deletes?: unknown }, now: string, addedBy = "couple") {
   const ups = Array.isArray(input.upserts) ? input.upserts : [];
   const dels = Array.isArray(input.deletes) ? input.deletes.map(String) : [];
   if (ups.length > MAX_GUESTS || dels.length > MAX_GUESTS) throw new Error(`עד ${MAX_GUESTS} מוזמנים לאירוע`);
   const mine = new Map(existing.map((g) => [g.id, g]));
-  for (const id of dels) if (!mine.has(id)) throw new Error("מוזמן לא נמצא");
+  const couple = addedBy === "couple";
+  for (const id of dels) {
+    if (!mine.has(id)) throw new Error("מוזמן לא נמצא");
+    if (couple && staffGuest(mine.get(id))) throw new Error(STAFF_GUEST_MSG);
+  }
   const rows: Guest[] = [];
   for (const u of ups) {
     const g = sanitizeGuest(u);
     const other = all.find((x) => x.id === g.id && x.lead_id !== leadId);
     if (other) throw new Error("מוזמן לא נמצא");
     const prev = mine.get(g.id);
+    if (couple && prev && staffGuest(prev)) {
+      if (sameGuest(g as unknown as Record<string, unknown>, prev as unknown as Record<string, unknown>)) continue; // אותו דבר בדיוק: לא נשמר
+      throw new Error(STAFF_GUEST_MSG);
+    }
     const rev = nextGuestRev(prev, (u as { rev?: unknown })?.rev);
     rows.push({ ...g, lead_id: leadId, added_by: prev?.added_by ?? addedBy, created_at: prev?.created_at ?? now, rev });
   }
@@ -50,10 +64,15 @@ export function applyGuestBatch(existing: Guest[], all: { id: string; lead_id?: 
 
 /** מה שהזוג מקבל: רשימה סגורה של שדות (עמודה חדשה בטבלה לא מגיעה לזוג אוטומטית). added_by רק "couple" / "staff" */
 export const GUEST_VIEW_FIELDS = ["id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "rev"] as const;
-export function viewGuest(g: Record<string, unknown>) {
+/**
+ * staffNotes: ההערה על מוזמן שהצוות הוסיף יוצאת לזוג רק כשהצוות הדליק "הערות הצוות על מוזמנים" (portal_sections.guest_notes === true).
+ * ההערות שהזוג עצמו כתב תמיד חוזרות אליו. חייב להתאים ל-viewGuest_ ב-Code.gs
+ */
+export function viewGuest(g: Record<string, unknown>, opts: { staffNotes?: boolean } = {}) {
   const o: Record<string, unknown> = {};
-  for (const k of GUEST_VIEW_FIELDS) if (g[k] !== undefined && g[k] !== null && g[k] !== "") o[k] = g[k];
-  o.added_by = !g.added_by || g.added_by === "couple" ? "couple" : "staff";
+  const staff = !!g.added_by && g.added_by !== "couple";
+  for (const k of GUEST_VIEW_FIELDS) if (g[k] !== undefined && g[k] !== null && g[k] !== "" && !(k === "notes" && staff && opts.staffNotes !== true)) o[k] = g[k];
+  o.added_by = staff ? "staff" : "couple";
   return o as unknown as Guest;
 }
 

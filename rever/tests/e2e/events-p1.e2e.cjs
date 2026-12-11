@@ -242,6 +242,13 @@ const nextWd = (wd) => { for (let n = 7; n < 14; n++) if (new Date(day(n) + 'T12
     const src = await p.locator('iframe[title="תצוגה מקדימה"]').first().getAttribute('src');
     check(/\/e\?preview=1$/.test(src), `[${dev}] התצוגה המקדימה בלי טוקן (${src.replace(B, '')})`);
     const fr = p.frameLocator('iframe[title="תצוגה מקדימה"]').first();
+    // פרטיות קודם (11.12): המפיק כבוי עד שמדליקים במתג, ואז מוצג בלי הטלפון האישי
+    const prodSw = p.getByLabel('הלקוח רואה: 👤 המפיק/ה שלכם').first();
+    if (!(await prodSw.isChecked())) {
+      await p.waitForTimeout(400);
+      check((await fr.locator('[data-testid=client-trust]').count()) === 0, `[${dev}] דף הלקוח: המפיק מוסתר כברירת מחדל`);
+      await prodSw.check();
+    }
     const trust = fr.locator('[data-testid=client-trust]');
     await trust.waitFor({ timeout: 5000 }).catch(() => {});
     check((await trust.count()) === 1 && (await trust.innerText()).includes('גל'), `[${dev}] דף הלקוח: המפיק שלכם (גל)`);

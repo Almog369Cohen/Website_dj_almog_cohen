@@ -1,5 +1,5 @@
 "use client";
-import { applyClientTasks, checkLoginInput, clientView, forStaffPreview, findByToken, mergeTasksLog, CLIENT_LOGIN_ERROR, CLIENT_LINK_INACTIVE, CLIENT_PAGE_INACTIVE, TasksConflict, type ClientView } from "./portal";
+import { applyClientTasks, checkLoginInput, clientView, forStaffPreview, findByToken, mergeTasksLog, CLIENT_LOGIN_ERROR, CLIENT_LINK_INACTIVE, CLIENT_PAGE_INACTIVE, TasksConflict, rawSections, type ClientView } from "./portal";
 import { TASKS_LOG_PREFIX } from "./tasks";
 import { markLocalSeen, portalDemoAllowed, portalSheetsCall, readLocalDB, sheetsCall, sheetsUrl, supabase, writeLocalDB } from "./repo";
 import { memberCan } from "./types";
@@ -46,6 +46,16 @@ export const clientSession = {
     ls.set(SESSION_KEY + key, v);
     if (v) ls.set(LAST_KEY, key);
     else if (ls.get(LAST_KEY) === key) ls.set(LAST_KEY, null);
+  },
+  /** סשן שהשרת חידש (portal_view מחזיר session כשנשארו פחות מ-15 יום): מחליף את הישן בכל מקום שהוא שמור */
+  renew: (old: string, next: string) => {
+    if (!old || !next || old === next) return;
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k?.startsWith(SESSION_KEY) && localStorage.getItem(k) === old) localStorage.setItem(k, next);
+      }
+    } catch {}
   },
 };
 
@@ -106,7 +116,11 @@ export async function login(token: string, code: string): Promise<string> {
 
 export async function view(session: string): Promise<ClientView> {
   if (supabase()) return api<ClientView>({ action: "view", session });
-  if (sheetsUrl()) return (await sheets<{ view: ClientView }>("portal_view", { session })).view;
+  if (sheetsUrl()) {
+    const r = await sheets<{ view: ClientView; session?: string }>("portal_view", { session });
+    if (typeof r.session === "string") clientSession.renew(session, r.session); // 30 יום מהשימוש האחרון
+    return r.view;
+  }
   const d = demoPlan(session);
   if (!d) throw new PortalError("נדרשת כניסה מחדש", "auth");
   const v = clientView({ lead: d.lead, plan: d.plan, db: d.db });
@@ -168,7 +182,7 @@ export async function guests(session: string): Promise<{ guests: Guest[]; max: n
   if (sheetsUrl()) return sheets("portal_guests", { session });
   const d = demoPlan(session);
   if (!d) throw new PortalError("נדרשת כניסה מחדש", "auth");
-  return { guests: (d.db.guests ?? []).filter((g) => g.lead_id === d.plan.id).map((g) => viewGuest(g as never)), max: MAX_GUESTS };
+  return { guests: (d.db.guests ?? []).filter((g) => g.lead_id === d.plan.id).map((g) => viewGuest(g as never, { staffNotes: rawSections(d.plan.portal_sections).guest_notes === true })), max: MAX_GUESTS };
 }
 
 export async function saveGuests(session: string, input: { upserts?: unknown[]; deletes?: string[] }): Promise<void> {

@@ -348,7 +348,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
   await ok("נעילת קוד בבקשות במקביל: מאות ניחושים במקביל = ניסיון אחד לכל סבב, והקוד הנכון לא עוקף את הנעילה (עובד וזוג)", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
-    const post = async (body: object, ip = "1.1.1.1") => (await handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": ip }, body: JSON.stringify(body) }))).json();
+    const post = async (body: object, ip = "1.1.1.1") => (await handle(new Request("https://x/f", { method: "POST", headers: { "cf-connecting-ip": ip }, body: JSON.stringify(body) }))).json();
     const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
     await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
     await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" });
@@ -387,7 +387,7 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
   await ok("החלפת קוד עם טוקן גנוב: קוד נוכחי שגוי נספר בנעילה (בטור ובמקביל), ואחרי נעילה גם הנכון לא עובר", async () => {
     const fake = fakeSupabase();
     const handle = makeHandler(fake, CODE, () => {});
-    const post = async (body: object, ip = "5.5.5.5") => (await handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": ip }, body: JSON.stringify(body) }))).json();
+    const post = async (body: object, ip = "5.5.5.5") => (await handle(new Request("https://x/f", { method: "POST", headers: { "cf-connecting-ip": ip }, body: JSON.stringify(body) }))).json();
     const gal = (await post({ action: "setup_first", name: "גל", pin: "111111" })).token;
     await post({ action: "upsert", token: gal, table: "members", row: { id: "arad", name: "ארד", role: "team", active: true } });
     await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" });
@@ -424,10 +424,14 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const handle = makeHandler(fake, CODE, () => {});
     const res = await Promise.all(Array.from({ length: 31 }, (_, i) => handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": `1.2.3.${i}, 9.9.9.9`, "cf-connecting-ip": "4.3.2.1" }, body: JSON.stringify({ action: "portal_login", portal_token: "tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", code: "111111" }) })).then((x) => x.json())));
     assert.equal(res.filter((x) => /יותר מדי בקשות/.test(String(x.error))).length, 1, "x-forwarded-for מזויף עקף את המגבלה");
-    // בלי cf-connecting-ip: הכתובת האחרונה ב-x-forwarded-for (זו שהשער הוסיף), לא הראשונה
+    // בלי cf-connecting-ip: x-forwarded-for / x-real-ip לא נחשבים כתובת (ניתנים לזיוף / לא מתועד מי כותב אותם).
+    // השמרני: אין מונה לפי כתובת בכלל (גם לא "כתובת" אחת לכולם); נשארים המונה לפי קישור והמונים הכלליים
     fake.hits.clear();
-    const res2 = await Promise.all(Array.from({ length: 31 }, (_, i) => handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": `1.2.3.${i}, 8.8.8.8` }, body: JSON.stringify({ action: "portal_login", portal_token: "tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", code: "111111" }) })).then((x) => x.json())));
-    assert.equal(res2.filter((x) => /יותר מדי בקשות/.test(String(x.error))).length, 1);
+    const res2 = await Promise.all(Array.from({ length: 31 }, (_, i) => handle(new Request("https://x/f", { method: "POST", headers: { "x-forwarded-for": `1.2.3.${i}, 8.8.8.8`, "x-real-ip": "6.6.6.6" }, body: JSON.stringify({ action: "portal_login", portal_token: "tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", code: "111111" }) })).then((x) => x.json())));
+    assert.equal(res2.filter((x) => /יותר מדי בקשות/.test(String(x.error))).length, 0);
+    assert.ok(![...fake.hits.keys()].some((k) => /^(any|any_portal|portal_login):ip:/.test(k)), [...fake.hits.keys()].join(" "));
+    assert.ok([...fake.hits.keys()].some((k) => /^portal_link:ip:t:[0-9a-f]{24}:/.test(k)), "מונה לפי קישור (מגובב)");
+    assert.ok(![...fake.hits.keys()].some((k) => k.includes("tok_zzzz")), "הקישור עצמו לא נשמר במונה");
   });
 
   await ok("טעויות קוד מאותה רשת: אחרי 20 ב-10 דקות, מהרשת הזו רק ממכשיר מוכר; רשת אחרת לא נפגעת; הדפדפן לא יכול לסמן את עצמו כ'לא חסום'", async () => {

@@ -60,8 +60,13 @@ ok("applyGuestBatch זהה בשני השרתים: אירוע אחר, זיוף, �
     { upserts: "nope", deletes: 5 },
   ];
   for (const inp of inputs) assert.deepEqual(plain(ts(() => applyGuestBatch(mine, all, "A", inp, "NOW"))), plain(gas("applyGuestBatch_", mine, all, "A", inp, "NOW")), JSON.stringify(inp).slice(0, 80));
-  const r = applyGuestBatch(mine, all, "A", inputs[0], "NOW");
-  assert.deepEqual(r.upserts.map((g) => [g.lead_id, g.added_by, g.created_at]), [["A", "ספיר", "t0"], ["A", "couple", "NOW"]]);
+  // הזוג: מוזמן שהצוות הוסיף לא נערך ולא נמחק (שני השרתים); הצוות: כן, והזיוף של lead_id / added_by / created_at לא עובר
+  assert.throws(() => applyGuestBatch(mine, all, "A", inputs[0], "NOW"), /הוסיף הצוות/);
+  assert.throws(() => applyGuestBatch(mine, all, "A", inputs[4], "NOW"), /הוסיף הצוות/);
+  assert.deepEqual(plain(gas("applyGuestBatch_", mine, all, "A", inputs[4], "NOW", "couple")), plain(ts(() => applyGuestBatch(mine, all, "A", inputs[4], "NOW", "couple"))));
+  assert.equal(applyGuestBatch(mine, all, "A", { upserts: [{ id: "m1", name: "קיים", rev: 1 }] }, "NOW").upserts.length, 0); // אותו דבר בדיוק: לא נשמר, בלי שגיאה
+  const r = applyGuestBatch(mine, all, "A", inputs[0], "NOW", "גל");
+  assert.deepEqual(r.upserts.map((g) => [g.lead_id, g.added_by, g.created_at]), [["A", "ספיר", "t0"], ["A", "גל", "NOW"]]);
   assert.throws(() => applyGuestBatch(mine, all, "A", inputs[5], "NOW"), /1500/);
 });
 
@@ -71,11 +76,13 @@ ok("מה שהזוג מקבל: רשימה סגורה של שדות, זהה בשנ
     { id: "g2", lead_id: "A", name: "רותי", count: 1, rsvp: "pending", added_by: "couple", table_no: "" },
     { id: "g3", lead_id: "A", name: "x", count: 1, rsvp: "no" },
   ];
-  for (const r of rows) assert.deepEqual(plain(viewGuest(r)), plain(gas("viewGuest_", r).v), r.id);
+  for (const r of rows) for (const sn of [false, true]) assert.deepEqual(plain(viewGuest(r, { staffNotes: sn })), plain(gas("viewGuest_", r, sn).v), r.id + ":" + sn);
+  // פרטיות קודם (11.12): הערה על מוזמן של הצוות רק כשהודלק "הערות הצוות על מוזמנים"
   const v = viewGuest(rows[0]);
-  assert.deepEqual(Object.keys(v).sort(), ["added_by", "count", "group_name", "id", "name", "notes", "phone", "rsvp", "side"].filter((k) => k !== "group_name").sort());
+  assert.deepEqual(Object.keys(v).sort(), ["added_by", "count", "id", "name", "phone", "rsvp", "side"].sort());
   assert.equal(v.added_by, "staff");
-  const flat = JSON.stringify(rows.map(viewGuest));
+  assert.ok("notes" in viewGuest(rows[0], { staffNotes: true }), "כשהודלק: ההערה של הצוות מגיעה");
+  const flat = JSON.stringify(rows.map((r) => viewGuest(r)));
   for (const s of ["סוד-צוות", "פנימי", "ספיר", "lead_id", "created_at"]) assert.ok(!flat.includes(s), "דלף לזוג: " + s);
 });
 
