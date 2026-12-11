@@ -247,7 +247,8 @@ const nextWd = (wd) => { for (let n = 7; n < 14; n++) if (new Date(day(n) + 'T12
     if (!(await prodSw.isChecked())) {
       await p.waitForTimeout(400);
       check((await fr.locator('[data-testid=client-trust]').count()) === 0, `[${dev}] דף הלקוח: המפיק מוסתר כברירת מחדל`);
-      await prodSw.check();
+      await prodSw.evaluate((el) => el.click());
+      await p.waitForTimeout(600);
     }
     const trust = fr.locator('[data-testid=client-trust]');
     await trust.waitFor({ timeout: 5000 }).catch(() => {});
