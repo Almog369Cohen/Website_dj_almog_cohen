@@ -1,4 +1,4 @@
-// חוק הפריסה (docs/LAYOUT-LAW.md): המסכים העיקריים ב-1366×768 (ליאל, Windows), 390, 1440, 1920.
+// חוק הפריסה (docs/LAYOUT-LAW.md): המסכים העיקריים ב-1366×768 (ליאל, Windows), 1093×560 (נייד קטן במשרד), 390, 1440, 1920.
 // נכשל על: גלילה הצידה, בלוק טקסט צר מ-240px במסך ≥1280, טקסט אנכי, חפיפה בין כרטיסים, פריט אחרון בתפריט הצד מחוץ למסך.
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/layout-law.e2e.cjs
 // ONLY=1366 / PAGES=events-view מצמצמים. SHOT=<תיקייה> שומר צילום של כל מסך ב-1366×768 (מחוץ לריפו).
@@ -11,6 +11,7 @@ const LS = 'rever-crm-demo-v13';
 
 const VPS = [
   ['1366', { width: 1366, height: 768 }],
+  ['1093', { width: 1093, height: 560 }], // מחשב נייד קטן במשרד
   ['390', { width: 390, height: 844 }],
   ['1440', { width: 1440, height: 900 }],
   ['1920', { width: 1920, height: 1080 }],
