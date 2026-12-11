@@ -1120,3 +1120,6 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .evs-linkc{display:flex;gap:4px;align-items:center}
 @media (max-width:640px){.evs-table{min-width:560px}}
 .sup-more>summary{cursor:pointer;font-weight:600;margin-top:10px}
+/* "היום": פירוט הפגישות בצבעי הקטגוריה */
+.meet-break .meet-chip{display:inline-flex;align-items:center;gap:5px;background:var(--cb,#eef0f3);color:var(--ct,var(--c,inherit));border:1px solid color-mix(in srgb,var(--c,#888) 30%,transparent);font-weight:600}
+.meet-break .meet-chip i{width:8px;height:8px;border-radius:50%;background:var(--c,currentColor)}

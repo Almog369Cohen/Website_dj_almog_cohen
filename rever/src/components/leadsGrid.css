@@ -176,3 +176,6 @@
 @media (max-width:700px){.fp-d{width:44px;height:44px}.fp-grid{gap:0}}
 .lg-wa { margin-inline-start: 8px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px }
 .lg-legend { font-size: 12.5px }
+.lg-th:last-child .lg-resize{left:0;width:5px}.lg-th:last-child .lg-resize::after{left:0}
+.lg-td.pin .lg-closed{display:inline-flex;align-items:center;gap:4px;max-width:100%}.lg-td.pin .lg-closed .tag{padding:0 6px;font-size:12px;line-height:18px;flex:none}.lg-td.pin .lg-closed .link{flex:none;font-size:12.5px}
+.lg-td.num > a{display:inline-flex;align-items:center;min-height:24px}

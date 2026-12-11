@@ -267,11 +267,17 @@ export default function TodayPage() {
             {settings.owner_name ? `, ${settings.owner_name}` : ""}
           </h1>
           <div className="sub">
-            יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} · <span className="tnum">{meetingsToday}</span> פגישות
+            יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} ·{" "}
+            {meetingsToday === 0 ? "אין פגישות" : meetingsToday === 1 ? "פגישה אחת" : (
+              <>
+                <span className="tnum">{meetingsToday}</span> פגישות
+              </>
+            )}
             {meetBreak.by.length > 0 && (
               <span className="meet-break" data-testid="meet-break">
                 {meetBreak.by.map((x) => (
-                  <span key={x.id} className={"tag c-" + catOf(meetCats, x.id).color}>
+                  <span key={x.id} className={"tag meet-chip c-" + catOf(meetCats, x.id).color} title={catOf(meetCats, x.id).label}>
+                    <i aria-hidden="true" />
                     {x.n} {CLIENT_MEETING_SHORT[x.id]}
                   </span>
                 ))}

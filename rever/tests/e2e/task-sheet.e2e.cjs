@@ -44,16 +44,17 @@ const D = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
     await m.getByRole('button', { name: '✓ הושלם' }).click(); await p.waitForTimeout(400);
     await p.reload(); await p.waitForSelector('.cal-aday');
     check((await card('לשלוח לזוג את הלו״ז הסופי').getAttribute('class')).includes('st-done'), `${tag} אחרי רענון: המשימה מסומנת (שקופה ומחוקה)`);
-    // משימה מגוגל: חלון האירוע, "✓ סמן כבוצע" נשמר רק במערכת, בלי עריכה
-    await card('להזמין תאורה').scrollIntoViewIfNeeded(); await card('להזמין תאורה').click(); await p.waitForSelector('.gc-esheet');
-    const gt = await p.locator('.gc-esheet').innerText();
-    check(gt.includes('נשמר רק במערכת') && (await p.locator('.gc-esheet').getByRole('button', { name: '✏️ עריכה' }).count()) === 0 && (await p.locator('.gc-esheet').getByRole('button', { name: '✓ סמן כבוצע' }).count()) === 1, `${tag} מגוגל: "✓ סמן כבוצע", נשמר רק במערכת, בלי עריכה`);
+    // משימה מגוגל: החלון הקטן (TaskSheet), "✓ הושלם" נשמר רק במערכת, בלי עריכה
+    await card('להזמין תאורה').scrollIntoViewIfNeeded(); await card('להזמין תאורה').click(); await p.waitForSelector('.modal .tsheet');
+    const gm = p.locator('.modal');
+    const gt = await gm.innerText();
+    check(gt.includes('נשמר רק במערכת') && (await gm.getByRole('button', { name: '✏️ עריכה' }).count()) === 0 && (await gm.getByRole('button', { name: '✓ הושלם' }).count()) === 1 && (await p.locator('.gc-esheet').count()) === 0, `${tag} מגוגל: חלון קטן, "✓ הושלם" נשמר רק במערכת, בלי עריכה`);
     await p.screenshot({ path: `ts-google-${dev}.png` });
-    await p.locator('.gc-esheet').getByRole('button', { name: '✓ סמן כבוצע' }).click(); await p.waitForTimeout(400);
+    await gm.getByRole('button', { name: '✓ הושלם' }).click(); await p.waitForTimeout(400);
     await p.reload(); await p.waitForSelector('.cal-aday'); await openDone();
     check((await card('להזמין תאורה').getAttribute('class')).includes('st-done'), `${tag} מגוגל: מסומן אחרי רענון`);
-    await card('להזמין תאורה').click(); await p.waitForSelector('.gc-esheet');
-    check((await p.locator('.gc-esheet').getByRole('button', { name: '↺ בטל סימון' }).count()) === 1, `${tag} מגוגל: "↺ בטל סימון" בחלון`);
+    await card('להזמין תאורה').click(); await p.waitForSelector('.modal .tsheet');
+    check((await p.locator('.modal').getByRole('button', { name: '↺ להחזיר לפתוח' }).count()) === 1, `${tag} מגוגל: "↺ להחזיר לפתוח" בחלון`);
     await p.keyboard.press('Escape');
     // פגישה: חלון פרטים + עריכה
     await card('פגישת היכרות עם זוג').scrollIntoViewIfNeeded(); await card('פגישת היכרות עם זוג').click(); await p.waitForSelector('.gc-esheet');
