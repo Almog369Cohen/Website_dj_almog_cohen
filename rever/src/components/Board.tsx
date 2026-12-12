@@ -26,6 +26,8 @@ export type SectionProps = {
   width?: Width;
   summary?: React.ReactNode;
   actions?: React.ReactNode;
+  /** לפני הכותרת (בעברית: מימין), מחוץ לכפתור הפתיחה. למשל מתג "מוצג ללקוח" */
+  start?: React.ReactNode;
   defaultOpen?: boolean;
   /** חלק סגור לא מרונדר (רשימות ארוכות) */
   lazy?: boolean;
@@ -181,7 +183,7 @@ export function Board({ id, scope, tools = true, children }: { id: string; scope
   );
 }
 
-export function Section({ id, title, label, width = "wide", summary, actions, defaultOpen = false, lazy = false, children }: SectionProps) {
+export function Section({ id, title, label, width = "wide", summary, actions, start, defaultOpen = false, lazy = false, children }: SectionProps) {
   const b = useContext(Ctx);
   const bodyId = useId();
   // מחוץ ל-Board (שימוש בודד): פתוח / סגור מקומי
@@ -194,6 +196,7 @@ export function Section({ id, title, label, width = "wide", summary, actions, de
   return (
     <section className={cls} data-sec={id} data-open={open ? "" : undefined} style={b ? ({ viewTransitionName: ident(`bsec-${b.board}-${id}`) } as React.CSSProperties) : undefined} aria-label={name}>
       <div className="fold-h bsec-h">
+        {start && <div className="bsec-start">{start}</div>}
         <button type="button" className="bsec-tog" aria-expanded={open} aria-controls={bodyId} onClick={() => set(!open)}>
           <span className="fold-t">{title}</span>
           {summary !== undefined && summary !== "" && <span className="fold-sum">{summary}</span>}
