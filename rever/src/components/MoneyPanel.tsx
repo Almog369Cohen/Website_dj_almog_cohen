@@ -17,7 +17,8 @@ import { PAY_METHODS, type Lead, type MoneyItem, type MoneyPaid, type MoneyPay, 
  * הכסף של לקוח אחד: הסכומים שרבר מציגים לו + תוכנית תשלומים עם רישום "מה שולם, מתי, כמה ואיך".
  * רישום בלבד (בלי סליקה ובלי הנהלת חשבונות). מסך "כספים" מסכם את כל הכרטיסים.
  */
-export function MoneyPanel({ l }: { l: Lead }) {
+/** compact: רק טבלת השורות (עם "ללקוח" / "להראות ללקוח"), בלי הכרטיסים, ההתראות ותוכנית התשלומים. ל"מה הלקוח רואה" */
+export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean }) {
   const { updateLead, log, can, toast, db } = useStore();
   const vat = Number(db.settings[0]?.vat_rate) || 18;
   const m = moneyOf(l, undefined, vat);
@@ -52,6 +53,7 @@ export function MoneyPanel({ l }: { l: Lead }) {
 
   return (
     <div className="money-panel" ref={cards}>
+      {!compact && (
       <div className="money3">
         <div>
           <small>סה״כ ללקוח</small>
@@ -74,8 +76,9 @@ export function MoneyPanel({ l }: { l: Lead }) {
         )}
       </div>
 
-      <SupplierMoneyHint l={l} />
-      <Fold id="money-table" title="🧾 טבלת הכספים" summary={`${own.length} שורות · ${nis(m.total)}`} defaultOpen>
+      )}
+      {!compact && <SupplierMoneyHint l={l} />}
+      <FoldIf on={!compact} id="money-table" title="🧾 טבלת הכספים" summary={`${own.length} שורות · ${nis(m.total)}`} defaultOpen>
       <div className="card">
         <h2>
           🧾 טבלת הכספים
@@ -310,9 +313,9 @@ export function MoneyPanel({ l }: { l: Lead }) {
         </button>
         {own.length === 0 && l.price ? <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>כרגע הסכום הוא מחיר הליד ({nis(l.price)}). אפשר לפרט אותו כאן לשורות.</div> : null}
       </div>
-      </Fold>
+      </FoldIf>
 
-      {canMark && (
+      {canMark && !compact && (
         <>
       {planRevealsHidden(l, vat) && (
         <div className="banner err" role="alert" style={{ marginBottom: 12 }}>
@@ -493,4 +496,9 @@ function PaidModal({ pay, onClose, onSave }: { pay: MoneyPay; onClose(): void; o
       </form>
     </Modal>
   );
+}
+
+/** עטיפה ב-Fold רק כשצריך (במצב קומפקטי הטבלה בלי אקורדיון משלה) */
+function FoldIf({ on, children, ...p }: { on: boolean; id: string; title: string; summary: string; defaultOpen?: boolean; children: React.ReactNode }) {
+  return on ? <Fold {...p}>{children}</Fold> : <>{children}</>;
 }
