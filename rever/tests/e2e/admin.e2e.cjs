@@ -41,7 +41,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     check((await p.locator('.nav-red').count()) >= 1, `${tag} נקודה אדומה ליד ⚙️ (יש שורה אדומה)`);
     // חלקים מקופלים בסדר + קיצורים; פתיחה מקיצור לא מזיזה את מה שמעליו
     const order = await p.locator('details[data-fold]').evaluateAll((els) => els.map((e) => e.dataset.fold));
-    check(order.join(',') === 'system,team,connections,custom,business,maintenance', `${tag} סדר החלקים (${order.join(',')})`);
+    check(order.join(',') === 'system,team,connections,templates,custom,business,maintenance', `${tag} סדר החלקים (${order.join(',')})`);
     check((await p.locator('details[data-fold=team]').evaluate((d) => d.open)) === !phone, `${tag} צוות ${phone ? 'סגור' : 'פתוח'}`);
     await p.locator('.acc-jump-b[data-jump=connections]').click(); await p.waitForTimeout(500);
     check(await p.locator('details[data-fold=connections]').evaluate((d) => d.open) && p.url().endsWith('#connections'), `${tag} קיצור "חיבורים" פותח וגולל (#connections)`);

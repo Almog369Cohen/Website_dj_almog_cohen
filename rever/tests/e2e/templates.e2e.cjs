@@ -31,7 +31,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     const tabs = await card.getByRole('tab').allInnerTexts();
     check(tabs.join('|') === "✅ צ'קליסט|📝 משימות הזוג|📋 משימות צוות", `${tag} שלוש לשוניות: ${tabs.join(' · ')}`);
     await card.getByLabel('שם לפריט: תיאום עם האולם / המקום').fill('תיאום מול המקום');
-    await card.getByLabel('מוצג: חשבונית הופקה').uncheck();
+    await card.getByLabel('מוצג: חשבונית הופקה').evaluate((e) => e.click());
     await card.getByLabel("פריט נוסף לצ'קליסט").fill('הזמנת גנרטור'); await card.getByRole('button', { name: '+ הוספה' }).click();
     await card.getByTestId('tpl-check').getByRole('button', { name: 'שמירה', exact: true }).click(); await p.waitForTimeout(400);
     const tpl = JSON.parse((await db()).settings[0].check_template || '{}');

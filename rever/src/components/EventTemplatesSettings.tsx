@@ -38,7 +38,7 @@ export function EventTemplatesSettings() {
       <p className="muted" style={{ fontSize: 13.5 }}>
         מה כל אירוע חדש מקבל, ומקבצים שאפשר להוסיף לאירוע בלחיצה. שינוי כאן לא משנה אירועים קיימים (בכרטיס האירוע: &quot;📋 להחיל את התבנית&quot;).
       </p>
-      <div className="seg" role="tablist" aria-label="סוג התבנית" style={{ marginBottom: 12 }}>
+      <div className="seg tpl-tabs" role="tablist" aria-label="סוג התבנית" style={{ marginBottom: 12 }}>
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
             {t.label}
@@ -88,7 +88,11 @@ function CheckTemplateEditor() {
               <input aria-label={builtin ? `שם לפריט: ${def}` : "שם הפריט"} maxLength={TPL_LIMITS.label} value={it.label ?? ""} placeholder={def} onChange={(e) => set(i, { label: e.target.value })} />
               {builtin ? (
                 <label className="tpl-chk">
-                  <input type="checkbox" checked={!it.hidden} onChange={(e) => set(i, { hidden: !e.target.checked || undefined })} aria-label={`מוצג: ${def}`} /> מוצג
+                  <span className="switch">
+                    <input type="checkbox" checked={!it.hidden} onChange={(e) => set(i, { hidden: !e.target.checked || undefined })} aria-label={`מוצג: ${def}`} />
+                    <span />
+                  </span>
+                  מוצג
                 </label>
               ) : (
                 <select aria-label={`מתי: ${it.label}`} value={it.section ?? "before"} onChange={(e) => set(i, { section: e.target.value === "after" ? "after" : undefined })}>
@@ -119,11 +123,11 @@ function CheckTemplateEditor() {
           <option value="before">לפני האירוע</option>
           <option value="after">אחרי האירוע</option>
         </select>
-        <button className="btn sm" disabled={!nw.trim() || list.length >= TPL_LIMITS.checkItems} onClick={() => (setList((l) => [...l, { id: newTplId("t"), label: nw.trim(), ...(sec === "after" ? { section: "after" as const } : {}) }]), setNw(""))}>
+        <button className="btn" disabled={!nw.trim() || list.length >= TPL_LIMITS.checkItems} onClick={() => (setList((l) => [...l, { id: newTplId("t"), label: nw.trim(), ...(sec === "after" ? { section: "after" as const } : {}) }]), setNw(""))}>
           + הוספה
         </button>
       </div>
-      <div className="row" style={{ gap: 8, marginTop: 10 }}>
+      <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}>
         <button className="btn pri" disabled={!dirty} onClick={async () => (await save("settings", { ...s, check_template: out }, s), toast("תבנית הצ'קליסט נשמרה"))}>
           שמירה
         </button>
@@ -159,13 +163,13 @@ function CoupleTemplateEditor() {
           </li>
         ))}
       </ol>
-      <div className="row" style={{ gap: 6 }}>
+      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         <input aria-label="משימה חדשה לזוג" placeholder="משימה לזוג (למשל: לבחור שיר לכניסה)" maxLength={TPL_LIMITS.label} value={nw} onChange={(e) => setNw(e.target.value)} style={{ flex: "1 1 220px" }} />
-        <button className="btn sm" disabled={!nw.trim()} onClick={() => (setList((l) => [...l, { title: nw.trim() }]), setNw(""))}>
+        <button className="btn" disabled={!nw.trim()} onClick={() => (setList((l) => [...l, { title: nw.trim() }]), setNw(""))}>
           + הוספה
         </button>
       </div>
-      <div className="row" style={{ gap: 8, marginTop: 10 }}>
+      <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}>
         <button className="btn pri" disabled={!dirty} onClick={async () => (await save("settings", { ...s, client_task_template: out }, s), toast("תבנית משימות הזוג נשמרה"))}>
           שמירה
         </button>

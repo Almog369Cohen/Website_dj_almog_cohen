@@ -1143,3 +1143,6 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .tpl-move{display:inline-flex;gap:2px}
 .tpl-bundles{border-top:1px solid var(--line);padding-top:12px}
 .tpl-bundle{padding:6px 0;border-bottom:1px dashed var(--line)}
+.tpl-tabs{max-width:100%;overflow-x:auto;flex-wrap:nowrap}
+[data-testid="event-templates"] input:not([type=checkbox]),[data-testid="event-templates"] select,[data-testid="event-templates"] textarea{max-width:100%;min-width:0}
+@media (max-width:640px){.tpl-row>input:first-child{flex-basis:100%}.tpl-bedit input{width:100%}}
