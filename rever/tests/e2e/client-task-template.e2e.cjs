@@ -31,7 +31,9 @@ const dbOf = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS)
     }, LS);
 
     // ── העורך ──
-    await p.goto(B + '/settings#custom'); await p.waitForTimeout(600);
+    // העורך נמצא ב"📋 תבניות לכל אירוע" > לשונית "משימות הזוג" (dev3)
+    await p.goto(B + '/settings#templates'); await p.waitForTimeout(600);
+    await p.getByTestId('event-templates').getByRole('tab', { name: /משימות הזוג/ }).click(); await p.waitForTimeout(200);
     const ed = p.getByTestId('client-task-template');
     await ed.scrollIntoViewIfNeeded();
     check(await ed.isVisible(), `${tag} עורך "משימות הזוג" בהגדרות → התאמות`);

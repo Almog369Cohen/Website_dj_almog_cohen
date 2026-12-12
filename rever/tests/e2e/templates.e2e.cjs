@@ -48,7 +48,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     await card.getByRole('tab', { name: '📋 משימות צוות' }).click();
     check(await card.getByText('🔁 משימות לכל אירוע').isVisible(), `${tag} משימות צוות: עורך התבנית הקיים`);
     await card.getByRole('tab', { name: '📝 משימות הזוג' }).click();
-    check(await card.getByTestId('tpl-couple').isVisible() && await card.getByTestId('bundles-couple').isVisible(), `${tag} משימות הזוג + מקבצים`);
+    check(await card.getByTestId('client-task-template').isVisible() && await card.getByTestId('bundles-couple').isVisible(), `${tag} משימות הזוג + מקבצים`);
     check(await over() <= 1, `${tag} הגדרות בלי גלילה הצידה`);
     if (SHOT && dev === '1366') await card.screenshot({ path: SHOT + '/templates-settings.png' });
 
