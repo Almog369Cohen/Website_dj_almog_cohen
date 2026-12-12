@@ -129,18 +129,22 @@ export function sameWedding(title: unknown, leadName: unknown): boolean {
  */
 export const TASKS_CAT = "tasks";
 /**
- * פגישות עם לקוחות (נספרות ב"X פגישות" במסך היום, ובמקרא היומן): לקוח חדש / לקוח קיים. מקום אחד לכל המערכת.
- * לא נספרות: פגישת לקוח & ספק, פגישה כללית, משימות ופולואפ.
+ * פגישות (נספרות ב"X פגישות" / "פגישות היום" במסך היום, ובמקרא היומן): כל קטגוריית פגישה —
+ * לקוח חדש, לקוח קיים (סבב אולמות), לקוח & ספק, ופגישה כללית. מקום אחד לכל המערכת.
+ * לא נספרים: משימות, פולואפ, ימי אירוע, ופריט "משימה: …" (משימת צוות ביומן).
  */
-export const CLIENT_MEETING_CATS = ["new_client", "existing_client"];
-export const CLIENT_MEETING_SHORT: Record<string, string> = { new_client: "לקוח חדש", existing_client: "לקוח קיים" };
-/** כמה פגישות לקוח: סה"כ ולפי קטגוריה (לפי הסדר של CLIENT_MEETING_CATS, רק מה שיש) */
-export function countClientMeetings(items: { cat?: string }[]): { total: number; by: { id: string; n: number }[] } {
-  const by = CLIENT_MEETING_CATS.map((id) => ({ id, n: items.filter((a) => a.cat === id).length })).filter((x) => x.n > 0);
+export const MEETING_CATS = ["new_client", "existing_client", "supplier_client", "meeting"];
+/** שם קצר לצ'יפ (השם המלא / הצבע: מהקטגוריה בהגדרות) */
+export const MEETING_SHORT: Record<string, string> = { new_client: "לקוח חדש", existing_client: "לקוח קיים", supplier_client: "לקוח & ספק", meeting: "כללית" };
+/** כמה פגישות: סה"כ ולפי קטגוריה (לפי הסדר של MEETING_CATS, רק מה שיש) */
+export function countMeetings(items: { cat?: string; title?: string }[]): { total: number; by: { id: string; n: number }[] } {
+  const list = items.filter((a) => !/^\s*משימה\s*:/.test(a.title ?? ""));
+  const by = MEETING_CATS.map((id) => ({ id, n: list.filter((a) => a.cat === id).length })).filter((x) => x.n > 0);
   return { total: by.reduce((s, x) => s + x.n, 0), by };
 }
-/** כל קטגוריות הפגישה (לא משימות): לא הופכות למשימת צוות אוטומטית */
-export const MEETING_CATS = [...CLIENT_MEETING_CATS, "supplier_client", "meeting"];
+/** @deprecated השם הישן (11.12): עכשיו סופר כל קטגוריית פגישה */
+export const countClientMeetings = countMeetings;
+export const CLIENT_MEETING_SHORT = MEETING_SHORT;
 /** משימה פתוחה עם תאריך יעד. משימת זוג (who = couple, מתבנית האירוע) לא ביומן: הזוג עושה, ההפקה עוקבת בכרטיס */
 export const taskOnCalendar = (t: { due?: unknown; status?: unknown; title?: unknown; who?: unknown }) =>
   typeof t.due === "string" && /^\d{4}-\d{2}-\d{2}/.test(t.due) && t.status !== "done" && t.who !== "couple" && !!String(t.title ?? "").trim();

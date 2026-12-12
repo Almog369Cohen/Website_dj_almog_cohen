@@ -7,17 +7,17 @@ import {
   TPL_LIMITS,
   newTplId,
   parseBundles,
+  bundleTitles,
   parseCheckTemplate,
-  parseClientTaskTemplate,
   sanitizeBundles,
   sanitizeCheckTemplate,
-  sanitizeClientTaskTemplate,
   type Bundle,
   type BundleKind,
   type CheckTplItem,
-  type CoupleTplItem,
 } from "@/lib/eventTemplates";
+import { ClientTaskTemplateEditor } from "./ClientTaskTemplateEditor";
 import { TaskTemplateSettings } from "./TaskTemplate";
+import type { ClientTaskTplItem } from "@/lib/tasks";
 import { KIND_LABEL, confirmDeleteBundle } from "./EventTemplates";
 
 type Tab = BundleKind;
@@ -46,7 +46,7 @@ export function EventTemplatesSettings() {
         ))}
       </div>
       {tab === "check" && <CheckTemplateEditor />}
-      {tab === "couple" && <CoupleTemplateEditor />}
+      {tab === "couple" && <ClientTaskTemplateEditor embedded />}
       {tab === "team" && <TaskTemplateSettings />}
       <BundlesEditor kind={tab} />
     </div>
@@ -139,52 +139,18 @@ function CheckTemplateEditor() {
   );
 }
 
-/* ───────── משימות הזוג (dev1 יחליף ב-ClientTaskTemplateEditor) ───────── */
-function CoupleTemplateEditor() {
-  const { db, settings, save, toast } = useStore();
-  const s = db.settings[0] ?? settings;
-  const [list, setList] = useState<CoupleTplItem[]>(() => parseClientTaskTemplate(s.client_task_template));
-  const [nw, setNw] = useState("");
-  const out = sanitizeClientTaskTemplate(list);
-  const dirty = out !== (s.client_task_template ?? "");
-  const set = (i: number, p: Partial<CoupleTplItem>) => setList((l) => l.map((x, j) => (j === i ? { ...x, ...p } : x)));
-  return (
-    <div data-testid="tpl-couple">
-      <p className="muted" style={{ fontSize: 13 }}>מה הזוג מקבל באירוע חדש. ריק = הרשימה המוכנה של היום (לפי סוג האירוע). משימות הזוג מוצגות לזוג, ואין בהן מחירים או הערות פנימיות.</p>
-      {!list.length && <p className="muted" style={{ fontSize: 13 }}>אין תבנית: אירוע חדש מקבל את הרשימה המוכנה.</p>}
-      <ol className="tpl-list">
-        {list.map((it, i) => (
-          <li key={i} className="tpl-row">
-            <input aria-label="משימה לזוג" maxLength={TPL_LIMITS.label} value={it.title} onChange={(e) => set(i, { title: e.target.value })} />
-            <input aria-label={`ימים לפני האירוע: ${it.title}`} type="number" min={-365} max={730} style={{ width: 90 }} value={it.days ?? ""} placeholder="ימים לפני" onChange={(e) => set(i, { days: e.target.value === "" ? undefined : Number(e.target.value) })} />
-            <button type="button" className="ib sm rm" aria-label={`מחיקה: ${it.title}`} onClick={() => setList((l) => l.filter((_, j) => j !== i))}>
-              ✕
-            </button>
-          </li>
-        ))}
-      </ol>
-      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-        <input aria-label="משימה חדשה לזוג" placeholder="משימה לזוג (למשל: לבחור שיר לכניסה)" maxLength={TPL_LIMITS.label} value={nw} onChange={(e) => setNw(e.target.value)} style={{ flex: "1 1 220px" }} />
-        <button className="btn" disabled={!nw.trim()} onClick={() => (setList((l) => [...l, { title: nw.trim() }]), setNw(""))}>
-          + הוספה
-        </button>
-      </div>
-      <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-        <button className="btn pri" disabled={!dirty} onClick={async () => (await save("settings", { ...s, client_task_template: out }, s), toast("תבנית משימות הזוג נשמרה"))}>
-          שמירה
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /* ───────── מקבצים ───────── */
 function BundlesEditor({ kind }: { kind: BundleKind }) {
   const { db, settings, save, toast } = useStore();
   const s = db.settings[0] ?? settings;
   const all = parseBundles(s.task_bundles);
   const mine = all.filter((b) => b.kind === kind);
-  const [edit, setEdit] = useState<Bundle | null>(null);
+  const [edit, setEditRaw] = useState<Bundle | null>(null);
+  const [lines, setLines] = useState("");
+  const setEdit = (b: Bundle | null) => {
+    setEditRaw(b);
+    if (b) setLines(bundleTitles(b).join("\n"));
+  };
   const store = async (next: Bundle[], msg: string) => {
     await save("settings", { ...s, task_bundles: sanitizeBundles(next) }, s);
     toast(msg);
@@ -196,7 +162,7 @@ function BundlesEditor({ kind }: { kind: BundleKind }) {
       {mine.map((b) => (
         <div key={b.id} className="tpl-bundle row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <b>{b.name}</b>
-          <span className="muted">{b.items.length} פריטים</span>
+          <span className="muted">{bundleTitles(b).length} פריטים</span>
           {b.default && <span className="tag t-gold">ברירת מחדל</span>}
           <button className="btn sm" onClick={() => setEdit(b)}>
             עריכה
@@ -219,20 +185,24 @@ function BundlesEditor({ kind }: { kind: BundleKind }) {
       )}
       {edit && (
         <div className="tpl-bedit" data-testid="bundle-edit" style={{ marginTop: 8 }}>
-          <input aria-label="שם המקבץ" placeholder="שם המקבץ (למשל: חתונת חוץ)" maxLength={TPL_LIMITS.name} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
-          <textarea aria-label="פריטים במקבץ, אחד בכל שורה" rows={5} placeholder="פריט אחד בכל שורה" value={edit.items.join("\n")} onChange={(e) => setEdit({ ...edit, items: e.target.value.split("\n") })} style={{ width: "100%", marginTop: 6 }} />
+          <input aria-label="שם המקבץ" placeholder="שם המקבץ (למשל: חתונת חוץ)" maxLength={TPL_LIMITS.name} value={edit.name} onChange={(e) => setEditRaw({ ...edit, name: e.target.value })} />
+          <textarea aria-label="פריטים במקבץ, אחד בכל שורה" rows={5} placeholder="פריט אחד בכל שורה" value={lines} onChange={(e) => setLines(e.target.value)} style={{ width: "100%", marginTop: 6 }} />
           <label className="row" style={{ gap: 6, marginTop: 6 }}>
-            <input type="checkbox" checked={!!edit.default} onChange={(e) => setEdit({ ...edit, default: e.target.checked || undefined })} /> ברירת מחדל לכל אירוע חדש
+            <input type="checkbox" checked={!!edit.default} onChange={(e) => setEditRaw({ ...edit, default: e.target.checked || undefined })} /> ברירת מחדל לכל אירוע חדש
           </label>
-          <div className="row" style={{ gap: 8, marginTop: 8 }}>
+          <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
             <button
               className="btn pri sm"
-              disabled={!edit.name.trim() || !edit.items.some((x) => x.trim())}
+              disabled={!edit.name.trim() || !lines.trim()}
               onClick={async () => {
-                const others = all.filter((x) => x.id !== edit.id).map((x) => (edit.default && x.kind === kind ? { ...x, default: undefined } : x)); // ברירת מחדל אחת לסוג
-                const exists = all.some((x) => x.id === edit.id);
-                const next = exists ? all.map((x) => (x.id === edit.id ? edit : others.find((o) => o.id === x.id)!)) : [...others, edit];
-                await store(next, `המקבץ "${edit.name.trim()}" נשמר`);
+                const titles = lines.split("\n").map((x) => x.trim()).filter(Boolean);
+                // זוג: פריט כמו בתבנית של dev1. פריט שכבר היה (אותו שם) שומר את מה שהיה לו (אחראי, קטגוריה, ימים)
+                const prev = new Map((edit.items as (string | ClientTaskTplItem)[]).filter((x): x is ClientTaskTplItem => typeof x === "object").map((x) => [x.title, x] as const));
+                const items = (kind === "couple" ? titles.map((t) => prev.get(t) ?? { title: t }) : titles) as Bundle["items"];
+                const cur: Bundle = { ...edit, items };
+                const others = all.filter((x) => x.id !== cur.id).map((x) => (cur.default && x.kind === kind ? { ...x, default: undefined } : x)); // ברירת מחדל אחת לסוג
+                const next = all.some((x) => x.id === cur.id) ? all.map((x) => (x.id === cur.id ? cur : others.find((o) => o.id === x.id)!)) : [...others, cur];
+                await store(next, `המקבץ "${cur.name.trim()}" נשמר`);
                 setEdit(null);
               }}
             >

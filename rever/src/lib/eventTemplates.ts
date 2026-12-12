@@ -5,25 +5,26 @@
  *   - פריט קבוע (CHECKS): id = המזהה הקבוע; label = שם אחר, hidden = לא מוצג ולא נספר במוכנות. סדר המערך = סדר ברירת המחדל.
  *   - פריט נוסף: id = "t_…" עם label ו-section (before / after). אירוע חדש מקבל אותו כ-extra_checks ("t_…").
  *   - ריק = בדיוק כמו היום.
- * settings.client_task_template (משימות הזוג): [{title, owner?, category?, days?, section?}]. ריק = הרשימה המוכנה של היום.
- * settings.task_bundles (מקבצים): [{id, name, kind: "check"|"couple"|"team", default?, items:[טקסט]}].
+ * settings.client_task_template (משימות הזוג): הפורמט והקוד של dev1 (src/lib/tasks.ts, ClientTaskTemplateEditor). לא כאן.
+ * settings.task_bundles (מקבצים): [{id, name, kind: "check"|"couple"|"team", default?, items}]. check / team: טקסט;
+ *   couple: פריט כמו בתבנית של dev1 ({key, title, owner, category, section, days?}), מוחל עם applyCoupleBundle של dev1.
  *   "ברירת מחדל" (אחד לכל סוג) מוחל על אירוע חדש. בכרטיס: "➕ הוספת מקבץ" מוסיף רק מה שחסר. אירוע קיים לא משתנה לבד.
  *
- * חייב להתאים ל-sanitizeCheckTemplate_ / sanitizeClientTaskTemplate_ / sanitizeBundles_ / readiness_ ב-apps-script/Code.gs.
+ * חייב להתאים ל-sanitizeCheckTemplate_ / sanitizeBundles_ / readiness_ ב-apps-script/Code.gs.
  * נבדק ב-tests/event-templates.test.ts
  */
-import type { ClientTask, TaskOwner, TaskSection } from "./tasks";
-import { TASK_CATEGORIES } from "./tasks";
+import { cleanCoupleItems, type ClientTaskTplItem } from "./tasks";
 
 export const BUILTIN_CHECK_IDS = ["contract", "deposit", "meeting", "suppliers", "timeline", "venue", "invoice", "final_payment"] as const;
-export const TPL_LIMITS = { label: 120, name: 60, checkItems: 60, coupleItems: 100, bundles: 30, bundleItems: 60 };
+export const TPL_LIMITS = { label: 120, name: 60, checkItems: 60, bundles: 30, bundleItems: 60 };
 export type BundleKind = "check" | "couple" | "team";
 export const BUNDLE_KINDS: BundleKind[] = ["check", "couple", "team"];
 
 export interface CheckTplItem { id: string; label?: string; hidden?: boolean; section?: "after" }
 export interface CheckTemplate { items: CheckTplItem[] }
-export interface CoupleTplItem { title: string; owner?: TaskOwner; category?: string; days?: number; section?: TaskSection }
-export interface Bundle { id: string; name: string; kind: BundleKind; default?: boolean; items: string[] }
+export interface Bundle { id: string; name: string; kind: BundleKind; default?: boolean; items: string[] | ClientTaskTplItem[] }
+/** שמות הפריטים במקבץ (טקסט, או כותרת של פריט זוג) */
+export const bundleTitles = (b: Bundle): string[] => (b.items as (string | ClientTaskTplItem)[]).map((x) => (typeof x === "string" ? x : x.title));
 
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 const parseJson = (raw: unknown): unknown => {
@@ -69,30 +70,6 @@ export function parseCheckTemplate(s?: string | null): CheckTemplate {
 /** הפריטים הנוספים בתבנית (לאירוע חדש / "להחיל את התבנית") */
 export const templateExtraChecks = (t: CheckTemplate) => t.items.filter((i) => i.id.startsWith("t_")).map((i) => ({ key: i.id, label: i.label!, section: (i.section ?? "before") as "before" | "after" }));
 
-/* ───────── משימות הזוג ───────── */
-export function sanitizeClientTaskTemplate(raw: unknown): string {
-  const arr = parseJson(raw);
-  if (!Array.isArray(arr)) return "";
-  const out: CoupleTplItem[] = [];
-  for (const o of arr as Record<string, unknown>[]) {
-    if (!o || typeof o !== "object" || out.length >= TPL_LIMITS.coupleItems) continue;
-    const title = clean(o.title, TPL_LIMITS.label);
-    if (!title) continue;
-    const it: CoupleTplItem = { title };
-    if (o.owner === "a" || o.owner === "b" || o.owner === "both") it.owner = o.owner;
-    if (typeof o.category === "string" && TASK_CATEGORIES.some((c) => c.id === o.category)) it.category = o.category;
-    const d = Math.round(Number(o.days));
-    if (o.days !== undefined && o.days !== null && o.days !== "" && Number.isFinite(d)) it.days = Math.max(-365, Math.min(730, d));
-    if (o.section === "after") it.section = "after";
-    out.push(it);
-  }
-  return out.length ? JSON.stringify(out) : "";
-}
-export const parseClientTaskTemplate = (s?: string | null): CoupleTplItem[] => {
-  const j = sanitizeClientTaskTemplate(s ?? "");
-  return j ? (JSON.parse(j) as CoupleTplItem[]) : [];
-};
-
 /* ───────── מקבצים ───────── */
 export function sanitizeBundles(raw: unknown): string {
   const arr = parseJson(raw);
@@ -103,7 +80,8 @@ export function sanitizeBundles(raw: unknown): string {
     if (!o || typeof o !== "object" || out.length >= TPL_LIMITS.bundles) continue;
     const id = String(o.id ?? ""), name = clean(o.name, TPL_LIMITS.name), kind = o.kind as BundleKind;
     if (!/^b_[a-z0-9]{1,16}$/.test(id) || seen.has(id) || !name || !BUNDLE_KINDS.includes(kind)) continue;
-    const items = [...new Set((Array.isArray(o.items) ? o.items : []).map((v) => clean(v, TPL_LIMITS.label)).filter(Boolean))].slice(0, TPL_LIMITS.bundleItems);
+    // זוג: פריטים כמו בתבנית של dev1 (אותו ניקוי). צ'קליסט / צוות: טקסט
+    const items = kind === "couple" ? cleanCoupleItems(o.items, TPL_LIMITS.bundleItems) : [...new Set((Array.isArray(o.items) ? o.items : []).map((v) => clean(v, TPL_LIMITS.label)).filter(Boolean))].slice(0, TPL_LIMITS.bundleItems);
     if (!items.length) continue;
     seen.add(id);
     const b: Bundle = { id, name, kind, items };
@@ -131,22 +109,6 @@ export function missingChecks(existing: { id: string; label: string }[], extra: 
     out.push({ key: e.key, label: e.label, section: e.section ?? "before" });
   }
   return out;
-}
-/** משימות הזוג: מוסיף רק כותרת שלא קיימת. חוזר עם הרשימה החדשה ומה נוסף */
-export function applyCoupleBundle(tasks: ClientTask[], items: (string | CoupleTplItem)[], make: (it: CoupleTplItem, order: number) => ClientTask): { tasks: ClientTask[]; added: string[] } {
-  const have = new Set(tasks.map((t) => normText(t.title)));
-  let order = tasks.reduce((m, t) => Math.max(m, t.order), -1) + 1;
-  const next = [...tasks];
-  const added: string[] = [];
-  for (const raw of items) {
-    const it = typeof raw === "string" ? { title: raw } : raw;
-    const n = normText(it.title);
-    if (!n || have.has(n)) continue;
-    have.add(n);
-    next.push(make(it, order++));
-    added.push(it.title);
-  }
-  return { tasks: next, added };
 }
 /** משימות צוות לאירוע: רק כותרות שאין עדיין לאירוע הזה */
 export function missingTeamTasks(existing: { title: string; lead_id?: string }[], leadId: string, items: string[]) {

@@ -4,54 +4,40 @@ import { useStore } from "@/lib/store";
 import { askConfirm } from "@/lib/confirm";
 import { uid } from "@/lib/format";
 import { checkItems, checkOps, type PlanView } from "@/lib/events";
-import { parseTasks, starterTasks, type ClientTask } from "@/lib/tasks";
+import { applyCoupleBundle, parseTasks, starterTasks, type ClientTask, type ClientTaskTplItem } from "@/lib/tasks";
 import {
-  applyCoupleBundle,
+  bundleTitles,
   defaultBundle,
   missingChecks,
   missingTeamTasks,
   newTplId,
   parseBundles,
   parseCheckTemplate,
-  parseClientTaskTemplate,
   sanitizeBundles,
   templateExtraChecks,
   type Bundle,
   type BundleKind,
-  type CoupleTplItem,
 } from "@/lib/eventTemplates";
 import type { EventPlan, Lead } from "@/lib/types";
 import { Modal } from "./ui";
 
 export const KIND_LABEL: Record<BundleKind, string> = { check: "צ'קליסט", couple: "משימות הזוג", team: "משימות צוות" };
 
-/** משימת זוג חדשה מפריט תבנית / מקבץ: תאריך התחלה X ימים לפני האירוע, לא לפני היום */
-export function coupleTaskFrom(it: CoupleTplItem, order: number, eventDate?: string): ClientTask {
-  let start: string | undefined;
-  if (eventDate && it.days !== undefined) {
-    const t = new Date(eventDate + "T12:00:00");
-    t.setDate(t.getDate() - it.days);
-    const now = new Date();
-    now.setHours(12, 0, 0, 0);
-    start = (t < now ? now : t).toISOString().slice(0, 10);
-  }
-  return { id: "k" + uid().replace(/-/g, "").slice(0, 14), title: it.title, owner: it.owner ?? "none", category: it.category ?? "other", status: "todo", ...(start ? { start } : {}), done: false, section: it.section ?? "before", order };
-}
-
 /** מה ייווסף לאירוע מהתבנית + המקבצים "ברירת מחדל" (רק מה שחסר). couple=false: בלי משימות הזוג */
 export function templatePlan(settings: { check_template?: string; client_task_template?: string; task_bundles?: string }, l: Lead, v: PlanView, teamTasks: { title: string; lead_id?: string }[], o: { couple: boolean; starter: boolean }) {
   const bundles = parseBundles(settings.task_bundles);
-  const checkEntries = [...templateExtraChecks(parseCheckTemplate(settings.check_template)), ...(defaultBundle(bundles, "check")?.items.map((label) => ({ label })) ?? [])];
+  const checkEntries = [...templateExtraChecks(parseCheckTemplate(settings.check_template)), ...(defaultBundle(bundles, "check") ? bundleTitles(defaultBundle(bundles, "check")!).map((label) => ({ label })) : [])];
   const checks = missingChecks(checkItems(v), v.extra, checkEntries);
-  const team = missingTeamTasks(teamTasks, l.id, defaultBundle(bundles, "team")?.items ?? []);
+  const team = missingTeamTasks(teamTasks, l.id, defaultBundle(bundles, "team") ? bundleTitles(defaultBundle(bundles, "team")!) : []);
   let couple: { tasks: ClientTask[]; added: string[] } = { tasks: parseTasks(v.plan.client_tasks), added: [] };
   if (o.couple) {
-    const tpl = parseClientTaskTemplate(settings.client_task_template);
+    // משימות הזוג: פעם אחת, מהתבנית של dev1 (starterTasks עם client_task_template; בלי תבנית = הרשימות שבקוד),
+    // רק לאירוע שעוד אין לו משימות; ואז מקבץ "ברירת מחדל" לזוג דרך applyCoupleBundle (רק מה שחסר)
     const cur = parseTasks(v.plan.client_tasks);
-    // אירוע חדש בלי משימות: התבנית של העסק, ובלי תבנית: הרשימה המוכנה של היום
-    const base = !cur.length && o.starter && !tpl.length ? starterTasks(l.event_type, l.event_date) : cur;
-    const a = applyCoupleBundle(base, [...tpl, ...(defaultBundle(bundles, "couple")?.items ?? [])], (it, order) => coupleTaskFrom(it, order, l.event_date));
-    couple = { tasks: a.tasks, added: base === cur ? a.added : [...base.map((t) => t.title), ...a.added] };
+    const base = !cur.length && o.starter ? starterTasks(l.event_type, l.event_date, settings.client_task_template) : cur;
+    const def = defaultBundle(bundles, "couple");
+    const a = def ? applyCoupleBundle({ client_tasks: JSON.stringify(base) }, def.items as ClientTaskTplItem[], l.event_date) : { tasks: base, added: [] as ClientTask[] };
+    couple = { tasks: a.tasks, added: [...(base === cur ? [] : base.map((t) => t.title)), ...a.added.map((t) => t.title)] };
   }
   return { checks, team, couple };
 }
@@ -140,7 +126,7 @@ export function ApplyTemplateButton({ l, v, savePlan }: { l: Lead; v: PlanView; 
 }
 
 /** "➕ הוספת מקבץ": בוחרים מקבץ מהסוג הזה, ומתווסף רק מה שחסר. "💾 שמירה כמקבץ" (מנהל): הרשימה הנוכחית של האירוע */
-export function BundleBar({ kind, l, v, savePlan, current, onCouple }: { kind: BundleKind; l: Lead; v: PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void>; current: string[]; onCouple?: (tasks: ClientTask[]) => void | Promise<void> }) {
+export function BundleBar({ kind, l, v, savePlan, current, onCouple, asDefault }: { kind: BundleKind; l: Lead; v: PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void>; current: string[] | ClientTaskTplItem[]; onCouple?: (tasks: ClientTask[]) => void | Promise<void>; asDefault?: boolean }) {
   const { db, settings, save, toast, me } = useStore();
   const s = db.settings[0] ?? settings;
   const bundles = parseBundles(s.task_bundles).filter((b) => b.kind === kind);
@@ -149,16 +135,17 @@ export function BundleBar({ kind, l, v, savePlan, current, onCouple }: { kind: B
   if (!bundles.length && !admin) return null;
   const add = async (b: Bundle) => {
     if (kind === "check") {
-      const m = missingChecks(checkItems(v), v.extra, b.items.map((label) => ({ label })));
+      const m = missingChecks(checkItems(v), v.extra, bundleTitles(b).map((label) => ({ label })));
       if (m.length) await savePlan(checkOps.addMany(v, m));
       return m.length;
     }
     if (kind === "team") {
-      const m = missingTeamTasks(db.tasks, l.id, b.items);
+      const m = missingTeamTasks(db.tasks, l.id, bundleTitles(b));
       for (const title of m) await save("tasks", { id: "bnd_" + uid().replace(/-/g, "").slice(0, 12), title, status: "open", lead_id: l.id });
       return m.length;
     }
-    const r = applyCoupleBundle(parseTasks(v.plan.client_tasks), b.items, (it, order) => coupleTaskFrom(it, order, l.event_date));
+    // זוג: applyCoupleBundle של dev1 (רק מה שחסר), ואז saveTasks
+    const r = applyCoupleBundle(v.plan, b.items as ClientTaskTplItem[], l.event_date);
     if (r.added.length && onCouple) await onCouple(r.tasks);
     return r.added.length;
   };
@@ -170,7 +157,7 @@ export function BundleBar({ kind, l, v, savePlan, current, onCouple }: { kind: B
             <option value="">➕ הוספת מקבץ…</option>
             {bundles.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name} ({b.items.length})
+                {b.name} ({bundleTitles(b).length})
               </option>
             ))}
           </select>
@@ -197,13 +184,14 @@ export function BundleBar({ kind, l, v, savePlan, current, onCouple }: { kind: B
             const name = window.prompt(`שם למקבץ (${current.length} פריטים מ${KIND_LABEL[kind]} של האירוע):`, "")?.trim();
             if (!name) return;
             const all = parseBundles(s.task_bundles);
-            const next = sanitizeBundles([...all, { id: newTplId("b"), name, kind, items: current }]);
+            const def = !!asDefault && window.confirm(`להפוך את "${name}" לברירת המחדל של ${KIND_LABEL[kind]} (כל אירוע חדש יקבל אותו)?`);
+            const next = sanitizeBundles([...all.map((x) => (def && x.kind === kind ? { ...x, default: undefined } : x)), { id: newTplId("b"), name, kind, items: current, ...(def ? { default: true } : {}) }]);
             if (next === (s.task_bundles ?? "")) return toast("לא נשמר (בדקו את השם / כמות המקבצים)");
             await save("settings", { ...s, task_bundles: next }, s);
             toast(`נשמר המקבץ "${name}"`);
           }}
         >
-          💾 שמירה כמקבץ
+          💾 שמירה כמקבץ{asDefault ? " / כברירת מחדל" : ""}
         </button>
       )}
     </div>

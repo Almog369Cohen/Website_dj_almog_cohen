@@ -97,20 +97,35 @@ const seed = (LS) => {
   const exp = await p.evaluate((LS) => {
     const db = JSON.parse(localStorage.getItem(LS));
     const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
-    return db.calendar_items.filter((c) => ['new_client', 'existing_client'].includes(c.cat) && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(c.start)) === d).length;
+    return db.calendar_items.filter((c) => ['new_client', 'existing_client', 'supplier_client', 'meeting'].includes(c.cat || c.kind) && !/^\s*משימה\s*:/.test(c.title) && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(c.start)) === d).length;
   }, LS);
-  check(n === exp && sum === n && parts.some((t) => t.includes('לקוח חדש')) && parts.some((t) => t.includes('לקוח קיים')), `12. "${n} פגישות" = לקוח חדש + לקוח קיים בלבד (${parts.join(' · ')}); בלי לקוח&ספק / משימות`);
+  check(n === exp && sum === n && parts.some((t) => t.includes('לקוח חדש')) && parts.some((t) => t.includes('לקוח קיים')) && parts.some((t) => t.includes('לקוח & ספק')), `12. "${n} פגישות" = כל קטגוריות הפגישה (${parts.join(' · ')}); בלי משימות / "משימה: …"`);
   const kpi = await p.locator('.today-kpis .tk', { hasText: /פגיש/ }).locator('b').first().innerText();
   check(+kpi === n, `12. כרטיס "פגישות היום" = ${kpi}`);
 
   // ── B4: צ'יפים בצבע הקטגוריה; יחיד = "פגישה אחת" ──
   const chipBg = await p.locator('[data-testid=meet-break] .meet-chip').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
-  check(chipBg.length === 2 && new Set(chipBg).size === 2 && !chipBg.includes('rgba(0, 0, 0, 0)'), `B4. צ'יפים בצבעי הקטגוריות (${chipBg.join(' / ')})`);
+  check(chipBg.length === 3 && new Set(chipBg).size === 3 && !chipBg.includes('rgba(0, 0, 0, 0)'), `B4. צ'יפים בצבעי הקטגוריות (${chipBg.join(' / ')})`);
   await p.screenshot({ path: 'b4-today-seeded.png', clip: { x: 0, y: 0, width: 1366, height: 200 } });
-  await p.evaluate((LS) => { const db = JSON.parse(localStorage.getItem(LS)); db.calendar_items = db.calendar_items.filter((c) => !['nc1', 'nc2'].includes(c.id)); localStorage.setItem(LS, JSON.stringify(db)); }, LS);
-  await p.reload(); await p.waitForSelector('.today-grid');
-  const sub1 = await p.locator('.top .sub').innerText();
-  check(/פגישה אחת/.test(sub1) && !/1 פגישות/.test(sub1), `B4. יחיד: "${sub1.replace(/\s+/g, ' ')}"`);
+  // פגישה כללית אחת היום (cat=meeting, "פגישה במשרד…"): "פגישה אחת" + צ'יפ "1 כללית", בכרטיס 1
+  await p.evaluate((LS) => {
+    const db = JSON.parse(localStorage.getItem(LS));
+    const t = new Date(); t.setHours(16, 30, 0, 0);
+    db.calendar_items = db.calendar_items.filter((c) => !['nc1', 'nc2', 'ec1', 'sc1'].includes(c.id));
+    db.calendar_items.push({ id: 'gm1', kind: 'meeting', title: 'פגישה במשרד עם רואה החשבון', start: t.toISOString(), cat: 'meeting', source: 'google' });
+    localStorage.setItem(LS, JSON.stringify(db));
+  }, LS);
+  for (const [w, h] of [[1366, 768], [1093, 560]]) {
+    await p.setViewportSize({ width: w, height: h });
+    await p.reload(); await p.waitForSelector('.today-grid');
+    const sub1 = await p.locator('.top .sub').innerText();
+    const chips1 = await p.locator('[data-testid=meet-break] .meet-chip').allInnerTexts();
+    const tile = p.locator('.today-kpis .tk', { hasText: /פגיש/ }).first();
+    const tileN = (await tile.locator('b').innerText()).trim(), tileL = (await tile.locator('span').first().innerText()).trim();
+    check(/פגישה אחת/.test(sub1) && !/0 פגישות|אין פגישות|1 פגישות/.test(sub1) && chips1.map((t) => t.trim()).join('|') === '1 כללית' && tileN === '1' && tileL === 'פגישה היום', `B4/${w}: פגישה כללית נספרת: "${sub1.replace(/\s+/g, ' ')}" · כרטיס ${tileN} "${tileL}"`);
+    await p.screenshot({ path: `today-general-${w}.png`, clip: { x: 0, y: 0, width: w, height: 200 } });
+  }
+  await p.setViewportSize({ width: 1366, height: 768 });
 
   // ── B7: מקרא היומן ב-1366×768 ──
   await p.evaluate(() => localStorage.setItem('rever-cal-view', 'week'));
@@ -120,7 +135,7 @@ const seed = (LS) => {
   const calsTop = (await p.locator('.gc-side .gc-cals').boundingBox()).y;
   const legLabels = (await leg.locator('.gc-leg').allInnerTexts()).map((t) => t.trim());
   const myLabels = (await p.locator('.gc-side .gc-cals .gc-cal').allInnerTexts()).map((t) => t.trim());
-  check(lb && lb.y + lb.height <= 768 && lb.height <= 44 && lb.y < calsTop, `B7. מקרא קומפקטי בראש העמודה (${Math.round(lb.height)}px, לפני "היומנים שלי")`);
+  check(lb && lb.y + lb.height <= 768 && lb.height <= 64 && lb.y < calsTop, `B7. מקרא קומפקטי בראש העמודה (${Math.round(lb.height)}px, עד 3 שורות, לפני "היומנים שלי")`);
   check(legLabels.length > 0 && legLabels.every((t) => myLabels.includes(t)), `B7. שמות המקרא כמו ב"היומנים שלי" (${legLabels.join(' · ')})`);
   const lock = await p.evaluate(() => { const e = document.querySelector('.gc [data-gsrc]'); return e ? getComputedStyle(e, '::after').content : 'none-found'; });
   check(lock === '"🔒"', `B7. 🔒 על פריט מגוגל בלי מעבר עכבר (${lock})`);

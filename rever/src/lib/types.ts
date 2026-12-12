@@ -207,10 +207,10 @@ export interface Settings {
   gcal_read_only?: boolean;
   /** לא עמודה: השרת מוסיף בטעינה. כתיבה ליומן Google: "off" (ברירת מחדל) | "dry" (מצב ניסיון, מנהלים בלבד) | "live". rever-gcal/write.ts */
   gcal_write?: "off" | "dry" | "live";
+  client_task_template?: string; // JSON: { wedding, mitzva, generic } של משימות הזוג (ריק = הרשימות ב-src/lib/tasks.ts)
   task_template?: string; // JSON: TaskTemplateItem[] (ריק = ברירת המחדל ב-src/lib/taskTemplate.ts)
   /** "📋 תבניות לכל אירוע" (src/lib/eventTemplates.ts, מיגרציה 040). ריק = בדיוק כמו היום */
   check_template?: string;
-  client_task_template?: string;
   task_bundles?: string;
   lead_statuses?: string; // JSON: string[] "מצב טיפול" (ריק = ברירת המחדל ב-src/lib/leadSheet.ts)
   /** תצוגת ספקים לזוג – ברירת מחדל (src/lib/supplierView.ts). מנהלים בלבד */

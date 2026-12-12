@@ -55,6 +55,8 @@ const leadOf = (p, name) => p.evaluate(({ LS, name }) => JSON.parse(localStorage
     await p.locator('[data-fold=stuck] > summary').click();
     // מדד פותח את הכרטיס שלו
     await p.locator('[data-fold=agenda] > summary').click(); await p.waitForTimeout(100);
+    { const tile = (await p.locator('.tk', { hasText: 'פגישות היום' }).innerText()).replace(/\s+/g, ' ');
+      check(/\b10\b/.test(tile), `${tag} פגישות כלליות נספרות במדד (10 היום): ${tile}`); }
     await p.locator('.tk', { hasText: 'פגישות היום' }).click(); await p.waitForTimeout(300);
     check((await p.locator('[data-fold=agenda]').getAttribute('open')) !== null, `${tag} מדד "פגישות היום" פותח את היומן`);
     if (w === 1440) {

@@ -819,11 +819,12 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
           partners={partners}
           eventType={l.event_type}
           eventDate={l.event_date}
+          template={db.settings[0]?.client_task_template}
           onChange={(t, d) => saveTasks(l.id, t, d)}
         />
-        <BundleBar kind="couple" l={l} v={v} savePlan={savePlan} current={tasks.map((t) => t.title)} onCouple={(t) => saveTasks(l.id, t, dismissed)} />
+        <BundleBar kind="couple" l={l} v={v} savePlan={savePlan} current={tasks.map((t) => ({ key: "", title: t.title, owner: t.owner, category: t.category, section: t.section }))} onCouple={(t) => saveTasks(l.id, t, dismissed)} />
         {tasks.length === 0 && (
-          <button className="btn" style={{ marginTop: 10 }} onClick={() => (saveTasks(l.id, starterTasks(l.event_type, l.event_date), dismissed), toast("נטענה רשימה מוכנה ✓"))}>
+          <button className="btn" style={{ marginTop: 10 }} onClick={() => (saveTasks(l.id, starterTasks(l.event_type, l.event_date, db.settings[0]?.client_task_template), dismissed), toast("נטענה רשימה מוכנה ✓"))}>
             📋 טעינת רשימה מוכנה ל{l.event_type}
           </button>
         )}

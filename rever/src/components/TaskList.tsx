@@ -31,6 +31,8 @@ export function TaskList(props: {
   partners: { a: string; b: string };
   eventType: string;
   eventDate?: string;
+  /** settings.client_task_template (צוות) או { [סוג]: { base: [], suggest } } מהשרת (זוג). ריק = הרשימות שבקוד */
+  template?: unknown;
   onChange(tasks: ClientTask[], dismissed: string[]): void;
   save?: SaveState;
   onRetry?(): void;
@@ -46,7 +48,7 @@ export function TaskList(props: {
   const { before, after } = sortTasks(tasks.filter(shown));
   const openBefore = before.filter((t) => !t.done);
   const doneBefore = before.filter((t) => t.done);
-  const sugg = readOnly ? [] : suggestions(props.eventType, tasks, dismissed);
+  const sugg = readOnly ? [] : suggestions(props.eventType, tasks, dismissed, 3, props.template);
   const maxOrder = () => tasks.reduce((m, t) => Math.max(m, t.order), -1) + 1;
 
   const change = (next: ClientTask[], d = dismissed) => !readOnly && props.onChange(next, d);

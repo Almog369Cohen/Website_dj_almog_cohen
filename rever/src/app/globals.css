@@ -1146,3 +1146,16 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .tpl-tabs{max-width:100%;overflow-x:auto;flex-wrap:nowrap}
 [data-testid="event-templates"] input:not([type=checkbox]),[data-testid="event-templates"] select,[data-testid="event-templates"] textarea{max-width:100%;min-width:0}
 @media (max-width:640px){.tpl-row>input:first-child{flex-basis:100%}.tpl-bedit input{width:100%}}
+/* הגדרות → משימות הזוג (ClientTaskTemplateEditor): שורה אחת במחשב, נשברת בצר. בלי גבהים / פונטים משלה */
+.ctt-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.ctt-list{margin-top:14px}
+.ctt-list h3{margin:0 0 2px}
+.ctt-list > p{margin:0 0 6px}
+.ctt-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);min-width:0}
+.ctt-row .ctt-title{flex:2 1 200px;min-width:0}
+.ctt-row select{flex:0 1 auto;min-width:0;max-width:100%}
+.ctt-row .ctt-days{width:76px;flex:none}
+.ctt-row .ctt-when{min-width:88px}
+.ctt-row .ctt-acts{display:inline-flex;gap:4px;margin-inline-start:auto}
+.ctt-add{margin-top:8px}
+.ctt-bar{margin-top:14px;gap:8px;flex-wrap:wrap;align-items:center}

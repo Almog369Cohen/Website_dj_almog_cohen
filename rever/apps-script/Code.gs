@@ -35,7 +35,7 @@ var TABLES = {
   payments: ["תשלומים", [["id", "מזהה"], ["lead_id", "ליד"], ["kind", "סוג"], ["amount", "סכום"], ["date", "תאריך"], ["method", "אמצעי"], ["note", "הערה"], ["row_rev", "גרסת שורה"]]],
   expenses: ["הוצאות", [["id", "מזהה"], ["date", "תאריך"], ["amount", "סכום"], ["category", "קטגוריה"], ["supplier", "ספק"], ["note", "הערה"], ["lead_id", "אירוע"]]],
   docs: ["מסמכים", [["id", "מזהה"], ["lead_id", "ליד"], ["type", "סוג"], ["number", "מספר"], ["amount", "סכום"], ["date", "תאריך"], ["status", "סטטוס"], ["show_client", "מוצג ללקוח"]]],
-  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"], ["supplier_layout", "תצוגת ספקים לזוג – ברירת מחדל"], ["task_view", "תצוגת משימות לצוות"], ["lead_views", "תצוגות לידים משותפות"], ["check_template", "תבנית צ'קליסט"], ["client_task_template", "תבנית משימות הזוג"], ["task_bundles", "מקבצים"]]],
+  settings: ["הגדרות", [["id", "מזהה"], ["business_name", "שם העסק"], ["owner_name", "שם בהודעות"], ["whatsapp_mode", "שליחת וואטסאפ"], ["make_webhook_url", "Make webhook"], ["vat_rate", "מעמ"], ["sheet_url", "גיליון לידים"], ["sheet_map", "מיפוי עמודות"], ["sheet_auto", "משיכה אוטומטית"], ["sheet_last_pull", "משיכה אחרונה"], ["contact_phone", "טלפון לפניות לקוחות"], ["calendar_cats", "קטגוריות יומן"], ["labels", "טקסטים"], ["lead_statuses", "סטאטוסי טיפול"], ["task_template", "תבנית משימות לאירוע"], ["client_task_template", "תבנית משימות הזוג"], ["supplier_layout", "תצוגת ספקים לזוג – ברירת מחדל"], ["task_view", "תצוגת משימות לצוות"], ["lead_views", "תצוגות לידים משותפות"], ["check_template", "תבנית צ'קליסט"], ["task_bundles", "מקבצים"]]],
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["can_rules", "חוקים אוטומטיים"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"], ["task_view", "תצוגת משימות"], ["google_email", "מייל Google"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
@@ -643,10 +643,10 @@ function upsert_(me, table, input, base) {
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
   if (table === "settings") row.labels = sanitizeLabels_(row.labels); // טקסטים ערוכים: טקסט רגיל בלבד
   if (table === "settings") row.task_template = prev && !("task_template" in input) ? prev.task_template : sanitizeTaskTemplate_(row.task_template);
+  if (table === "settings") row.client_task_template = prev && !("client_task_template" in input) ? prev.client_task_template : sanitizeClientTaskTemplate_(row.client_task_template); // תבנית משימות הזוג: רק מנהל (הגדרות)
   if (table === "settings") row.lead_views = prev && !("lead_views" in input) ? prev.lead_views : sanitizeLeadViews_(row.lead_views); // תצוגות משותפות: רק מנהל (הגדרות)
   // "📋 תבניות לכל אירוע": רק מנהל (כל settings), רשימה סגורה של שדות, אורך וכמות מוגבלים (חייב להתאים ל-src/lib/eventTemplates.ts)
   if (table === "settings") row.check_template = prev && !("check_template" in input) ? prev.check_template : sanitizeCheckTemplate_(row.check_template);
-  if (table === "settings") row.client_task_template = prev && !("client_task_template" in input) ? prev.client_task_template : sanitizeClientTaskTemplate_(row.client_task_template);
   if (table === "settings") row.task_bundles = prev && !("task_bundles" in input) ? prev.task_bundles : sanitizeBundles_(row.task_bundles);
   if (table === "settings" || table === "members") row.task_view = taskView_(row.task_view); // תצוגת "משימות שוטפות" (ברירת מחדל לצוות / של העובד)
   if (table === "event_plans" && !me.am) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
@@ -1762,8 +1762,7 @@ function sanitizeLeadViews_(raw) {
   return JSON.stringify(out);
 }
 /* ───── תבניות לכל אירוע (חייב להתאים ל-src/lib/eventTemplates.ts) ───── */
-var TPL_LIMITS_ = { label: 120, name: 60, checkItems: 60, coupleItems: 100, bundles: 30, bundleItems: 60 };
-var TASK_CATEGORY_IDS_ = ["guests", "rabbinate", "outfit", "rings", "transport", "day", "money", "after", "other"]; // חייב להתאים ל-TASK_CATEGORIES ב-src/lib/tasks.ts
+var TPL_LIMITS_ = { label: 120, name: 60, checkItems: 60, bundles: 30, bundleItems: 60 };
 function tplClean_(v, max) { return String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max); }
 function tplJson_(raw) {
   if (typeof raw !== "string") return raw;
@@ -1789,24 +1788,6 @@ function sanitizeCheckTemplate_(raw) {
   var trivial = items.every(function (i, k) { return CHECK_IDS.indexOf(i.id) >= 0 && !i.label && !i.hidden && CHECK_IDS[k] === i.id; });
   return items.length && !trivial ? JSON.stringify({ items: items }) : "";
 }
-function sanitizeClientTaskTemplate_(raw) {
-  var arr = tplJson_(raw);
-  if (!Array.isArray(arr)) return "";
-  var out = [];
-  arr.forEach(function (o) {
-    if (!o || typeof o !== "object" || out.length >= TPL_LIMITS_.coupleItems) return;
-    var title = tplClean_(o.title, TPL_LIMITS_.label);
-    if (!title) return;
-    var it = { title: title };
-    if (o.owner === "a" || o.owner === "b" || o.owner === "both") it.owner = o.owner;
-    if (typeof o.category === "string" && TASK_CATEGORY_IDS_.indexOf(o.category) >= 0) it.category = o.category;
-    var d = Math.round(Number(o.days));
-    if (o.days !== undefined && o.days !== null && o.days !== "" && isFinite(d)) it.days = Math.max(-365, Math.min(730, d));
-    if (o.section === "after") it.section = "after";
-    out.push(it);
-  });
-  return out.length ? JSON.stringify(out) : "";
-}
 function sanitizeBundles_(raw) {
   var arr = tplJson_(raw);
   if (!Array.isArray(arr)) return "";
@@ -1816,7 +1797,8 @@ function sanitizeBundles_(raw) {
     var id = String(o.id == null ? "" : o.id), name = tplClean_(o.name, TPL_LIMITS_.name), kind = o.kind;
     if (!/^b_[a-z0-9]{1,16}$/.test(id) || seen[id] || !name || ["check", "couple", "team"].indexOf(kind) < 0) return;
     var items = [], have = {};
-    (Array.isArray(o.items) ? o.items : []).forEach(function (v) { var t = tplClean_(v, TPL_LIMITS_.label); if (t && !have[t] && items.length < TPL_LIMITS_.bundleItems) { have[t] = 1; items.push(t); } });
+    if (kind === "couple") items = cleanClientTplList_(o.items, TPL_LIMITS_.bundleItems, "cb", {}); // כמו פריט בתבנית משימות הזוג (dev1)
+    else (Array.isArray(o.items) ? o.items : []).forEach(function (v) { var t = tplClean_(v, TPL_LIMITS_.label); if (t && !have[t] && items.length < TPL_LIMITS_.bundleItems) { have[t] = 1; items.push(t); } });
     if (!items.length) return;
     seen[id] = 1;
     var b = { id: id, name: name, kind: kind, items: items };
@@ -1855,6 +1837,41 @@ function sanitizeTaskTemplate_(raw) {
     out.push(it);
   });
   return JSON.stringify(out);
+}
+/** תבנית "משימות הזוג" לפי סוג אירוע (חייב להתאים ל-sanitizeClientTaskTemplate ב-src/lib/tasks.ts). "" = הרשימות שבקוד */
+var CLIENT_TPL_KINDS = ["wedding", "mitzva", "generic"], CLIENT_TPL_LIMITS = { base: 60, suggest: 30, title: 120, daysMin: -365, daysMax: 730 };
+function cleanClientTplList_(arr, max, prefix, seen) {
+  var out = [];
+  if (!Array.isArray(arr)) return out;
+  var text = function (v, m) { return String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, m); };
+  for (var i = 0; i < arr.length && out.length < max; i++) {
+    var o = arr[i];
+    if (!o || typeof o !== "object") continue;
+    var title = text(o.title, CLIENT_TPL_LIMITS.title);
+    if (!title) continue;
+    var key = typeof o.key === "string" && /^[a-z0-9-]{1,40}$/.test(o.key) && !seen[o.key] ? o.key : "";
+    for (var n = out.length + 1; !key; n++) if (!seen[prefix + n]) key = prefix + n;
+    seen[key] = 1;
+    var it = { key: key, title: title, owner: TASK_OWNERS.indexOf(o.owner) >= 0 ? o.owner : "none", category: TASK_CATS.indexOf(o.category) >= 0 ? o.category : "other", section: o.section === "after" ? "after" : "before" };
+    var d = o.days == null || o.days === "" ? NaN : Math.round(Number(o.days));
+    if (isFinite(d)) it.days = Math.max(CLIENT_TPL_LIMITS.daysMin, Math.min(CLIENT_TPL_LIMITS.daysMax, d));
+    out.push(it);
+  }
+  return out;
+}
+function sanitizeClientTaskTemplate_(raw) {
+  var o = raw;
+  if (typeof raw === "string") { if (!raw.trim()) return ""; try { o = JSON.parse(raw); } catch (x) { return ""; } }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return "";
+  var out = {}, any = false;
+  CLIENT_TPL_KINDS.forEach(function (k) {
+    var v = o[k];
+    if (!v || typeof v !== "object" || Array.isArray(v)) return;
+    var seen = {};
+    out[k] = { base: cleanClientTplList_(v.base, CLIENT_TPL_LIMITS.base, k.charAt(0) + "t", seen), suggest: cleanClientTplList_(v.suggest, CLIENT_TPL_LIMITS.suggest, k.charAt(0) + "s", seen) };
+    any = true;
+  });
+  return any ? JSON.stringify(out) : "";
 }
 function clientLabels_(raw) {
   var all = JSON.parse(sanitizeLabels_(raw)), out = {};
@@ -1935,6 +1952,8 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
   }
   if (sections.tasks) {
     view.tasks = { list: viewTasks_(plan.client_tasks), rev: Number(plan.client_tasks_rev) || 0, partners: partners_(lead, plan), dismissed: sanitizeDismissed_(parse_(plan.dismissed_suggestions, [])) };
+    var ctpl = sanitizeClientTaskTemplate_(settings.client_task_template), ckind = /חתונה/.test(lead.event_type || "") ? "wedding" : /מצווה/.test(lead.event_type || "") ? "mitzva" : "generic";
+    if (ctpl && JSON.parse(ctpl)[ckind]) view.tasks.suggest = JSON.parse(ctpl)[ckind].suggest; // הצעות מהתבנית (בלי תבנית: הזוג רואה את הרשימה שבקוד)
     var nxt = view.tasks.list.filter(function (t) { return !t.done && t.section !== "after"; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); })[0];
     if (nxt) { view.next_step = { title: nxt.title }; if (nxt.start) view.next_step.start = nxt.start; }
   }
