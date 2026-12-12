@@ -1,19 +1,16 @@
 /**
- * ארבעת הסוגים של רבר ביומן (מקרא קבוע, וגם לספירה במסך "היום"). הצבע: מהקטגוריה בהגדרות (מנהל יכול לשנות),
- * ברירת המחדל מ-DEFAULT_EXTRA_CATS (supabase/functions/_shared/calCats.ts) ו-BUILTIN_CATS (src/lib/agenda.ts)
+ * הסוגים של רבר ביומן (מקרא קבוע): משימות + כל קטגוריות הפגישה. רשימת הפגישות: מקום אחד, calCats.MEETING_CATS
+ * (גם הספירה במסך "היום"). השם והצבע: מהקטגוריה בהגדרות (calendar_cats), ברירת המחדל כאן
  */
 import type { CalendarCat } from "./agenda";
 import { calendarCats } from "./agenda";
 import type { Settings } from "./types";
+import { MEETING_CATS } from "../../supabase/functions/_shared/calCats";
 
-export const MEETING_KINDS = [
-  { id: "tasks", cat: "tasks", label: "משימות" },
-  { id: "new_client", cat: "new_client", label: "פגישה עם לקוח חדש" },
-  { id: "supplier_client", cat: "supplier_client", label: "לקוח & ספק" },
-  { id: "existing_client", cat: "existing_client", label: "לקוח קיים / סבב לוקיישנים" },
-] as const;
-export type MeetingKind = (typeof MEETING_KINDS)[number]["id"];
-const FALLBACK: Record<MeetingKind, CalendarCat["color"]> = { tasks: "teal", new_client: "violet", supplier_client: "blue", existing_client: "gold" };
+const DEFAULT_LABEL: Record<string, string> = { tasks: "משימות", new_client: "פגישה עם לקוח חדש", existing_client: "לקוח קיים / סבב לוקיישנים", supplier_client: "לקוח & ספק", meeting: "פגישה" };
+export const MEETING_KINDS = ["tasks", ...MEETING_CATS].map((id) => ({ id, cat: id, label: DEFAULT_LABEL[id] ?? id }));
+export type MeetingKind = string;
+const FALLBACK: Record<string, CalendarCat["color"]> = { tasks: "teal", new_client: "violet", supplier_client: "blue", existing_client: "gold", meeting: "violet" };
 
 /** המקרא: ארבעת הסוגים עם הצבע הנוכחי שלהם */
 export function legendItems(settings?: Pick<Settings, "calendar_cats">) {
@@ -31,7 +28,7 @@ export function kindOf(a: { cat?: string; task_id?: string }): MeetingKind | nul
 }
 /** ספירה לפי סוג (לא נספר מה שלא שייך לאף סוג) */
 export function countByKind(items: { cat?: string; task_id?: string }[]): Record<MeetingKind, number> {
-  const out = { tasks: 0, new_client: 0, supplier_client: 0, existing_client: 0 } as Record<MeetingKind, number>;
+  const out = Object.fromEntries(MEETING_KINDS.map((k) => [k.id, 0])) as Record<MeetingKind, number>;
   for (const a of items) {
     const k = kindOf(a);
     if (k) out[k]++;

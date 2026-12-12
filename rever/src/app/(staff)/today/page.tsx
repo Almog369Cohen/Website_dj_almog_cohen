@@ -16,7 +16,7 @@ import { FollowupModal, LeadModal } from "@/components/forms";
 import { stuckLeads } from "@/lib/leads";
 import { ImportantBadge } from "@/components/Important";
 import { usePullSheet } from "@/components/ImportSheet";
-import { CLIENT_MEETING_SHORT, agendaItems, calendarCats, catOf, countClientMeetings } from "@/lib/agenda";
+import { MEETING_SHORT, agendaItems, calendarCats, catOf, countMeetings } from "@/lib/agenda";
 import { daysUntil, eventTodos } from "@/lib/events";
 import { DemoGuide } from "@/components/DemoGuide";
 import { TeamTasks } from "@/components/TeamTasks";
@@ -63,8 +63,8 @@ export default function TodayPage() {
   const tomorrowEnd = endOfDay(new Date(now.getTime() + 86400000));
   // משימות הצוות מופיעות למטה ברשימה משלהן: לא פעמיים
   const agenda = agendaItems(db).filter((a) => !a.task_id && new Date(a.start) >= startOfDay() && new Date(a.start) <= tomorrowEnd);
-  // "X פגישות": רק פגישות לקוח (לקוח חדש / לקוח קיים, calCats.CLIENT_MEETING_CATS). לא לקוח&ספק, משימות ופולואפ
-  const meetBreak = countClientMeetings(agenda.filter((a) => new Date(a.start) <= endOfDay()));
+  // "X פגישות": כל קטגוריית פגישה (calCats.MEETING_CATS: לקוח חדש / קיים / לקוח & ספק / כללית). לא משימות, פולואפ וימי אירוע
+  const meetBreak = countMeetings(agenda.filter((a) => new Date(a.start) <= endOfDay()));
   const meetingsToday = meetBreak.total;
   const meetCats = calendarCats(settings);
   const noDate = db.leads.filter((l) => l.status === "won" && !l.event_date).length;
@@ -278,7 +278,7 @@ export default function TodayPage() {
                 {meetBreak.by.map((x) => (
                   <span key={x.id} className={"tag meet-chip c-" + catOf(meetCats, x.id).color} title={catOf(meetCats, x.id).label}>
                     <i aria-hidden="true" />
-                    {x.n} {CLIENT_MEETING_SHORT[x.id]}
+                    {x.n} {MEETING_SHORT[x.id]}
                   </span>
                 ))}
               </span>
@@ -337,7 +337,7 @@ export default function TodayPage() {
         </button>
         <button type="button" role="listitem" className="tk" onClick={() => (wide ? openCard("agenda") : router.push("/calendar"))}>
           <b>{meetingsToday}</b>
-          <span>פגישות היום</span>
+          <span>{meetingsToday === 1 ? "פגישה היום" : "פגישות היום"}</span>
         </button>
         <button type="button" role="listitem" className="tk" onClick={() => openCard("team")}>
           <b>{myOpen}</b>

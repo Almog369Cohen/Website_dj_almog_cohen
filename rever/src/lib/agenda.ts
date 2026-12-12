@@ -1,8 +1,8 @@
 import type { CalendarKind, DB, Settings } from "./types";
 import { firstLine } from "./gcalDetails";
 import { DEFAULT_EXTRA_CATS, isEventTitle, sameWedding, taskCalTitle, taskOnCalendar, TASKS_CAT, titleStatus } from "../../supabase/functions/_shared/calCats";
-/** פגישות לקוח (לקוח חדש / לקוח קיים): המיפוי היחיד, גם למקרא היומן */
-export { CLIENT_MEETING_CATS, CLIENT_MEETING_SHORT, countClientMeetings } from "../../supabase/functions/_shared/calCats";
+/** פגישות (כל קטגוריית פגישה): המיפוי היחיד, גם למקרא היומן ולמסך היום */
+export { MEETING_CATS, MEETING_SHORT, countMeetings } from "../../supabase/functions/_shared/calCats";
 export { TASKS_CAT, taskCalTitle, taskOnCalendar };
 
 export interface AgendaItem {

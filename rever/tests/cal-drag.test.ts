@@ -40,12 +40,13 @@ ok("שחרור: פולואפ לשעה (מוצמדת) / ליום (אותה שעה
 });
 
 ok("מקרא: 4 סוגים בסדר, צבע מההגדרות (שינוי של מנהל) או ברירת מחדל; ספירה לפי סוג", () => {
-  assert.deepEqual(MEETING_KINDS.map((k) => k.label), ["משימות", "פגישה עם לקוח חדש", "לקוח & ספק", "לקוח קיים / סבב לוקיישנים"]);
-  assert.deepEqual(legendItems().map((k) => k.color), ["teal", "violet", "blue", "gold"]);
+  // משימות + כל קטגוריות הפגישה (calCats.MEETING_CATS: מקום אחד)
+  assert.deepEqual(MEETING_KINDS.map((k) => k.label), ["משימות", "פגישה עם לקוח חדש", "לקוח קיים / סבב לוקיישנים", "לקוח & ספק", "פגישה"]);
+  assert.deepEqual(legendItems().map((k) => k.color), ["teal", "violet", "gold", "blue", "violet"]);
   const custom = legendItems({ calendar_cats: JSON.stringify([{ id: "new_client", label: "חדשים", color: "pink" }]) });
   assert.equal(custom.find((k) => k.id === "new_client")?.color, "pink");
   assert.deepEqual([kindOf({ task_id: "x", cat: "meeting" }), kindOf({ cat: "supplier_client" }), kindOf({ cat: "event" })], ["tasks", "supplier_client", null]);
-  assert.deepEqual(countByKind([{ cat: "new_client" }, { cat: "new_client" }, { task_id: "t" }, { cat: "existing_client" }, { cat: "followup" }]), { tasks: 1, new_client: 2, supplier_client: 0, existing_client: 1 });
+  assert.deepEqual(countByKind([{ cat: "new_client" }, { cat: "new_client" }, { task_id: "t" }, { cat: "existing_client" }, { cat: "followup" }]), { tasks: 1, new_client: 2, existing_client: 1, supplier_client: 0, meeting: 0 });
 });
 
 ok("הדפסת לו״ז: A4, שם + תאריך + מקום, לפי השעה (אחרי חצות בסוף), עמודת אחראי רק כשיש, HTML מוברח", () => {

@@ -51,8 +51,8 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
   // מקרא
   const leg = p.getByTestId('cal-legend');
   const legTxt = (await leg.allInnerTexts()).join(' ');
-  check(await leg.isVisible() && ['משימות', 'פגישה עם לקוח חדש', 'פגישת לקוח & ספק', 'סבב אולמות\\פגישת לקוח'].every((t) => legTxt.includes(t)), `מקרא: ${legTxt.replace(/\s+/g, ' · ')}`);
-  check(await leg.locator('.gc-leg i').count() === 4, 'מקרא: 4 ריבועי צבע');
+  check(await leg.isVisible() && ['משימות', 'פגישה עם לקוח חדש', 'פגישת לקוח & ספק', 'סבב אולמות\\פגישת לקוח', 'פגישה'].every((t) => legTxt.includes(t)), `מקרא: ${legTxt.replace(/\s+/g, ' · ')}`);
+  check(await leg.locator('.gc-leg i').count() === 5, 'מקרא: 5 ריבועי צבע (משימות + 4 סוגי פגישה, כולל כללית)');
 
   // פולואפ: 10:00 → 12:00 (2 שעות = 96px), תווית בזמן הגרירה
   const ev = p.locator(`.tg-ev[data-drag-key="f${ids.lead}"]`);

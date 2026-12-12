@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { runAutoTasks } from "../supabase/functions/rever-gcal/autoTasks.ts";
 import { autoTaskCandidates } from "../supabase/functions/_shared/calTodos.ts";
-import { CLIENT_MEETING_CATS, MEETING_CATS } from "../supabase/functions/_shared/calCats.ts";
+import { MEETING_CATS, countMeetings } from "../supabase/functions/_shared/calCats.ts";
 import { freshPg } from "./pg";
 import { pgSupabase } from "./pg-supabase";
 
@@ -35,8 +35,10 @@ const ok = async (name: string, fn: () => Promise<unknown> | unknown) => (await 
     ];
     const got = autoTaskCandidates(items, new Set(["linked"]), T0, (id) => (id === "custom2" ? "משימות משרד" : "")).map((x) => x.id);
     assert.deepEqual(got, ["t1", "t2", "t3", "t4"]);
-    assert.deepEqual(CLIENT_MEETING_CATS, ["new_client", "existing_client"]);
-    assert.ok(MEETING_CATS.includes("supplier_client") && !MEETING_CATS.includes("tasks"));
+    assert.deepEqual(MEETING_CATS, ["new_client", "existing_client", "supplier_client", "meeting"]);
+    // "X פגישות": כל קטגוריית פגישה; לא משימות / פולואפ / ימי אירוע / "משימה: …"
+    const c = countMeetings([{ cat: "new_client" }, { cat: "meeting", title: "פגישה במשרד" }, { cat: "supplier_client" }, { cat: "tasks" }, { cat: "followup" }, { cat: "event" }, { cat: "meeting", title: "משימה: לשלוח חוזה" }]);
+    assert.deepEqual([c.total, c.by.map((x) => x.id + ":" + x.n).join(",")], [3, "new_client:1,supplier_client:1,meeting:1"]);
   });
 
   const pg = await freshPg();
