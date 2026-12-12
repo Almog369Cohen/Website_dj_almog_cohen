@@ -1,4 +1,5 @@
 "use client";
+import { setCheckTemplate } from "./events";
 import { friendlyError } from "./errors";
 import { handlingOf } from "./leadSheet";
 import type { BulkItem, BulkResult } from "./leadBulk";
@@ -665,6 +666,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // ארכיון: ליד שהועבר לארכיון לא מופיע באף רשימה (לידים, אירועים, יומן, היום, כספים, ספקים)
   const visible = useMemo(() => (db.leads.some((l) => l.archived_at) ? { ...db, leads: db.leads.filter((l) => !l.archived_at) } : db), [db]);
   const archived = useMemo(() => db.leads.filter((l) => l.archived_at), [db]);
+  // תבנית הצ'קליסט של העסק: לפני כל חישוב של צ'קליסט / מוכנות במסכים (src/lib/eventTemplates.ts)
+  setCheckTemplate(db.settings[0]?.check_template);
   const value = useMemo<Store>(
     () => ({
       me,

@@ -22,13 +22,14 @@ import { TeamTasks } from "@/components/TeamTasks";
 import { FilesPanel } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
-import { AFTER_STEPS, CHECKS, byTime, daysUntil, eventProgress, planOf, planView, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
+import { AFTER_STEPS, CHECKS, byTime, checkItems, daysUntil, eventProgress, planOf, planView, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
 import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, producerShown, rawSections, allocatePlan, clientPath, clientView, forStaffPreview, newPortalCode, newPortalToken, PREVIEW_PATH } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } from "@/lib/tasks";
 import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
 import { printHtml, timelinePrintHtml } from "@/lib/printTimeline";
+import { ApplyTemplateButton, BundleBar, useApplyTemplates } from "@/components/EventTemplates";
 import { GuestList } from "@/components/GuestList";
 import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
@@ -75,6 +76,7 @@ const parse = <X,>(s: string | undefined, d: X): X => {
 
 function EventCard({ l }: { l: Lead }) {
   const { db, save, can, updateLead, log, toast, me, refreshCard, saveTasks } = useStore();
+  const applyTemplates = useApplyTemplates();
   const live = useCardLive(l.id); // מי עוד בכרטיס, מי מקליד, ונקישה כשמישהו שמר
   useAdminModeScope(); // מצב מנהל נסגר כשיוצאים מהכרטיס
   const [date, setDate] = useState("");
@@ -296,9 +298,9 @@ function EventCard({ l }: { l: Lead }) {
               type="button"
               className="btn pri"
               onClick={async () => {
-                // תבנית: לו"ז לפי סוג האירוע + הצ'קליסט הקבוע + רשימת משימות מוכנה לזוג. משימות הצוות נוצרות מתבנית המשימות (בהגדרות)
-                await savePlan({ timeline: JSON.stringify(timelineTemplate(l.event_type)), checklist: JSON.stringify({}) });
-                await saveTasks(l.id, starterTasks(l.event_type, l.event_date), []);
+                // תבנית: לו"ז לפי סוג האירוע + הצ'קליסט (עם תבנית הצ'קליסט של העסק) + משימות לזוג (תבנית העסק, ובלעדיה הרשימה המוכנה)
+                // + המקבצים "ברירת מחדל". משימות הצוות מתבנית המשימות נוצרות בשרת (בהגדרות)
+                await applyTemplates(l, v, savePlan, { couple: true, starter: true, extra: { timeline: JSON.stringify(timelineTemplate(l.event_type)), checklist: JSON.stringify({}) } });
                 void log(l.id, "note", "האירוע התחיל מתבנית (לו״ז, צ׳קליסט ומשימות לזוג)");
                 toast("נוצר מתבנית ✓ אפשר לערוך הכל");
               }}
@@ -685,9 +687,15 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
     <Board id="ev-prep" scope={l.id}>
       <Section id="checklist" title="✅ צ'קליסט הכנה" width="full" summary={eventProgress(v, daysUntil(l.event_date)).label} defaultOpen>
         <Checklist v={v} fresh={fresh} savePlan={savePlan} head={false} />
+        {/* מקבצים ותבנית (הגדרות > תבניות לכל אירוע): מוסיפים רק מה שחסר */}
+        <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          <BundleBar kind="check" l={l} v={v} savePlan={savePlan} current={checkItems(v).filter((i) => !i.builtin).map((i) => i.label)} />
+          <ApplyTemplateButton l={l} v={v} savePlan={savePlan} />
+        </div>
       </Section>
       <Section id="team-tasks" title="📋 משימות צוות" width="full" summary={openTasks ? `${openTasks} פתוחות` : "אין פתוחות"} defaultOpen>
         <TeamTasks leadId={l.id} />
+        <BundleBar kind="team" l={l} v={v} savePlan={savePlan} current={db.tasks.filter((t) => t.lead_id === l.id).map((t) => t.title)} />
       </Section>
       <Section id="contract" title="📝 חוזה" width="full" summary={CONTRACT[contract]} defaultOpen>
         <div className="seg">
@@ -813,6 +821,7 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
           eventDate={l.event_date}
           onChange={(t, d) => saveTasks(l.id, t, d)}
         />
+        <BundleBar kind="couple" l={l} v={v} savePlan={savePlan} current={tasks.map((t) => t.title)} onCouple={(t) => saveTasks(l.id, t, dismissed)} />
         {tasks.length === 0 && (
           <button className="btn" style={{ marginTop: 10 }} onClick={() => (saveTasks(l.id, starterTasks(l.event_type, l.event_date), dismissed), toast("נטענה רשימה מוכנה ✓"))}>
             📋 טעינת רשימה מוכנה ל{l.event_type}

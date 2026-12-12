@@ -15,7 +15,7 @@ import { RulesSettings } from "@/components/RulesSettings";
 import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
 import { LeadStatusesSettings } from "@/components/LeadSheet";
-import { TaskTemplateSettings } from "@/components/TaskTemplate";
+import { EventTemplatesSettings } from "@/components/EventTemplatesSettings";
 import { TaskViewSettings } from "@/components/TaskBoard";
 import { AiKeysSettings } from "@/components/AiKeys";
 import { LogoutAll } from "@/components/LogoutAll";
@@ -28,9 +28,9 @@ import ImportSheet from "@/components/ImportSheet";
 import { relDay } from "@/lib/format";
 import type { DB } from "@/lib/types";
 
-const SECTION_IDS = ["system", "team", "connections", "custom", "business", "maintenance"];
+const SECTION_IDS = ["system", "team", "connections", "templates", "custom", "business", "maintenance"];
 /** פתוח כברירת מחדל: מצב המערכת וצוות (בטלפון צוות סגור). המכשיר זוכר מה פתחת */
-const SETTINGS_FOLDS: Record<string, boolean> = { system: true, team: true, connections: false, custom: false, business: false, maintenance: false };
+const SETTINGS_FOLDS: Record<string, boolean> = { system: true, team: true, connections: false, templates: false, custom: false, business: false, maintenance: false };
 const SETTINGS_FOLDS_PHONE: Record<string, boolean> = { ...SETTINGS_FOLDS, team: false };
 
 export default function SettingsPage() {
@@ -52,6 +52,7 @@ export default function SettingsPage() {
     { id: "system", label: "מצב המערכת", show: admin },
     { id: "team", label: "צוות והרשאות", show: true },
     { id: "connections", label: "חיבורים", show: true },
+    { id: "templates", label: "תבניות", show: admin },
     { id: "custom", label: "התאמות", show: admin || canRules },
     { id: "business", label: "פרטי העסק", show: true },
     { id: "maintenance", label: "תחזוקה ואבטחה", show: true },
@@ -112,6 +113,11 @@ export default function SettingsPage() {
           </>
         )}
       </Fold>
+      {admin && (
+        <Fold {...fold("templates")} title="📋 תבניות לכל אירוע" summary="צ'קליסט · משימות הזוג · משימות צוות · מקבצים">
+          <EventTemplatesSettings />
+        </Fold>
+      )}
       {(admin || canRules) && (
         <Fold {...fold("custom")} title="🎛 התאמות" summary={admin ? "חוקים אוטומטיים, טקסטים, מצבי טיפול, משימות, תצוגות" : "חוקים אוטומטיים"}>
           <RulesSettings />
@@ -119,7 +125,6 @@ export default function SettingsPage() {
           <>
           <LabelsSettings />
           <LeadStatusesSettings />
-          <TaskTemplateSettings />
           <div className="card" style={{ marginBottom: 20 }}>
             <h2>🤝 תצוגת ספקים לזוג</h2>
             <SupplierLayoutDefault />

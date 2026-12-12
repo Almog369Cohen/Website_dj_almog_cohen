@@ -3,6 +3,7 @@ import { shortDate, uid } from "./format";
 import { lateTasks, parseTasks } from "./tasks";
 import { duePays, moneyOf, moneyPlan } from "./money";
 import { checkKey, parseTaskTemplate } from "./taskTemplate";
+import { parseCheckTemplate, type CheckTemplate } from "./eventTemplates";
 
 /** צ'קליסט הכנה לאירוע (חברת הפקות) */
 export const CHECKS: { id: string; label: string }[] = [
@@ -132,12 +133,27 @@ export function sanitizeCheckMeta(x: unknown): CheckMetaAll {
   return { ...(order.length ? { order } : {}), ...(Object.keys(items).length ? { items } : {}) };
 }
 
-/** כל פריטי הצ'קליסט לפי הסדר שנשמר (פריט שלא בסדר נכנס בסוף, לפי ברירת המחדל) */
-export function checkItems(v: Pick<PlanView, "checklist" | "extra" | "meta"> & { auto?: Record<string, AutoInfo> }): CheckItem[] {
+/**
+ * תבנית הצ'קליסט של העסק (settings.check_template, src/lib/eventTemplates.ts): שמות, הסתרה וסדר של הפריטים הקבועים.
+ * נטענת פעם אחת מההגדרות (store), כך שכל מקום שמחשב צ'קליסט / מוכנות רואה אותה. ריקה = בדיוק כמו היום
+ */
+let ACTIVE_TPL: CheckTemplate = { items: [] };
+let ACTIVE_RAW: string | undefined = "";
+export function setCheckTemplate(raw?: string | null) {
+  if ((raw ?? "") === ACTIVE_RAW) return;
+  ACTIVE_RAW = raw ?? "";
+  ACTIVE_TPL = parseCheckTemplate(raw);
+}
+export const activeCheckTemplate = () => ACTIVE_TPL;
+
+/** כל פריטי הצ'קליסט לפי הסדר שנשמר (פריט שלא בסדר נכנס בסוף, לפי סדר התבנית ואז ברירת המחדל) */
+export function checkItems(v: Pick<PlanView, "checklist" | "extra" | "meta"> & { auto?: Record<string, AutoInfo> }, tpl: CheckTemplate = ACTIVE_TPL): CheckItem[] {
   const meta = v.meta.items ?? {};
+  const t = new Map(tpl.items.map((i) => [i.id, i]));
+  const tplPos = new Map(tpl.items.map((i, k) => [i.id.startsWith("t_") ? "x:" + i.id : i.id, k]));
   const all: CheckItem[] = [
-    ...CHECKS.map((c) => ({ id: c.id, def: c.label, builtin: true })),
-    ...v.extra.map((x) => ({ id: "x:" + x, def: /^c_/.test(x) ? "פריט" : x, builtin: false })),
+    ...CHECKS.filter((c) => !t.get(c.id)?.hidden).map((c) => ({ id: c.id, def: t.get(c.id)?.label || c.label, builtin: true })),
+    ...v.extra.map((x) => ({ id: "x:" + x, def: /^(c|t)_/.test(x) ? t.get(x)?.label || "פריט" : x, builtin: false })),
   ].map(({ id, def, builtin }) => {
     const m = meta[id] ?? {};
     const a = v.auto?.[id];
@@ -151,7 +167,7 @@ export function checkItems(v: Pick<PlanView, "checklist" | "extra" | "meta"> & {
   });
   const pos = new Map((v.meta.order ?? []).map((id, i) => [id, i]));
   return all
-    .map((it, i) => ({ it, k: pos.has(it.id) ? pos.get(it.id)! : 1e6 + i }))
+    .map((it, i) => ({ it, k: pos.has(it.id) ? pos.get(it.id)! : 1e6 + (tplPos.has(it.id) ? tplPos.get(it.id)! : 1e3 + i) }))
     .sort((a, b) => a.k - b.k)
     .map((x) => x.it);
 }
@@ -188,6 +204,23 @@ export const checkOps = {
     const items = { ...(v.meta.items ?? {}), [id]: { label: label.trim().slice(0, CHECK_LIMITS.label), ...(section === "after" ? { section } : {}) } };
     const order = [...checkItems(v).map((i) => i.id), id];
     return { extra_checks: JSON.stringify([...v.extra, newId]), check_meta: JSON.stringify(sanitizeCheckMeta({ order, items })) };
+  },
+  /**
+   * כמה פריטים בבת אחת (תבנית / מקבץ): key = "t_…" מהתבנית (מזהה קבוע), אחרת חדש. רק מה שחסר (missingChecks מסנן לפני)
+   */
+  addMany(v: PlanView, entries: { key?: string; label: string; section?: CheckSection }[]): Partial<EventPlan> {
+    if (!entries.length) return {};
+    const items = { ...(v.meta.items ?? {}) };
+    const order = checkItems(v).map((i) => i.id);
+    const extra = [...v.extra];
+    for (const e of entries) {
+      const nid = e.key || "c_" + uid();
+      if (extra.includes(nid)) continue;
+      extra.push(nid);
+      items["x:" + nid] = { label: e.label.trim().slice(0, CHECK_LIMITS.label), ...(e.section === "after" ? { section: "after" as const } : {}) };
+      order.push("x:" + nid);
+    }
+    return { extra_checks: JSON.stringify(extra), check_meta: JSON.stringify(sanitizeCheckMeta({ order, items })) };
   },
   /** רק פריט שהוסיפו. הפריטים הקבועים נשארים (דף הלקוח סופר אותם במוכנות) */
   remove(v: PlanView, id: string): Partial<EventPlan> {

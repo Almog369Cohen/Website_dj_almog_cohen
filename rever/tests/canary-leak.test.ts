@@ -118,4 +118,20 @@ ok("הבדיקה עצמה תופסת דליפה (סימן שהוכנס בכוו�
   assert.deepEqual(canaries(g), [C("planted_visible")]);
 });
 
+ok("פריטים מתבנית / מקבץ (צ'קליסט וצוות) לא מגיעים לזוג; השלבים לזוג נשארים מהרשימה הקבועה (בשני המימושים)", () => {
+  const tplSettings: R[] = [{
+    ...settings[0],
+    check_template: JSON.stringify({ items: [{ id: "contract", label: C("tpl_builtin_label") }, { id: "invoice", hidden: true }, { id: "t_abc", label: C("tpl_check"), section: "before" }] }),
+    task_bundles: JSON.stringify([{ id: "b_chk", name: C("bundle_name"), kind: "check", default: true, items: [C("bundle_check")] }, { id: "b_team", name: C("bundle_team_name"), kind: "team", items: [C("bundle_team")] }]),
+  }];
+  const p = { ...plan(ALL), extra_checks: JSON.stringify(["t_abc", "c_bundle1"]), check_meta: JSON.stringify({ items: { "x:t_abc": { label: C("tpl_check") }, "x:c_bundle1": { label: C("bundle_check") } } }), checklist: JSON.stringify({ "x:t_abc": true }) };
+  const ts = clientView({ lead: lead as never, plan: p as never, db: { payments: payments as never, docs: docs as never, settings: tplSettings as never, members: members as never, suppliers: [] as never } });
+  assert.deepEqual(canaries(ts), [], JSON.stringify(ts).slice(0, 400));
+  const tables = rt.normalize({ leads: [lead], event_plans: [p], payments, docs, settings: tplSettings, members, suppliers: catalog, tasks: [...tasks, { id: "bnd_1", lead_id: LEAD, title: C("bundle_team") }] } as never);
+  const gs = rt.invoke({ tables, config: { SECRET: "s" } } as never, "clientView_", [(tables.leads as R[])[0], (tables.event_plans as R[])[0], tables.payments, tables.docs, tables.settings, tables.members, []]).result;
+  assert.deepEqual(canaries(gs), [], JSON.stringify(gs).slice(0, 400));
+  // השלבים לזוג: אותם שמות קבועים (לא השם מהתבנית)
+  for (const v of [ts, gs] as R[]) assert.ok(((v.steps as R[]) ?? []).every((x) => !String(x.label).includes("CANARY")));
+});
+
 console.log(`\nכל ${n} בדיקות הסימנים (דף הזוג) עברו`);
