@@ -136,11 +136,6 @@ button.ev-side-row:hover b{text-decoration:underline}
 .ev-grid .portalgrid{grid-template-columns:minmax(0,1fr) 320px}
 .ev-grid .portalgrid>.card{grid-column:1}
 .ev-grid .portalgrid>.phone-wrap{grid-column:2;grid-row:1/span 2}
-@container evmain (min-width:1180px){
-  .ev-grid .portalgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 320px}
-  .ev-grid .portalgrid>.card{grid-column:auto}
-  .ev-grid .portalgrid>.phone-wrap{grid-column:3;grid-row:1/span 2}
-}
 /* כספים פתוחים: בלי פאנל צד, הטבלה ברוחב מלא. בשאר: פאנל הצד לא גבוה מהמסך (גלילה בתוכו) */
 .ev-grid.ev-grid-full{grid-template-columns:minmax(0,1fr)}
 .ev-side{max-height:calc(100vh - 32px);overflow:auto}
@@ -199,4 +194,25 @@ button.ev-side-row:hover b{text-decoration:underline}
     .money-tbl tr.m-admin{display:block}
     .money-tbl tr.m-admin>td{display:block;padding:8px 10px!important}
   }
+}
+/* "מה הלקוח רואה" (מרכז שליטה): חלק רחב (1366 ומעלה, פאנל הצד יורד) = התצוגה החיה לצד, דביקה.
+   חלק צר (1093 ומטה, בלי פאנל צד) = התצוגה מעל, מוקטנת ולא דביקה (מסך נמוך), עם "מסך מלא" */
+.cc-card .cc-now{margin:0 0 12px}
+.cc-h3{font-size:14px;font-weight:800;margin:14px 0 6px;color:var(--muted)}
+.cc-h3:first-child{margin-top:0}
+.cc-sub{margin-bottom:8px}
+.cc-slot:empty{display:none}
+.cc-kpis{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.cc-kpis>div{background:#f6f7f9;border-radius:12px;padding:8px 14px;min-width:110px}
+.cc-kpis small{display:block;font-size:12px;color:var(--muted)}
+.cc-kpis b{font-size:20px;font-variant-numeric:tabular-nums}
+.cc .bsec-start .switch{margin-inline-end:2px}
+@media (min-width:901px){
+  .ev-one .portalgrid{grid-template-columns:minmax(0,1fr)}
+  .ev-one .portalgrid>.card{grid-column:1}
+  .ev-one .portalgrid>.phone-wrap{grid-column:1;grid-row:auto;order:-1;position:static;flex-direction:row;align-items:center;justify-content:center;gap:16px}
+  .ev-one .portalgrid>.phone-wrap .phone{width:168px;height:330px;border-width:6px;border-radius:24px;flex:none}
+  .ev-one .portalgrid>.phone-wrap .phone iframe{transform:scale(.402)}
+  .ev-one .pv-side{display:flex;flex-direction:column;gap:10px;max-width:180px}
+  .ev-one .pv-open{display:inline-flex}
 }

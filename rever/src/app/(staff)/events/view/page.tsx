@@ -13,6 +13,7 @@ import { copyText, nis, relDay, shortDate, todayYmd, uid } from "@/lib/format";
 import { AccJump, useNarrow } from "@/components/SectionJump";
 import { Fold, useFolds } from "@/components/Fold";
 import { Board, Section } from "@/components/Board";
+import { ClientControl } from "@/components/ClientControl";
 import { suggestedIds } from "@/lib/catalog";
 import { eventSummaries, lateText, nextUp } from "@/lib/cardSummary";
 import { TaskSheet, useTaskDone } from "@/components/TaskSheet";
@@ -85,7 +86,7 @@ function EventCard({ l }: { l: Lead }) {
   const folds = useFolds(foldDefaults, l.id);
   const wide = useNarrow(1279) === false; // מחשב רחב: החלקים ברוחב הגמיש ופאנל צד ברוחב קבוע
   // כספים פתוחים: הטבלה צריכה את כל הרוחב. פאנל הצד יורד, והמוכנות + "הבא" עולים לראש הכרטיס (כמו במסך צר)
-  const side = wide && !(can("prices") && folds.ready && folds.isOpen("payments"));
+  const side = wide && !(folds.ready && ((can("prices") && folds.isOpen("payments")) || (can("portal") && folds.isOpen("portal"))));
   const [current, setCurrent] = useState<Tab | undefined>();
   // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
   // קפיצה לחלק (מיידית, בלי גלילה חלקה): החלק "נעוץ" כמודגש עד שגוללים משם (גם כשהדף לא יכול לגלול עד שהחלק בראש המסך).
@@ -356,7 +357,7 @@ function EventCard({ l }: { l: Lead }) {
             {t.id === "prep" && <PrepTab l={l} v={v} days={days} savePlan={savePlan} fresh={fresh} />}
             {t.id === "tasks" && <CoupleTasksTab l={l} v={v} savePlan={savePlan} />}
             {t.id === "payments" && can("prices") && <MoneyPanel l={l} />}
-            {t.id === "portal" && can("portal") && <PortalTab l={l} v={v} savePlan={savePlan} />}
+            {t.id === "portal" && can("portal") && <PortalTab l={l} v={v} savePlan={savePlan} fresh={fresh} onOpenTab={(id) => openSection(id as Tab)} />}
           </Fold>
         ))}
       </div>
@@ -785,6 +786,24 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
 }
 
 /* ---------------- משימות הזוג ---------------- */
+/** רשימת המשימות של הזוג במצב צוות (הוספה, עריכה, מחיקה, סידור). גם בלשונית וגם ב"מה הלקוח רואה" */
+function CoupleTaskList({ l, v }: { l: Lead; v: PlanView }) {
+  const { saveTasks, toast } = useStore();
+  const tasks = parseTasks(v.plan.client_tasks);
+  const dismissed = parse<string[]>(v.plan.dismissed_suggestions, []);
+  const partners = partnersOf(l, v.plan);
+  return (
+    <>
+      <TaskList variant="staff" tasks={tasks} dismissed={dismissed} partners={partners} eventType={l.event_type} eventDate={l.event_date} onChange={(t, d) => saveTasks(l.id, t, d)} />
+      {tasks.length === 0 && (
+        <button className="btn" style={{ marginTop: 10 }} onClick={() => (saveTasks(l.id, starterTasks(l.event_type, l.event_date), dismissed), toast("נטענה רשימה מוכנה ✓"))}>
+          📋 טעינת רשימה מוכנה ל{l.event_type}
+        </button>
+      )}
+    </>
+  );
+}
+
 function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
   const { db, saveTasks, toast } = useStore();
   const tasks = parseTasks(v.plan.client_tasks);
@@ -804,20 +823,7 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
             הזוג רואה ועורך את אותה רשימה
           </span>
         </h2>
-        <TaskList
-          variant="staff"
-          tasks={tasks}
-          dismissed={dismissed}
-          partners={partners}
-          eventType={l.event_type}
-          eventDate={l.event_date}
-          onChange={(t, d) => saveTasks(l.id, t, d)}
-        />
-        {tasks.length === 0 && (
-          <button className="btn" style={{ marginTop: 10 }} onClick={() => (saveTasks(l.id, starterTasks(l.event_type, l.event_date), dismissed), toast("נטענה רשימה מוכנה ✓"))}>
-            📋 טעינת רשימה מוכנה ל{l.event_type}
-          </button>
-        )}
+        <CoupleTaskList l={l} v={v} />
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <div className="card">
@@ -862,7 +868,7 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
 }
 
 /* ---------------- קישור ללקוח ---------------- */
-function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void> }) {
+function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView; savePlan: (p: Partial<EventPlan>) => void | Promise<void>; fresh: () => PlanView; onOpenTab(id: string): void }) {
   const { db, settings, toast, can, reload } = useStore();
   // תצוגה מקדימה מהנתונים שכבר כאן (לא דרך הקוד / הטוקן): הדף /e?preview=1 מבקש, והכרטיס שולח את מה שהזוג יראה
   const pvView = forStaffPreview(clientView({ lead: l, plan: v.plan, db }), can("prices"));
@@ -902,7 +908,6 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
   const url = base ? base + PREVIEW_PATH : ""; // תצוגה מקדימה לצוות בלבד: בלי טוקן בכתובת, הנתונים מהכרטיס
   const clientUrl = token ? base + clientPath(token) : ""; // הקישור האישי של הזוג
   const sections = sectionsOf(v.plan.portal_sections); // רק מה שהודלק במפורש (ברירת מחדל: הכל כבוי)
-  const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
   // אלמוג: כל החלקים כבויים כברירת מחדל. כל עוד לא נבחר כלום, לא שולחים לזוג קישור לדף ריק
   const nothingShown = !Object.values(sections).some(Boolean);
   const toSections = () => document.getElementById("portal-sections")?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -920,7 +925,6 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
     ...(sections.payments && raw.payment_plan === true ? ["תוכנית תשלומים"] : []),
     ...(sections.guests && raw.guest_notes === true ? ["הערות הצוות על מוזמנים"] : []),
   ];
-  const producer = db.members.find((m) => m.id === l.assigned_to);
   // התצוגה המקדימה נטענת מחדש אחרי שהשמירה הסתיימה (לא לפי ניחוש זמן): כל מתג מתעדכן מיד
   const [frame, setFrame] = useState(0);
   const refresh = () => setFrame((x) => x + 1);
@@ -1021,65 +1025,27 @@ function PortalTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p: Par
             כדי שללקוח יופיעו כפתורי וואטסאפ ושיחה לאיש הקשר, הגדירו "טלפון לפניות לקוחות" בהגדרות.
           </div>
         )}
-        <h2 style={{ marginTop: 18 }} id="portal-sections" className={nothingShown && enabled ? "portal-sec-h empty" : "portal-sec-h"}>
-          מה הלקוח רואה{nothingShown && <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>עוד לא נבחר כלום</span>}
-        </h2>
-        {PORTAL_SECTIONS.map((s) => (
-          <div key={s.id} className="trow">
-            <span>
-              {s.label} {s.hint && <span className="muted" style={{ fontSize: 13 }}>({s.hint})</span>}
-            </span>
-            <label className="switch ml">
-              <input type="checkbox" aria-label={`הלקוח רואה: ${s.label}`} checked={sections[s.id]} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...raw, ...sections, [s.id]: e.target.checked }) })} />
-              <span />
-            </label>
-          </div>
-        ))}
-        {/* פרטיות קודם (11.12): כל אחד מאלה כבוי עד שמדליקים, וכתוב בדיוק מה ייחשף */}
-        {([
-          ["producer", "👤 המפיק/ה שלכם", producer?.name ? `שם${producer.title ? " ותפקיד" : ""}: ${producer.name}` : "אין מטפל בליד, לא יוצג", true],
-          ["producer_phone", "📱 גם הטלפון האישי של המפיק/ה", producer?.phone ? "בלי זה הזוג מקבל את טלפון העסק" : "אין טלפון שמור", raw.producer === true],
-          ["day_contact", "📞 שם איש הקשר ביום האירוע", "רק השם, בתוך פרטי האירוע. הטלפון לא נחשף", sections.details],
-          ["payment_plan", "🧾 תוכנית התשלומים", "סכומים ותאריכים, כמה שולם וכמה נותר (בתוך התשלומים)", sections.payments],
-          ["guest_notes", "📝 הערות הצוות על מוזמנים", "הערות שהזוג עצמו כתב תמיד גלויות לו", sections.guests],
-        ] as [string, string, string, boolean][]).map(([k, label, hint, enabled]) => (
-          <div key={k} className={"trow" + (enabled ? "" : " muted")}>
-            <span>
-              {label} <span className="muted" style={{ fontSize: 13 }}>({hint})</span>
-            </span>
-            <label className="switch ml">
-              <input type="checkbox" aria-label={`הלקוח רואה: ${label}`} disabled={!enabled} checked={raw[k] === true} onChange={(e) => saveAndShow({ portal_sections: JSON.stringify({ ...raw, ...sections, [k]: e.target.checked }) })} />
-              <span />
-            </label>
-          </div>
-        ))}
-        <div className="banner" style={{ marginTop: 10 }} data-testid="portal-shown-summary">
-          👁 הזוג רואה עכשיו: {shownNow.length ? shownNow.join(" · ") : "רק את שם האירוע, התאריך ופרטי הקשר של העסק"}
-        </div>
-        <SupplierLayoutPicker plan={v.plan} savePlan={savePlan} onSaved={refresh} />
       </div>
 
-      <div className="card">
-        <h2>✨ שלבים שהלקוח רואה</h2>
-        {CHECKS.map((c) => (
-          <div key={c.id} className="trow">
-            <span className={steps.includes(c.id) ? "" : "muted"}>
-              {v.checklist[c.id] ? "✓" : "⏳"} {CLIENT_STEP_LABELS[c.id] ?? c.label}
-            </span>
-            <label className="switch ml">
-              <input
-                type="checkbox"
-                aria-label={`שלב ללקוח: ${CLIENT_STEP_LABELS[c.id] ?? c.label}`}
-                checked={steps.includes(c.id)}
-                onChange={(e) => saveAndShow({ client_steps: JSON.stringify(e.target.checked ? [...steps, c.id] : steps.filter((x) => x !== c.id)) })}
-              />
-              <span />
-            </label>
-          </div>
-        ))}
-        <div className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-          מה שמסומן ✓ נקבע בצ'קליסט בלשונית "הכנה". ספקים ושורות לו״ז נבחרים בלשוניות שלהם (מתג "ללקוח" / "הזוג רואה"). מסמכים לא מוצגים לזוג.
+      {/* מה הלקוח רואה: מרכז שליטה. כל חלק = מתג + סיכום + עריכה במקום (אותם רכיבים ואותה שמירה כמו בלשוניות) */}
+      <div className="card cc-card">
+        <h2 className={nothingShown && enabled ? "portal-sec-h empty" : "portal-sec-h"}>
+          מה הלקוח רואה{nothingShown && <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>עוד לא נבחר כלום</span>}
+        </h2>
+        <div className="banner cc-now" data-testid="portal-shown-summary">
+          👁 הזוג רואה עכשיו: {shownNow.length ? shownNow.join(" · ") : "רק את שם האירוע, התאריך ופרטי הקשר של העסק"}
         </div>
+        <ClientControl
+          l={l}
+          v={v}
+          fresh={fresh}
+          savePlan={saveAndShow}
+          raw={raw}
+          sections={sections}
+          onOpenTab={onOpenTab}
+          timeline={<TimelineTab l={l} v={v} fresh={fresh} onChange={(x) => saveAndShow({ timeline: JSON.stringify(x) })} onSent={() => undefined} />}
+          tasks={<CoupleTaskList l={l} v={v} />}
+        />
       </div>
 
       {pv && (
