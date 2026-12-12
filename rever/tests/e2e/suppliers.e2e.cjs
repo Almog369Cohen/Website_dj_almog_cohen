@@ -31,6 +31,10 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     let logged = false;
     for (const [id, label] of LAYOUTS) {
       await staff.goto(B + '/events/view?id=l3#portal');
+      // בחירת התצוגה: בתוך חלק "ספקים" של "מה הלקוח רואה" (נפתח בקליק)
+      const supSec = staff.locator('[data-board=client-control] [data-sec=suppliers]');
+      await supSec.waitFor();
+      if ((await supSec.getAttribute('data-open')) === null) await supSec.locator('.bsec-tog').click();
       await staff.waitForSelector('.slp');
       await staff.locator('.slp-opt', { hasText: label }).click();
       await staff.waitForTimeout(400);

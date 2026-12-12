@@ -106,13 +106,13 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     const fr = () => p.frameLocator(frameSel);
     await fr().locator('h1').first().waitFor({ timeout: 15000 });
     const stepsBefore = await fr().locator('ul.steps').count();
-    await p.locator('details[data-fold="portal"] .trow', { hasText: 'סטטוס הכנה' }).locator('label.switch').click();
+    await p.locator('details[data-fold="portal"] label.switch:has(input[aria-label="הלקוח רואה: ✨ סטטוס הכנה"])').click();
     await p.waitForTimeout(400);
     await fr().locator('ul.steps').first().waitFor({ timeout: 15000 }).catch(() => {});
     const stepsAfter = await fr().locator('ul.steps').count();
     check(stepsBefore === 0 && stepsAfter > 0, `${tag} התצוגה המקדימה התעדכנה אחרי המתג (שלבים: ${stepsBefore} → ${stepsAfter})`);
     // גוללים בהגדרות: התצוגה נשארת על המסך
-    await p.locator('details[data-fold="portal"] .trow', { hasText: 'סטטוס הכנה' }).scrollIntoViewIfNeeded();
+    await p.locator('details[data-fold="portal"] [data-sec=status]').scrollIntoViewIfNeeded();
     await p.mouse.wheel(0, 500); await p.waitForTimeout(300);
     const pv = await p.locator('.phone-wrap .phone').boundingBox();
     check(pv.y >= 0 && pv.y < vp.height * 0.3, `${tag} תצוגה מקדימה דביקה בזמן גלילה (top ${Math.round(pv.y)})`);

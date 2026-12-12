@@ -9,6 +9,8 @@ const ymd = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem'
 const day = (n) => ymd(new Date(Date.now() + n * 864e5));
 // היום הקרוב בשבוע (5 שישי, 6 שבת) אחרי 7–13 ימים, כדי שלא ייפול על אירועים אחרים בבדיקה
 const nextWd = (wd) => { for (let n = 7; n < 14; n++) if (new Date(day(n) + 'T12:00:00Z').getUTCDay() === wd) return day(n); };
+// שבת = היום שאחרי השישי שנבחר (אותו סוף שבוע גם כשהבדיקה רצה בשבת)
+const satAfter = (fri) => ymd(new Date(new Date(fri + 'T12:00:00Z').getTime() + 864e5));
 
 (async () => {
   const br = await chromium.launch();
@@ -54,7 +56,7 @@ const nextWd = (wd) => { for (let n = 7; n < 14; n++) if (new Date(day(n) + 'T12
       db.tasks.push({ id: 'tk-today', title: 'לוודא הגעת צלם', status: 'open', lead_id: 'e-today', due: d.today, assignee: 'm-gal' });
       db.tasks = db.tasks.filter((t) => t.lead_id !== 'e-notasks');
       localStorage.setItem(LS, JSON.stringify(db));
-    }, [LS, { today: day(0), in10: day(10), in40: day(40), in100: day(100), past5: day(-5), fri: nextWd(5), sat: nextWd(6) }]);
+    }, [LS, { today: day(0), in10: day(10), in40: day(40), in100: day(100), past5: day(-5), fri: nextWd(5), sat: satAfter(nextWd(5)) }]);
     const openFolds = () => p.evaluate(() => [...document.querySelectorAll('.ev-main>details.fold[open]')].map((e) => e.dataset.fold).sort().join(','));
 
     // ── 1. חלקים פתוחים לפי שלב ──

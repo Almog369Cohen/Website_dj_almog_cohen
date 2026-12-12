@@ -32,7 +32,7 @@ const login = async (p) => {
   // מתג → התצוגה מתעדכנת מהכרטיס (postMessage), בלי לטעון את ה-iframe מחדש
   const secs = () => p.locator('.phone-wrap iframe').evaluate((f) => f.contentDocument.querySelectorAll('section').length);
   const before = await secs(), origin = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
-  const sw = p.locator('.trow', { hasText: 'ספקים' }).first().locator('label.switch');
+  const sw = p.locator('label.switch:has(input[aria-label="הלקוח רואה: 🤝 ספקים"])').first(); // מתג החלק ב"מה הלקוח רואה"
   await sw.scrollIntoViewIfNeeded(); await sw.click(); await p.waitForTimeout(1500);
   const after = await secs(), origin2 = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
   check(after !== before && origin2 === origin, `שינוי מתג מעדכן את התצוגה המקדימה בלי טעינה מחדש (${before}→${after})`);
@@ -82,16 +82,25 @@ const login = async (p) => {
   check(errs.length === 0, 'בלי שגיאות JS ' + errs.join(' | '));
   await ctx.close();
 
-  // מחשב: התצוגה המקדימה דביקה (1280 וגם 1100)
+  // מחשב: חלק רחב (1280, פאנל הצד יורד) = התצוגה לצד ודביקה; חלק צר (1100) = התצוגה מעל, מוקטנת, עם "מסך מלא" (חוק הפריסה)
   for (const w of [1280, 1100]) {
     const c = await br.newContext({ viewport: { width: w, height: 800 }, locale: 'he-IL' });
     const d = await c.newPage();
     await login(d);
     await d.goto(B + '/events/view?id=l3#portal');
     await d.locator('.phone-wrap').waitFor();
-    await d.mouse.wheel(0, 900); await d.waitForTimeout(400);
-    const ph = await d.locator('.phone').boundingBox();
-    check(ph && ph.y >= 0 && ph.y < 200 && (await d.locator('.pv-open').isHidden()), `${w}: התצוגה המקדימה נשארת על המסך בגלילה (y=${Math.round(ph?.y)})`);
+    await d.waitForTimeout(600);
+    if (w === 1280) {
+      // גלילה בתוך החלק (לא מעבר לסופו): התצוגה נשארת על המסך
+      const room = await d.locator('.portalgrid').evaluate((g) => g.getBoundingClientRect().height - document.querySelector('.phone-wrap').getBoundingClientRect().height);
+      await d.mouse.move(w / 2, 400);
+      await d.mouse.wheel(0, Math.max(100, Math.min(400, room - 50))); await d.waitForTimeout(400);
+      const ph = await d.locator('.phone').boundingBox();
+      check(ph && ph.y >= 0 && ph.y < 200 && (await d.locator('.pv-open').isHidden()), `${w}: התצוגה המקדימה לצד, נשארת על המסך בגלילה (y=${Math.round(ph?.y)})`);
+    } else {
+      const ph = await d.locator('.phone-wrap').boundingBox(), cc = await d.locator('[data-testid=client-control]').boundingBox();
+      check(ph.y + ph.height <= cc.y && (await d.locator('.pv-open').isVisible()), `${w}: התצוגה המקדימה מעל "מה הלקוח רואה", עם "מסך מלא"`);
+    }
     await c.close();
   }
   await br.close();
