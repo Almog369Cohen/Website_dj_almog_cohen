@@ -8,7 +8,7 @@ import * as api from "@/lib/portalClient";
 import { framedCrossOrigin } from "@/lib/frame";
 import { clientSession, PortalError } from "@/lib/portalClient";
 import { TaskList, type SaveState } from "@/components/TaskList";
-import type { ClientTask } from "@/lib/tasks";
+import { tplKindOf, type ClientTask } from "@/lib/tasks";
 import { PAY_METHODS, type Guest, type PayMethod } from "@/lib/types";
 import { GuestList } from "@/components/GuestList";
 import { clientText } from "@/lib/labels";
@@ -498,6 +498,7 @@ function TasksSection({ view, readOnly, onReload, sessionKey }: { view: ClientVi
         partners={t.partners}
         eventType={view.event.type}
         eventDate={view.event.date}
+        template={t.suggest ? { [tplKindOf(view.event.type)]: { base: [], suggest: t.suggest } } : undefined}
         readOnly={readOnly}
         save={save}
         onRetry={flush}

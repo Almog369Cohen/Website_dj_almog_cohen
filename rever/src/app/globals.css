@@ -1133,3 +1133,17 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 @media (max-width:640px){.team-perms{grid-template-columns:1fr;min-width:0}}
 .evs-draft{display:flex;gap:6px;align-items:center;margin-top:8px}
 .evs-draft .cell{flex:1;min-width:0;border:1px solid var(--line);background:#fff;height:38px}
+
+/* הגדרות → משימות הזוג (ClientTaskTemplateEditor): שורה אחת במחשב, נשברת בצר. בלי גבהים / פונטים משלה */
+.ctt-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.ctt-list{margin-top:14px}
+.ctt-list h3{margin:0 0 2px}
+.ctt-list > p{margin:0 0 6px}
+.ctt-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line);min-width:0}
+.ctt-row .ctt-title{flex:2 1 200px;min-width:0}
+.ctt-row select{flex:0 1 auto;min-width:0;max-width:100%}
+.ctt-row .ctt-days{width:76px;flex:none}
+.ctt-row .ctt-when{min-width:88px}
+.ctt-row .ctt-acts{display:inline-flex;gap:4px;margin-inline-start:auto}
+.ctt-add{margin-top:8px}
+.ctt-bar{margin-top:14px;gap:8px;flex-wrap:wrap;align-items:center}

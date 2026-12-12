@@ -16,6 +16,7 @@ import Team from "@/components/Team";
 import { LabelsSettings } from "@/components/Labels";
 import { LeadStatusesSettings } from "@/components/LeadSheet";
 import { TaskTemplateSettings } from "@/components/TaskTemplate";
+import { ClientTaskTemplateEditor } from "@/components/ClientTaskTemplateEditor";
 import { TaskViewSettings } from "@/components/TaskBoard";
 import { AiKeysSettings } from "@/components/AiKeys";
 import { LogoutAll } from "@/components/LogoutAll";
@@ -120,6 +121,7 @@ export default function SettingsPage() {
           <LabelsSettings />
           <LeadStatusesSettings />
           <TaskTemplateSettings />
+          <ClientTaskTemplateEditor />
           <div className="card" style={{ marginBottom: 20 }}>
             <h2>🤝 תצוגת ספקים לזוג</h2>
             <SupplierLayoutDefault />

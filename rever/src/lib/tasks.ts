@@ -94,8 +94,104 @@ const GENERIC_SUGGEST: Tpl[] = [
   { key: "s-bus", title: "הסעות לאורחים", category: "transport", days: 30 },
 ];
 
-const lib = (eventType: string) =>
-  /חתונה/.test(eventType) ? { base: WEDDING, suggest: WEDDING_SUGGEST } : /מצווה/.test(eventType) ? { base: MITZVA, suggest: MITZVA_SUGGEST } : { base: GENERIC, suggest: GENERIC_SUGGEST };
+/* ───────── תבנית "משימות הזוג" (settings.client_task_template) ─────────
+ * JSON לפי סוג אירוע: { wedding, mitzva, generic }, לכל אחד base[] (נטען לזוג) ו-suggest[] (הצעות).
+ * ריק / לא תקין = הרשימות שבקוד (בדיוק כמו קודם). סוג שלא מופיע בתבנית = הרשימה שבקוד לסוג הזה.
+ * הניקוי חייב להתאים ל-apps-script/Code.gs: sanitizeClientTaskTemplate_ (נבדק ב-tests/client-task-template.test.ts). */
+export type TplKind = "wedding" | "mitzva" | "generic";
+export const TPL_KINDS: { id: TplKind; label: string }[] = [
+  { id: "wedding", label: "חתונה" },
+  { id: "mitzva", label: "בר/בת מצווה" },
+  { id: "generic", label: "אירוע אחר" },
+];
+export interface ClientTaskTplItem {
+  key: string;
+  title: string;
+  owner: TaskOwner;
+  category: string;
+  section: TaskSection;
+  days?: number; // כמה ימים לפני האירוע להתחיל (שלילי = אחרי האירוע)
+}
+export type ClientTaskTplList = { base: ClientTaskTplItem[]; suggest: ClientTaskTplItem[] };
+export type ClientTaskTemplate = Record<TplKind, ClientTaskTplList>;
+export const CLIENT_TPL_LIMITS = { base: 60, suggest: 30, title: TASK_LIMITS.title, daysMin: -365, daysMax: 730 };
+
+export const tplKindOf = (eventType?: string): TplKind => (/חתונה/.test(eventType ?? "") ? "wedding" : /מצווה/.test(eventType ?? "") ? "mitzva" : "generic");
+
+const asItem = (t: Tpl): ClientTaskTplItem => ({ key: t.key, title: t.title, owner: t.owner ?? "none", category: t.category, section: t.section ?? "before", ...(t.days !== undefined ? { days: t.days } : {}) });
+/** הרשימות שבקוד, בצורת תבנית (נקודת התחלה לעורך + מה שחל כשאין תבנית) */
+export const DEFAULT_CLIENT_TASK_TEMPLATE: ClientTaskTemplate = {
+  wedding: { base: WEDDING.map(asItem), suggest: WEDDING_SUGGEST.map(asItem) },
+  mitzva: { base: MITZVA.map(asItem), suggest: MITZVA_SUGGEST.map(asItem) },
+  generic: { base: GENERIC.map(asItem), suggest: GENERIC_SUGGEST.map(asItem) },
+};
+
+const tplText = (v: unknown, max: number) => String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+const KEY_RE = /^[a-z0-9-]{1,40}$/;
+/** רשימת פריטים נקייה: רק השדות המותרים, שם חובה, מפתח ייחודי (נוצר אם חסר), ימים בטווח. seen משותף ל-base ול-suggest. */
+function cleanTplList(arr: unknown, max: number, prefix: string, seen: Set<string>): ClientTaskTplItem[] {
+  const out: ClientTaskTplItem[] = [];
+  if (!Array.isArray(arr)) return out;
+  for (const raw of arr) {
+    if (out.length >= max) break;
+    if (!raw || typeof raw !== "object") continue;
+    const o = raw as Record<string, unknown>;
+    const title = tplText(o.title, CLIENT_TPL_LIMITS.title);
+    if (!title) continue;
+    let key = typeof o.key === "string" && KEY_RE.test(o.key) && !seen.has(o.key) ? o.key : "";
+    for (let n = out.length + 1; !key; n++) if (!seen.has(prefix + n)) key = prefix + n;
+    seen.add(key);
+    const it: ClientTaskTplItem = {
+      key,
+      title,
+      owner: OWNERS.includes(o.owner as TaskOwner) ? (o.owner as TaskOwner) : "none",
+      category: TASK_CATEGORIES.some((c) => c.id === o.category) ? (o.category as string) : "other",
+      section: o.section === "after" ? "after" : "before",
+    };
+    const d = o.days == null || o.days === "" ? NaN : Math.round(Number(o.days));
+    if (Number.isFinite(d)) it.days = Math.max(CLIENT_TPL_LIMITS.daysMin, Math.min(CLIENT_TPL_LIMITS.daysMax, d));
+    out.push(it);
+  }
+  return out;
+}
+const tplObject = (raw: unknown): Record<string, unknown> | null => {
+  let v = raw;
+  if (typeof raw === "string") {
+    if (!raw.trim()) return null;
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+};
+const cleanKind = (v: unknown, kind: TplKind): ClientTaskTplList | null => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>, seen = new Set<string>();
+  return { base: cleanTplList(o.base, CLIENT_TPL_LIMITS.base, kind[0] + "t", seen), suggest: cleanTplList(o.suggest, CLIENT_TPL_LIMITS.suggest, kind[0] + "s", seen) };
+};
+
+/** לשמירה: מחרוזת JSON נקייה, רק סוגים שהופיעו. "" = אין תבנית (הרשימות שבקוד). */
+export function sanitizeClientTaskTemplate(raw: unknown): string {
+  const o = tplObject(raw);
+  if (!o) return "";
+  const out: Partial<ClientTaskTemplate> = {};
+  for (const { id } of TPL_KINDS) {
+    const k = cleanKind(o[id], id);
+    if (k) out[id] = k;
+  }
+  return Object.keys(out).length ? JSON.stringify(out) : "";
+}
+
+/** לקריאה: תבנית מלאה לכל הסוגים (מה שחסר = הרשימה שבקוד) */
+export function parseClientTaskTemplate(raw: unknown): ClientTaskTemplate {
+  const s = sanitizeClientTaskTemplate(raw);
+  const o = (s ? JSON.parse(s) : {}) as Partial<ClientTaskTemplate>;
+  return { wedding: o.wedding ?? DEFAULT_CLIENT_TASK_TEMPLATE.wedding, mitzva: o.mitzva ?? DEFAULT_CLIENT_TASK_TEMPLATE.mitzva, generic: o.generic ?? DEFAULT_CLIENT_TASK_TEMPLATE.generic };
+}
+
+const lib = (eventType: string, template?: unknown) => parseClientTaskTemplate(template)[tplKindOf(eventType)];
 
 /** תאריך התחלה = X ימים לפני האירוע, אבל לא לפני היום (משימה חדשה לא נולדת "באיחור") */
 const addDays = (ymd: string | undefined, d: number | undefined, today = new Date()) => {
@@ -109,7 +205,7 @@ const addDays = (ymd: string | undefined, d: number | undefined, today = new Dat
 
 let seq = 0;
 const tid = () => "k" + Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
-const fromTpl = (t: Tpl, eventDate: string | undefined, order: number): ClientTask => ({
+const fromTpl = (t: Tpl | ClientTaskTplItem, eventDate: string | undefined, order: number): ClientTask => ({
   id: tid(),
   title: t.title,
   owner: t.owner ?? "none",
@@ -121,16 +217,46 @@ const fromTpl = (t: Tpl, eventDate: string | undefined, order: number): ClientTa
   order,
 });
 
-/** רשימה מוכנה לפי סוג האירוע (הצוות טוען אותה לזוג) */
-export const starterTasks = (eventType: string, eventDate?: string) => lib(eventType).base.map((t, i) => fromTpl(t, eventDate, i));
+/** רשימה מוכנה לפי סוג האירוע (הצוות טוען אותה לזוג). template = settings.client_task_template (ריק = הרשימות שבקוד) */
+export const starterTasks = (eventType: string, eventDate?: string, template?: unknown) => lib(eventType, template).base.map((t, i) => fromTpl(t, eventDate, i));
 
 /** עד 3 הצעות שלא קיימות ברשימה ושלא נסגרו */
-export function suggestions(eventType: string, tasks: ClientTask[], dismissed: string[], max = 3) {
-  const have = new Set(tasks.map((t) => t.title.trim()));
-  return lib(eventType)
-    .suggest.filter((s) => !have.has(s.title) && !dismissed.includes(s.key))
+export function suggestions(eventType: string, tasks: ClientTask[], dismissed: string[], max = 3, template?: unknown) {
+  const have = new Set(tasks.map((t) => normTitle(t.title)));
+  return lib(eventType, template)
+    .suggest.filter((s) => !have.has(normTitle(s.title)) && !dismissed.includes(s.key))
     .slice(0, max)
     .map((s) => ({ key: s.key, title: s.title, category: s.category, make: (eventDate: string | undefined, order: number) => fromTpl(s, eventDate, order) }));
+}
+
+/** השוואת שמות: בלי רווחים כפולים, גרשיים, סימני פיסוק ואותיות גדולות ("סידורי  ישיבה." = "סידורי ישיבה") */
+export const normTitle = (s: string) =>
+  String(s ?? "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u0591-\u05bd\u05bf-\u05c7]/g, "") // ניקוד וטעמים (בלי המקף העברי)
+    .replace(/['"`׳״\u2018\u2019\u201c\u201d]/g, "")
+    .replace(/[.,!?;:()\[\]{}\-–—_/\\\u05be]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * חבילת משימות לזוג: מוסיפה רק מה שעוד לא קיים (לפי שם מנורמל), בסוף הרשימה, עד המגבלה.
+ * plan = שורת event_plans (client_tasks JSON). מחזיר את הרשימה החדשה ומה נוסף; לא שומר.
+ */
+export function applyCoupleBundle(plan: Pick<EventPlan, "client_tasks"> | null | undefined, items: unknown[], eventDate?: string) {
+  const tasks = parseTasks(plan?.client_tasks);
+  const have = new Set(tasks.map((t) => normTitle(t.title)));
+  const clean = cleanTplList(items, TASK_LIMITS.count, "b", new Set());
+  let order = tasks.reduce((m, t) => Math.max(m, Number(t.order) || 0), -1) + 1;
+  const added: ClientTask[] = [];
+  for (const it of clean) {
+    const n = normTitle(it.title);
+    if (!n || have.has(n) || tasks.length + added.length >= TASK_LIMITS.count) continue;
+    have.add(n);
+    added.push(fromTpl(it, eventDate, order++));
+  }
+  return { tasks: [...tasks, ...added], added };
 }
 
 export const newTask = (order: number, section: TaskSection = "before"): ClientTask => ({

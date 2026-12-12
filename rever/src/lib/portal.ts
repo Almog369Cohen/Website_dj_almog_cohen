@@ -6,7 +6,7 @@ import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
 import { hhmm, resolveLayout, type SupplierLayout } from "./supplierView";
-import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeDismissed, sanitizeTasks, viewTasks, type ClientTask } from "./tasks";
+import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeClientTaskTemplate, sanitizeDismissed, sanitizeTasks, tplKindOf, viewTasks, type ClientTask, type ClientTaskTemplate, type ClientTaskTplItem } from "./tasks";
 
 /**
  * הקישור ללקוח: מה הלקוח מקבל.
@@ -89,7 +89,7 @@ export interface ClientView {
   next_step?: { title: string; start?: string };
   /** טקסטים ערוכים לדף הזוג: רק client.* (src/lib/labels.ts) */
   labels?: Record<string, string>;
-  tasks?: { list: ClientTask[]; rev: number; partners: { a: string; b: string }; dismissed: string[] };
+  tasks?: { list: ClientTask[]; rev: number; partners: { a: string; b: string }; dismissed: string[]; suggest?: ClientTaskTplItem[] };
 }
 
 const parse = <X>(s: string | undefined, d: X): X => {
@@ -156,6 +156,10 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
       partners: partnersOf(lead, plan),
       dismissed: sanitizeDismissed(parse<unknown>(plan.dismissed_suggestions, [])),
     };
+    // הצעות מהתבנית (בלי תבנית: הזוג רואה את הרשימה שבקוד). חייב להתאים ל-Code.gs
+    const ctpl = sanitizeClientTaskTemplate(settings?.client_task_template);
+    const kind = ctpl ? (JSON.parse(ctpl) as Partial<ClientTaskTemplate>)[tplKindOf(lead.event_type)] : undefined;
+    if (kind) view.tasks.suggest = kind.suggest;
   }
   if (view.tasks) {
     const next = view.tasks.list.filter((t) => !t.done && t.section !== "after").sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];

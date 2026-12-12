@@ -298,7 +298,7 @@ function EventCard({ l }: { l: Lead }) {
               onClick={async () => {
                 // תבנית: לו"ז לפי סוג האירוע + הצ'קליסט הקבוע + רשימת משימות מוכנה לזוג. משימות הצוות נוצרות מתבנית המשימות (בהגדרות)
                 await savePlan({ timeline: JSON.stringify(timelineTemplate(l.event_type)), checklist: JSON.stringify({}) });
-                await saveTasks(l.id, starterTasks(l.event_type, l.event_date), []);
+                await saveTasks(l.id, starterTasks(l.event_type, l.event_date, db.settings[0]?.client_task_template), []);
                 void log(l.id, "note", "האירוע התחיל מתבנית (לו״ז, צ׳קליסט ומשימות לזוג)");
                 toast("נוצר מתבנית ✓ אפשר לערוך הכל");
               }}
@@ -811,10 +811,11 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
           partners={partners}
           eventType={l.event_type}
           eventDate={l.event_date}
+          template={db.settings[0]?.client_task_template}
           onChange={(t, d) => saveTasks(l.id, t, d)}
         />
         {tasks.length === 0 && (
-          <button className="btn" style={{ marginTop: 10 }} onClick={() => (saveTasks(l.id, starterTasks(l.event_type, l.event_date), dismissed), toast("נטענה רשימה מוכנה ✓"))}>
+          <button className="btn" style={{ marginTop: 10 }} onClick={() => (saveTasks(l.id, starterTasks(l.event_type, l.event_date, db.settings[0]?.client_task_template), dismissed), toast("נטענה רשימה מוכנה ✓"))}>
             📋 טעינת רשימה מוכנה ל{l.event_type}
           </button>
         )}
