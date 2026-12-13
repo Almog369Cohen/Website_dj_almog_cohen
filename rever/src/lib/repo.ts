@@ -152,6 +152,11 @@ class LocalRepo implements Repo {
     if (table === "leads") {
       // כמו הטריגר בשרת (מיגרציה 023): ליד שנהיה "won" (גם ליד חדש שנולד כאירוע) מקבל את משימות הצוות מהתבנית
       const r = row as unknown as Lead, prev = i >= 0 ? (list[i] as unknown as Lead) : null;
+      // כמו הטריגר בשרת (מיגרציה 042): יוצא מ-won / נכנס ל-won = דף הזוג נכבה והקוד מתחלף. פותחים מחדש רק בכפתור
+      if (prev && prev.status !== r.status && (prev.status === "won" || r.status === "won")) {
+        const plan = (db.event_plans ?? []).find((p) => p.id === r.id);
+        if (plan?.portal_enabled) Object.assign(plan, { portal_enabled: false, portal_code_ver: (Number(plan.portal_code_ver) || 0) + 1 });
+      }
       if (r.status === "won" && prev?.status !== "won") {
         const { eventTemplateTasks } = await import("./taskTemplate");
         const have = new Set((db.tasks ??= []).map((t) => t.id));

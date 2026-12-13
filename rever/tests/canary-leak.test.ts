@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { clientView } from "../src/lib/portal";
+import { valuesText } from "../supabase/functions/_shared/closedEvents.ts";
 import { createRuntime } from "../supabase/functions/rever-api/runtime.ts";
 import { deps } from "../supabase/functions/rever-api/deps.ts";
 
@@ -134,6 +135,15 @@ ok("פריטים מתבנית / מקבץ (צ'קליסט וצוות) לא מגי�
   assert.deepEqual(canaries(gs), [], JSON.stringify(gs).slice(0, 400));
   // השלבים לזוג: אותם שמות קבועים (לא השם מהתבנית)
   for (const v of [ts, gs] as R[]) assert.ok(((v.steps as R[]) ?? []).every((x) => !String(x.label).includes("CANARY")));
+});
+
+ok("ייבוא אירועים סגורים מול עובד בלי הרשאת מחירים: sheet_notes והסכומים לא נטענים (Code.gs); היומן בלי ערכי כסף / הערות", () => {
+  const team = { id: "m_team", name: "עובד", role: "team", active: true, can_prices: false };
+  const tables = rt.normalize({ leads: [{ ...lead, sheet_notes: C("sheet_notes_team") + " מקדמה: " + NUM.deposit_other }], activities: [{ id: "a1", lead_id: LEAD, kind: "note", text: "📥 ייבוא אירועים סגורים: " + valuesText({ venue: "אולם", price: NUM.cost, fee_value: NUM.fee_value, fee_type: "fixed", sheet_notes: C("sheet_notes_act") }) }], members: [team], settings } as never);
+  const out = rt.invoke({ tables, config: { SECRET: "s" } } as never, "loadAll_", [team]).result as R;
+  const leak = canaries({ leads: out.leads, activities: out.activities });
+  assert.deepEqual(leak.filter((x) => /sheet_notes|deposit_other|cost=|fee_value=/.test(x)), [], JSON.stringify(leak));
+  assert.deepEqual(canaries(valuesText({ price: NUM.cost, fee_value: NUM.fee_value, sheet_notes: C("x") })), []);
 });
 
 console.log(`\nכל ${n} בדיקות הסימנים (דף הזוג) עברו`);
