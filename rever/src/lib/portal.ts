@@ -1,7 +1,7 @@
 import type { MoneyItem } from "./types";
 import type { CatalogSupplier, DB, EventPlan, Lead, PlanPayment, PortalSection, Supplier, TimelineItem } from "./types";
 import { PAY_METHODS, SUPPLIER_CATEGORIES } from "./types";
-import { byTime, isDone, planView } from "./events";
+import { byTime, isDone, planView, type PlanView } from "./events";
 import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
@@ -121,6 +121,14 @@ function payOf(i: MoneyItem) {
   return { deposit, remaining: Math.max(0, (Number(i.price) || 0) - deposit), ...(due ? { due } : {}), ...(method ? { method } : {}) };
 }
 
+/** מה שהזוג רואה ב"סטטוס הכנה": רק השלבים שנבחרו (client_steps), והאחוז רק מהם. מקור אחד ל-clientView ולמרכז השליטה. חייב להתאים ל-Code.gs */
+export function clientReadiness(pv: Pick<PlanView, "checklist" | "auto">, clientSteps: string | undefined) {
+  const steps = parse<string[]>(clientSteps, DEFAULT_CLIENT_STEPS)
+    .filter((id) => CLIENT_STEP_LABELS[id])
+    .map((id) => ({ id, label: CLIENT_STEP_LABELS[id], done: isDone(pv, id) }));
+  return { steps: steps.map(({ label, done }) => ({ label, done })), ids: steps.map((x) => x.id), pct: steps.length ? Math.round((steps.filter((x) => x.done).length / steps.length) * 100) : undefined };
+}
+
 export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "payments" | "docs" | "settings" | "members"> & { suppliers?: Pick<CatalogSupplier, "id" | "category" | "name" | "instagram" | "includes">[] } }): ClientView {
   const { lead, plan, db } = input;
   const sections = sectionsOf(plan.portal_sections);
@@ -144,10 +152,9 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
 
   if (sections.status) {
     // האחוז רק מהשלבים שהצוות בחר להציג, לא מבדיקות פנימיות (פרטיות קודם, 11.12). חייב להתאים ל-Code.gs
-    view.steps = parse<string[]>(plan.client_steps, DEFAULT_CLIENT_STEPS)
-      .filter((id) => CLIENT_STEP_LABELS[id])
-      .map((id) => ({ label: CLIENT_STEP_LABELS[id], done: isDone(pv, id) }));
-    if (view.steps.length) view.readiness = Math.round((view.steps.filter((x) => x.done).length / view.steps.length) * 100);
+    const cr = clientReadiness(pv, plan.client_steps);
+    view.steps = cr.steps;
+    if (cr.pct !== undefined) view.readiness = cr.pct;
   }
   if (sections.tasks) {
     view.tasks = {

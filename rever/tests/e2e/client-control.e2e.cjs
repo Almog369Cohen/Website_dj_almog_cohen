@@ -37,6 +37,10 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
       const items = JSON.parse(l.money_items || '[]');
       items[0].show_client = true;
       l.money_items = JSON.stringify(items);
+      // סטטוס הכנה: הזוג רואה 2 שלבים (חוזה ✓, פגישה ⏳) = 50%; "תיאום עם המקום" הוסתר בתבנית הצ'קליסט
+      pl.client_steps = JSON.stringify(['contract', 'meeting']);
+      pl.checklist = JSON.stringify({ ...JSON.parse(pl.checklist || '{}'), contract: true, meeting: false });
+      db.settings[0].check_template = JSON.stringify({ items: [{ id: 'venue', hidden: true }] });
       localStorage.setItem(LS, JSON.stringify(db));
       return { t: tl[0].title, s: sup[0].name, m: items[0].service };
     }, LS);
@@ -71,6 +75,23 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
       await sec(id).locator('.bsec-tog').click();
     }
     check(empty.length === 0, `[${dev}] כל חלק נפתח לעריכה במקום${empty.length ? ' · ריקים: ' + empty.join(',') : ''}`);
+
+    // ── 1ב. סטטוס הכנה: האחוז שהזוג רואה (רק השלבים שנבחרו), לא המוכנות של הצוות; פריט שהוסתר בתבנית לא מוצע ──
+    await sw('הלקוח רואה: ✨ סטטוס הכנה').click();
+    await p.waitForTimeout(600);
+    const stSum = await sec('status').locator('.fold-sum').innerText();
+    check(/2 שלבים מוצגים · הזוג רואה 50%/.test(stSum), `[${dev}] סיכום הסטטוס = מה שהזוג רואה (${stSum})`);
+    check(/50%/.test(await pv()), `[${dev}] התצוגה החיה מציגה 50% (כמו הסיכום)`);
+    await sec('status').locator('.bsec-tog').click();
+    check((await p.locator('input[aria-label="שלב ללקוח: תיאום עם המקום"]').count()) === 0, `[${dev}] "תיאום עם המקום" (מוסתר בתבנית) לא ברשימת השלבים`);
+    check((await p.locator('input[aria-label="שלב ללקוח: החוזה נחתם"]').count()) === 1, `[${dev}] שלב רגיל כן ברשימה`);
+    await p.locator('label.switch:has(input[aria-label="שלב ללקוח: פגישת תיאום"])').click();
+    await p.waitForTimeout(600);
+    check(/1 שלבים מוצגים · הזוג רואה 100%/.test(await sec('status').locator('.fold-sum').innerText()), `[${dev}] כיבוי "פגישת תיאום": הזוג רואה 100%`);
+    check(/100%/.test(await pv()), `[${dev}] התצוגה החיה: 100%`);
+    await sec('status').locator('.bsec-tog').click();
+    await sw('הלקוח רואה: ✨ סטטוס הכנה').click();
+    await p.waitForTimeout(400);
 
     // ── 2. לו"ז: מתג החלק + "ללקוח" בשורה → תצוגה חיה ──
     check(!(await pv()).includes(d.t), `[${dev}] כבוי: שורת הלו"ז "${d.t}" לא בתצוגה`);

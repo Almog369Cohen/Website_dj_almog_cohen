@@ -485,7 +485,7 @@ export const seenLogDue = (prev: unknown, now: string) => !prev || +new Date(now
  */
 export const VIEW_LEAD_COLS = ["id", "name", "event_type", "event_date", "venue", "guests", "assigned_to", "status", "archived_at", "deleted_at", "price", "money_items", "money_plan", "fee_type", "fee_value", "fee_vat", "fee_show_client"];
 export const VIEW_PLAN_COLS = ["id", "portal_enabled", "portal_token", "portal_code_ver", "portal_sections", "client_steps", "client_tasks", "client_tasks_rev", "dismissed_suggestions", "contact_name", "requests", "supplier_layout", "suppliers", "suggested_suppliers", "timeline", "checklist", "extra_checks", "after", "check_meta", "contract_status", "partner_a", "partner_b", "updated_at"];
-export const VIEW_SETTINGS_COLS = ["id", "business_name", "contact_phone", "labels", "supplier_layout", "vat_rate"];
+export const VIEW_SETTINGS_COLS = ["id", "business_name", "contact_phone", "labels", "supplier_layout", "vat_rate", "client_task_template"];
 async function buildView(plan: Record<string, unknown>) {
   const { clientView } = await import("../portal");
   const db = adminDb();

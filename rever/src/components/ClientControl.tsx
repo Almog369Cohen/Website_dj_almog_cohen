@@ -6,8 +6,9 @@ import { MoneyPanel } from "./MoneyPanel";
 import { EventSuppliers } from "./EventSuppliers";
 import { SupplierLayoutPicker } from "./SupplierLayoutPicker";
 import { CommitArea, CommitInput, FieldLabel } from "./ui";
-import { CHECKS, readiness, type PlanView } from "@/lib/events";
-import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS } from "@/lib/portal";
+import { CHECKS, isDone, type PlanView } from "@/lib/events";
+import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, clientReadiness } from "@/lib/portal";
+import { parseCheckTemplate } from "@/lib/eventTemplates";
 import { isVisibleItem, moneyItems } from "@/lib/money";
 import { parseTasks } from "@/lib/tasks";
 import { PORTAL_SECTIONS, type EventPlan, type Lead, type PortalSection } from "@/lib/types";
@@ -83,7 +84,10 @@ export function ClientControl({
 
   // סיכומים
   const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
-  const r = readiness(v);
+  const r = clientReadiness(v, v.plan.client_steps); // מה שהזוג רואה בפועל (כמו clientView), לא המוכנות של הצוות
+  // פריט שהוסתר בתבנית הצ'קליסט לא מוצע. אם כבר נבחר הוא נשאר ברשימה, כדי שאפשר יהיה לכבות אותו (הזוג עדיין רואה אותו)
+  const tplHidden = new Set(parseCheckTemplate(db.settings[0]?.check_template).items.filter((i) => i.hidden).map((i) => i.id));
+  const stepChoices = CHECKS.filter((c) => !tplHidden.has(c.id) || steps.includes(c.id));
   const ctasks = parseTasks(v.plan.client_tasks);
   const guests = (db.guests ?? []).filter((g) => g.lead_id === l.id);
   const heads = guests.reduce((s, g) => s + (Number(g.count) || 1), 0);
@@ -105,13 +109,13 @@ export function ClientControl({
           width="full"
           lazy
           start={<Sw k="status" name={label("status")} on={sections.status} flag={flag} />}
-          summary={off(sections.status, `${steps.length} שלבים מוצגים · מוכנות ${r.pct}%`)}
+          summary={off(sections.status, r.ids.length ? `${r.ids.length} שלבים מוצגים · הזוג רואה ${r.pct}%` : "לא נבחרו שלבים")}
         >
           <h3 className="cc-h3">השלבים שהזוג רואה</h3>
-          {CHECKS.map((c) => (
+          {stepChoices.map((c) => (
             <div key={c.id} className="trow">
               <span className={steps.includes(c.id) ? "" : "muted"}>
-                {v.checklist[c.id] ? "✓" : "⏳"} {CLIENT_STEP_LABELS[c.id] ?? c.label}
+                {isDone(v, c.id) ? "✓" : "⏳"} {CLIENT_STEP_LABELS[c.id] ?? c.label}
               </span>
               <label className="switch ml">
                 <input
