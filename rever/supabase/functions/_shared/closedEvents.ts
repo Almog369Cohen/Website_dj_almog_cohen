@@ -140,6 +140,25 @@ export interface CePlan {
   mapping: CeMapping;
   rows: CeRow[];
   counts: Record<CeStatus, number> & { skipped: number; over_limit: number; money_skipped: number };
+  /** עמודות שנראות כמו כסף (מקדמה / יתרה / ₪ / סכומים) ולא נכנסו להערות כי מצב מנהל סגור */
+  money_columns: string[];
+}
+
+/** עמודה שנראית כמו כסף: לפי הכותרת, או שרוב הערכים בה סכומים (₪ / מספר גדול, לא טלפון ולא תאריך) */
+const MONEY_HEADER = /מקדמ|יתרה|תשלום|תשלומים|שולם|מחיר|עלות|סכום|כסף|תקציב|חשבונית|צ'ק|₪|ש"ח|ש״ח|מע"מ|\b(price|cost|paid|deposit|balance|amount)\b/i;
+const moneyValue = (v: string) => {
+  const t = v.trim();
+  if (!t) return false;
+  if (/₪|ש"ח|ש״ח|nis/i.test(t)) return true;
+  if (!/^[\d,.\s-]+$/.test(t) || /^\d{1,2}[./-]\d{1,2}([./-]\d{2,4})?$/.test(t)) return false;
+  const digits = t.replace(/\D/g, "");
+  if (/^0\d{8,9}$/.test(digits) || /^972\d{8,9}$/.test(digits)) return false; // טלפון
+  return Number(t.replace(/[,\s]/g, "")) >= 1000;
+};
+export function looksLikeMoney(header: string, values: string[]): boolean {
+  if (MONEY_HEADER.test(header)) return true;
+  const vals = values.map((x) => String(x ?? "").trim()).filter(Boolean);
+  return vals.length > 0 && vals.filter(moneyValue).length * 2 >= vals.length;
 }
 
 const empty = (v: unknown) => v === undefined || v === null || String(v).trim() === "";
@@ -168,6 +187,10 @@ export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: Ce
     const hits = members.filter((m) => m.active !== false && nameTokens(m.name ?? "").some((x) => t.includes(x)));
     return hits.length === 1 ? hits[0].id : undefined;
   };
+  // עמודות הערות שנראות כמו כסף: רק במצב מנהל
+  const data = rows.slice(mapping.header + 1);
+  const moneyNotes = new Set(cols.filter((c) => c.field === "sheet_notes" && looksLikeMoney(c.header, data.map((r) => String((r ?? [])[c.index] ?? "")))).map((c) => c.index));
+  const money_columns = o.admin ? [] : cols.filter((c) => moneyNotes.has(c.index)).map((c) => c.header || `עמודה ${c.index + 1}`);
   // שלב 1: קריאת השורות
   type Parsed = { row: number; name: string; phones: string[]; rawDate: string; day: string | null; v: CeValues; money: string[] };
   const parsed: Parsed[] = [];
@@ -211,7 +234,7 @@ export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: Ce
       else v.price = val;
     }
     if (phones.length > 1) notes.push(`טלפון נוסף: ${phones.slice(1).join(", ")}`);
-    for (const c of cols) if (c.field === "sheet_notes" && cell(c)) notes.push(`${c.header}: ${txt(cell(c), 300)}`);
+    for (const c of cols) if (c.field === "sheet_notes" && cell(c) && (o.admin || !moneyNotes.has(c.index))) notes.push(`${c.header}: ${txt(cell(c), 300)}`);
     if (notes.length) v.sheet_notes = notes.join("\n").slice(0, 2000);
     parsed.push({ row: i + 1, name, phones, rawDate, day, v, money });
   });
@@ -261,7 +284,7 @@ export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: Ce
     }
   }
   for (const r of out) r.sig = rowSig(r);
-  return { mapping, rows: out, counts };
+  return { mapping, rows: out, counts, money_columns };
 }
 
 /** חתימה קצרה (FNV-1a) של מה שהמשתמש ראה בשורה */
@@ -272,9 +295,14 @@ export function rowSig(r: Pick<CeRow, "status" | "lead_id" | "values" | "before"
   return h.toString(36) + "." + s.length.toString(36);
 }
 
-/** מה מוצג לכל שדה בשורה (למסך / ל-activity) */
-export const valuesText = (v: CeValues) =>
-  (Object.entries(v) as [keyof CeValues, unknown][])
-    .filter(([k]) => k !== "fee_type" && k !== "sheet_notes")
-    .map(([k, x]) => `${k === "fee_value" ? "שכר הפקה" : CE_FIELD_LABEL[k as CeField] ?? k}: ${x}`)
-    .join(" · ");
+/** שדות רגישים: ביומן (activities) ובהודעות נכתב רק שהם עודכנו, אף פעם לא הערך */
+export const CE_SENSITIVE = ["price", "fee_value", "fee_type", "sheet_notes"] as const;
+const SENSITIVE_LABEL: Record<string, string> = { price: "מחיר", fee_value: "שכר הפקה", sheet_notes: "הערות פנימיות" };
+/** טקסט ליומן: ערכים רגילים "שדה: ערך"; כסף והערות פנימיות רק בשם ("עודכנו: מחיר, שכר הפקה") */
+export const valuesText = (v: CeValues) => {
+  const plain = (Object.entries(v) as [keyof CeValues, unknown][])
+    .filter(([k]) => !(CE_SENSITIVE as readonly string[]).includes(k))
+    .map(([k, x]) => `${CE_FIELD_LABEL[k as CeField] ?? k}: ${x}`);
+  const hidden = (Object.keys(v) as string[]).filter((k) => SENSITIVE_LABEL[k]).map((k) => SENSITIVE_LABEL[k]);
+  return [...plain, ...(hidden.length ? [`עודכנו: ${hidden.join(", ")}`] : [])].join(" · ");
+};

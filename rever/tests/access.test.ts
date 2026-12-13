@@ -738,6 +738,19 @@ async function main() {
     assert.equal(verifySession(`${forged}.${mac}`), null);
     assert.equal(verifySession(`${p}.AAAA`), null);
   });
+  await ok("הערות מגיליון האירועים (sheet_notes): מוסתרות ממי שאין לו הרשאת מחירים, ורק מנהל כותב אותן (כמו Code.gs)", async () => {
+    tables.leads.push({ id: "LSN", name: "זוג", phone: "051", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01", sheet_notes: "מקדמה: 4000", row_rev: 1 });
+    const sap = (await readAll(pub("sapir"))).leads.find((l) => l.id === "LSN") as unknown as Row;
+    const g = (await readAll(pub("gal"))).leads.find((l) => l.id === "LSN") as unknown as Row;
+    assert.equal(sap.sheet_notes, undefined);
+    assert.equal(g.sheet_notes, "מקדמה: 4000");
+    const row = tables.leads.find((l) => l.id === "LSN")!;
+    await writeRow(pub("sapir"), "leads", { ...row, sheet_notes: "נדרס", venue: "אולם" });
+    assert.deepEqual([tables.leads.find((l) => l.id === "LSN")!.sheet_notes, tables.leads.find((l) => l.id === "LSN")!.venue], ["מקדמה: 4000", "אולם"]);
+    await writeRow(pub("gal"), "leads", { ...tables.leads.find((l) => l.id === "LSN")!, sheet_notes: "עודכן" });
+    assert.equal(tables.leads.find((l) => l.id === "LSN")!.sheet_notes, "עודכן");
+  });
+
   console.log(`\nכל ${n} הבדיקות עברו`);
 }
 

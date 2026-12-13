@@ -50,7 +50,7 @@ async function runAt(br, w, h) {
   const map = p.getByTestId('ce-mapping');
   await map.locator('summary').click(); await p.waitForTimeout(150);
   const sel = (h) => map.getByLabel(`העמודה "${h}" נכנסת אל`);
-  check(await map.getByTestId('ce-map-row').count() === 13, `${tag}: 13 עמודות במיפוי`);
+  check(await map.getByTestId('ce-map-row').count() === 14, `${tag}: 14 עמודות במיפוי`);
   const got = { 'נייד': await sel('נייד').inputValue(), 'מפיקה': await sel('מפיקה').inputValue(), 'שכר הפקה': await sel('שכר הפקה').inputValue(), 'צבע': await sel('צבע').inputValue(), 'כמות מוזמנים': await sel('כמות מוזמנים').inputValue(), 'תיק אירוע': await sel('תיק אירוע').inputValue() };
   check(got['נייד'] === 'phone' && got['מפיקה'] === 'assigned_to' && got['שכר הפקה'] === 'fee' && got['צבע'] === 'sheet_notes' && got['כמות מוזמנים'] === 'guests' && got['תיק אירוע'] === 'event_file_url', `${tag}: זיהוי אוטומטי ${JSON.stringify(got)}`);
   await sel('צבע').selectOption('ignore'); await p.waitForTimeout(600);
@@ -58,6 +58,7 @@ async function runAt(br, w, h) {
   check(await map.locator('.tag', { hasText: 'נבחר ידנית' }).count() === 1, `${tag}: מסומן "נבחר ידנית"`);
   // כסף: מצב מנהל סגור
   check(await p.getByTestId('ce-money-skipped').isVisible(), `${tag}: הודעה שמחיר ושכר הפקה לא ייובאו`);
+  check(/דולגו עמודות כסף: מקדמה/.test(await p.getByTestId('ce-money-columns').innerText()), `${tag}: עמודת "מקדמה" לא נכנסת להערות בלי מצב מנהל`);
   // טבלה וסימון ברירת מחדל
   const row = (status) => p.locator(`[data-testid="ce-row"][data-status="${status}"]`);
   const box = (name) => p.getByLabel(`לייבא: ${name}`);
@@ -100,6 +101,7 @@ async function runAt(br, w, h) {
   await p.getByTestId('ce-confirm').click();
   await p.getByRole('dialog').getByRole('button', { name: 'ייבוא' }).click(); await p.waitForTimeout(900);
   const t2 = (await imported()).find((l) => l.name === 'תמר ויונתן');
+  check(t2 && /מקדמה: ₪25,000/.test(t2.sheet_notes || ''), `${tag}: במצב מנהל: עמודת הכסף נכנסת להערות הפנימיות`);
   check(t2 && t2.fee_value === 8000 && t2.price === 92000, `${tag}: במצב מנהל: מחיר ושכר הפקה נכנסו (${t2 && t2.price}/${t2 && t2.fee_value})`);
   const ceo = await lead('ceo');
   check(await tasksOf('ceo') > 0, `${tag}: ליד שהפך לאירוע מקבל משימות מהתבנית (${await tasksOf('ceo')})`);

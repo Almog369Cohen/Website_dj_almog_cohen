@@ -465,6 +465,19 @@ function publicStaff_() {
   }).sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
 }
 
+/**
+ * ליד שיוצא מ-won או נכנס ל-won: דף הזוג נכבה וקוד הגישה מתחלף (portal_code_ver + 1). מעבר ל-won אף פעם לא מדליק אותו;
+ * פותחים מחדש רק בכפתור. חייב להתאים לטריגר rever_portal_off_on_status (מיגרציה 042), שמכסה גם כתיבה ישירה למסד
+ */
+function portalOffOnStatus_(id, before, after) {
+  before = before == null ? "" : String(before); after = after == null ? "" : String(after);
+  if (before === after || (before !== "won" && after !== "won")) return false;
+  var p = findRow_("event_plans", id);
+  if (!p || !(p.portal_enabled === true || String(p.portal_enabled).toUpperCase() === "TRUE")) return false;
+  writeRow_("event_plans", { id: id, portal_enabled: false, portal_code_ver: (Number(p.portal_code_ver) || 0) + 1 });
+  return true;
+}
+
 function loadAll_(me) {
   var prices = can_(me, "prices"), finance = prices, costs = !!me.am, out = {};
   // סל המחזור: הליד וכל מה ששייך לו לא נטענים לאף אחד (מנהלים רואים אותם רק ב-recycle_list)
@@ -478,7 +491,7 @@ function loadAll_(me) {
     if (VAULT[t] && !(can_(me, "vault") && costs)) return (out[t] = []);
     var rows = readTable_(t);
     if (t === "members") rows = rows.map(publicMember_);
-    if (t === "leads" && !prices) rows.forEach(function (r) { delete r.price; delete r.money_items; delete r.money_plan; });
+    if (t === "leads" && !prices) rows.forEach(function (r) { delete r.price; delete r.money_items; delete r.money_plan; delete r.sheet_notes; }); // הערות מגיליון האירועים: עלולות להכיל סכומים
     if (t === "leads" && !costs) rows.forEach(function (r) { var keep = prices && r.fee_type === "pct_plus"; FEE_FIELDS.forEach(function (k) { if (!(keep && FEE_CLIENT_FIELDS.indexOf(k) >= 0)) delete r[k]; }); });
     // מחירים בלי כספים: המחיר והשורות, בלי עלויות ובלי תוכנית התשלומים
     if (t === "leads" && prices && !costs) rows.forEach(function (r) { r.money_items = stripItemCosts_(r.money_items); }); // בלי מצב מנהל: בלי עלות / שולם לספק
@@ -640,6 +653,7 @@ function upsert_(me, table, input, base) {
   if (table === "leads" && !can_(me, "prices")) { row.price = prev ? prev.price : ""; row.money_items = prev ? prev.money_items : ""; row.money_plan = prev ? prev.money_plan : ""; }
   else if (table === "leads" && !me.am) row.money_items = keepItemCosts_(row.money_items, prev && prev.money_items); // בלי מצב מנהל: העלויות נשארות כמו שהיו
   if (table === "leads" && !me.am) FEE_FIELDS.forEach(function (k) { row[k] = prev && prev[k] !== undefined ? prev[k] : ""; }); // שכר הפקה: רק במצב מנהל
+  if (table === "leads" && me.role !== "admin") row.sheet_notes = prev && prev.sheet_notes !== undefined ? prev.sheet_notes : ""; // הערות מגיליון האירועים: רק מנהל כותב
   if (table === "settings" && prev && !("make_webhook_url" in input)) row.make_webhook_url = prev.make_webhook_url;
   if (table === "settings") row.labels = sanitizeLabels_(row.labels); // טקסטים ערוכים: טקסט רגיל בלבד
   if (table === "settings") row.task_template = prev && !("task_template" in input) ? prev.task_template : sanitizeTaskTemplate_(row.task_template);
@@ -721,6 +735,7 @@ function upsert_(me, table, input, base) {
     if (prev) Object.keys(PRIVATE_MEMBER).forEach(function (k) { row[k] = prev[k]; }); // הקוד לא משתנה מכאן
   }
   writeRow_(table, row);
+  if (table === "leads" && prev) portalOffOnStatus_(row.id, prev.status, row.status);
   return { notice: notice };
 }
 
@@ -995,6 +1010,7 @@ function leadsBulk_(me, items, note) {
     out.row_rev = (Number(r.row_rev) || 0) + 1;
     out.updated_by = me.id;
     writeRow_("leads", out);
+    if ("status" in out) portalOffOnStatus_(id, r.status, out.status);
     if (note) writeRow_("activities", { id: "bulk-" + Utilities.getUuid(), lead_id: id, kind: "note", text: note, at: now, by: me.id });
     prev.push({ id: id, set: before });
     changed++;
@@ -1041,6 +1057,7 @@ function mergeLeads_(me, keepId, otherId, role) {
   row.row_rev = (Number(keep.row_rev) || 0) + 1;
   row.updated_by = me.name;
   writeRow_("leads", row);
+  portalOffOnStatus_(keepId, keep.status, row.status);
   var moved = {};
   MERGE_CHILDREN.forEach(function (t) {
     readTable_(t).forEach(function (r) { if (r.lead_id === otherId) { var u = { id: r.id, lead_id: keepId }; if (VERSIONED[t]) u.row_rev = (Number(r.row_rev) || 0) + 1; writeRow_(t, u); (moved[t] = moved[t] || []).push(r.id); } });

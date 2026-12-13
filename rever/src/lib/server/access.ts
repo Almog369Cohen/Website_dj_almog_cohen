@@ -138,7 +138,8 @@ export async function readAll(me: Member): Promise<DB> {
       if (error) throw new Error(`${t}: ${error.message}`);
       let rows = (data ?? []).map(stripNulls);
       if (t === "members") rows = (data ?? []).map((r) => publicMember(r) as unknown as Record<string, unknown>);
-      if (t === "leads" && !prices) rows = rows.map(({ price: _p, money_items: _i, money_plan: _m, ...r }) => r);
+      // הערות מגיליון האירועים (sheet_notes) עלולות להכיל סכומים: כמו המחיר (חייב להתאים ל-loadAll_ ב-Code.gs)
+      if (t === "leads" && !prices) rows = rows.map(({ price: _p, money_items: _i, money_plan: _m, sheet_notes: _n, ...r }) => r);
       // מחירים בלי כספים: המחיר והשורות, בלי עלויות ובלי תוכנית התשלומים (מה ששולם / נותר)
       if (t === "leads" && prices && !finance) rows = rows.map(({ money_plan: _m, ...r }) => ({ ...r, money_items: stripItemCosts(r.money_items) }));
       if (t === "files") {
@@ -258,6 +259,12 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   if (table === "templates" && !memberCan(me, "templates")) throw new Forbidden("אין הרשאה לערוך תבניות");
   if ((table === "settings" || table === "members") && me.role !== "admin") throw new Forbidden("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
 
+  if (table === "leads" && me.role !== "admin") {
+    // הערות מגיליון האירועים: רק מנהל כותב (חייב להתאים ל-upsert_ ב-Code.gs)
+    const { data } = await db.from("leads").select("sheet_notes").eq("id", row.id).maybeSingle();
+    row.sheet_notes = data?.sheet_notes ?? null;
+    if (only) only.delete("sheet_notes");
+  }
   if (table === "leads") {
     // "אולי כפול": נקבע רק בייבוא ובפעולות שלו (חייב להתאים ל-Code.gs)
     const { data } = await db.from("leads").select("dup_suspect,dup_ok").eq("id", row.id).maybeSingle();

@@ -18,6 +18,8 @@ interface Check {
   columns: Col[];
   rows: CeRow[];
   counts: Record<"link" | "new" | "convert" | "review" | "skipped" | "over_limit" | "money_skipped", number>;
+  /** עמודות שנראות כמו כסף ולא נכנסו להערות (מצב מנהל סגור) */
+  money_columns?: string[];
   undo: ClosedEventsStatus["undo"];
 }
 type Call = <T = Record<string, unknown>>(action: string, payload?: Record<string, unknown>) => Promise<T>;
@@ -138,9 +140,13 @@ export function ClosedEvents({ status, dates, demo }: { status: ClosedEventsStat
             {res.counts.skipped > 0 && <span className="muted"> · {res.counts.skipped} שורות ריקות דולגו</span>}
             {res.counts.over_limit > 0 && <span className="muted"> · רק {CE_MAX_ROWS} השורות הראשונות ({res.counts.over_limit} לא נבדקו)</span>}
           </p>
-          {res.counts.money_skipped > 0 && !res.admin_mode && (
+          {(res.counts.money_skipped > 0 || !!res.money_columns?.length) && !res.admin_mode && (
             <div className="banner" style={{ marginBottom: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} data-testid="ce-money-skipped">
-              <span>💰 מחיר ושכר הפקה ב-{res.counts.money_skipped} שורות לא ייובאו כי מצב מנהל סגור. פותחים מצב מנהל ובודקים שוב כדי לכלול אותם.</span>
+              <span>
+                💰 מצב מנהל סגור, אז סכומים לא ייובאו:
+                {res.counts.money_skipped > 0 && ` מחיר ושכר הפקה ב-${res.counts.money_skipped} שורות.`}
+                {!!res.money_columns?.length && <span data-testid="ce-money-columns"> דולגו עמודות כסף: {res.money_columns.join(", ")}.</span>} פותחים מצב מנהל כדי לכלול אותם.
+              </span>
               <AdminModeButton />
             </div>
           )}
@@ -238,12 +244,13 @@ export function ClosedEvents({ status, dates, demo }: { status: ClosedEventsStat
             className="btn sm"
             disabled={!!busy}
             onClick={async () => {
-              if (!(await askConfirm({ title: "לבטל את הייבוא האחרון?", body: `אירועים שנוצרו יעברו ל"נמחקו לאחרונה", ושדות שמולאו יחזרו לריקים. מה שנערך מאז לא ייגע.`, verb: "ביטול הייבוא", danger: false }))) return;
+              if (!(await askConfirm({ title: "לבטל את הייבוא האחרון?", body: `אירועים שנוצרו יעברו ל"נמחקו לאחרונה", ושדות שמולאו יחזרו לריקים. מה שנערך מאז, או אירוע שנוספו לו נתונים, לא ייגע. אפשר לבטל עד 7 ימים אחרי הייבוא.`, verb: "ביטול הייבוא", danger: false }))) return;
               run("undo", async () => {
-                const r = await call<{ error?: string; restored: number; kept: number }>("closed_events_undo", { confirm: true });
-                if (r.error) throw new Error(r.error);
-                toast(`בוטלו ${r.restored}${r.kept ? ` · ${r.kept} נערכו מאז ונשארו` : ""}`);
+                const r = await call<{ error?: string; restored: number; kept: number; blocked?: number; notice?: string }>("closed_events_undo", { confirm: true });
                 setUndo(null);
+                if (r.error) throw new Error(r.error);
+                toast(`בוטלו ${r.restored}${r.kept ? ` · ${r.kept} נערכו מאז ונשארו` : ""}${r.blocked ? ` · ${r.blocked} לא בוטלו` : ""}`);
+                if (r.notice) setErr(`${r.notice} (${r.blocked})`);
                 await refreshAll();
                 if (res) await load();
               });
@@ -269,6 +276,7 @@ export function ClosedEvents({ status, dates, demo }: { status: ClosedEventsStat
 
 /* ───────── דמו: גיליון לדוגמה מהנתונים שבדפדפן, אותה תוכנית, כתיבה דרך המסך ───────── */
 const DEMO_UNDO = "rever-demo-closed-events-undo";
+const CE_UNDO_DAYS_DEMO = 7;
 const DEMO_MAP = "rever-demo-closed-events-map";
 /** הגיליון לדוגמה נבנה פעם אחת (כמו גיליון אמיתי: לא משתנה כשמייבאים ממנו) */
 const DEMO_SHEET = "rever-demo-closed-events-sheet";
@@ -276,20 +284,20 @@ type DemoLead = Pick<Lead, "id" | "name" | "phone" | "status" | "event_date" | "
 /** "הגיליון" של הדמו: זוגות סגורים (חלק עם תאריך אחר), לידים פתוחים לפי שם, 2 זוגות חדשים, שורה כפולה ותאריך שבור */
 export function demoClosedEventsSheet(leads: DemoLead[]): string[][] {
   const fmt = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
-  const rows: string[][] = [["אירועים סגורים 2027"], ["שם הזוג", "נייד", "מייל", "תאריך האירוע", "סוג", "אולם", "כמות מוזמנים", "מפיקה", "מחיר", "שכר הפקה", "תיק אירוע", "הערות", "צבע"]];
+  const rows: string[][] = [["אירועים סגורים 2027"], ["שם הזוג", "נייד", "מייל", "תאריך האירוע", "סוג", "אולם", "כמות מוזמנים", "מפיקה", "מחיר", "שכר הפקה", "תיק אירוע", "הערות", "צבע", "מקדמה"]];
   const won = leads.filter((l) => l.status === "won" && !l.archived_at).slice(0, 6);
   won.forEach((l, i) => {
     const base = l.event_date?.slice(0, 10) || new Date(Date.UTC(2027, 4, 10 + i)).toISOString().slice(0, 10);
     const d = i === 1 ? new Date(Date.parse(base + "T12:00:00Z") + 7 * 86400000).toISOString().slice(0, 10) : base;
-    rows.push([l.name, l.phone ?? "", l.email ? "" : `couple${i}@example.com`, fmt(d), "חתונה", l.venue ? "" : "גן האירועים", String(250 + i * 20), "גל", "₪85,000", "7500", `https://drive.example/file${i}`, i % 2 ? "רוצים DJ עד 3" : "", "ירוק"]);
+    rows.push([l.name, l.phone ?? "", l.email ? "" : `couple${i}@example.com`, fmt(d), "חתונה", l.venue ? "" : "גן האירועים", String(250 + i * 20), "גל", "₪85,000", "7500", `https://drive.example/file${i}`, i % 2 ? "רוצים DJ עד 3" : "", "ירוק", "₪20,000"]);
   });
   const open = leads.filter((l) => l.status !== "won" && l.status !== "lost" && !l.archived_at).slice(0, 2);
-  open.forEach((l, i) => rows.push([l.name, "", "", fmt(new Date(Date.UTC(2027, 7, 5 + i)).toISOString().slice(0, 10)), "חתונה", "", "", "", "", "", "", "", ""]));
-  rows.push(["תמר ויונתן", "054-700-1122", "tamar@example.com", "14/09/2027", "חתונה", "חוות רונית", "320", "גל", "₪92,000", "8000", "", "שתי חופות", "כחול"]);
-  rows.push(["הילה ואסף", "052-811-3344", "", "02/10/2027", "בר מצווה", "בית הכנסת הגדול", "120", "", "", "", "", "", ""]);
-  rows.push(["זוג כפול", "050-900-5566", "", "01/11/2027", "", "", "", "", "", "", "", "", ""]);
-  rows.push(["זוג כפול (שוב)", "050-900-5566", "", "03/11/2027", "", "", "", "", "", "", "", "", ""]);
-  rows.push(["זוג בלי תאריך ברור", "053-123-9876", "", "אחרי החגים", "", "", "", "", "", "", "", "", ""]);
+  open.forEach((l, i) => rows.push([l.name, "", "", fmt(new Date(Date.UTC(2027, 7, 5 + i)).toISOString().slice(0, 10)), "חתונה", "", "", "", "", "", "", "", "", ""]));
+  rows.push(["תמר ויונתן", "054-700-1122", "tamar@example.com", "14/09/2027", "חתונה", "חוות רונית", "320", "גל", "₪92,000", "8000", "", "שתי חופות", "כחול", "₪25,000"]);
+  rows.push(["הילה ואסף", "052-811-3344", "", "02/10/2027", "בר מצווה", "בית הכנסת הגדול", "120", "", "", "", "", "", "", ""]);
+  rows.push(["זוג כפול", "050-900-5566", "", "01/11/2027", "", "", "", "", "", "", "", "", "", ""]);
+  rows.push(["זוג כפול (שוב)", "050-900-5566", "", "03/11/2027", "", "", "", "", "", "", "", "", "", ""]);
+  rows.push(["זוג בלי תאריך ברור", "053-123-9876", "", "אחרי החגים", "", "", "", "", "", "", "", "", "", ""]);
   return rows;
 }
 function useDemoCall(amOn: boolean) {
@@ -313,10 +321,11 @@ function useDemoCall(amOn: boolean) {
       }
     },
   };
-  type U = { at: string; by: string; items: { kind: "insert" | "update"; id: string; fields: Record<string, { before: unknown; after: unknown }> }[] };
+  type U = { at: string; by: string; items: { kind: "insert" | "update"; id: string; fields: Record<string, { before: unknown; after: unknown }>; had?: string[] }[] };
+  const fresh = (u: U | null) => !!u && Date.now() - Date.parse(u.at) <= CE_UNDO_DAYS_DEMO * 86400000;
   const undoInfo = () => {
     const u = ls.get<U | null>(DEMO_UNDO, null);
-    return u?.items?.length ? { at: u.at, by: u.by, n: u.items.length } : null;
+    return u?.items?.length && fresh(u) ? { at: u.at, by: u.by, n: u.items.length } : null;
   };
   const sheet = () => {
     const saved = ls.get<string[][] | null>(DEMO_SHEET, null);
@@ -339,7 +348,7 @@ function useDemoCall(amOn: boolean) {
         ls.set(DEMO_MAP, mappingToSave(detectMapping(rows, payload.mapping as Record<string, string>)));
       }
       const p = plan();
-      return { ok: true, dry: true, admin_mode: amOn, columns: p.mapping.columns, rows: p.rows, counts: p.counts, undo: undoInfo() };
+      return { ok: true, dry: true, admin_mode: amOn, columns: p.mapping.columns, rows: p.rows, counts: p.counts, money_columns: p.money_columns, undo: undoInfo() };
     }
     if (action === "closed_events_confirm") {
       const items = (payload.items as { row: number; lead_id?: string; sig?: string; take_date?: boolean }[]) ?? [];
@@ -374,9 +383,10 @@ function useDemoCall(amOn: boolean) {
           for (const k of ["status", "handling_status", "next_followup", "followup_note", "pending_message"]) patch[k] = won[k];
         }
         if (!Object.keys(patch).length) continue;
+        const had = (ref.current.tasks ?? []).filter((t) => t.lead_id === l.id && t.template_id).map((t) => t.id);
         if ((await updateLead(l, patch as Partial<Lead>)) === false) continue;
         await log(l.id, "note", r.status === "convert" ? "📥 ייבוא אירועים סגורים: הפך לאירוע" : "📥 ייבוא אירועים סגורים: הושלמו פרטים");
-        undo.push({ kind: "update", id: l.id, fields: Object.fromEntries(Object.keys(patch).map((k) => [k, { before: (l as unknown as Record<string, unknown>)[k] ?? null, after: patch[k] ?? null }])) });
+        undo.push({ kind: "update", id: l.id, ...(r.status === "convert" ? { had } : {}), fields: Object.fromEntries(Object.keys(patch).map((k) => [k, { before: (l as unknown as Record<string, unknown>)[k] ?? null, after: patch[k] ?? null }])) });
         if (r.status === "convert") converted++;
         else linked++;
       }
@@ -386,11 +396,23 @@ function useDemoCall(amOn: boolean) {
     if (action === "closed_events_undo") {
       const u = ls.get<U | null>(DEMO_UNDO, null);
       if (!u?.items?.length) return { error: "אין מה לבטל" };
-      let restored = 0, kept = 0;
+      if (!fresh(u)) {
+        ls.set(DEMO_UNDO, null);
+        return { error: `עברו יותר מ-${CE_UNDO_DAYS_DEMO} ימים מהייבוא. לא ניתן לבטל אוטומטית` };
+      }
+      const db = ref.current;
+      const tasks = db.tasks ?? [];
+      // כמו בשרת: אירוע שנוספו לו דף זוג / תשלומים / מוזמנים / משימות שלא מהתבנית: לא מבטלים אוטומטית
+      const added = (id: string) => (db.event_plans ?? []).some((p) => p.id === id) || (db.payments ?? []).some((p) => p.lead_id === id) || ((db as unknown as { guests?: { lead_id: string }[] }).guests ?? []).some((g) => g.lead_id === id) || tasks.some((t) => t.lead_id === id && !t.template_id);
+      let restored = 0, kept = 0, blocked = 0;
       for (const x of u.items) {
         const l = lead(x.id);
         if (!l) {
           kept++;
+          continue;
+        }
+        if (x.kind === "insert" && added(x.id)) {
+          blocked++;
           continue;
         }
         const cur = l as unknown as Record<string, unknown>;
@@ -399,12 +421,18 @@ function useDemoCall(amOn: boolean) {
           kept++;
           continue;
         }
-        if (x.kind === "insert") await remove("leads", x.id);
-        else await updateLead(l, Object.fromEntries(Object.entries(x.fields).map(([k, f]) => [k, f.before ?? undefined])) as Partial<Lead>);
+        if (x.kind === "insert") {
+          await remove("leads", x.id); // בדמו אין "נמחקו לאחרונה": המשימות מהתבנית יוצאות איתו
+          for (const t of tasks.filter((t) => t.lead_id === x.id && t.template_id)) await remove("tasks", t.id);
+        } else {
+          await updateLead(l, Object.fromEntries(Object.entries(x.fields).map(([k, f]) => [k, f.before ?? undefined])) as Partial<Lead>);
+          // הפיכה לאירוע: משימות התבנית שנוצרו ממנה ועוד פתוחות
+          if (x.had) for (const t of tasks.filter((t) => t.lead_id === x.id && t.template_id && !x.had!.includes(t.id) && t.status !== "done")) await remove("tasks", t.id);
+        }
         restored++;
       }
       ls.set(DEMO_UNDO, null);
-      return { ok: true, restored, kept };
+      return { ok: true, restored, kept, blocked, ...(blocked ? { notice: "נוספו נתונים לאירוע מאז הייבוא. לא ניתן לבטל אוטומטית" } : {}) };
     }
     throw new Error("בקשה לא תקינה");
   };
