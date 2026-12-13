@@ -1,20 +1,17 @@
 import type { DB, Lead } from "./types";
-import { H_WON, normHandling } from "./leadSheet";
+import { normHandling } from "./leadSheet";
 import { watchMap } from "../../supabase/functions/_shared/leadWatch";
+import { wonPatch as sharedWonPatch } from "../../supabase/functions/_shared/wonPatch";
 /** ⭐ חשוב (פולו אפ / לא זמין, 14 יום): הקוד ב-_shared/leadWatch.ts (משותף לחוקים האוטומטיים בשרת) */
 export { WATCH_DAYS, isWatchHandling, watchSetAt, followupWatch, watchMap, type Watch } from "../../supabase/functions/_shared/leadWatch";
 const DAY = 86400000;
 
 /**
- * "נסגר" = אירוע: אותו patch ל-WonModal (ליד קיים → אירוע) ול-"➕ אירוע חדש" (ליד חדש שנולד כאירוע).
- * הפולואפ של הליד (והודעה שממתינה) כבר לא רלוונטיים, אחרת כרטיס האירוע מציג "הבא: ליד חדש: …".
- * שכר הפקה רק במצב מנהל (השרת מתעלם בלעדיו).
+ * "נסגר" = אירוע: הקוד ב-_shared/wonPatch.ts (מקור אחד גם לייבוא האירועים הסגורים בשרת).
+ * כאן רק טיפוס מדויק יותר (שדות של Lead) ל-WonModal ול-"➕ אירוע חדש"
  */
 export function wonPatch(i: { date?: string; owner?: string; guests?: string | number; fee?: Pick<Lead, "fee_type" | "fee_value" | "fee_vat">; adminOn?: boolean }): Partial<Lead> {
-  const patch: Partial<Lead> = { status: "won", handling_status: H_WON, event_date: i.date || undefined, assigned_to: i.owner || undefined, next_followup: undefined, followup_note: undefined, pending_message: undefined };
-  if (i.guests !== undefined && i.guests !== "" && Number(i.guests) > 0) patch.guests = Number(i.guests);
-  if (i.adminOn && i.fee?.fee_value) Object.assign(patch, i.fee);
-  return patch;
+  return sharedWonPatch(i) as Partial<Lead>;
 }
 
 export type StuckReason = "watch" | "new_untouched" | "quote_silent" | "no_followup";

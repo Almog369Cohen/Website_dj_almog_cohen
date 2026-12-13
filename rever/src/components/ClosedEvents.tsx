@@ -4,7 +4,7 @@ import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import { relDay, shortDate } from "@/lib/format";
 import type { Lead } from "@/lib/types";
-import { wonPatch } from "@/lib/leads";
+import { wonPatch } from "../../supabase/functions/_shared/wonPatch";
 import { DEFAULT_CLOSED_SHEET, parseSheetLink } from "../../supabase/functions/_shared/closedDates";
 import { CE_FIELD_LABEL, CE_FIELDS, CE_MAX_ROWS, CE_SOURCE, detectMapping, mappingToSave, planClosedEvents, type CeField, type CeRow, type CeValues } from "../../supabase/functions/_shared/closedEvents";
 import { AdminModeButton, useAdminMode } from "./AdminMode";
@@ -370,7 +370,7 @@ function useDemoCall(amOn: boolean) {
         if (r.date && w.take_date) patch.event_date = r.date.proposed;
         if (r.status === "convert") {
           // מ-wonPatch רק השלב והפולואפ (מטפל ותאריך קיימים לא נמחקים)
-          const won = wonPatch({}) as Record<string, unknown>;
+          const won = wonPatch({}) as unknown as Record<string, unknown>;
           for (const k of ["status", "handling_status", "next_followup", "followup_note", "pending_message"]) patch[k] = won[k];
         }
         if (!Object.keys(patch).length) continue;

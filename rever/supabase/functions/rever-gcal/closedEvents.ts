@@ -6,7 +6,8 @@
  * פרטיות קודם: לא נוצר event_plans (דף הזוג כבוי). sheet_notes = הערות פנימיות, לא יוצאות לזוג.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { CE_MAP_KEY, CE_SOURCE, detectMapping, mappingToSave, planClosedEvents, valuesText, wonFields, type CeColumn, type CeRow } from "../_shared/closedEvents.ts";
+import { CE_MAP_KEY, CE_SOURCE, detectMapping, mappingToSave, planClosedEvents, valuesText, type CeColumn, type CeRow } from "../_shared/closedEvents.ts";
+import { wonPatchDb } from "../_shared/wonPatch.ts";
 import { CLOSED_SHEET_KEY, DEFAULT_CLOSED_SHEET, parseSheetLink } from "../_shared/closedDates.ts";
 import { CLOSED_ERRORS, SheetErr, readSheetTab } from "./closedDates.ts";
 
@@ -124,7 +125,7 @@ export function makeClosedEvents(d: ClosedEventsDeps) {
           if (r.status === "new") {
             const id = "ce_" + d.sha(String(r.key) + "|" + r.name).slice(0, 16);
             const v = r.values;
-            const won = wonFields({ date: v.event_date as string | undefined, owner: v.assigned_to as string | undefined, guests: v.guests, fee: v.fee_value ? { fee_type: "fixed", fee_value: Number(v.fee_value) } : undefined, adminOn: !!me.am });
+            const won = wonPatchDb({ date: v.event_date as string | undefined, owner: v.assigned_to as string | undefined, guests: v.guests, fee: v.fee_value ? { fee_type: "fixed", fee_value: Number(v.fee_value) } : undefined, adminOn: !!me.am });
             const values: Row = { id, name: v.name, phone: v.phone ?? "", event_type: v.event_type || "חתונה", source: CE_SOURCE, created_at: at, row_rev: 1, ...won };
             for (const k of ["email", "venue", "event_file_url", "sheet_notes"] as const) if (v[k] !== undefined) values[k] = v[k];
             if (me.am && v.price !== undefined) values.price = v.price;
@@ -139,7 +140,7 @@ export function makeClosedEvents(d: ClosedEventsDeps) {
           const values: Row = { ...r.values }, expect: Row = { ...r.before };
           if (r.date && w.take_date) (values.event_date = r.date.proposed), (expect.event_date = r.date.current);
           if (r.status === "convert") {
-            const won = wonFields({ date: (values.event_date as string) ?? undefined, adminOn: !!me.am });
+            const won = wonPatchDb({});
             // השלב, מצב הטיפול והפולואפ: נכתבים רק אם עדיין כמו עכשיו, ונשמרים לביטול
             const l = cur.get(id) ?? {};
             for (const k of CONVERT_COLS) (values[k] = won[k] ?? null), (expect[k] = l[k] ?? null);

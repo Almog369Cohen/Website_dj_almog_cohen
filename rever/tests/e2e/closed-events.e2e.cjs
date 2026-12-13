@@ -29,6 +29,7 @@ async function runAt(br, w, h) {
     ['rever-demo-closed-events-undo', 'rever-demo-closed-events-map', 'rever-demo-closed-events-sheet', 'rever-demo-closed-dates-undo'].forEach((k) => localStorage.removeItem(k));
   }, LS);
   const L = () => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)).leads, LS);
+  const tasksOf = (id) => p.evaluate(({ LS, id }) => (JSON.parse(localStorage.getItem(LS)).tasks || []).filter((t) => t.lead_id === id && t.template_id).length, { LS, id });
   const lead = async (id) => (await L()).find((l) => l.id === id);
   const imported = async () => (await L()).filter((l) => l.source === 'גיליון אירועים סגורים' && !l.deleted_at);
   await p.goto(B + '/settings#connections'); await p.waitForTimeout(800);
@@ -77,6 +78,8 @@ async function runAt(br, w, h) {
   check(news.length === 2 && news.every((l) => l.status === 'won' && l.event_date && !l.price && !l.fee_value), `${tag}: 2 אירועים חדשים, סגורים, בלי כסף (${news.map((l) => l.name).join(', ')})`);
   const tamar = news.find((l) => l.name === 'תמר ויונתן');
   check(tamar && tamar.venue === 'חוות רונית' && tamar.guests === 320 && tamar.sheet_notes === 'הערות: שתי חופות' && tamar.email === 'tamar@example.com', `${tag}: הפרטים נכנסו (מקום, מוזמנים, הערות פנימיות, מייל)`);
+  const nTasks = await Promise.all(news.map((l) => tasksOf(l.id)));
+  check(nTasks.every((n) => n > 0), `${tag}: אירוע מיובא מקבל משימות מהתבנית (${nTasks.join(', ')})`);
   const c0 = await lead('ce0'), c1 = await lead('ce1');
   check(c0.venue === 'אולם קיים' && c0.email === 'old@example.com' && c0.guests === 250 && /^https:\/\/drive\.example\/file0$/.test(c0.event_file_url || ''), `${tag}: קיים: לא נדרס, ריקים התמלאו`);
   check(c1.event_date.slice(0, 10) === '2027-03-05', `${tag}: תאריך לא הוחלף בלי סימון`);
@@ -99,6 +102,7 @@ async function runAt(br, w, h) {
   const t2 = (await imported()).find((l) => l.name === 'תמר ויונתן');
   check(t2 && t2.fee_value === 8000 && t2.price === 92000, `${tag}: במצב מנהל: מחיר ושכר הפקה נכנסו (${t2 && t2.price}/${t2 && t2.fee_value})`);
   const ceo = await lead('ceo');
+  check(await tasksOf('ceo') > 0, `${tag}: ליד שהפך לאירוע מקבל משימות מהתבנית (${await tasksOf('ceo')})`);
   check(ceo.status === 'won' && !ceo.next_followup && !ceo.followup_note && ceo.assigned_to === 'm-gal' && (await lead('ce1')).event_date.slice(0, 10) === '2027-03-12', `${tag}: סומן ידנית: ליד פתוח הפך לאירוע (בלי פולואפ, המטפל נשאר), תאריך הוחלף`);
   // אחרי הייבוא: הגיליון לא השתנה; מה שיובא = קיים ומעודכן (לא מסומן), שום שורה לא הפכה לכפולה
   check(await cnt('new') === 0 && await cnt('review') === 3 && await cnt('link') === 6, `${tag}: בדיקה חוזרת: הכל קיים, ⚠️ רק 3 המקוריות (${await p.getByTestId('ce-summary').innerText()})`);

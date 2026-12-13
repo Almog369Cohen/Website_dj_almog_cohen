@@ -2,13 +2,13 @@
  * "📥 ייבוא אירועים סגורים": גיליון האירועים הסגורים של רבר (קריאה בלבד) → אירועים במערכת. כל התוכן, לא רק תאריכים.
  * טהור (בלי מסד ובלי רשת): זיהוי עמודות, מיפוי (אפשר לשנות במסך), ותוכנית לכל שורה:
  *   🔗 link    אירוע קיים (won) לפי טלפון / שם: ממלאים רק שדות ריקים. תאריך שונה = הצעה (מסמנים בנפרד)
- *   ➕ new     אירוע חדש: wonFields (כמו wonPatch ב-src/lib/leads.ts), מקור "גיליון אירועים סגורים". הטריגר (מיגרציה 023) יוצר משימות
+ *   ➕ new     אירוע חדש: wonPatch (_shared/wonPatch.ts, מקור אחד), מקור "גיליון אירועים סגורים". הטריגר (מיגרציה 023) יוצר משימות
  *   🔄 convert ליד קיים שעוד לא נסגר: "להפוך לאירוע", רק בסימון ידני
  *   ⚠️ review  לא חד-משמעי / תאריך לא תקין / שורה כפולה / בלי שם: לא מיובא
  * עמודה שלא זוהתה → sheet_notes (הערות פנימיות, לא יוצאות לזוג לעולם). כסף (מחיר / שכר הפקה) רק במצב מנהל.
  * שרת: rever-gcal/closedEvents.ts. דמו: src/components/ClosedEvents.tsx. נבדק ב-tests/closed-events.test.ts
  */
-import { H_WON, nameTokens, parseDay, phoneKey } from "./leadSheet.ts";
+import { nameTokens, parseDay, phoneKey } from "./leadSheet.ts";
 
 export const CE_SOURCE = "גיליון אירועים סגורים";
 export const CE_MAP_KEY = "closed_events_map";
@@ -149,20 +149,6 @@ const dayOf = (v: unknown): string | null => {
   const s = String(v).slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 };
-
-/**
- * הפיכה לאירוע (חייב להתאים ל-wonPatch ב-src/lib/leads.ts): won + "אירוע נסגר", תאריך, מטפל, מוזמנים; שכר הפקה רק במצב מנהל.
- * בלי event_plans: דף הזוג נשאר כבוי (פרטיות קודם)
- */
-export function wonFields(i: { date?: string; owner?: string; guests?: string | number; fee?: { fee_type?: string; fee_value?: number }; adminOn?: boolean }): Record<string, unknown> {
-  // כמו wonPatch (src/lib/leads.ts): סגור = בלי פולואפ / הודעה ממתינה
-  const p: Record<string, unknown> = { status: "won", handling_status: H_WON, next_followup: null, followup_note: null, pending_message: null };
-  if (i.date) p.event_date = i.date;
-  if (i.owner) p.assigned_to = i.owner;
-  if (i.guests !== undefined && i.guests !== "" && Number(i.guests) > 0) p.guests = Number(i.guests);
-  if (i.adminOn && i.fee?.fee_value) Object.assign(p, i.fee);
-  return p;
-}
 
 /** התוכנית לכל שורה. admin = מצב מנהל פתוח (שדות כסף) */
 export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: CeLead[], members: CeMember[], o: { admin: boolean }): CePlan {

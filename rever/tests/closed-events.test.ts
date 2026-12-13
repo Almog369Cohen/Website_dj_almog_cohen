@@ -192,6 +192,19 @@ const ROWS = [
     assert.deepEqual(await q5(), { status: "quote", handling_status: "פולואפ", nf: "2027-01-20", followup_note: "להתקשר", d: null });
   });
 
+  await ok("מקור אחד: wonPatch ב-_shared; leads.ts רק עוטף; השרת והדמו בלי עותק משלהם", async () => {
+    const { wonPatch: app } = await import("../src/lib/leads");
+    const { wonPatch: shared, wonPatchDb } = await import("../supabase/functions/_shared/wonPatch");
+    const i = { date: "2027-05-05", owner: "gal", guests: "120", fee: { fee_type: "fixed" as const, fee_value: 5000 }, adminOn: true };
+    assert.deepEqual(app(i), shared(i));
+    assert.deepEqual(wonPatchDb({}), { status: "won", handling_status: "אירוע נסגר", event_date: null, assigned_to: null, next_followup: null, followup_note: null, pending_message: null });
+    const src = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
+    assert.match(src("../src/lib/leads.ts"), /return sharedWonPatch\(i\)/);
+    for (const f of ["../supabase/functions/rever-gcal/closedEvents.ts", "../supabase/functions/_shared/closedEvents.ts", "../src/components/ClosedEvents.tsx"]) {
+      assert.doesNotMatch(src(f), /wonFields|handling_status: H_WON/, f);
+    }
+  });
+
   await ok("TS = Code.gs: sheet_notes ברשימה הסגורה של שני המימושים, אותה הגבלת אורך; שגיאות בעברית; אפס כתיבה לגוגל", async () => {
     const access = readFileSync(new URL("../src/lib/server/access.ts", import.meta.url), "utf8");
     assert.match(CODE, /\["sheet_notes", "הערות מגיליון האירועים \(פנימי\)"\]/);
