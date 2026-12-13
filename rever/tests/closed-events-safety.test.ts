@@ -1,6 +1,6 @@
 /**
  * תיקונים לפני העלייה לאוויר (ייבוא אירועים סגורים + דף הזוג). Postgres אמיתי (pglite, כל המיגרציות כולל 042) + Code.gs ב-runtime.
- * 1. ליד שיוצא מ-won / נכנס ל-won: דף הזוג נכבה וקוד הגישה מתחלף בכל נתיב (שמירה, פעולה על כמה, rever_apply, ייבוא, ביטול).
+ * 1. ליד שיוצא מ-won / נכנס ל-won: דף הזוג נכבה + גרסה (הקישור והקוד נשארים) בכל נתיב (שמירה, פעולה על כמה, rever_apply, ייבוא, ביטול).
  *    מיגרציה 042: תיקון חד-פעמי אידמפוטנטי. TS = Code.gs (גם בלי הטריגר, בגיליון)
  * 2. יומן הייבוא: בלי ערכי כסף והערות פנימיות, רק "עודכנו: מחיר, שכר הפקה"
  * 3. sheet_notes: מוסתר ממי שאין לו הרשאת מחירים, נכתב רק על ידי מנהל; עמודת כסף לא נכנסת להערות בלי מצב מנהל
@@ -71,7 +71,7 @@ const HEAD = ["שם הזוג", "טלפון", "תאריך האירוע", "מחי�
   };
 
   // ───── 1. דף הזוג ─────
-  await ok("1. יציאה מ-won (שמירה רגילה): דף הזוג נכבה והקוד מתחלף; won → won בלי שינוי שלב: לא נוגעים", async () => {
+  await ok("1. יציאה מ-won (שמירה רגילה): דף הזוג נכבה + גרסה; won → won בלי שינוי שלב: לא נוגעים", async () => {
     await mkLead("P1", "won", { event_date: "2027-06-01", handling_status: "אירוע נסגר" });
     await portalOn("P1", 3);
     const ok1 = await post({ action: "portal_login", portal_token: "tok-P1-xxxxxxxxxxxxxxxxxxxx", code: "123456" });
@@ -85,7 +85,7 @@ const HEAD = ["שם הזוג", "טלפון", "תאריך האירוע", "מחי�
     assert.ok(!login.session && /לא פעיל/.test(String(login.error)), JSON.stringify(login));
   });
 
-  await ok("1. כניסה ל-won לא מדליקה את הדף; דף שעוד דלוק מתקופה קודמת: נכבה + קוד חדש; פותחים שוב רק בכפתור", async () => {
+  await ok("1. כניסה ל-won לא מדליקה את הדף; דף שעוד דלוק מתקופה קודמת: נכבה + גרסה; פותחים שוב רק במתג", async () => {
     await mkLead("P2", "quote");
     await save("P2", { status: "won", handling_status: "אירוע נסגר", event_date: "2027-07-01" });
     assert.equal(await plan("P2"), undefined, "אין דף זוג: לא נוצר");
@@ -93,7 +93,7 @@ const HEAD = ["שם הזוג", "טלפון", "תאריך האירוע", "מחי�
     await portalOn("P2", 5); // דלוק "מתקופה קודמת" (כמו השורה בחי)
     await save("P2", { status: "won", handling_status: "אירוע נסגר" });
     assert.deepEqual(await plan("P2"), { portal_enabled: false, portal_code_ver: 6 });
-    // הכפתור (שמירה עם קוד חדש) עובד כשהאירוע סגור
+    // המתג עובד כשהאירוע סגור
     const p = (await q("select * from event_plans where id = 'P2'"))[0];
     const r = await post({ action: "upsert", token: gal, table: "event_plans", row: { id: "P2", portal_enabled: true, portal_code_ver: 7, portal_token: p.portal_token, portal_code: "654321" }, base: { id: "P2", portal_enabled: false, portal_code_ver: 6, portal_token: p.portal_token, portal_code: p.portal_code } });
     assert.ok(r.ok, JSON.stringify(r));
@@ -150,6 +150,62 @@ const HEAD = ["שם הזוג", "טלפון", "תאריך האירוע", "מחי�
     assert.deepEqual([await plan("M1"), await plan("M2")], [{ portal_enabled: false, portal_code_ver: 3 }, { portal_enabled: true, portal_code_ver: 2 }]);
     await pg.exec(MIG);
     assert.deepEqual([await plan("M1"), await plan("M2")], [{ portal_enabled: false, portal_code_ver: 3 }, { portal_enabled: true, portal_code_ver: 2 }], "אידמפוטנטי");
+    assert.deepEqual((await q("select portal_token, portal_code from event_plans where id = 'M1'"))[0], { portal_token: "tok-M1-xxxxxxxxxxxxxxxxxxxx", portal_code: "123456" }, "הקישור והקוד לא משתנים");
+  });
+
+  await ok("1. קישור הזוג קבוע עד האירוע (Postgres + Code.gs ב-Edge): יוצא מ-won → חוזר → מדליקים במתג: אותו קישור ואותו קוד, הזוג נכנס; עדכונים רגילים לא נוגעים בקישור / קוד / גרסה", async () => {
+    await mkLead("Q1", "won", { handling_status: "אירוע נסגר", event_date: "2027-11-11" });
+    const TOK = "tok-Q1-xxxxxxxxxxxxxxxxxxxx";
+    await q("insert into event_plans (id, portal_enabled, portal_code_ver, portal_token, portal_code) values ('Q1', true, 2, $1, '424242')", [TOK]);
+    const full = async () => (await q("select portal_token, portal_code, portal_code_ver, portal_enabled from event_plans where id = 'Q1'"))[0];
+    const login = () => post({ action: "portal_login", portal_token: TOK, code: "424242" });
+    assert.ok((await login()).session);
+    // עדכונים רגילים של אירוע סגור: לו״ז, ספקים, מה הזוג רואה, משימה, פרטי הליד
+    const p0 = (await q("select * from event_plans where id = 'Q1'"))[0];
+    const base = { id: "Q1", row_rev: p0.row_rev ?? undefined };
+    assert.ok((await post({ action: "upsert", token: gal, table: "event_plans", row: { id: "Q1", timeline: JSON.stringify([{ id: "t1", time: "19:00", title: "חופה" }]), suppliers: JSON.stringify([{ id: "s1", role: "צלם", name: "x" }]), portal_sections: JSON.stringify({ details: true, payments: true }) }, base })).ok);
+    assert.ok((await post({ action: "upsert", token: gal, table: "tasks", row: { id: "q1-task", title: "להתקשר", lead_id: "Q1", status: "open" } })).ok);
+    await save("Q1", { venue: "אולם", guests: 300 });
+    assert.deepEqual(await full(), { portal_token: TOK, portal_code: "424242", portal_code_ver: 2, portal_enabled: true });
+    // יוצא מ-won: רק כיבוי + גרסה. הקישור והקוד נשארים
+    await save("Q1", { status: "quote", handling_status: "נשלח תיק אירוע" });
+    assert.deepEqual(await full(), { portal_token: TOK, portal_code: "424242", portal_code_ver: 3, portal_enabled: false });
+    assert.ok(!(await login()).session);
+    // חוזר ל-won: הדף לא נדלק לבד, ושום דבר לא משתנה
+    await save("Q1", { status: "won", handling_status: "אירוע נסגר" });
+    assert.deepEqual(await full(), { portal_token: TOK, portal_code: "424242", portal_code_ver: 3, portal_enabled: false });
+    // המתג "הדף פעיל" (כמו המסך: portal_enabled + גרסה+1)
+    const r = await post({ action: "upsert", token: gal, table: "event_plans", row: { id: "Q1", portal_enabled: true, portal_code_ver: 4 }, base: { id: "Q1", portal_enabled: false, portal_code_ver: 3 } });
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.deepEqual(await full(), { portal_token: TOK, portal_code: "424242", portal_code_ver: 4, portal_enabled: true });
+    assert.ok((await login()).session, "הזוג נכנס עם אותו קישור ואותו קוד");
+  });
+
+  await ok("1. אותו דבר ב-Code.gs בגיליון (בלי טריגר): יציאה וחזרה ל-won, הדלקה במתג = אותו קישור וקוד והזוג נכנס", async () => {
+    const rt = createRuntime(CODE, deps);
+    const me = { id: "m1", name: "גל", role: "admin", active: true };
+    const TOK = "tok-G1-xxxxxxxxxxxxxxxxxxxx";
+    let store: R = { tables: rt.normalize({ leads: [{ id: "G1", name: "זוג", phone: "0520000000", status: "won", handling_status: "אירוע נסגר", row_rev: 1 }], event_plans: [{ id: "G1", portal_enabled: true, portal_code_ver: 2, portal_token: TOK, portal_code: "424242" }], members: [me], settings: [{ id: "main" }] } as never), config: { SECRET: "s" } };
+    const step = (fn: string, args: unknown[]) => {
+      const r = rt.invoke(store as never, fn, args);
+      store = rt.apply(store as never, r.changes, r.config ?? {}) as R;
+      return r;
+    };
+    const plan = () => (store.tables.event_plans as R[])[0];
+    const L = () => (store.tables.leads as R[])[0];
+    const login = () => rt.invoke(store as never, "portalLogin_", [TOK, "424242"]);
+    assert.ok((login().result as R)?.session);
+    step("upsert_", [me, "event_plans", { id: "G1", timeline: JSON.stringify([{ id: "t1", title: "חופה" }]), portal_sections: JSON.stringify({ details: true }) }, { id: "G1" }]);
+    step("upsert_", [me, "leads", { ...L(), venue: "אולם" }, { ...L() }]);
+    assert.deepEqual([plan().portal_token, plan().portal_code, Number(plan().portal_code_ver), plan().portal_enabled], [TOK, "424242", 2, true], "עדכון רגיל לא נוגע");
+    step("upsert_", [me, "leads", { ...L(), status: "quote", handling_status: "נשלח תיק אירוע" }, { ...L() }]);
+    assert.deepEqual([plan().portal_token, plan().portal_code, Number(plan().portal_code_ver), plan().portal_enabled], [TOK, "424242", 3, false]);
+    assert.throws(() => login());
+    step("upsert_", [me, "leads", { ...L(), status: "won", handling_status: "אירוע נסגר" }, { ...L() }]);
+    assert.deepEqual([Number(plan().portal_code_ver), plan().portal_enabled], [3, false], "חזרה ל-won: לא נדלק לבד");
+    step("upsert_", [me, "event_plans", { id: "G1", portal_enabled: true, portal_code_ver: 4 }, { id: "G1", portal_enabled: false, portal_code_ver: 3 }]);
+    assert.deepEqual([plan().portal_token, plan().portal_code, Number(plan().portal_code_ver), plan().portal_enabled], [TOK, "424242", 4, true]);
+    assert.ok((login().result as R)?.session, "הזוג נכנס עם אותו קוד");
   });
 
   // ───── 2. היומן בלי כסף ─────

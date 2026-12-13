@@ -751,6 +751,25 @@ async function main() {
     assert.equal(tables.leads.find((l) => l.id === "LSN")!.sheet_notes, "עודכן");
   });
 
+  await ok("קישור הזוג קבוע עד האירוע: כיבוי (יציאה מ-won) והדלקה מחדש במתג = אותו קישור ואותו קוד, הזוג נכנס; עדכון רגיל לא משנה קישור / קוד / גרסה", async () => {
+    const { portalLogin } = await import("../src/lib/server/access");
+    const TOKP = "tok_pppppppppppppppppppppppppppppp";
+    tables.leads.push({ id: "LP", name: "זוג", phone: "052", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01", row_rev: 1 });
+    tables.event_plans.push({ id: "LP", portal_token: TOKP, portal_enabled: true, portal_code: "271828", portal_code_ver: 3, portal_sections: JSON.stringify(OLD_ON), client_tasks_rev: 0 });
+    const P = () => tables.event_plans.find((p) => p.id === "LP")!;
+    assert.ok((await portalLogin(TOKP, "271828")).session);
+    // עדכון רגיל של אירוע סגור (לו״ז, ספקים, מה הזוג רואה): קישור, קוד וגרסה לא זזים
+    await writeRow(pub("gal"), "event_plans", { id: "LP", timeline: JSON.stringify([{ id: "t1", time: "19:00", title: "חופה" }]), suppliers: JSON.stringify([{ id: "s1", role: "צלם", name: "x" }]), portal_sections: JSON.stringify({ ...OLD_ON, payments: true }) }, { id: "LP" });
+    assert.deepEqual([P().portal_token, P().portal_code, P().portal_code_ver, P().portal_enabled], [TOKP, "271828", 3, true]);
+    // יציאה מ-won: במסד עושה את זה הטריגר (מיגרציה 042), רק כיבוי + גרסה
+    Object.assign(P(), { portal_enabled: false, portal_code_ver: 4 });
+    await denied(portalLogin(TOKP, "271828"));
+    // חוזר ל-won ומדליקים במתג "הדף פעיל" (portal_enabled + גרסה, כמו המסך)
+    await writeRow(pub("gal"), "event_plans", { id: "LP", portal_enabled: true, portal_code_ver: 5 }, { id: "LP", portal_enabled: false, portal_code_ver: 4 });
+    assert.deepEqual([P().portal_token, P().portal_code, P().portal_enabled], [TOKP, "271828", true]);
+    assert.ok((await portalLogin(TOKP, "271828")).session, "אותו קישור ואותו קוד");
+  });
+
   console.log(`\nכל ${n} הבדיקות עברו`);
 }
 
