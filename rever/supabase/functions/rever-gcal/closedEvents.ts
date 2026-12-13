@@ -16,6 +16,7 @@ const LOCK = "gcal-sync";
 export const CE_BY = "📥 ייבוא אירועים סגורים";
 const CHANGED_MSG = "מישהו עדכן אירוע מהרשימה בדיוק עכשיו. לא נכתב כלום. בודקים שוב ומאשרים";
 const err = (kind: keyof typeof CLOSED_ERRORS) => ({ error: CLOSED_ERRORS[kind], code: kind });
+const CONVERT_COLS = ["status", "handling_status", "next_followup", "followup_note", "pending_message"] as const;
 const LEAD_COLS = "id,name,phone,email,status,event_date,event_type,venue,guests,assigned_to,price,fee_value,fee_type,event_file_url,sheet_notes,deleted_at,row_rev";
 
 export interface ClosedEventsDeps {
@@ -104,7 +105,8 @@ export function makeClosedEvents(d: ClosedEventsDeps) {
         const changes: Row[] = [];
         const undo: UndoItem[] = [];
         let changed = 0, created = 0, linked = 0, converted = 0;
-        const revs = new Map((await d.all("leads", "id,row_rev")).map((l) => [String(l.id), Number(l.row_rev) || 0]));
+        const cur = new Map((await d.all("leads", "id,row_rev," + CONVERT_COLS.join(","))).map((l) => [String(l.id), l]));
+        const revs = new Map([...cur].map(([id, l]) => [id, Number(l.row_rev) || 0]));
         const act = (lead_id: string, text: string) => {
           const id = d.uuid();
           changes.push({ table: "activities", op: "insert", id, values: { id, lead_id, kind: "note", text, at, by } });
@@ -138,7 +140,9 @@ export function makeClosedEvents(d: ClosedEventsDeps) {
           if (r.date && w.take_date) (values.event_date = r.date.proposed), (expect.event_date = r.date.current);
           if (r.status === "convert") {
             const won = wonFields({ date: (values.event_date as string) ?? undefined, adminOn: !!me.am });
-            Object.assign(values, { status: won.status, handling_status: won.handling_status });
+            // השלב, מצב הטיפול והפולואפ: נכתבים רק אם עדיין כמו עכשיו, ונשמרים לביטול
+            const l = cur.get(id) ?? {};
+            for (const k of CONVERT_COLS) (values[k] = won[k] ?? null), (expect[k] = l[k] ?? null);
           }
           if (!Object.keys(values).length) continue;
           const rev = (revs.get(id) ?? 0) + 1;

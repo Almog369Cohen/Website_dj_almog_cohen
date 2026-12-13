@@ -49,7 +49,7 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   check(fab.x < 100 && fab.y > 844 * 0.66 && fab.y + fab.height < (await p.locator('.tabbar').boundingBox()).y && fab.width >= 44, 'כפתור ＋ משמאל, מעל הסרגל');
   await p.locator('.fab').click();
   const items = await p.locator('.fab-item').allInnerTexts();
-  check(['ליד', 'משימה', 'פגישה', 'הערה'].every((x, i) => items[i]?.includes(x)), `תפריט ＋: ${items.map((x) => x.replace(/\s+/g, ' ').trim()).join(' · ')}`);
+  check(['ליד', 'אירוע', 'משימה', 'פגישה', 'הערה'].every((x, i) => items[i]?.includes(x)), `תפריט ＋: ${items.map((x) => x.replace(/\s+/g, ' ').trim()).join(' · ')}`);
   if (OUT) await p.screenshot({ path: `${OUT}/fab-390.png` });
   // ליד חדש
   await p.locator('.fab-item', { hasText: 'ליד' }).click();

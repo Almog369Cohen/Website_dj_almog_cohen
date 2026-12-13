@@ -9,14 +9,16 @@ import { GUEST_RANGES } from "@/lib/leadSheet";
 import { matches, searchIndex } from "@/lib/leadsGrid";
 import { CalendarModal } from "./forms";
 import { NewLeadForm } from "./NewLeadForm";
+import { NewEventFlow } from "./NewEvent";
 
 /**
- * כפתור ＋ צף (טלפון, מעל הסרגל התחתון, בצד של האגודל): ליד / משימה / פגישה / הערה.
+ * כפתור ＋ צף (טלפון, מעל הסרגל התחתון, בצד של האגודל): ליד / אירוע / משימה / פגישה / הערה.
  * כל אחד = טופס קצר, הפוקוס על השדה הראשון. פגישה = חלון היומן הקיים.
  */
-type Kind = "lead" | "task" | "meeting" | "note";
+type Kind = "lead" | "event" | "task" | "meeting" | "note";
 const ITEMS: { id: Kind; e: string; label: string }[] = [
   { id: "lead", e: "👥", label: "ליד" },
+  { id: "event", e: "📋", label: "אירוע" },
   { id: "task", e: "✅", label: "משימה" },
   { id: "meeting", e: "📅", label: "פגישה" },
   { id: "note", e: "📝", label: "הערה" },
@@ -51,6 +53,7 @@ export function QuickAddFab({ hidden }: { hidden?: boolean }) {
         </div>
       )}
       {kind === "lead" && <QuickLead onClose={() => setKind(null)} />}
+      {kind === "event" && <NewEventFlow onClose={() => setKind(null)} />}
       {kind === "task" && <QuickTask onClose={() => setKind(null)} />}
       {kind === "meeting" && <CalendarModal onClose={() => setKind(null)} />}
       {kind === "note" && <QuickNote onClose={() => setKind(null)} />}

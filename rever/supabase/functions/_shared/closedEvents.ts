@@ -155,7 +155,8 @@ const dayOf = (v: unknown): string | null => {
  * בלי event_plans: דף הזוג נשאר כבוי (פרטיות קודם)
  */
 export function wonFields(i: { date?: string; owner?: string; guests?: string | number; fee?: { fee_type?: string; fee_value?: number }; adminOn?: boolean }): Record<string, unknown> {
-  const p: Record<string, unknown> = { status: "won", handling_status: H_WON };
+  // כמו wonPatch (src/lib/leads.ts): סגור = בלי פולואפ / הודעה ממתינה
+  const p: Record<string, unknown> = { status: "won", handling_status: H_WON, next_followup: null, followup_note: null, pending_message: null };
   if (i.date) p.event_date = i.date;
   if (i.owner) p.assigned_to = i.owner;
   if (i.guests !== undefined && i.guests !== "" && Number(i.guests) > 0) p.guests = Number(i.guests);

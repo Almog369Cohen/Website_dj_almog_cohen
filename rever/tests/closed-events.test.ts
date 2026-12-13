@@ -176,6 +176,22 @@ const ROWS = [
     assert.ok((await lead(id)).deleted_at, "לנמחקו לאחרונה");
   });
 
+  await ok("ליד פתוח → אירוע (כמו wonPatch): השלב, מצב הטיפול והפולואפ מתאפסים; ביטול מחזיר אותם בדיוק", async () => {
+    assert.ok((await post({ action: "upsert", token: gal, table: "leads", row: { id: "L5", name: "ליד עם פולואפ", phone: "052-555-6666", status: "quote", handling_status: "פולואפ", next_followup: "2027-01-20", followup_note: "להתקשר", event_type: "חתונה", source: "x", created_at: "2026-01-01T00:00:00Z" } })).ok);
+    G.setSheet(SHEET, { "סגורים": [ROWS[1], ["ליד עם פולואפ", "052-555-6666", "", "12/12/2027", "חתונה", "", "", "", "", "", "", "", ""]] });
+    const c = await gpost({ action: "closed_events_check", token: gal, link: LINK });
+    const conv = c.rows.find((r: R) => r.lead_id === "L5");
+    assert.equal(conv.status, "convert");
+    const r = await gpost({ action: "closed_events_confirm", token: gal, confirm: true, items: [{ row: conv.row, lead_id: "L5", sig: conv.sig }] });
+    assert.equal(r.converted, 1, JSON.stringify(r));
+    const q5 = async () => (await q("select status, handling_status, left(next_followup::text, 10) nf, followup_note, event_date::text d from leads where id = 'L5'"))[0];
+    assert.deepEqual(await q5(), { status: "won", handling_status: "אירוע נסגר", nf: null, followup_note: null, d: "2027-12-12" });
+    assert.ok((await q("select count(*)::int c from tasks where lead_id = 'L5'"))[0].c > 0, "משימות מהתבנית");
+    const u = await gpost({ action: "closed_events_undo", token: gal, confirm: true });
+    assert.deepEqual([u.restored, u.kept], [1, 0]);
+    assert.deepEqual(await q5(), { status: "quote", handling_status: "פולואפ", nf: "2027-01-20", followup_note: "להתקשר", d: null });
+  });
+
   await ok("TS = Code.gs: sheet_notes ברשימה הסגורה של שני המימושים, אותה הגבלת אורך; שגיאות בעברית; אפס כתיבה לגוגל", async () => {
     const access = readFileSync(new URL("../src/lib/server/access.ts", import.meta.url), "utf8");
     assert.match(CODE, /\["sheet_notes", "הערות מגיליון האירועים \(פנימי\)"\]/);

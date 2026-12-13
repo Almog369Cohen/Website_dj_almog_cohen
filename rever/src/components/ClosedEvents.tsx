@@ -4,8 +4,9 @@ import { askConfirm } from "@/lib/confirm";
 import { useStore } from "@/lib/store";
 import { relDay, shortDate } from "@/lib/format";
 import type { Lead } from "@/lib/types";
+import { wonPatch } from "@/lib/leads";
 import { DEFAULT_CLOSED_SHEET, parseSheetLink } from "../../supabase/functions/_shared/closedDates";
-import { CE_FIELD_LABEL, CE_FIELDS, CE_MAX_ROWS, CE_SOURCE, detectMapping, mappingToSave, planClosedEvents, wonFields, type CeField, type CeRow, type CeValues } from "../../supabase/functions/_shared/closedEvents";
+import { CE_FIELD_LABEL, CE_FIELDS, CE_MAX_ROWS, CE_SOURCE, detectMapping, mappingToSave, planClosedEvents, type CeField, type CeRow, type CeValues } from "../../supabase/functions/_shared/closedEvents";
 import { AdminModeButton, useAdminMode } from "./AdminMode";
 import { ClosedDates, type ClosedDatesStatus } from "./ClosedDates";
 import { gcalCall } from "./Gcal";
@@ -353,7 +354,7 @@ function useDemoCall(amOn: boolean) {
         const v = r.values;
         if (r.status === "new") {
           const id = "ce_" + Math.random().toString(36).slice(2, 10);
-          const won = wonFields({ date: v.event_date as string, owner: v.assigned_to as string, guests: v.guests, fee: v.fee_value ? { fee_type: "fixed", fee_value: Number(v.fee_value) } : undefined, adminOn: amOn });
+          const won = wonPatch({ date: v.event_date as string, owner: v.assigned_to as string, guests: v.guests, fee: v.fee_value ? { fee_type: "fixed", fee_value: Number(v.fee_value) } : undefined, adminOn: amOn });
           const row = { id, name: String(v.name), phone: String(v.phone ?? ""), event_type: String(v.event_type || "חתונה"), source: CE_SOURCE, created_at: new Date().toISOString(), ...won } as Record<string, unknown>;
           for (const k of ["email", "venue", "event_file_url", "sheet_notes"] as const) if (v[k] !== undefined) row[k] = v[k];
           if (amOn && v.price !== undefined) row.price = v.price;
@@ -366,13 +367,16 @@ function useDemoCall(amOn: boolean) {
         const l = lead(r.lead_id);
         if (!l) continue;
         const patch: Record<string, unknown> = { ...v };
-        const before: Record<string, unknown> = { ...r.before };
-        if (r.date && w.take_date) (patch.event_date = r.date.proposed), (before.event_date = r.date.current);
-        if (r.status === "convert") Object.assign(patch, { status: "won", handling_status: wonFields({}).handling_status });
+        if (r.date && w.take_date) patch.event_date = r.date.proposed;
+        if (r.status === "convert") {
+          // מ-wonPatch רק השלב והפולואפ (מטפל ותאריך קיימים לא נמחקים)
+          const won = wonPatch({}) as Record<string, unknown>;
+          for (const k of ["status", "handling_status", "next_followup", "followup_note", "pending_message"]) patch[k] = won[k];
+        }
         if (!Object.keys(patch).length) continue;
         if ((await updateLead(l, patch as Partial<Lead>)) === false) continue;
         await log(l.id, "note", r.status === "convert" ? "📥 ייבוא אירועים סגורים: הפך לאירוע" : "📥 ייבוא אירועים סגורים: הושלמו פרטים");
-        undo.push({ kind: "update", id: l.id, fields: Object.fromEntries(Object.keys(patch).map((k) => [k, { before: k in before ? before[k] : k === "status" ? l.status : k === "handling_status" ? l.handling_status ?? null : null, after: patch[k] }])) });
+        undo.push({ kind: "update", id: l.id, fields: Object.fromEntries(Object.keys(patch).map((k) => [k, { before: (l as unknown as Record<string, unknown>)[k] ?? null, after: patch[k] ?? null }])) });
         if (r.status === "convert") converted++;
         else linked++;
       }

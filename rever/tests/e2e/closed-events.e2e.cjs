@@ -24,7 +24,7 @@ async function runAt(br, w, h) {
     mk('ce0', 'זוג ראשון לייבוא', '050-2220000', 'won', { event_date: '2027-03-01', venue: 'אולם קיים', email: 'old@example.com' });
     mk('ce1', 'זוג שני לייבוא', '050-2220001', 'won', { event_date: '2027-03-05' });
     mk('ce2', 'זוג שלישי לייבוא', '050-2220002', 'won', { event_date: '2027-03-09' });
-    mk('ceo', 'ליד פתוח לייבוא', '050-2229999', 'new', {});
+    mk('ceo', 'ליד פתוח לייבוא', '050-2229999', 'new', { next_followup: '2027-01-20', followup_note: 'להתקשר', assigned_to: 'm-gal' });
     localStorage.setItem(LS, JSON.stringify(db));
     ['rever-demo-closed-events-undo', 'rever-demo-closed-events-map', 'rever-demo-closed-events-sheet', 'rever-demo-closed-dates-undo'].forEach((k) => localStorage.removeItem(k));
   }, LS);
@@ -98,7 +98,8 @@ async function runAt(br, w, h) {
   await p.getByRole('dialog').getByRole('button', { name: 'ייבוא' }).click(); await p.waitForTimeout(900);
   const t2 = (await imported()).find((l) => l.name === 'תמר ויונתן');
   check(t2 && t2.fee_value === 8000 && t2.price === 92000, `${tag}: במצב מנהל: מחיר ושכר הפקה נכנסו (${t2 && t2.price}/${t2 && t2.fee_value})`);
-  check((await lead('ceo')).status === 'won' && (await lead('ce1')).event_date.slice(0, 10) === '2027-03-12', `${tag}: סומן ידנית: ליד פתוח הפך לאירוע, תאריך הוחלף`);
+  const ceo = await lead('ceo');
+  check(ceo.status === 'won' && !ceo.next_followup && !ceo.followup_note && ceo.assigned_to === 'm-gal' && (await lead('ce1')).event_date.slice(0, 10) === '2027-03-12', `${tag}: סומן ידנית: ליד פתוח הפך לאירוע (בלי פולואפ, המטפל נשאר), תאריך הוחלף`);
   // אחרי הייבוא: הגיליון לא השתנה; מה שיובא = קיים ומעודכן (לא מסומן), שום שורה לא הפכה לכפולה
   check(await cnt('new') === 0 && await cnt('review') === 3 && await cnt('link') === 6, `${tag}: בדיקה חוזרת: הכל קיים, ⚠️ רק 3 המקוריות (${await p.getByTestId('ce-summary').innerText()})`);
   check(/כבר מעודכן/.test(await row('link').filter({ hasText: 'תמר ויונתן' }).innerText()) && !(await box('תמר ויונתן').isChecked()), `${tag}: מעודכן = לא מסומן`);

@@ -1,5 +1,6 @@
 "use client";
 import { closingChoice } from "@/lib/money";
+import { wonPatch } from "@/lib/leads";
 import { askConfirm } from "@/lib/confirm";
 import { NewLeadForm } from "./NewLeadForm";
 import { guestsMid, parsePreferred } from "@/lib/preferredDate";
@@ -449,10 +450,7 @@ export function WonModal({ lead, onClose }: { lead: Lead; onClose: () => void })
           if (busy) return;
           setBusy(true);
           setErr("");
-          // נסגר: הפולואפ של הליד (והודעה שממתינה) כבר לא רלוונטיים, אחרת כרטיס האירוע מציג "הבא: ליד חדש: …"
-          const patch: Partial<Lead> = { status: "won", handling_status: H_WON, event_date: date || undefined, assigned_to: owner || undefined, next_followup: undefined, followup_note: undefined, pending_message: undefined };
-          if (guests && Number(guests) > 0) patch.guests = Number(guests);
-          if (am.on && fee.fee_value) Object.assign(patch, fee); // שכר הפקה: רק במצב מנהל (השרת מתעלם בלעדיו)
+          const patch = wonPatch({ date, owner, guests, fee, adminOn: am.on }); // אותו patch כמו "➕ אירוע חדש" (src/lib/leads.ts)
           const ok = await updateLead(lead, patch);
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");

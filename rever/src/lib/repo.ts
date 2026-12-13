@@ -149,6 +149,17 @@ class LocalRepo implements Repo {
       if (i < 0) r.created_at = new Date().toISOString();
       row = r as unknown as DB[T][number];
     }
+    if (table === "leads") {
+      // כמו הטריגר בשרת (מיגרציה 023): ליד שנהיה "won" (גם ליד חדש שנולד כאירוע) מקבל את משימות הצוות מהתבנית
+      const r = row as unknown as Lead, prev = i >= 0 ? (list[i] as unknown as Lead) : null;
+      if (r.status === "won" && prev?.status !== "won") {
+        const { eventTemplateTasks } = await import("./taskTemplate");
+        const have = new Set((db.tasks ??= []).map((t) => t.id));
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        db.tasks.push(...eventTemplateTasks(r, db.settings?.[0]?.task_template, today, have).map((t) => ({ ...t, created_at: now.toISOString() })));
+      }
+    }
     if (i >= 0 && table === "event_plans") {
       // כמו בשרת: המשימות של הזוג נשמרות רק במסלול שלהן, שמירה רגילה לא דורסת אותן
       const prev = list[i] as Record<string, unknown>;
