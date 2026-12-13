@@ -10,6 +10,7 @@ import { byMonth, matchEvent, weekendConflicts } from "@/lib/eventList";
 import { nextUp } from "@/lib/cardSummary";
 import { useNarrow } from "@/components/SectionJump";
 import { todayYmd } from "@/lib/format";
+import { NewEventButton } from "@/components/NewEvent";
 
 export default function EventsPage() {
   const { db, me } = useStore();
@@ -64,6 +65,7 @@ export default function EventsPage() {
             📁 עברו ({pastCount})
           </button>
         </span>
+        <NewEventButton />
       </div>
       {me?.role === "admin" && noPlan > 0 && (
         <div className="banner ev-noplan" data-testid="ev-noplan">
