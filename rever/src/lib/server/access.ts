@@ -9,7 +9,7 @@ import { CLIENT_LOCK_STEPS_MIN, clientWait } from "../clientLock";
 
 /** העמודות שמותר לכתוב לכל טבלה (כל השאר נזרק). */
 const COLUMNS: Record<Table, string[]> = {
-  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat", "dup_suspect", "dup_ok", "fee_show_client"],
+  leads: ["id", "name", "phone", "email", "event_type", "event_date", "guests", "venue", "source", "status", "price", "next_followup", "followup_note", "pending_message", "last_contact", "notes", "assigned_to", "lost_reason", "contacts", "money_items", "money_plan", "created_at", "row_rev", "updated_by", "archived_at", "inquiry_at", "handling_status", "call_notes", "event_file_url", "preferred_date", "guests_text", "regions", "location_types", "guest_list_status", "liked_locations", "attractions", "venue_closed", "venue_min", "fb_status", "questionnaire_status", "khalif_notes", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat", "dup_suspect", "dup_ok", "fee_show_client", "sheet_notes"],
   activities: ["id", "lead_id", "kind", "text", "at", "by"],
   calendar_items: ["id", "kind", "title", "start", "location", "lead_id", "ends_at", "cat", "gcal_id", "row_rev"],
   templates: ["id", "name", "description", "body", "sort"],
@@ -28,7 +28,7 @@ const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "cli
 /** נכתבים רק דרך מסלולים ייעודיים (צפייה של הלקוח, כניסה, שמירת משימות), לא בשמירה רגילה */
 /** שדות שבהם "האחרון קובע" (חותמות זמן שכל שמירה מעדכנת): לא נחשבים התנגשות. חייב להתאים ל-LWW_FIELDS ב-Code.gs */
 const LWW_FIELDS = ["updated_at", "last_contact"];
-const TEXT_LIMITS: Record<string, number> = { notes: 5000, requests: 5000, internal_notes: 5000, followup_note: 1000, pending_message: 5000, name: 200, venue: 200, contact_name: 120, body: 5000, title: 300, description: 1000 };
+const TEXT_LIMITS: Record<string, number> = { notes: 5000, requests: 5000, internal_notes: 5000, followup_note: 1000, pending_message: 5000, name: 200, venue: 200, contact_name: 120, body: 5000, title: 300, description: 1000, sheet_notes: 2000 };
 const GUARDED = ["portal_seen_at", "portal_fails", "portal_locked_until", "portal_seq", "client_tasks", "client_tasks_rev", "dismissed_suggestions"];
 const SERVER_ONLY = ["portal_fails", "portal_locked_until", "portal_seq"];
 /** שדות הגישה של הלקוח. כל שינוי בהם חייב להעלות את portal_code_ver באחד (המסך עושה את זה) */

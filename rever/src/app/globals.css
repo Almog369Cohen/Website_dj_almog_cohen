@@ -1159,3 +1159,15 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .ctt-row .ctt-acts{display:inline-flex;gap:4px;margin-inline-start:auto}
 .ctt-add{margin-top:8px}
 .ctt-bar{margin-top:14px;gap:8px;flex-wrap:wrap;align-items:center}
+
+/* ייבוא אירועים סגורים (הגדרות > חיבורים) */
+.ce-map { margin: 6px 0 4px; }
+.ce-map > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 4px 0; }
+.ce-map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 14px; margin-top: 6px; }
+.ce-map-row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; min-width: 0; }
+.ce-map-h { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.ce-map-row select { flex: 0 1 170px; min-width: 0; }
+.ce-tbl td { vertical-align: top; }
+.ce-vals { font-size: 13px; min-width: 220px; overflow-wrap: anywhere; }
+.ce-review td { opacity: .75; }
+.ce-date { display: flex; gap: 6px; align-items: center; margin-top: 4px; font-size: 12.5px; font-weight: 600; }

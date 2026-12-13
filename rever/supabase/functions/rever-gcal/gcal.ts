@@ -23,6 +23,7 @@ import { makeIntake } from "./intake.ts";
 import { linkByPhone, phoneIndex, LINK_CATS } from "../_shared/meetingLink.ts";
 import { makeEventImport } from "./eventImport.ts";
 import { makeClosedDates } from "./closedDates.ts";
+import { makeClosedEvents } from "./closedEvents.ts";
 import { canRules, makeRules, type Who } from "./rules.ts";
 import { recheckDups } from "../_shared/dupRecheck.ts";
 import { runAutoTasks } from "./autoTasks.ts";
@@ -260,12 +261,13 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   }
 
   /** עובד מחובר (אסימון של Code.gs). מנהל בלבד, ולא חיבור ה-AI */
-  async function admin(token: unknown) {
+  /** am: אסימון מצב מנהל (כמו ב-rever-api): רק פעולות שמכבדות אותו (ייבוא אירועים סגורים: שדות כסף) */
+  async function admin(token: unknown, am?: unknown) {
     const [members, cfg] = await Promise.all([all("members", rt.columns("members").join(",")), config()]);
     const store: Store = { tables: rt.normalize({ members }), config: cfg };
     let me: Row;
     try {
-      me = rt.invoke(store, "auth_", [token]).result as Row;
+      me = (typeof am === "string" && am ? rt.invoke(store, "authAm_", [token, am]) : rt.invoke(store, "auth_", [token])).result as Row;
     } catch (e) {
       const x = e as { message: string; code?: string };
       return { error: { error: x.message, code: x.code ?? "auth" } };
@@ -382,6 +384,21 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     now,
     log,
     uuid: () => deps.uuid(),
+    ping: (cfg, tables) => {
+      if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
+    },
+  });
+
+  /** "📥 ייבוא אירועים סגורים" (closedEvents.ts): אותו טוקן (Sheets קריאה בלבד), אותו מנעול. מנהל בלבד; כסף רק במצב מנהל */
+  const closedEv = makeClosedEvents({
+    db,
+    config: () => config(),
+    setConfig: (v) => setConfig(v),
+    all: (t, c, k, fl) => all(t, c, k, fl),
+    sheetsGet: (cfg, path) => gcall(cfg, G.sheets ?? GOOGLE.sheets, "GET", path),
+    now,
+    uuid: () => deps.uuid(),
+    sha: (x) => sha(x),
     ping: (cfg, tables) => {
       if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
     },
@@ -1145,6 +1162,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       intake: intake.status(cfg),
       events_import: events.status(cfg),
       closed_dates: closed.status(cfg),
+      closed_events: closedEv.status(cfg),
     };
   }
 
@@ -1363,7 +1381,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           if ("error" in s) return json(s.error);
           return json(action === "gcal_event_create" ? await eventCreate(s, body) : await eventPatch(s, body));
         }
-        const a = await admin(body.token);
+        const a = await admin(body.token, body.am);
         if ("error" in a) return json(a.error);
         if (action === "gcal_status") return json(await status(a.cfg));
         if (action === "gcal_connect") {
@@ -1553,6 +1571,17 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         if (action === "closed_dates_undo") {
           if (body.confirm !== true) return json({ error: "הביטול דורש אישור מפורש" });
           return json(await closed.undo(a.cfg, String(a.me.name ?? "")));
+        }
+        // ייבוא אירועים סגורים: בדיקה (מיפוי + שורות) / אישור (רק מה שסומן, טרנזקציה אחת) / ביטול החבילה האחרונה. מנהל בלבד
+        if (action === "closed_events_check") return json(await closedEv.check(a.cfg, a.me, typeof body.link === "string" ? body.link : "", body.mapping));
+        if (action === "closed_events_confirm") {
+          if (body.confirm !== true || !Array.isArray(body.items)) return json({ error: "הייבוא דורש אישור מפורש" });
+          const items = (body.items as unknown[]).filter((x): x is Row => !!x && typeof x === "object").map((x) => ({ row: Number(x.row) || 0, lead_id: typeof x.lead_id === "string" ? x.lead_id : undefined, sig: typeof x.sig === "string" ? x.sig.slice(0, 40) : undefined, take_date: x.take_date === true }));
+          return json(await closedEv.confirm(a.cfg, a.me, items));
+        }
+        if (action === "closed_events_undo") {
+          if (body.confirm !== true) return json({ error: "הביטול דורש אישור מפורש" });
+          return json(await closedEv.undo(a.cfg, a.me));
         }
         if (action === "gcal_intake_mark_all") {
           const r = await intake.markAllRead();

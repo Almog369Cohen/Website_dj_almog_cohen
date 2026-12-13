@@ -35,16 +35,15 @@ export interface ClosedDatesDeps {
   uuid(): string;
   ping(cfg: Record<string, string>, tables: string[]): void;
 }
-class SheetErr extends Error {
+export class SheetErr extends Error {
   constructor(public kind: keyof typeof CLOSED_ERRORS) {
     super(kind);
   }
 }
 const err = (kind: keyof typeof CLOSED_ERRORS) => ({ error: CLOSED_ERRORS[kind], code: kind });
 
-export function makeClosedDates(d: ClosedDatesDeps) {
-  /** הלשונית (לפי gid; בלי gid: הראשונה) → שורות. קריאה בלבד */
-  async function readRows(cfg: Record<string, string>, link: string): Promise<string[][]> {
+/** הלשונית (לפי gid; בלי gid: הראשונה) → שורות. קריאה בלבד (GET). משותף גם ל"ייבוא אירועים סגורים" (closedEvents.ts) */
+export async function readSheetTab(d: Pick<ClosedDatesDeps, "sheetsGet">, cfg: Record<string, string>, link: string): Promise<string[][]> {
     const p = parseSheetLink(link);
     if (!p) throw new SheetErr("bad_link");
     const meta = await d.sheetsGet(cfg, `/spreadsheets/${encodeURIComponent(p.id)}?fields=${encodeURIComponent("sheets.properties(sheetId,title)")}`);
@@ -61,6 +60,9 @@ export function makeClosedDates(d: ClosedDatesDeps) {
     if (r.status >= 300) throw new SheetErr("other");
     return ((r.json.values as unknown[][]) ?? []).map((row) => row.map((c) => String(c ?? "")));
   }
+
+export function makeClosedDates(d: ClosedDatesDeps) {
+  const readRows = (cfg: Record<string, string>, link: string) => readSheetTab(d, cfg, link);
   const leads = () => d.all("leads", "id,name,phone,status,event_date,archived_at,deleted_at,row_rev");
 
   async function plan(cfg: Record<string, string>, link: string): Promise<ClosedPlan> {
