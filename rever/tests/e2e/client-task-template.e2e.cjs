@@ -12,6 +12,20 @@ const login = async (p, name, pin) => {
   for (const d of pin) await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await p.waitForTimeout(700);
 };
+// העורך לא תלוי במיקום: לשונית "📋 תבניות לכל אירוע" (dev3), ואם אין, הקיפול "🎛 התאמות"
+const openEditor = async (p) => {
+  const ed = p.getByTestId('client-task-template');
+  await p.goto(B + '/settings'); await p.waitForTimeout(600);
+  if (await ed.isVisible().catch(() => false)) return ed;
+  const tab = p.locator('[role=tab], button, summary, a').filter({ hasText: /תבניות לכל אירוע/ }).first();
+  if (await tab.count()) { await tab.scrollIntoViewIfNeeded(); await tab.click(); await p.waitForTimeout(500); }
+  if (await ed.isVisible().catch(() => false)) return ed;
+  const twin = p.locator('[role=tab], button').filter({ hasText: /משימות הזוג/ }).first(); // תת-לשונית, אם יש
+  if (await twin.count()) { await twin.click(); await p.waitForTimeout(400); }
+  if (await ed.isVisible().catch(() => false)) return ed;
+  await p.goto(B + '/settings#custom'); await p.waitForTimeout(600);
+  return ed;
+};
 const dbOf = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS);
 
 (async () => {
@@ -31,12 +45,9 @@ const dbOf = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS)
     }, LS);
 
     // ── העורך ──
-    // העורך נמצא ב"📋 תבניות לכל אירוע" > לשונית "משימות הזוג" (dev3)
-    await p.goto(B + '/settings#templates'); await p.waitForTimeout(600);
-    await p.getByTestId('event-templates').getByRole('tab', { name: /משימות הזוג/ }).click(); await p.waitForTimeout(200);
-    const ed = p.getByTestId('client-task-template');
+    const ed = await openEditor(p);
     await ed.scrollIntoViewIfNeeded();
-    check(await ed.isVisible(), `${tag} עורך "משימות הזוג" בהגדרות → התאמות`);
+    check(await ed.isVisible(), `${tag} עורך "משימות הזוג" בהגדרות`);
     const base = ed.locator('[data-list=base] .ctt-row'), sugg = ed.locator('[data-list=suggest] .ctt-row');
     check((await base.count()) === 11 && (await sugg.count()) === 8, `${tag} חתונה: 11 משימות + 8 הצעות (הרשימה הקבועה)`, [await base.count(), await sugg.count()]);
     // פריסה: בלי גלילה לרוחב, כל שורה בתוך הכרטיס, שם המשימה קריא
@@ -108,7 +119,7 @@ const dbOf = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS)
     const ctx = await br.newContext({ viewport: { width: 1366, height: 768 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
     const p = await ctx.newPage();
     await login(p, 'ארד', '3333');
-    await p.goto(B + '/settings#custom'); await p.waitForTimeout(700);
+    await openEditor(p);
     check(await p.getByTestId('client-task-template').count() === 0, '[עובד] אין עורך "משימות הזוג" (רק מנהלים)');
     await ctx.close();
   }
