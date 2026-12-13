@@ -1,14 +1,15 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { askConfirm } from "@/lib/confirm";
-import { onServer, sheetsToken, sheetsUrl, fetchWithTimeout } from "@/lib/repo";
+import { adminModeToken, onServer, sheetsToken, sheetsUrl, fetchWithTimeout } from "@/lib/repo";
 import { useStore } from "@/lib/store";
 import { relDay } from "@/lib/format";
 import { calendarCats } from "@/lib/agenda";
 import { EventFilesImport, type EventsImportStatus } from "./EventFilesImport";
 import { DupRecheck } from "./DupRecheck";
 import { GcalWriteAdvanced, type GcalWriteStatus } from "./GcalWrite";
-import { ClosedDates, type ClosedDatesStatus } from "./ClosedDates";
+import type { ClosedDatesStatus } from "./ClosedDates";
+import { ClosedEvents, type ClosedEventsStatus } from "./ClosedEvents";
 
 /** הכתובת של rever-gcal: לצד rever-api באותו פרויקט */
 const gcalUrl = () => sheetsUrl()?.replace(/\/rever-api\/?$/, "/rever-gcal") ?? null;
@@ -37,6 +38,7 @@ interface GcalStatus {
   intake?: IntakeStatus;
   events_import?: EventsImportStatus;
   closed_dates?: ClosedDatesStatus;
+  closed_events?: ClosedEventsStatus;
 }
 interface IntakeStatus {
   /** שיוך אוטומטי של לידים חדשים (בתורות) + מי מקבל */
@@ -56,7 +58,7 @@ interface GCal { id: string; summary: string; color: string; primary: boolean; w
 export async function gcalCall<T = Record<string, unknown>>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const url = gcalUrl();
   if (!url) throw new Error("אין חיבור לשרת");
-  const r = await fetchWithTimeout(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, token: sheetsToken.get(), ...payload }) }, 60000);
+  const r = await fetchWithTimeout(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, token: sheetsToken.get(), ...(adminModeToken.get() ? { am: adminModeToken.get()!.token } : {}), ...payload }) }, 60000);
   const j = await r.json().catch(() => ({ error: "תקלה זמנית. נסו שוב בעוד רגע" }));
   if (j.error) throw new Error(j.error);
   return j as T;
@@ -209,7 +211,7 @@ export function GcalSettings() {
         <EventFilesImport s={st.events_import} busy={busy} run={run} />
       </div>
     )}
-    {st?.connected && st.closed_dates && <ClosedDates status={st.closed_dates} />}
+    {st?.connected && st.closed_events && <ClosedEvents status={st.closed_events} dates={st.closed_dates} />}
     <div className="card conn-card" id="dup-recheck" style={{ marginBottom: 20 }}>
       <DupRecheck busy={busy} run={run} />
     </div>

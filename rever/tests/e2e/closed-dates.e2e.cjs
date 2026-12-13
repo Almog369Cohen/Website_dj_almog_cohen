@@ -30,6 +30,8 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
   await p.goto(B + '/settings#connections'); await p.waitForTimeout(800);
   await p.locator('details[data-fold="connections"]').evaluate((d) => (d.open = true)).catch(() => {});
   await p.waitForTimeout(300);
+  // עכשיו בתוך "📥 ייבוא אירועים סגורים": "רק לעדכן תאריכים"
+  await p.getByTestId('ce-dates-only').click(); await p.waitForTimeout(200);
   const card = p.getByTestId('closed-dates');
   await card.scrollIntoViewIfNeeded();
   check(await card.isVisible() && (await card.locator('h2').innerText()).includes('📅 תאריכים מאירועים סגורים'), 'הכרטיס מוצג למנהל');

@@ -21,7 +21,7 @@ import { AiKeysSettings } from "@/components/AiKeys";
 import { LogoutAll } from "@/components/LogoutAll";
 import { ClientErrorsSettings } from "@/components/ClientErrors";
 import { GcalSettings } from "@/components/Gcal";
-import { ClosedDates } from "@/components/ClosedDates";
+import { ClosedEvents } from "@/components/ClosedEvents";
 import { DEFAULT_CLOSED_SHEET } from "../../../../supabase/functions/_shared/closedDates";
 import { BackupSettings } from "@/components/BackupSettings";
 import ImportSheet from "@/components/ImportSheet";
@@ -109,7 +109,7 @@ export default function SettingsPage() {
         ) : (
           <>
             <DemoConnections origin={origin} onImport={() => setImporting(true)} />
-            {admin && <ClosedDates demo status={{ link: DEFAULT_CLOSED_SHEET, undo: null }} />}
+            {admin && <ClosedEvents demo status={{ link: DEFAULT_CLOSED_SHEET, undo: null }} />}
           </>
         )}
       </Fold>

@@ -37,6 +37,8 @@ const lead: R = {
   ]),
   money_plan: JSON.stringify([{ id: "p1", name: "מקדמה", to: C("pay_to"), amount: 30000, due: "2027-01-01" }]),
   call_at: C("call_at"), handling_status: C("handling_status"), dup_suspect: C("dup"), merge_moved: C("merge_moved"),
+  // ייבוא אירועים סגורים: הערות מהגיליון (עמודות לא מוכרות, טלפונים נוספים) וקישור לתיק האירוע: פנימי בלבד
+  sheet_notes: C("sheet_notes"), event_file_url: "https://" + C("event_file_url") + ".test",
 };
 const plan = (sections: R): R => ({
   id: LEAD, portal_enabled: true, portal_token: C("portal_token") + "xxxxxxxxxxxxxxxxxxxx", portal_code: "918273", portal_code_ver: 3,

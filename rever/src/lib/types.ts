@@ -51,6 +51,8 @@ export interface Lead {
   inquiry_at?: string; // תאריך פניה
   handling_status?: string; // מצב טיפול
   call_notes?: string; // הערות שיחה
+  /** הערות פנימיות מ"ייבוא אירועים סגורים" (עמודות מהגיליון שלא זוהו). לא יוצא לזוג לעולם. מיגרציה 041 */
+  sheet_notes?: string;
   event_file_url?: string; // לינק לתיק אירוע
   preferred_date?: string; // תאריך מועדף (טקסט חופשי)
   guests_text?: string; // כמות מוזמנים (טווח)

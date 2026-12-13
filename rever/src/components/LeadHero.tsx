@@ -131,6 +131,13 @@ export function LeadHero({ l, onFollowup }: { l: Lead; onFollowup(): void }) {
           )}
         </div>
       )}
+      {l.sheet_notes?.trim() && (
+        <div className="lh-notes" data-testid="lh-sheet-notes" title="מגיליון האירועים הסגורים. פנימי, לא מוצג לזוג">
+          <div>
+            <span className="muted">📥 מהגיליון:</span> {l.sheet_notes.trim()}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
