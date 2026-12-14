@@ -8,7 +8,6 @@ import { Fold } from "@/components/Fold";
 import { MoreActions } from "@/components/MoreActions";
 import { FilterBar } from "@/components/FilterBar";
 import { activeCount, applyFilters, type FilterState } from "@/lib/filters";
-import { EventFileSuppliers } from "@/components/suppliers/EventFileSuppliers";
 import { AddSupplier, AddToEvent, MergeSuppliers, SupplierCard, SupplierDrawer, SuppliersTable } from "@/components/suppliers/SupplierParts";
 import { buildSuppliers } from "@/lib/catalog";
 import { fetchSheet, parseCsv } from "@/lib/sheets";
@@ -224,7 +223,6 @@ export default function SuppliersPage() {
         )}
       </div>
 
-      <EventFileSuppliers />
 
       {undo && (
         <div className="banner sp-undo" role="status">

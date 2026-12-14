@@ -209,20 +209,8 @@ const shot = async (p, name) => OUT && p.screenshot({ path: `${OUT}/${name}.png`
       d = await db(p);
       check(!d.suppliers.find((s) => s.id === 'synDup').merged_into, `${tag} ביטול איחוד: הספק חזר`);
 
-      // ספקים מתיקי האירוע שעוד לא בקטלוג (מ"שירן ועומר" בדמו): הוספה = ספק בקטלוג + חיבור השורה באירוע
-      const efs = p.locator('[data-fold="event-file-suppliers"]');
-      check(await efs.count() === 1 && /ספקים מתיקי האירוע שעוד לא בקטלוג/.test(await efs.locator('summary').innerText()), `${tag} פאנל "ספקים מתיקי האירוע שעוד לא בקטלוג"`);
-      if (!(await efs.getAttribute('open'))) await efs.locator('summary').click();
-      const row = efs.locator('.efs-row[data-orphan="מירב איפור ושיער"]');
-      check(await row.count() === 1 && (await row.locator('select').inputValue()) === 'makeup', `${tag} "מירב איפור ושיער" מוצע, סוג לפי התפקיד: איפור ושיער`);
-      check(await efs.locator('.efs-row[data-orphan="די ג\'יי לדוגמה"]').count() === 0, `${tag} "די ג'יי לדוגמה" (גרש שונה מהקטלוג) לא מוצע שוב`);
-      await shot(p, `event-file-suppliers-${dev}`);
-      await row.locator('.btn').click(); await p.waitForTimeout(500);
-      d = await db(p);
-      const meirav = d.suppliers.find((s) => s.name === 'מירב איפור ושיער');
-      const s5 = JSON.parse(d.event_plans.find((x) => x.id === 'l3').suppliers).find((x) => x.id === 's5');
-      check(meirav && meirav.category === 'makeup' && s5.supplier_id === meirav.id && s5.show_client === true, `${tag} נוסף לקטלוג ומחובר באירוע (supplier_id), "הזוג רואה" לא השתנה`);
-      check(await efs.locator('.efs-row[data-orphan="מירב איפור ושיער"]').count() === 0, `${tag} הספק יצא מהפאנל`);
+      // 14.12 (אלמוג): הפאנל "ספקים מתיקי האירוע שעוד לא בקטלוג" הוסר
+      check(await p.locator('[data-fold="event-file-suppliers"]').count() === 0, `${tag} אין פאנל "ספקים מתיקי האירוע שעוד לא בקטלוג"`);
 
       // ייבוא: הדבקה של רשימה
       await p.locator('.top .btn', { hasText: 'ייבוא' }).click();
