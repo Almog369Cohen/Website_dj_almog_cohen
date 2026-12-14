@@ -13,6 +13,7 @@ export interface MockEvent { id: string; etag: string; updated: string; status: 
 export function makeGoogleMock(base = "https://google.test", layout: "generic" | "rever" = "generic") {
   const U = { auth: base + "/o/oauth2/v2/auth", token: base + "/token", api: base + "/calendar/v3", revoke: base + "/revoke", sheets: base + "/sheets/v4" };
   /** גיליונות (קריאה בלבד): מזהה → לשונית → שורות (הראשונה = כותרות) */
+  const links = new Map<string, Map<string, string>>();
   const sheets = new Map<string, Map<string, string[][]>>();
   const sheetLog: { method: string; path: string }[] = [];
   let sheetsDenied = false;
@@ -92,6 +93,11 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
       if (meta) {
         const b = sheets.get(decodeURIComponent(meta[1]));
         if (!b) return json({ error: { code: 404, message: "Requested entity was not found." } }, 404);
+        // includeGridData: ערכים + קישורים מוטמעים (hyperlink), כמו בגוגל
+        if (url.searchParams.get("includeGridData") === "true") {
+          const lk = links.get(decodeURIComponent(meta[1]));
+          return json({ sheets: [...b.entries()].map(([t, rows]) => ({ properties: { title: t }, data: [{ rowData: rows.map((r, i) => ({ values: r.map((v, j) => ({ formattedValue: v, ...(lk?.get(`${t}!${i},${j}`) ? { hyperlink: lk.get(`${t}!${i},${j}`) } : {}) })) })) }] })) });
+        }
         const gm = gids.get(decodeURIComponent(meta[1]));
         return json({ properties: { title: titles.get(decodeURIComponent(meta[1])) ?? "" }, sheets: [...b.keys()].map((t, i) => ({ properties: { title: t, sheetId: gm?.get(t) ?? (i === 0 ? 0 : 1000 + i) } })) });
       }
@@ -242,6 +248,10 @@ export function makeGoogleMock(base = "https://google.test", layout: "generic" |
     /** גיליון: מזהה → לשוניות (השורה הראשונה = כותרות). setSheet מחליף לגמרי (למשל: מיון מחדש) */
     setGid(id: string, tab: string, gid: number) {
       gids.set(id, (gids.get(id) ?? new Map()).set(tab, gid));
+    },
+    /** קישור מוטמע בתא (hyperlink): "<לשונית>!<שורה>,<עמודה>" (מ-0) → כתובת */
+    setLinks(id: string, map: Record<string, string>) {
+      links.set(id, new Map(Object.entries(map)));
     },
     setSheet(id: string, tabs: Record<string, string[][]>, title?: string) {
       sheets.set(id, new Map(Object.entries(tabs).map(([k, v]) => [k, v.map((r) => [...r])])));
