@@ -1171,3 +1171,7 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .ce-vals { font-size: 13px; min-width: 220px; overflow-wrap: anywhere; }
 .ce-review td { opacity: .75; }
 .ce-date { display: flex; gap: 6px; align-items: center; margin-top: 4px; font-size: 12.5px; font-weight: 600; }
+
+/* מצב טיפול בצבעים (כמו בגיליון של רבר): src/lib/handlingColors.ts */
+select.hs-chip{border-radius:999px;padding:0 10px;font-weight:700;border:none;-webkit-appearance:none;appearance:none;background-image:none;max-width:100%;text-overflow:ellipsis}
+select.hs-chip option{background:#fff;color:#1f2330}

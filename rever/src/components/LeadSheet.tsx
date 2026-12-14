@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
+import { toneStyle } from "@/lib/handlingColors";
 import { DEFAULT_LEAD_STATUSES, FB_FIELDS, H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, normHandling, statusFromHandling, type SheetField } from "@/lib/leadSheet";
 import { ageDays } from "@/lib/followPlan";
 import { CommitArea, CommitInput } from "@/components/ui";
@@ -17,9 +18,10 @@ export function HandlingSelect({ l, onWon, onLost, className, style, emptyLabel 
   const list = leadStatuses(settings);
   return (
     <select
-      className={className}
-      style={style}
+      className={(className ? className + " " : "") + "hs-chip"}
+      style={{ ...style, ...toneStyle(cur) }}
       value={cur}
+      data-tone={cur || "new"}
       aria-label="מצב טיפול"
       onClick={(e) => e.stopPropagation()}
       onChange={async (e) => {

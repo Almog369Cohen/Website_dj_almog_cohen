@@ -14,6 +14,7 @@ import { ImportantBadge } from "./Important";
 import { ClosedTag, PreferredChip } from "./LeadActions";
 import { isOpenLead } from "@/lib/leadList";
 import { useOfficePeers } from "@/lib/live";
+import { toneStyle } from "@/lib/handlingColors";
 import { ageDays } from "@/lib/followPlan";
 import { isOverdue, relDay, shortDate } from "@/lib/format";
 import { inquiryLabel, inquiryText, NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, minWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
@@ -610,9 +611,12 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
           >
             <div className="lc2-l1">
               <b className={"lc2-name" + (noName(l) ? " lg-noname" : "")}>{shownName(l)}</b> <ImportantBadge l={l} icon /> <DupBadge l={l} /> <RowPeers id={l.id} />
+              <span className={"lc2-in" + (l.status === "new" && age >= 2 && !l.last_contact ? " stale" : "")} title={inquiryLabel(l)?.full} data-testid="lead-in">
+                📥 {inquiryLabel(l)?.short.split(" · ")[0] ?? (age === 0 ? "היום" : age === 1 ? "אתמול" : `לפני ${age} ימים`)}
+              </span>
               {sel?.has(l.id) && <span className="sr-only">(נבחר)</span>}
               {isOpenLead(l) ? (
-                <button type="button" className={"tag s-" + l.status + " lc2-pill"} onClick={(e) => (e.stopPropagation(), setSheet({ kind: "status", l }))}>
+                <button type="button" className={"tag s-" + l.status + " lc2-pill"} style={toneStyle(handlingOf(l))} onClick={(e) => (e.stopPropagation(), setSheet({ kind: "status", l }))}>
                   {handlingOf(l) || (age <= 30 ? "חדש" : "ללא סטטוס")} ▾
                 </button>
               ) : (
@@ -628,9 +632,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
                   {regions.length > 1 ? ` +${regions.length - 1}` : ""}
                 </span>
               )}
-              <span className={l.status === "new" && age >= 2 && !l.last_contact ? "lg-age stale" : ""} title={inquiryLabel(l)?.full} data-testid="lead-in">
-                {inquiryLabel(l)?.short ?? (age === 0 ? "היום" : age === 1 ? "אתמול" : `לפני ${age} ימים`)}
-              </span>
+              {age >= 2 && <span className={l.status === "new" && !l.last_contact ? "lg-age stale" : ""}>לפני {age} ימים</span>}
             </div>
             <div className="lc2-l3" onClick={(e) => e.stopPropagation()}>
               <FollowupInput l={l} />

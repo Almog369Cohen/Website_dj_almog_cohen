@@ -197,3 +197,8 @@
 .lg-peer.more { background: var(--dim); box-shadow: 0 0 0 1px var(--dim); font-size: 10px }
 @keyframes lg-peer-in { from { transform: scale(.6); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .lg-peer { animation: none } }
+
+/* טלפון: מתי נכנס, בין השם לסטטוס */
+.lc2-in { flex: none; font-size: 12.5px; color: var(--dim); white-space: nowrap; margin-inline-start: auto }
+.lc2-in.stale { color: var(--orange, #d97706); font-weight: 600 }
+.lc2-in + .lc2-pill, .lc2-in ~ .lc2-pill { margin-inline-start: 6px }
