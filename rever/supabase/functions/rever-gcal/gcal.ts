@@ -441,18 +441,36 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   async function eventsAuto() {
     const cfg = await config();
     const mode = cfg.events_import_auto;
+    if (mode === "sync") {
+      // פעם ביום: תיקי אירוע חדשים (קישור שנוסף לאירוע סגור). קובץ שכבר יובא לא נקרא שוב, ומה שנערך במערכת לא נדרס
+      if (cfg.events_import_state || (cfg.events_sync_at && now().getTime() - Date.parse(cfg.events_sync_at) < 24 * SYNC_EVERY_MS)) return;
+      const r = (await events.step("auto", { dry: false, confirm: true, restart: true, onlyWon: true })) as Row;
+      if (!("busy" in r) && !("error" in r)) await setConfig({ events_sync_at: now().toISOString() });
+      return;
+    }
     if (mode === "check" || mode === "apply") {
       const r = (await events.step("auto", { dry: mode === "check", confirm: mode === "apply", restart: true })) as Row;
       if (!("busy" in r) && !("error" in r)) await setConfig({ events_import_auto: r.done ? (mode === "check" ? "checked" : "done") : mode === "check" ? "checking" : "applying" });
     } else if ((mode === "checking" || mode === "applying") && !cfg.events_import_state) await setConfig({ events_import_auto: mode === "checking" ? "checked" : "done" });
   }
 
+  const SYNC_EVERY_MS = 60 * 60 * 1000;
+  const seenSet = (v: string | undefined) => {
+    try {
+      return new Set<string>((JSON.parse(v || "[]") as unknown[]).map(String));
+    } catch {
+      return new Set<string>();
+    }
+  };
+
   const CE_SYSTEM = { id: "system", name: "📥 ייבוא אירועים סגורים", am: true };
   async function closedAuto() {
     const cfg = await config();
     const mode = cfg.closed_events_auto;
     if (mode === "inspect") return await inspectClosed(cfg);
-    if (mode !== "check" && mode !== "apply") return "idle";
+    if (mode !== "check" && mode !== "apply" && mode !== "sync") return "idle";
+    // "sync" (אלמוג 14.12): פעם בשעה, רק שורות שלא ראינו בגיליון. אירוע שנמחק / שונה במערכת לא חוזר ולא נדרס
+    if (mode === "sync" && cfg.closed_events_sync_at && now().getTime() - Date.parse(cfg.closed_events_sync_at) < SYNC_EVERY_MS) return "idle";
     const chk = (await closedEv.check(cfg, CE_SYSTEM, "")) as Row;
     if (chk.error) {
       await setConfig({ closed_events_preview: JSON.stringify({ at: now().toISOString(), error: chk.error }) });
@@ -482,6 +500,16 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       await setConfig({ closed_events_preview: JSON.stringify(preview), closed_events_review: JSON.stringify(review), closed_events_auto: "checked" });
       return "checked";
     }
+    if (mode === "sync") {
+      const rowKey = (r: Row) => `${String(r.key ?? "")}|${String(r.name ?? "")}`;
+      const first = !cfg.closed_events_seen;
+      const seen = seenSet(cfg.closed_events_seen);
+      const fresh = first ? [] : rows.filter((r) => !seen.has(rowKey(r)) && (r.status === "new" || r.status === "convert" || (r.status === "link" && Object.keys((r.values as Row) ?? {}).length > 0)));
+      const res = (fresh.length ? await closedEv.confirm(await config(), CE_SYSTEM, fresh.map((r) => ({ row: Number(r.row), lead_id: (r.lead_id as string) ?? undefined, sig: r.sig as string, take_date: false }))) : { ok: true }) as Row;
+      if (res.ok) for (const r of rows) if (r.status !== "review") seen.add(rowKey(r));
+      await setConfig({ closed_events_sync_at: now().toISOString(), closed_events_seen: JSON.stringify([...seen]), ...(fresh.length ? { closed_events_preview: JSON.stringify({ ...preview, applied: res, sync: true }) } : {}) });
+      return fresh.length ? "applied" : "idle";
+    }
     const items = rows.filter((r) => r.status === "link" || r.status === "new" || r.status === "convert").map((r) => ({ row: Number(r.row), lead_id: (r.lead_id as string) ?? undefined, sig: r.sig as string, take_date: false }));
     const res = (items.length ? await closedEv.confirm(await config(), CE_SYSTEM, items) : { ok: true, created: 0, linked: 0, converted: 0 }) as Row;
     await setConfig({ closed_events_preview: JSON.stringify({ ...preview, applied: res }), ...(res.ok ? { closed_events_auto: "done", closed_events_review: "" } : {}) });
@@ -497,7 +525,9 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   async function suppliersAuto() {
     const cfg = await config();
     const mode = cfg.suppliers_import_auto;
-    if (mode !== "check" && mode !== "apply") return "idle";
+    if (mode !== "check" && mode !== "apply" && mode !== "sync") return "idle";
+    // "sync" (אלמוג 14.12: כל מה שבשיטס קורה במערכת): פעם בשעה, רק שורות חדשות בגיליון. ספק שנמחק / שונה במערכת לא חוזר
+    if (mode === "sync" && cfg.suppliers_sync_at && now().getTime() - Date.parse(cfg.suppliers_sync_at) < SYNC_EVERY_MS) return "idle";
     const fileId = String(cfg.suppliers_sheet || "1dhhI4ImuHiRrN6vHDJcX-wqY0_1nZ34iNgLeN4HRTkU").match(/[A-Za-z0-9_-]{25,}/)?.[0];
     const out: Row = { at: now().toISOString() };
     try {
@@ -516,9 +546,12 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       );
       const parsed = parseSupplierSheet(rows);
       const existing = await all("suppliers", "id,name,category,phone,merged_into");
-      const plan = planSupplierImport(parsed.items, existing);
+      const keyOf = (x: { name: string; category: string; phone?: string }) => `${x.name.trim().toLowerCase()}|${x.category}|${String(x.phone ?? "").replace(/\D/g, "")}`;
+      const seenBefore = mode === "sync" ? seenSet(cfg.suppliers_seen) : null;
+      const fresh = seenBefore ? parsed.items.filter((x) => !seenBefore.has(keyOf(x))) : parsed.items;
+      const plan = planSupplierImport(seenBefore && !cfg.suppliers_seen ? [] : fresh, existing);
       Object.assign(out, { tab: (tab?.properties as Row)?.title, rows: parsed.items.length, add: plan.add.length, skipped: plan.skipped.length, with_phone: plan.add.filter((x) => x.phone).length, list: plan.add.map((x) => `${x.name} · ${x.service || x.category}`).slice(0, 120), existing: plan.skipped.map((x) => x.name).slice(0, 60) });
-      if (mode === "apply" && plan.add.length) {
+      if ((mode === "apply" || mode === "sync") && plan.add.length) {
         const at = now().toISOString();
         const changes = plan.add.map((x) => {
           const id = "sp_" + sha(x.name + "|" + x.category + "|" + (x.phone ?? "")).slice(0, 12);
@@ -530,6 +563,12 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         if (res.error) throw new Error("rever_apply: " + res.error.message);
         out.applied = changes.length;
         if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: ["suppliers"] }).catch(log);
+      }
+      if (mode === "sync") {
+        const seen = seenBefore ?? new Set<string>();
+        for (const x of parsed.items) seen.add(keyOf(x));
+        await setConfig({ suppliers_sync_at: now().toISOString(), suppliers_seen: JSON.stringify([...seen]), ...(plan.add.length ? { suppliers_import_preview: JSON.stringify(out) } : {}) });
+        return plan.add.length ? "applied" : "idle";
       }
       await setConfig({ suppliers_import_preview: JSON.stringify(out), suppliers_import_auto: mode === "apply" ? "done" : "checked" });
       return mode === "apply" ? "applied" : "checked";

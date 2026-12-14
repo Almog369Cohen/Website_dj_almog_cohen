@@ -99,6 +99,28 @@ const ROWS = [
     for (const pii of ["קיימת", "חדשה", "052-777", "052-1", "90,000", "שתי חופות"]) assert.ok(!raw.includes(pii), "נשמר מידע אישי במבנה: " + pii);
   });
 
+  await ok("sync (14.12): ריצה ראשונה רק זוכרת; זוג חדש בגיליון נכנס פעם אחת; אירוע שנמחק במערכת לא חוזר; פעם בשעה", async () => {
+    G.setSheet(SHEET, { "סגורים": ROWS });
+    await setCfg("closed_events_auto", "sync");
+    await cron();
+    assert.equal(await cfg("closed_events_auto"), "sync");
+    assert.ok(await cfg("closed_events_seen"));
+    const n = async () => Number((await q(`select count(*) c from leads where deleted_at is null and status = 'won'`))[0].c);
+    const before = await n();
+    G.setSheet(SHEET, { "סגורים": [...ROWS, ["סנכרון ובדיקה", "052-888-0009", "01/06/2028", "", "", ""]] });
+    await cron(); // בתוך השעה
+    assert.equal(await n(), before);
+    await setCfg("closed_events_sync_at", "2000-01-01T00:00:00Z");
+    await cron();
+    assert.equal(await n(), before + 1);
+    const id = (await q(`select id from leads where name = 'סנכרון ובדיקה'`))[0].id;
+    await q(`update leads set deleted_at = now() where id = $1`, [id]);
+    await setCfg("closed_events_sync_at", "2000-01-01T00:00:00Z");
+    await cron();
+    assert.equal(await n(), before);
+    assert.ok((await q(`select deleted_at from leads where id = $1`, [id]))[0].deleted_at);
+  });
+
   await ok("הגיליון נקרא בלבד", () => {
     assert.ok(G.sheetLog.every((x: R) => x.method === "GET"));
   });

@@ -90,6 +90,25 @@ const ROWS = [
     assert.equal(await count(), 6);
   });
 
+  await ok("sync (14.12): ריצה ראשונה רק זוכרת; ספק חדש בגיליון נכנס; ספק שנמחק במערכת לא חוזר; פעם בשעה", async () => {
+    await setCfg("suppliers_import_auto", "sync");
+    await cron();
+    assert.equal(await cfg("suppliers_import_auto"), "sync");
+    assert.ok(await cfg("suppliers_seen"));
+    const before = await count();
+    G.setSheet(FILE, { [TAB]: [...ROWS, ["צילום", "ספק חדש מהגיליון", "", "", "050-7777777"]] });
+    await cron(); // בתוך השעה: לא רץ
+    assert.equal(await count(), before);
+    await setCfg("suppliers_sync_at", "2000-01-01T00:00:00Z");
+    await cron();
+    assert.equal(await count(), before + 1);
+    await q(`delete from suppliers where name = 'ספק חדש מהגיליון'`);
+    await q(`delete from suppliers where id = (select id from suppliers where name = $1 limit 1)`, ["דיג'יי לדוגמה"]);
+    await setCfg("suppliers_sync_at", "2000-01-01T00:00:00Z");
+    await cron();
+    assert.equal(await count(), before - 1);
+  });
+
   await ok("הגיליון נקרא בלבד", () => {
     assert.ok(G.sheetLog.every((x: R) => x.method === "GET"));
   });

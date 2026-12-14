@@ -98,12 +98,14 @@ export function makeEventImport(d: EventImportDeps) {
   }
 
   /** כל מזהי הקבצים: מהלידים במערכת + מעמודה F בגיליון הלידים */
-  async function fileIds(cfg: Record<string, string>) {
+  async function fileIds(cfg: Record<string, string>, onlyWon = false) {
     const ids = new Set<string>();
-    for (const l of await d.all("leads", "id,event_file_url,deleted_at")) {
-      const id = !l.deleted_at && driveId(l.event_file_url);
+    for (const l of await d.all("leads", "id,event_file_url,deleted_at,status")) {
+      const id = !l.deleted_at && (!onlyWon || l.status === "won") && driveId(l.event_file_url);
       if (id) ids.add(id);
     }
+    // סנכרון יומי: רק תיקים של אירועים סגורים (בלי רשימות נוספות ובלי גיליון הלידים)
+    if (onlyWon) return [...ids].sort().slice(0, MAX_FILES);
     // 14.12 (אלמוג: "תכניס את כל תיקי האירוע"): תיקים מהדרייב שאין להם ליד (רשימת מזהים ב-app_config)
     try {
       for (const x of JSON.parse(cfg.events_import_extra || "[]") as unknown[]) if (typeof x === "string" && /^[\w-]{20,80}$/.test(x)) ids.add(x);
@@ -159,7 +161,7 @@ export function makeEventImport(d: EventImportDeps) {
   /**
    * צעד אחד. trigger "cron": רק ממשיך ריצה פתוחה. אחרת: dry (ברירת מחדל) או כתיבה עם confirm; restart מתחיל מחדש; cancel עוצר
    */
-  async function step(trigger: string, o: { dry?: boolean; confirm?: boolean; restart?: boolean; cancel?: boolean } = {}) {
+  async function step(trigger: string, o: { dry?: boolean; confirm?: boolean; restart?: boolean; cancel?: boolean; onlyWon?: boolean } = {}) {
     if (!(await d.db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: 120 })).data) return { busy: true };
     const t0 = Date.now();
     try {
@@ -175,7 +177,7 @@ export function makeEventImport(d: EventImportDeps) {
       } else if (st && st.mode === "write" && want === "dry") {
         return { error: "ייבוא אמיתי באמצע. אפשר להמשיך אותו או לעצור (cancel)", progress: progress(st) };
       } else if (!st || o.restart || st.mode !== want) {
-        const ids = await fileIds(cfg);
+        const ids = await fileIds(cfg, o.onlyWon === true);
         st = { mode: want, batch: want === "write" ? newBatch() : null, ids, pos: 0, started: d.now().toISOString(), totals: { ...zero(), files_total: ids.length } };
       }
       const T = st.totals as ReturnType<typeof zero>;

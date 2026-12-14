@@ -248,6 +248,22 @@ const SECRET_NAMES = ["שירה ועידו", "נועה וגיא", "מאיה ור
     assert.deepEqual(nl.map((x) => [x.name, x.status]), [["טל ויונתן", "won"]]);
   });
 
+  await ok("sync יומי (14.12): תיק חדש של אירוע סגור נכנס; תיק של ליד לא סגור לא נקרא; פעם ביום", async () => {
+    const W = "1SyncWonFileaaaaaaaaaaaaaaaaaaaaaaaaaaaa", T = "1SyncTalkFilebbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    G.setSheet(W, { "הוצאות ותשלומים": [["שירות", "ספק", "מחיר"], ["צילום", "צלם", "7000"]] }, "תיק אירוע - סנכרון וסגור");
+    G.setSheet(T, { "הוצאות ותשלומים": [["שירות", "ספק", "מחיר"], ["צילום", "צלם", "7000"]] }, "תיק אירוע - פתוח ופתוחה");
+    await L("SW", "סנכרון וסגור", { url: `https://docs.google.com/spreadsheets/d/${W}`, date: FUTURE });
+    await L("ST", "פתוח ופתוחה", { url: `https://docs.google.com/spreadsheets/d/${T}`, status: "talk" });
+    const set = (k: string, v: string) => db("insert into app_config(key,value) values ($1,$2) on conflict (key) do update set value=excluded.value", [k, v]);
+    await set("events_import_auto", "sync");
+    for (let i = 0; i < 6; i++) await cron();
+    const imp = async (id: string) => count("select count(*) c from import_files where file_id = $1", [id]);
+    assert.equal(await imp(W), 1);
+    assert.equal(await imp(T), 0);
+    assert.equal((await db("select value from app_config where key='events_import_auto'"))[0].value, "sync");
+    assert.ok((await db("select value from app_config where key='events_sync_at'"))[0]?.value);
+  });
+
   assert.equal(errors.length, 0, errors.map(String).join("\n"));
   console.log(`כל ${n} בדיקות ייבוא תיקי האירוע בשרת עברו`);
 })().catch((e) => {
