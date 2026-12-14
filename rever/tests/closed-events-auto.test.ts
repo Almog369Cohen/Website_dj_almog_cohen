@@ -28,7 +28,7 @@ const ROWS = [
   const pg = await freshPg();
   const G = makeGoogleMock();
   const api = makeHandler(pgSupabase(pg), CODE, () => {});
-  const gcal = makeGcal(pgSupabase(pg), CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "c", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, log: (e) => process.env.DBG && console.error("LOG", e), sleep: async () => {} } as never);
+  const gcal = makeGcal(pgSupabase(pg), CODE, { clientId: "cid", clientSecret: "csec", cronSecret: "c", siteUrl: "https://site.test", selfUrl: "https://p.test/functions/v1/rever-gcal", google: G.U, fetch: G.fetch, log: (e: unknown) => process.env.DBG && console.error("LOG", e), sleep: async () => {} } as never);
   const post = async (body: object): Promise<R> => (await api(new Request("https://x/f", { method: "POST", body: JSON.stringify(body) }))).json();
   const gpost = async (body: object): Promise<R> => (await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal", { method: "POST", body: JSON.stringify(body) }))).json();
   const cron = async () => (await gcal.handle(new Request("https://p.test/functions/v1/rever-gcal/cron", { method: "POST", headers: { "x-cron-secret": "c" } }))).json();
@@ -81,6 +81,22 @@ const ROWS = [
     assert.equal((await q(`select count(*)::int c from event_plans where portal_enabled is true`))[0].c, 0);
     const p = JSON.parse(await cfg("closed_events_preview"));
     assert.ok(p.applied?.ok);
+  });
+
+  await ok("inspect: מבנה בלבד (לשוניות, כותרות, ערכים חוזרים). בלי שמות / טלפונים / סכומים", async () => {
+    G.setSheet(SHEET, { "סגורים": [...ROWS, ["אחת", "052-1", "", "", "", "בוצע"], ["שתיים", "052-2", "", "", "", "בוצע"], ["שלוש", "052-3", "", "", "", "בוצע"]] });
+    G.setGid(SHEET, "סגורים", 777);
+    await setCfg("closed_events_auto", "inspect");
+    await cron();
+    assert.equal(await cfg("closed_events_auto"), "inspected");
+    const raw = await cfg("closed_events_structure");
+    const s = JSON.parse(raw);
+    assert.equal(s.error, undefined, raw);
+    assert.ok(s.tabs.some((t: R) => t.title === "סגורים" && t.current));
+    assert.deepEqual(s.head[0], ROWS[0]);
+    const notes = s.columns.find((c: R) => c.header === "הערות");
+    assert.deepEqual(notes.common, [["בוצע", 3]]);
+    for (const pii of ["קיימת", "חדשה", "052-777", "052-1", "90,000", "שתי חופות"]) assert.ok(!raw.includes(pii), "נשמר מידע אישי במבנה: " + pii);
   });
 
   await ok("הגיליון נקרא בלבד", () => {

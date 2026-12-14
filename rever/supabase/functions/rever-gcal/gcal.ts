@@ -24,6 +24,9 @@ import { linkByPhone, phoneIndex, LINK_CATS } from "../_shared/meetingLink.ts";
 import { makeEventImport } from "./eventImport.ts";
 import { makeClosedDates } from "./closedDates.ts";
 import { makeClosedEvents } from "./closedEvents.ts";
+import { readSheetTab } from "./closedDates.ts";
+import { detectMapping } from "../_shared/closedEvents.ts";
+import { CLOSED_SHEET_KEY, DEFAULT_CLOSED_SHEET, parseSheetLink } from "../_shared/closedDates.ts";
 import { canRules, makeRules, type Who } from "./rules.ts";
 import { recheckDups } from "../_shared/dupRecheck.ts";
 import { runAutoTasks } from "./autoTasks.ts";
@@ -422,6 +425,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   async function closedAuto() {
     const cfg = await config();
     const mode = cfg.closed_events_auto;
+    if (mode === "inspect") return await inspectClosed(cfg);
     if (mode !== "check" && mode !== "apply") return "idle";
     const chk = (await closedEv.check(cfg, CE_SYSTEM, "")) as Row;
     if (chk.error) {
@@ -447,6 +451,47 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     const res = (items.length ? await closedEv.confirm(await config(), CE_SYSTEM, items) : { ok: true, created: 0, linked: 0, converted: 0 }) as Row;
     await setConfig({ closed_events_preview: JSON.stringify({ ...preview, applied: res }), ...(res.ok ? { closed_events_auto: "done" } : {}) });
     return res.ok ? "applied" : "error";
+  }
+
+  /**
+   * "inspect": מבנה הגיליון בלבד, כדי לבנות את ההעתקה של הגאנט (closed_events_structure). בלי שמות / טלפונים / סכומים:
+   * הלשוניות (שם וגודל), שורות הכותרת עד שורת הכותרת שזוהתה, ולכל עמודה: כמה מלאות + ערכים שחוזרים 3 פעמים ומעלה
+   * (סטטוסים כמו "בוצע" / "V"). עמודות של שם / טלפון / מייל / קישור / כסף: רק כמה מלאות.
+   */
+  async function inspectClosed(cfg: Record<string, string>) {
+    const link = cfg[CLOSED_SHEET_KEY] || DEFAULT_CLOSED_SHEET;
+    const p = parseSheetLink(link);
+    const out: Row = { at: now().toISOString() };
+    try {
+      if (!p) throw new Error("bad link");
+      const meta = await gcall(cfg, G.sheets ?? GOOGLE.sheets, "GET", `/spreadsheets/${encodeURIComponent(p.id)}?fields=${encodeURIComponent("sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))")}`);
+      out.tabs = (((meta.json as Row).sheets as Row[]) ?? []).map((x) => {
+        const pr = x.properties as Row;
+        const g = (pr.gridProperties as Row) ?? {};
+        return { title: pr.title, gid: pr.sheetId, rows: g.rowCount, cols: g.columnCount, current: Number(pr.sheetId) === p.gid };
+      });
+      const rows = await readSheetTab({ sheetsGet: (c: Record<string, string>, path: string) => gcall(c, G.sheets ?? GOOGLE.sheets, "GET", path) } as never, cfg, link);
+      const m = detectMapping(rows);
+      const sensitive = new Set(["name", "phone", "email", "event_file_url", "price", "fee", "guests"]);
+      const cut = (v: string) => v.replace(/\s+/g, " ").trim().slice(0, 40);
+      out.header_row = m.header;
+      out.head = rows.slice(0, Math.max(0, m.header) + 1).map((r) => r.map(cut));
+      const body = rows.slice(m.header + 1);
+      out.data_rows = body.filter((r) => r.some((c) => c.trim())).length;
+      const width = Math.max(0, ...rows.map((r) => r.length));
+      out.columns = Array.from({ length: width }, (_, i) => {
+        const col = m.columns.find((c) => c.index === i);
+        const vals = body.map((r) => (r[i] ?? "").trim()).filter(Boolean);
+        const freq = new Map<string, number>();
+        for (const v of vals) freq.set(cut(v), (freq.get(cut(v)) ?? 0) + 1);
+        const common = sensitive.has(String(col?.field)) ? [] : [...freq].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 12);
+        return { i, header: col?.header ?? "", field: col?.field ?? null, filled: vals.length, common };
+      });
+    } catch (e) {
+      out.error = String((e as Error).message ?? e).slice(0, 200);
+    }
+    await setConfig({ closed_events_structure: JSON.stringify(out), closed_events_auto: "inspected" });
+    return "inspected";
   }
 
   /* ───────── המרות ───────── */
