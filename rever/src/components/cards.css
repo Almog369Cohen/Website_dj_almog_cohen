@@ -230,7 +230,7 @@ button.ev-side-row:hover b{text-decoration:underline}
 .gs-done{background:#dcf5e3;color:#11643a}
 .gs-doing{background:#fff1cc;color:#7a4f00}
 .gs-todo{background:#eef0f3;color:#3a3f4b}
-.gs-na{background:#f4f4f5;color:#8a8f98}
+.gs-na{background:#f4f4f5;color:#5b616b}
 .gantt-row.na .gantt-title{color:var(--muted);text-decoration:line-through}
 .gantt-due{font-variant-numeric:tabular-nums;white-space:nowrap}
 .gantt-due.late{color:var(--red,#c0392b);font-weight:700}

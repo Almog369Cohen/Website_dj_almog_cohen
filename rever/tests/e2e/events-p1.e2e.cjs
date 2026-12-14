@@ -218,29 +218,14 @@ const satAfter = (fri) => ymd(new Date(new Date(fri + 'T12:00:00Z').getTime() + 
       check(await row.locator('input.cell').first().isVisible(), `[${dev}] נגיעה פותחת את השדות`);
     }
 
-    // ── 8. צ'קליסט: ידיות רק ב"סידור", בטלפון התאריך בשורה שנייה ──
+    // ── 8. גאנט (אפיון 14.12): קריאה בלבד, בלי ידיות ובלי "סידור"; בטלפון התאריך מתחת למשימה ──
     await p.goto(B + '/events/view?id=l3#prep');
-    await p.waitForSelector('.ck-row');
-    check(!(await p.locator('.ck-grip').count()), `[${dev}] צ'קליסט: בלי ידיות גרירה`);
-    await p.getByRole('button', { name: '↕ סידור' }).click();
-    check((await p.locator('.ck-grip').count()) > 0, `[${dev}] "סידור": הידיות מופיעות`);
-    await p.getByRole('button', { name: '✓ סיום סידור' }).click();
+    await p.waitForSelector('[data-testid=gantt] .gantt-row:not(.gantt-head)');
+    check(!(await p.locator('.ck-grip').count()) && !(await p.getByRole('button', { name: '↕ סידור' }).count()), `[${dev}] גאנט: בלי ידיות ובלי "סידור"`);
     if (phone) {
-      await p.evaluate(([LS]) => {
-        const db = JSON.parse(localStorage.getItem(LS));
-        const pl = db.event_plans.find((x) => x.id === 'l3');
-        const meta = JSON.parse(pl.check_meta || '{}');
-        meta.items = { ...(meta.items || {}), venue: { ...(meta.items?.venue || {}), due: '2027-01-05' } };
-        pl.check_meta = JSON.stringify(meta);
-        localStorage.setItem(LS, JSON.stringify(db));
-      }, [LS]);
-      await p.reload();
-      await p.waitForSelector('.ck-row');
-      const r = p.locator('.ck-row', { has: p.locator('.ck-due') }).first();
-      if (await r.count()) {
-        const lb = await r.locator('.ck-label').boundingBox(), db2 = await r.locator('.ck-due').boundingBox();
-        check(db2.y >= lb.y + lb.height - 4, `[${dev}] טלפון: התאריך בשורה שנייה`);
-      } else check(false, `[${dev}] טלפון: אין שורה עם תאריך לבדיקה`);
+      const r = p.locator('.gantt-row:not(.gantt-head)').first();
+      const tb = await r.locator('.gantt-title').boundingBox(), db2 = await r.locator('.gantt-due').boundingBox();
+      check(db2.y >= tb.y + tb.height - 4, `[${dev}] טלפון: התאריך בשורה שנייה`);
     }
 
     // ── 9. דף הלקוח: תצוגה מקדימה מהכרטיס (בלי טוקן), מפיק + "עודכן לאחרונה" ──

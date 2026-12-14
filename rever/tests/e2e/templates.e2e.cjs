@@ -56,34 +56,9 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     const after1 = await plan('l3');
     check(after1.extra_checks === before.extra_checks && after1.check_meta === before.check_meta, `${tag} אירוע קיים לא השתנה מהשמירה`);
     await p.goto(B + '/events/view?id=l3#prep'); await p.waitForSelector('[data-board=ev-prep] [data-sec]'); await p.waitForTimeout(400);
-    const sec = p.locator('[data-sec="checklist"]');
-    const txt = await sec.innerText();
-    check(txt.includes('תיאום מול המקום') && !txt.includes('חשבונית הופקה') && !txt.includes('הזמנת גנרטור'), `${tag} כרטיס: שם מהתבנית, "חשבונית" מוסתרת, הפריט הנוסף לא נוסף לבד`);
-    // להחיל את התבנית: תצוגה מקדימה → רק מה שחסר
-    await sec.getByTestId('apply-template').click();
-    const pv = p.getByTestId('apply-preview');
-    const pvt = await pv.innerText();
-    check(/הזמנת גנרטור/.test(pvt) && /שירותים ניידים/.test(pvt) && /תאורת חוץ/.test(pvt) && (pvt.match(/הזמנת גנרטור/g) || []).length === 1, `${tag} תצוגה מקדימה: ${pvt.replace(/\s+/g, ' ').slice(0, 90)}`);
-    if (SHOT && dev === '1366') await p.locator('.modal').screenshot({ path: SHOT + '/templates-preview.png' });
-    await p.getByRole('button', { name: 'להוסיף' }).click(); await p.waitForTimeout(600);
-    const pl = await plan('l3');
-    const meta = JSON.parse(pl.check_meta || '{}').items || {};
-    const labels = JSON.parse(pl.extra_checks || '[]').map((x) => meta['x:' + x]?.label || x);
-    check(['הזמנת גנרטור', 'שירותים ניידים', 'תאורת חוץ'].every((x) => labels.includes(x)), `${tag} נוסף: ${labels.join(', ')}`);
-    await sec.getByTestId('apply-template').click();
-    check((await p.getByTestId('apply-preview').innerText()).includes('הכל כבר קיים'), `${tag} פעם שנייה: "הכל כבר קיים"`);
-    await p.getByRole('button', { name: 'ביטול' }).last().click();
-    // ➕ הוספת מקבץ: הכל כבר קיים → כלום לא נוסף
-    const n0 = JSON.parse((await plan('l3')).extra_checks || '[]').length;
-    await sec.getByLabel("מקבץ צ'קליסט").selectOption({ label: 'חתונת חוץ (3)' });
-    await sec.getByTestId('bundle-bar-check').getByRole('button', { name: 'הוספה' }).click(); await p.waitForTimeout(400);
-    check(JSON.parse((await plan('l3')).extra_checks || '[]').length === n0 && await p.locator('.toast', { hasText: 'הכל כבר קיים' }).isVisible(), `${tag} מקבץ: רק מה שחסר (לא נוסף כלום)`);
-    // 💾 שמירה כמקבץ (מנהל)
-    await sec.getByTestId('save-bundle-check').click(); await p.waitForTimeout(400);
-    const bs2 = JSON.parse((await db()).settings[0].task_bundles || '[]');
-    check(bs2.some((b) => b.name === 'מקבץ מהאירוע' && b.kind === 'check' && b.items.includes('תאורת חוץ')), `${tag} "שמירה כמקבץ" מהרשימה של האירוע`);
+    // אפיון 14.12: בכרטיס האירוע הגאנט מהשיטס מחליף את צ'קליסט ההכנה (התבנית נשארת בהגדרות)
+    check((await p.locator('[data-sec="checklist"]').count()) === 0 && (await p.locator('[data-sec="gantt"]').count()) === 1, `${tag} כרטיס: גאנט במקום צ'קליסט`);
     check(await over() <= 1, `${tag} כרטיס בלי גלילה הצידה`);
-    if (SHOT && dev === '1366') await sec.screenshot({ path: SHOT + '/templates-prep.png' });
 
     // ── אירוע חדש: להתחיל מתבנית ──
     await p.evaluate((LS) => {

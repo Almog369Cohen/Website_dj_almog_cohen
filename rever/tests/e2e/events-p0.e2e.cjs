@@ -49,29 +49,18 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     const prep = await p.locator('details[data-fold="prep"] > summary .fold-sum').innerText();
     check(listTxt === head && prep.startsWith('מוכנות ' + head), `[${dev}] מוכנות אחת: רשימה "${listTxt}" = כרטיס "${head}" = הכנה "${prep}"`);
     if (!(await p.locator('details[data-fold="prep"]').evaluate((d) => d.open))) await p.locator('details[data-fold="prep"] > summary').click();
-    await p.waitForSelector('.ck-row');
-    const ckHead = await p.locator('[data-sec=checklist] > .bsec-h .fold-sum').innerText(); // חוק הפריסה: הכותרת והמוכנות בראש החלק, בלי כותרת כפולה
-    check((await p.locator('[data-sec=checklist] .fold-body h2').count()) === 0, `[${dev}] צ'קליסט: בלי כותרת כפולה בתוך החלק`);
-    check(ckHead.includes(head.split(' · ')[1]) && ckHead.includes(head.split(' · ')[0]), `[${dev}] הצ'קליסט: "${ckHead}"`);
-    // ── 2. אוטומטי: "ספקים" מסומן ✕ ידנית בדמו (גובר) → "ידני"; חוזה נחתם = אוטומטי ✓ עם תגית ──
-    // בדמו: 3/5 ספקים אישרו, ו"ספקים" מסומן ✕ ידנית (מסכים עם האוטומטי) → מוצג האוטומטי
-    check((await p.locator('.ck-row', { hasText: 'ספקים סגורים ואישרו' }).locator('.ck-auto').innerText()) === 'אוטומטי · 3/5 אישרו', `[${dev}] ספקים: "אוטומטי · 3/5 אישרו"`);
-    // כל הספקים אישרו, אבל הסימון הידני ✕ נשאר → "ידני" גובר
-    const setPlan = (fn) => p.evaluate(([LS, f]) => { const db = JSON.parse(localStorage.getItem(LS)); const pl = db.event_plans.find((x) => x.id === 'l3'); new Function('pl', f)(pl); localStorage.setItem(LS, JSON.stringify(db)); }, [LS, fn]);
-    await setPlan("pl.suppliers = JSON.stringify(JSON.parse(pl.suppliers).map((s) => ({ ...s, confirmed: true })));");
-    await p.reload(); await p.waitForSelector('[data-testid=ev-readiness]');
-    await p.locator('details[data-fold="prep"]').evaluate((d) => (d.open = true)); await p.waitForSelector('.ck-row');
-    const supRow = p.locator('.ck-row', { hasText: 'ספקים סגורים ואישרו' });
-    check(await supRow.locator('.ck-auto.manual').count() === 1 && !(await supRow.locator('input[type=checkbox]').isChecked()), `[${dev}] ספקים: סימון ידני ✕ גובר על האוטומטי (5/5) → "ידני"`);
-    // בלי הסימון הידני → אוטומטי ✓ 5/5, והמוכנות עולה
-    const before = await p.locator('[data-testid=ev-readiness]').innerText();
-    await setPlan("const c = JSON.parse(pl.checklist); delete c.suppliers; pl.checklist = JSON.stringify(c);");
-    await p.reload(); await p.waitForSelector('[data-testid=ev-readiness]');
-    await p.locator('details[data-fold="prep"]').evaluate((d) => (d.open = true)); await p.waitForSelector('.ck-row');
-    const row2 = p.locator('.ck-row', { hasText: 'ספקים סגורים ואישרו' });
-    check((await row2.locator('.ck-auto').innerText()) === 'אוטומטי · 5/5 אישרו' && await row2.locator('input[type=checkbox]').isChecked(), `[${dev}] ספקים: "אוטומטי · 5/5 אישרו" ✓`);
-    check((await p.locator('[data-testid=ev-readiness]').innerText()) !== before, `[${dev}] המוכנות עלתה (${before} → ${await p.locator('[data-testid=ev-readiness]').innerText()})`);
-    check(await p.locator('.ck-row', { hasText: 'לו״ז סופי' }).locator('.ck-auto').innerText() === 'לו״ז קיים · 8 שורות', `[${dev}] לו"ז: רמז "לו״ז קיים" בלי לסמן`);
+    // אפיון ג (14.12): הגאנט מהשיטס במקום צ'קליסט ההכנה. המוכנות לפי הגאנט, בכותרת החלק בלי כותרת כפולה
+    await p.waitForSelector('[data-testid=gantt]');
+    const gHead = await p.locator('[data-sec=gantt] > .bsec-h .fold-sum').innerText();
+    check((await p.locator('[data-sec=gantt] .fold-body h2').count()) === 0, `[${dev}] גאנט: בלי כותרת כפולה בתוך החלק`);
+    check(gHead.includes(head.split(' · ')[1]) && gHead.includes(head.split(' · ')[0]), `[${dev}] הגאנט: "${gHead}"`);
+    check((await p.locator('.ck-row').count()) === 0, `[${dev}] צ'קליסט ההכנה ירד מהמסך`);
+    // ── 2. גאנט: קריאה בלבד, סטטוסים בצבע, באיחור, "זוג", "פתח בשיטס" ──
+    check((await p.locator('.gantt-st.gs-done').count()) >= 1 && (await p.locator('.gantt-st.gs-todo').count()) >= 1, `[${dev}] גאנט: סטטוסים בצבע`);
+    check((await p.locator('.gantt-row.late').count()) === 1, `[${dev}] גאנט: משימה אחת באיחור`);
+    check((await p.locator('.gantt-couple').count()) === 2, `[${dev}] גאנט: 2 משימות "ע\"י הזוג" מסומנות "זוג"`);
+    check(await p.locator('[data-testid=gantt] a', { hasText: 'פתח בשיטס' }).isVisible(), `[${dev}] גאנט: "פתח בשיטס"`);
+    check((await p.locator('[data-testid=gantt] input[type=checkbox]').count()) === 0, `[${dev}] גאנט: קריאה בלבד (בלי סימון במערכת)`);
 
     // ── 3. דף לקוח ריק: פעיל בלי חלקים → אזהרה, "העתקה" / וואטסאפ כבויים, סיכום אדום ──
     await p.locator('details[data-fold="portal"]').evaluate((d) => (d.open = true));
