@@ -243,8 +243,10 @@ button.ev-side-row:hover b{text-decoration:underline}
 .gs-doing{background:#fff1cc;color:#7a4f00}
 .gs-todo{background:#eef0f3;color:#3a3f4b}
 .gs-na{background:#f4f4f5;color:#5b616b}
+.gs-none{background:transparent;color:#5b616b;padding-inline:4px}
 .gantt-row.na .gantt-title{color:var(--muted);text-decoration:line-through}
 .gantt-due{font-variant-numeric:tabular-nums;white-space:nowrap}
+.gantt-due.txt{white-space:normal;font-size:13.5px;color:var(--dim)}
 .gantt-due.late{color:var(--red,#c0392b);font-weight:700}
 .gantt-row.late{background:#fff5f4}
 .gantt-note{color:var(--dim);font-size:13.5px;min-width:0;overflow-wrap:anywhere}
@@ -260,3 +262,17 @@ button.ev-side-row:hover b{text-decoration:underline}
 }
 /* לו״ז: שליחה / העתקה / הדפסה נשברים לשורה נוספת במסך צר (320) במקום לגלול את הדף */
 .tl-acts{flex-wrap:wrap;justify-content:flex-end;min-width:0;max-width:100%}
+
+/* ───── 📁 קבצים מהדרייב (14.12): רשימה + הוספה, בלי grid (חוק הפריסה) ───── */
+.dfiles-list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.dfiles-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 2px;border-bottom:1px solid var(--line)}
+.dfiles-kind{flex:none;font-size:12.5px}
+.dfiles-name{flex:1 1 160px;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.dfiles-hint{display:block;font-weight:400;font-size:12.5px}
+.dfiles-empty{padding:10px 2px;line-height:1.6}
+.dfiles-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dfiles-add select{height:var(--ctl-h);border:1px solid var(--line);border-radius:var(--ctl-r);background:#fff;padding:0 10px;flex:0 1 auto;min-width:0;max-width:100%}
+.dfiles .search{min-width:0}
+.dfiles-url{flex:2 1 220px}
+.dfiles-title{flex:1 1 140px}
+.dfiles-note{font-size:12.5px;margin:8px 0 0}

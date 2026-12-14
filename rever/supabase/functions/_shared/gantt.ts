@@ -1,17 +1,21 @@
 /**
  * גאנט האירוע מתוך "תיק אירוע" ב-Google Sheets (אפיון ג, החלטת אלמוג 14.12: קריאה בלבד, עורכים רק בשיטס).
  * לשונית "גאנט": משימה · סטטוס (הושלמה / בעבודה / לא התחילה / לא רלוונטי) · תאריך יעד · הערות.
+ * פורמט ישן (קובץ גנט נפרד, "גיליון1"): תאריך ביצוע · פירוט · הערות, בלי סטטוס. מועד שאינו תאריך ("שבוע לפני") נשמר כטקסט (dueText).
+ * בלי עמודת סטטוס: status = "none" (מוצג "—", לא נספר במוכנות ולא "באיחור").
  * משימה ש"ע"י הזוג" כתוב בהערות שלה = משימה של הזוג (ג7). אין כאן כתיבה לשום מקום.
  * נשמר ב-event_plans.gantt (JSON, מיגרציה 044) ו-gantt_at: עותק לתצוגה, שמתעדכן מהשיטס בלבד.
  */
 import { parseDay } from "./leadSheet.ts";
 
-export type GanttStatus = "done" | "doing" | "todo" | "na";
+export type GanttStatus = "done" | "doing" | "todo" | "na" | "none";
 export interface GanttItem {
   title: string;
   status: GanttStatus;
   /** YYYY-MM-DD */
   due?: string;
+  /** מועד שאינו תאריך ("עד 3 חודשים לפני", "יום האירוע"): מוצג כמו שהוא */
+  dueText?: string;
   note?: string;
   /** "ע"י הזוג" בהערות */
   couple?: boolean;
@@ -22,14 +26,25 @@ export interface GanttData {
   items: GanttItem[];
   /** שם הלשונית שנקראה */
   tab?: string;
+  /** מאיפה נקרא: "event" = תיק האירוע, "drive" = קובץ גנט נפרד (drive_files). לצוות בלבד */
+  src?: "event" | "drive";
+  /** קישור לקובץ שנקרא (לצוות בלבד, "פתח בשיטס") */
+  url?: string;
   /** לא נקרא (אין לשונית "גאנט" / אין הרשאה / הקובץ לא נמצא): ההודעה למסך, והפריטים הקודמים נשארים */
   error?: string;
 }
 
 export const GANTT_MAX = 300;
 export const GANTT_TAB = /גאנט|גנט|gantt/i;
+/** לשונית בקובץ גנט נפרד (drive_files): לפי השם, ואם אין, הראשונה */
+export const GANTT_DRIVE_TAB = /ג[א]?נט|צ.?ק ?ליסט|משימות|gantt/i;
 const norm = (s: unknown) => String(s ?? "").replace(/[\s"'״׳?!.:()\-–_/\\]/g, "");
-const COLS = { title: ["משימה", "משימות", "שםהמשימה"], status: ["סטטוס", "סטאטוס", "מצב"], due: ["תאריךיעד", "תאריך", "דדליין", "עדתאריך"], note: ["הערות", "הערה"] };
+const COLS = {
+  title: ["משימה", "משימות", "שםהמשימה", "פירוט", "מה", "שלב"],
+  status: ["סטטוס", "סטאטוס", "מצב"],
+  due: ["תאריךיעד", "תאריךביצוע", "תאריך", "דדליין", "עדתאריך", "מתי", "מועד"],
+  note: ["הערות", "הערה"],
+};
 
 /** סטטוס מהשיטס → מצב. ריק / לא מוכר = "לא התחילה" */
 export function ganttStatus(raw: unknown): GanttStatus {
@@ -40,29 +55,45 @@ export function ganttStatus(raw: unknown): GanttStatus {
   return "todo";
 }
 export const COUPLE_NOTE = /ע["״׳']?\s*י\s*הזוג|על\s*ידי\s*הזוג/;
+/** מועד כטקסט: רק אם יש בו אות / ספרה (לא "x" / "-") */
+const dueTextOf = (s: string) => (/[\u0590-\u05FF\d]/.test(s) && s.replace(/\s+/g, " ").trim().length >= 2 ? s.replace(/\s+/g, " ").trim().slice(0, 60) : undefined);
 
-/** השורות של לשונית הגאנט → משימות. בלי כותרות "משימה" (ו"סטטוס") = null */
+/**
+ * השורות של לשונית הגאנט → משימות. כותרות: "משימה" (או "פירוט" / "מה" / "שלב") ועוד "סטטוס" או "תאריך יעד" / "תאריך ביצוע" / "מתי".
+ * בלי כותרות כאלה = null
+ */
 export function parseGantt(rows: string[][]): GanttItem[] | null {
   let at = -1;
   const map: Partial<Record<keyof typeof COLS, number>> = {};
   for (let i = 0; i < Math.min(rows.length, 10) && at < 0; i++) {
     const r = rows[i] ?? [];
     const m: typeof map = {};
+    const rank: Partial<Record<keyof typeof COLS, number>> = {};
     r.forEach((c, j) => {
       const k = norm(c);
-      for (const [f, keys] of Object.entries(COLS) as [keyof typeof COLS, string[]][]) if (m[f] === undefined && keys.includes(k)) m[f] = j;
+      // כמה כותרות מתאימות לאותו שדה ("משימה" וגם "פירוט"): הכינוי הראשון ברשימה קובע
+      for (const [f, keys] of Object.entries(COLS) as [keyof typeof COLS, string[]][]) {
+        const pos = keys.indexOf(k);
+        if (pos >= 0 && (rank[f] === undefined || pos < rank[f]!)) (rank[f] = pos), (m[f] = j);
+      }
     });
-    if (m.title !== undefined && m.status !== undefined) (at = i), Object.assign(map, m);
+    if (m.title !== undefined && (m.status !== undefined || m.due !== undefined)) (at = i), Object.assign(map, m);
   }
   if (at < 0) return null;
+  const hasStatus = map.status !== undefined;
   const cell = (r: string[], k: keyof typeof COLS) => (map[k] === undefined ? "" : String(r[map[k]!] ?? "").trim());
   const out: GanttItem[] = [];
   for (const r of rows.slice(at + 1)) {
     const title = cell(r, "title").replace(/\s+/g, " ");
     if (!title) continue;
-    const it: GanttItem = { title: title.slice(0, 200), status: ganttStatus(cell(r, "status")) };
-    const due = parseDay(cell(r, "due"));
+    const it: GanttItem = { title: title.slice(0, 200), status: hasStatus ? ganttStatus(cell(r, "status")) : "none" };
+    const raw = cell(r, "due");
+    const due = parseDay(raw);
     if (due) it.due = due;
+    else if (raw) {
+      const t = dueTextOf(raw);
+      if (t) it.dueText = t;
+    }
     const note = cell(r, "note");
     if (note) it.note = note.slice(0, 500);
     if (COUPLE_NOTE.test(note)) it.couple = true;
@@ -72,11 +103,15 @@ export function parseGantt(rows: string[][]): GanttItem[] | null {
   return out;
 }
 
-/** מה מוצג ומה נספר: "לא רלוונטי" לא נספר. מוכנות = הושלמו מתוך הרלוונטיות */
+/** משימה שנספרת במוכנות: לא "לא רלוונטי" ולא "בלי סטטוס" */
+export const ganttCounted = (i: Pick<GanttItem, "status">) => i.status !== "na" && i.status !== "none";
+/** באיחור: נספרת, לא הושלמה, ותאריך יעד (אמיתי) שעבר. "בלי סטטוס" אף פעם לא באיחור */
+export const ganttLate = (i: Pick<GanttItem, "status" | "due">, today: string) => ganttCounted(i) && i.status !== "done" && !!i.due && i.due < today;
+
 export function ganttProgress(items: GanttItem[], today: string) {
-  const rel = items.filter((i) => i.status !== "na");
+  const rel = items.filter(ganttCounted);
   const done = rel.filter((i) => i.status === "done").length;
-  const late = rel.filter((i) => i.status !== "done" && i.due && i.due < today).length;
+  const late = rel.filter((i) => ganttLate(i, today)).length;
   return { total: rel.length, done, late, pct: rel.length ? Math.round((done / rel.length) * 100) : 0 };
 }
 

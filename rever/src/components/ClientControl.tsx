@@ -109,9 +109,9 @@ export function ClientControl({
             gtasks.map((t, i) => (
               <div key={i} className="trow" data-testid="cc-gantt-row">
                 <span className={t.status === "done" ? "muted" : ""}>
-                  {t.status === "done" ? "✓" : t.status === "doing" ? "◐" : "○"} {t.title}
+                  {t.status === "done" ? "✓" : t.status === "doing" ? "◐" : t.status === "none" ? "•" : "○"} {t.title}
                 </span>
-                <span className="muted ml" style={{ fontSize: 13 }}>{t.due ? `עד ${Number(t.due.slice(8, 10))}.${Number(t.due.slice(5, 7))}` : ""}</span>
+                <span className="muted ml" style={{ fontSize: 13 }}>{t.due ? `עד ${Number(t.due.slice(8, 10))}.${Number(t.due.slice(5, 7))}` : (t.dueText ?? "")}</span>
               </div>
             ))
           )}

@@ -138,6 +138,12 @@ export function demoDB(): DB {
             { title: "תיק אישי", status: "todo", due: day(19), note: 'ע"י הזוג', couple: true },
           ],
         }),
+        // קבצים נפרדים מהדרייב (אירועים ישנים: גיליון לכל סוג). רק הצוות רואה
+        drive_files: JSON.stringify([
+          { kind: "expenses", url: "https://docs.google.com/spreadsheets/d/1DemoExpensesFileDemoExpensesFile0001/edit", title: "טבלת הוצאות חתונה שירן ועומר" },
+          { kind: "guests", url: "https://docs.google.com/spreadsheets/d/1DemoGuestsFileDemoGuestsFileDemo0001/edit", title: "רשימת מוזמנים שירן ועומר" },
+          { kind: "venues", url: "https://docs.google.com/spreadsheets/d/1DemoVenuesFileDemoVenuesFileDemo0001/edit", title: "השוואת אולמות שירן ועומר" },
+        ]),
         timeline: JSON.stringify([
           { id: "t1", time: "16:00", title: "הגעת ספקים והקמה", who: "גל", show_client: false },
           { id: "t2", time: "18:30", title: "צילומי זוג ומשפחה", who: "צלם" },

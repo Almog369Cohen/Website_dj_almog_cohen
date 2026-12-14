@@ -32,6 +32,7 @@ import { MoneyPanel } from "@/components/MoneyPanel";
 import { printHtml, timelinePrintHtml } from "@/lib/printTimeline";
 import { ApplyTemplateButton, BundleBar, useApplyTemplates } from "@/components/EventTemplates";
 import { GanttCard, ganttSummary } from "@/components/GanttCard";
+import { DriveFilesCard, driveFilesSummary } from "@/components/DriveFilesCard";
 import { GuestList } from "@/components/GuestList";
 import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
@@ -715,6 +716,10 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
             </button>
           ))}
         </div>
+      </Section>
+      {/* 14.12: תיק האירוע + קבצים נפרדים מהדרייב (אירועים ישנים). רק הצוות */}
+      <Section id="drive-files" title="📁 קבצים מהדרייב" width="full" summary={driveFilesSummary(l, v.plan)}>
+        <DriveFilesCard l={l} plan={v.plan} fresh={() => fresh().plan} onSave={(files) => savePlan({ drive_files: JSON.stringify(files) })} />
       </Section>
       {days !== null && days <= 0 && (
         <Section id="after" title="⭐ אחרי האירוע" width="full" summary={`${AFTER_STEPS.filter((s) => v.after[s.id]).length}/${AFTER_STEPS.length}`} defaultOpen>

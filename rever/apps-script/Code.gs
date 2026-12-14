@@ -41,7 +41,7 @@ var TABLES = {
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
   tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"], ["cal_item_id", "מפריט ביומן"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"], ["contact_name", "איש קשר"], ["region", "אזור"], ["price_min", "מחיר מ (פנימי)"], ["price_max", "מחיר עד (פנימי)"], ["created_at", "נוסף"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"], ["social_url", "עמוד לרשתות"]]],
-  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["supplier_layout", "תצוגת ספקים לזוג"], ["gantt", "גאנט (מהשיטס)"], ["gantt_at", "גאנט נקרא"]]],
+  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["supplier_layout", "תצוגת ספקים לזוג"], ["gantt", "גאנט (מהשיטס)"], ["gantt_at", "גאנט נקרא"], ["drive_files", "קבצים נוספים מהדרייב"]]],
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
 };
 var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, tok_ver: 1, row_rev: 1, price_min: 1, price_max: 1 };
@@ -1941,7 +1941,7 @@ function readiness_(lead, plan, vatRate, checkTpl) {
 }
 
 /**
- * משימות הזוג מהגאנט (ג7 / ב23): רק פריט עם couple === true, בלי "לא רלוונטי", ורק שם / סטטוס / תאריך יעד.
+ * משימות הזוג מהגאנט (ג7 / ב23): רק פריט עם couple === true, בלי "לא רלוונטי", ורק שם / סטטוס / תאריך יעד (או מועד כטקסט).
  * הערות, שאר השורות, קישור לשיטס ושעת הסנכרון לא יוצאים לזוג. חייב להתאים ל-clientGantt ב-src/lib/portal.ts
  */
 function clientGantt_(raw) {
@@ -1949,11 +1949,12 @@ function clientGantt_(raw) {
   var items = g && typeof g === "object" && Array.isArray(g.items) ? g.items : [], out = [];
   for (var i = 0; i < items.length && out.length < 300; i++) {
     var it = items[i];
-    if (!it || typeof it !== "object" || it.couple !== true || ["done", "doing", "todo"].indexOf(String(it.status)) < 0) continue;
+    if (!it || typeof it !== "object" || it.couple !== true || ["done", "doing", "todo", "none"].indexOf(String(it.status)) < 0) continue; // none = גאנט בלי סטטוס
     var title = String(it.title == null ? "" : it.title).replace(/\s+/g, " ").trim().slice(0, 200);
     if (!title) continue;
     var o = { title: title, status: String(it.status) };
     if (typeof it.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.due)) o.due = it.due;
+    else if (typeof it.dueText === "string") { var dt = it.dueText.replace(/\s+/g, " ").trim().slice(0, 60); if (dt) o.dueText = dt; } // מועד כטקסט ("שבוע לפני")
     out.push(o);
   }
   return out;

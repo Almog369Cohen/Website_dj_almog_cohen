@@ -286,6 +286,8 @@ export interface EventPlan {
   gantt?: string;
   /** מתי הגאנט נקרא מהשיטס */
   gantt_at?: string;
+  /** קבצים נוספים מהדרייב (JSON: DriveFile[], _shared/driveFiles.ts): גיליון נפרד לגאנט / הוצאות / מוזמנים / ספקים / אולמות. הצוות עורך; לא יוצא לזוג */
+  drive_files?: string;
   /** תצוגת ספקים לזוג לאירוע הזה (cards / list / timeline / domains). ריק = ברירת המחדל בהגדרות. רק מנהל משנה */
   supplier_layout?: string;
   updated_by?: string; // מי שמר אחרון (להודעה "X עדכן את זה עכשיו")

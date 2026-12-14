@@ -33,7 +33,7 @@ const LS = 'rever-crm-demo-v13';
 
     // ── 1. סדר ורוחב ──
     const o0 = await order();
-    check(/^gantt,team-tasks,contract(,after)?,internal$/.test(o0), `[${dev}] סדר: גאנט, משימות צוות, חוזה, (אחרי), הערות בתחתית (${o0})`);
+    check(/^gantt,team-tasks,contract,drive-files(,after)?,internal$/.test(o0), `[${dev}] סדר: גאנט, משימות צוות, חוזה, קבצים מהדרייב, (אחרי), הערות בתחתית (${o0})`);
     const widths = await p.locator('[data-board=ev-prep] [data-sec]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     const xs = await p.locator('[data-board=ev-prep] [data-sec]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
     check(widths.every((w) => Math.abs(w - widths[0]) <= 1) && xs.every((x) => x === xs[0]), `[${dev}] כל החלקים ברוחב מלא, אחד מתחת לשני (${widths.join('/')})`);

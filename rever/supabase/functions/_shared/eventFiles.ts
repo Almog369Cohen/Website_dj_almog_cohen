@@ -8,6 +8,7 @@ import { deps } from "../rever-api/deps.ts";
 import { buildGuests } from "./guestImport.ts";
 import { H_WON, dupList, maybeSameWedding, nameTokens, namesCompatible, okList, parseDay } from "./leadSheet.ts";
 import { parseTaskTemplate } from "./taskTemplate.ts";
+import { DRIVE_IMPORT_TAB, DRIVE_KIND_TAB, type DriveKind } from "./driveFiles.ts";
 
 export interface Sheet { name: string; rows: string[][] }
 
@@ -37,7 +38,7 @@ export function supplierLink(v: any): string | undefined {
 const CONTACT_COLS = { name: ["שם", "שםמלא", "איששקשר"], role: ["תפקיד", "קרבה", "קשר", "מי", "תיאור"], phone: ["טלפון", "נייד", "פלאפון", "מספרטלפון"] };
 const EXP_COLS = {
   service: ["שירות", "סוגשירות", "שירותים"],
-  details: ["פרטים", "פירוט", "תיאור"],
+  details: ["פרטים", "פירוט", "תיאור", "ספקופירוט"], // "ספק ופירוט" (טבלת הוצאות נפרדת): טקסט חופשי, נשמר בהערה
   supplier: ["ספק", "שםהספק", "ספקים"],
   price: ["מחיר", "מחירללקוח", "סכום", "עלותללקוח"],
   per_head: ["מחירלמנה", "מחירלאורח", "למנה"],
@@ -85,16 +86,27 @@ const CATS: [RegExp, string][] = [[/אולם|גן אירועים|מקום|לוק
 const catOf = (...t: any[]) => CATS.find(([re]) => t.some((x: any) => re.test(String(x ?? ""))))?.[1] ?? "other";
 const isTotal = (s: any) => /סה.?כ|total|סיכום/i.test(String(s ?? ""));
 
-/** קובץ אחד → מה שנמצא בו (בלי לגעת במערכת) */
-export function parseSheets(sheets: Sheet[], fileId: string) {
+/**
+ * קובץ נפרד מהדרייב (event_plans.drive_files, kind expenses / guests / suppliers): הלשונית של הסוג (לפי השם, ואם אין, הראשונה)
+ * בשם הקנוני שלה ("הוצאות ותשלומים" / "מוזמנים" / "רשימת ספקים"), ורק היא. כך parseSheets קורא אותה כמו בתיק האירוע
+ */
+export function driveKindSheets(sheets: Sheet[], kind: DriveKind): Sheet[] {
+  const name = DRIVE_IMPORT_TAB[kind];
+  if (!name) return [];
+  const tab = sheets.find((s) => s.name.trim() === name) ?? sheets.find((s) => DRIVE_KIND_TAB[kind].test(s.name)) ?? sheets[0];
+  return tab ? [{ name, rows: tab.rows }] : [];
+}
+
+/** קובץ אחד → מה שנמצא בו (בלי לגעת במערכת). opts.kind: קובץ נפרד מהדרייב (לשונית אחת, בלי "חסרה לשונית" ובלי "תבנית ישנה") */
+export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: DriveKind } = {}) {
   const ex: any[] = [];
   const find = (re: any) => sheets.find((s: any) => re.test(s.name.trim()));
   const tabs: any = { expenses: find(TAB.expenses), gantt: find(TAB.gantt), guests: find(TAB.guests), options: find(TAB.options), venues: find(TAB.venues), contacts: find(TAB.contacts), supplierList: find(TAB.supplierList) };
-  const template = tabs.expenses || tabs.gantt ? "A" : "B";
+  const template = opts.kind || tabs.expenses || tabs.gantt ? "A" : "B";
   const out: any = { fileId, template, money: [], gantt: [], guestsRows: null, options: [], supplierList: [], ex, tabs: sheets.map((s: any) => s.name) };
   const X = (tab: any, row: any, what: any) => ex.push({ file: fileId, tab, row, what });
   if (template === "A") {
-    for (const k of ["expenses", "gantt", "guests"]) if (!tabs[k]) X(k, 0, `חסרה לשונית "${{ expenses: "הוצאות ותשלומים", gantt: "גאנט", guests: "מוזמנים" }[k]}"`);
+    if (!opts.kind) for (const k of ["expenses", "gantt", "guests"]) if (!tabs[k]) X(k, 0, `חסרה לשונית "${{ expenses: "הוצאות ותשלומים", gantt: "גאנט", guests: "מוזמנים" }[k]}"`);
     // הוצאות ותשלומים
     if (tabs.expenses) {
       const h = headerOf(tabs.expenses.rows, EXP_COLS, 3);
@@ -231,7 +243,8 @@ export const dateFromTitle = (t: any) => {
 };
 
 /**
- * files: [{fileId, parsed}]. opts: { names: {id: title}, past: Set<id>, catalog: boolean }
+ * files: [{fileId, parsed}]. opts: { names: {id: title}, past: Set<id>, catalog: boolean,
+ *   fileLead: {fileId: leadId} (קבצים נפרדים מהדרייב: הליד לפי drive_files ולא לפי event_file_url; ליד שלא נמצא = הקובץ מדולג, בלי ליד חדש) }
  * מחזיר פעולות (ממלאות רק ריק) + דוח.
  */
 export function planImport(files: any[], existing: any, opts: any = {}) {
@@ -255,8 +268,13 @@ export function planImport(files: any[], existing: any, opts: any = {}) {
   for (const it of parseTaskTemplate(existing.task_template)) if (norm(it.label) && !tplByKey.has(norm(it.label))) tplByKey.set(norm(it.label), it);
   const memberByName = new Map((existing.members ?? []).map((m: any) => [norm(m.name), m.id]));
   const flagPairs = new Map();
+  const fileLead: Record<string, string> = opts.fileLead ?? {};
   for (const { fileId, parsed } of files) {
-    let lead = leadByFile.get(fileId);
+    let lead = fileLead[fileId] ? byId.get(fileLead[fileId]) : leadByFile.get(fileId);
+    if (fileLead[fileId] && !lead) {
+      X(fileId, "קובץ מהדרייב של אירוע שלא נמצא (נמחק?): לא יובא");
+      continue;
+    }
     if (lead) stats.linked++;
     else {
       const id = "file:" + sha("drive:" + fileId);

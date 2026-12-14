@@ -195,8 +195,8 @@ function CouplePrint({ id }: { id: string }) {
           <ul className="cp-steps">
             {v.tasks.gantt.map((x, i) => (
               <li key={i} className={x.status === "done" ? "done" : ""}>
-                {x.status === "done" ? "✓" : "○"} {x.title}
-                {x.due ? ` · עד ${shortDate(x.due)}` : ""}
+                {x.status === "done" ? "✓" : x.status === "none" ? "•" : "○"} {x.title}
+                {x.due ? ` · עד ${shortDate(x.due)}` : x.dueText ? ` · ${x.dueText}` : ""}
               </li>
             ))}
           </ul>

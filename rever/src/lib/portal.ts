@@ -56,12 +56,19 @@ export function sectionsOf(raw: unknown): Record<PortalSection, boolean> {
 export interface ClientSupplier { name: string; cat: string; instagram?: string; closed: boolean; price?: string; includes?: string; time?: string; place?: string }
 
 /** משימת זוג מהגאנט: רשימה סגורה של שדות (חייב להתאים ל-clientGantt_ ב-apps-script/Code.gs) */
-export interface ClientGanttItem { title: string; status: "done" | "doing" | "todo"; due?: string }
-export const CLIENT_GANTT_FIELDS = ["title", "status", "due"] as const;
-const CLIENT_GANTT_STATUS = ["done", "doing", "todo"];
+export interface ClientGanttItem {
+  title: string;
+  /** "none": גאנט ישן בלי עמודת סטטוס (בדף הזוג: בלי תווית סטטוס) */
+  status: "done" | "doing" | "todo" | "none";
+  due?: string;
+  /** מועד שאינו תאריך ("שבוע לפני"), כמו בשיטס. רק כשאין due */
+  dueText?: string;
+}
+export const CLIENT_GANTT_FIELDS = ["title", "status", "due", "dueText"] as const;
+const CLIENT_GANTT_STATUS = ["done", "doing", "todo", "none"];
 /**
  * event_plans.gantt (JSON מהשיטס) → מה שהזוג רואה: רק פריט עם couple === true, בלי "לא רלוונטי",
- * ורק שם (עד 200 תווים), סטטוס מוכר ותאריך YYYY-MM-DD. כל השאר (הערות, שורות של הצוות, tab, at, error) לא יוצא.
+ * ורק שם (עד 200 תווים), סטטוס מוכר ("none" = גאנט בלי סטטוס), תאריך YYYY-MM-DD או מועד כטקסט (עד 60). כל השאר (הערות, שורות של הצוות, tab, at, error) לא יוצא.
  * חייב להתאים ל-clientGantt_ ב-Code.gs
  */
 export function clientGantt(raw: unknown): ClientGanttItem[] {
@@ -75,7 +82,8 @@ export function clientGantt(raw: unknown): ClientGanttItem[] {
     const title = String(it.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
     if (!title) continue;
     const due = typeof it.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.due) ? it.due : undefined;
-    out.push({ title, status: it.status as ClientGanttItem["status"], ...(due ? { due } : {}) });
+    const dueText = !due && typeof it.dueText === "string" ? it.dueText.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+    out.push({ title, status: it.status as ClientGanttItem["status"], ...(due ? { due } : {}), ...(dueText ? { dueText } : {}) });
     if (out.length >= 300) break;
   }
   return out;

@@ -10,9 +10,14 @@
  * חבילות: עד CHUNK קבצים בקריאה (ובתוך זמן קצוב), הסמן ב-app_config, וה-cron ממשיך עד הסוף.
  * הקצב של Sheets API: 429 / 5xx = המתנה שגדלה ונסיון חוזר; אם עדיין נחסם, הקובץ נשאר לחבילה הבאה.
  * ביטול: rever_event_import_undo(batch) מחזיר את מה שעודכן (אם לא נערך מאז) ומוחק את מה שנוצר.
+ * קבצים נפרדים מהדרייב (event_plans.drive_files, מיגרציה 045; אירועים ישנים): kind expenses / guests / suppliers נקראים,
+ * הלשונית שלהם מקבלת את השם הקנוני (driveKindSheets), והתוכנית נכתבת לליד של אותו אירוע (לפי drive_files, לא לפי event_file_url).
+ * אותם כללים: ממלא רק ריק, מפתח לפי קובץ ב-import_files, הרצה חוזרת = אפס שינויים, show_client false, ביטול לפי חבילה.
+ * gantt / venues / other: לא מיובאים (רק קישור; הגאנט נקרא ב-ganttSync.ts).
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { IMPORT_BY, driveId, parseSheets, planImport, type Sheet } from "../_shared/eventFiles.ts";
+import { IMPORT_BY, driveId, driveKindSheets, parseSheets, planImport, type Sheet } from "../_shared/eventFiles.ts";
+import { DRIVE_IMPORT_TAB, parseDriveFiles, type DriveKind } from "../_shared/driveFiles.ts";
 import { parseTabs } from "../_shared/leadIntake.ts";
 
 type Row = Record<string, unknown>;
@@ -97,13 +102,41 @@ export function makeEventImport(d: EventImportDeps) {
     return { title, sheets: names.map((name, i) => ({ name, rows: ((ranges[i]?.values as unknown[][]) ?? []).map((row) => row.map((c) => String(c ?? ""))) })) };
   }
 
-  /** כל מזהי הקבצים: מהלידים במערכת + מעמודה F בגיליון הלידים */
+  /**
+   * קבצים נפרדים מהדרייב שמיובאים (expenses / guests / suppliers): מזהה קובץ → הליד והסוג. ליד שנמחק: לא.
+   * קובץ שהוא גם תיק אירוע של ליד כלשהו: נשאר תיק אירוע (לא נכנס כאן)
+   */
+  async function driveFileMap(leads?: Row[], onlyWon = false) {
+    const all = leads ?? (await d.all("leads", "id,event_file_url,deleted_at,status"));
+    const ok = new Map(all.filter((l) => !l.deleted_at && (!onlyWon || l.status === "won")).map((l) => [String(l.id), l]));
+    const main = new Set(all.map((l) => driveId(l.event_file_url)).filter(Boolean) as string[]);
+    const out = new Map<string, { lead: string; kind: DriveKind }>();
+    let plans: Row[] = [];
+    try {
+      plans = await d.all("event_plans", "id,drive_files");
+    } catch (e) {
+      d.log(e); // מיגרציה 045 עוד לא הורצה: בלי קבצים נפרדים, השאר ממשיך
+    }
+    for (const p of plans) {
+      if (!ok.has(String(p.id))) continue;
+      for (const f of parseDriveFiles(p.drive_files)) {
+        const id = DRIVE_IMPORT_TAB[f.kind] && driveId(f.url);
+        if (id && !main.has(id) && !out.has(id)) out.set(id, { lead: String(p.id), kind: f.kind });
+      }
+    }
+    return out;
+  }
+
+  /** כל מזהי הקבצים: מהלידים במערכת (תיק האירוע + קבצים נפרדים מהדרייב) + מעמודה F בגיליון הלידים */
   async function fileIds(cfg: Record<string, string>, onlyWon = false) {
     const ids = new Set<string>();
-    for (const l of await d.all("leads", "id,event_file_url,deleted_at,status")) {
+    const leads = await d.all("leads", "id,event_file_url,deleted_at,status");
+    for (const l of leads) {
       const id = !l.deleted_at && (!onlyWon || l.status === "won") && driveId(l.event_file_url);
       if (id) ids.add(id);
     }
+    // קבצים נפרדים מהדרייב (הוצאות / מוזמנים / ספקים). בסנכרון היומי: רק של אירועים סגורים
+    for (const id of (await driveFileMap(leads, onlyWon)).keys()) ids.add(id);
     // סנכרון יומי: רק תיקים של אירועים סגורים (בלי רשימות נוספות ובלי גיליון הלידים)
     if (onlyWon) return [...ids].sort().slice(0, MAX_FILES);
     // 14.12 (אלמוג: "תכניס את כל תיקי האירוע"): תיקים מהדרייב שאין להם ליד (רשימת מזהים ב-app_config)
@@ -184,6 +217,8 @@ export function makeEventImport(d: EventImportDeps) {
       const imported = new Set((await d.all("import_files", "file_id", "file_id")).map((r) => String(r.file_id)));
       const files: { fileId: string; parsed: Row }[] = [];
       const names: Record<string, string> = {};
+      const drive = await driveFileMap();
+      const fileLead: Record<string, string> = {};
       let n = 0;
       while (st.pos + n < st.ids.length && files.length < CHUNK && Date.now() - t0 < TIME_BUDGET_MS) {
         const id = st.ids[st.pos + n];
@@ -195,7 +230,9 @@ export function makeEventImport(d: EventImportDeps) {
         try {
           const f = await readFile(cfg, id);
           names[id] = f.title;
-          files.push({ fileId: id, parsed: parseSheets(f.sheets, id) });
+          const df = drive.get(id);
+          if (df) fileLead[id] = df.lead; // קובץ נפרד: הליד לפי drive_files, והלשונית בשם הקנוני
+          files.push({ fileId: id, parsed: df ? parseSheets(driveKindSheets(f.sheets, df.kind), id, { kind: df.kind }) : parseSheets(f.sheets, id) });
           T.read++;
         } catch (e) {
           if (e instanceof RateLimited) break; // נשאר לחבילה הבאה (ה-cron ימשיך)
@@ -206,7 +243,7 @@ export function makeEventImport(d: EventImportDeps) {
         n++;
       }
       if (files.length) {
-        const plan = planImport(files, await existing(), { names, today: d.now().toISOString().slice(0, 10) });
+        const plan = planImport(files, await existing(), { names, fileLead, today: d.now().toISOString().slice(0, 10) });
         const s = plan.stats;
         T.matched += s.linked;
         T.created += s.created;

@@ -422,8 +422,8 @@ function NoLink() {
   );
 }
 
-const GANTT_LABEL: Record<ClientGanttItem["status"], string> = { done: "הושלמה", doing: "בעבודה", todo: "לא התחילה" };
-const GANTT_ICON: Record<ClientGanttItem["status"], string> = { done: "✓", doing: "◐", todo: "○" };
+const GANTT_LABEL: Record<ClientGanttItem["status"], string> = { done: "הושלמה", doing: "בעבודה", todo: "לא התחילה", none: "" };
+const GANTT_ICON: Record<ClientGanttItem["status"], string> = { done: "✓", doing: "◐", todo: "○", none: "•" };
 
 /** "המשימות שלנו" (ב23 / ג7): שורות הגאנט "ע"י הזוג" מתיק האירוע, לקריאה בלבד. עורכים רק בשיטס */
 function TasksSection({ view }: { view: ClientView }) {
@@ -440,15 +440,15 @@ function TasksSection({ view }: { view: ClientView }) {
       ) : (
         <ul className="gtasks">
           {list.map((t, i) => {
-            const late = t.status !== "done" && !!t.due && t.due < today;
+            const late = t.status !== "done" && t.status !== "none" && !!t.due && t.due < today; // בלי סטטוס: לא "עבר המועד"
             return (
               <li key={i} className={"g-" + t.status}>
                 <span className="gi" aria-hidden="true">{GANTT_ICON[t.status]}</span>
                 <div>
                   <b>{t.title}</b>
-                  {t.due && <span className={late ? "late" : undefined}>עד {dm(t.due)}{late ? " · עבר המועד" : ""}</span>}
+                  {t.due ? <span className={late ? "late" : undefined}>עד {dm(t.due)}{late ? " · עבר המועד" : ""}</span> : t.dueText ? <span data-testid="couple-gantt-duetext">{t.dueText}</span> : null}
                 </div>
-                <em className="gs">{GANTT_LABEL[t.status]}</em>
+                {t.status !== "none" && <em className="gs">{GANTT_LABEL[t.status]}</em>}
               </li>
             );
           })}
