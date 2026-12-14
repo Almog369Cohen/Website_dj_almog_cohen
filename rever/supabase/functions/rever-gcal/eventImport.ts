@@ -104,6 +104,12 @@ export function makeEventImport(d: EventImportDeps) {
       const id = !l.deleted_at && driveId(l.event_file_url);
       if (id) ids.add(id);
     }
+    // 14.12 (אלמוג: "תכניס את כל תיקי האירוע"): תיקים מהדרייב שאין להם ליד (רשימת מזהים ב-app_config)
+    try {
+      for (const x of JSON.parse(cfg.events_import_extra || "[]") as unknown[]) if (typeof x === "string" && /^[\w-]{20,80}$/.test(x)) ids.add(x);
+    } catch {
+      /* רשימה פגומה: מתעלמים */
+    }
     if (cfg.intake_sheet_id) {
       const tabs = d.tabsOf(cfg);
       const q = new URLSearchParams({ valueRenderOption: "FORMATTED_VALUE" });

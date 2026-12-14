@@ -434,6 +434,19 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
    *            בלי תאריכים שונים (נשארים הצעה) ובלי "לבדיקה". אחר כך "done". ביטול כמו במסך (7 ימים).
    * ריק / אחר: כלום.
    */
+  /**
+   * ייבוא תיקי האירוע מהשרת (בלי שמנהל ילחץ), לפי app_config.events_import_auto:
+   *   "check": ניסיון (ספירות בלבד), ממשיך בחבילות עד הסוף ואז "checked". "apply": ייבוא אמיתי (אחרי אישור אלמוג) ואז "done".
+   */
+  async function eventsAuto() {
+    const cfg = await config();
+    const mode = cfg.events_import_auto;
+    if (mode === "check" || mode === "apply") {
+      const r = (await events.step("auto", { dry: mode === "check", confirm: mode === "apply", restart: true })) as Row;
+      if (!("busy" in r) && !("error" in r)) await setConfig({ events_import_auto: r.done ? (mode === "check" ? "checked" : "done") : mode === "check" ? "checking" : "applying" });
+    } else if ((mode === "checking" || mode === "applying") && !cfg.events_import_state) await setConfig({ events_import_auto: mode === "checking" ? "checked" : "done" });
+  }
+
   const CE_SYSTEM = { id: "system", name: "📥 ייבוא אירועים סגורים", am: true };
   async function closedAuto() {
     const cfg = await config();
@@ -1514,6 +1527,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           const r = await sync("cron");
           const ir = await intake.run("cron"); // אחרי היומן, באותו מנעול
           const er = await events.step("cron"); // ייבוא תיקי אירוע שהתחיל: ממשיכים חבילה אחת בכל ריצה עד הסוף
+          await eventsAuto().catch(log); // ייבוא תיקי אירוע מהשרת: רק כשאלמוג ביקש (events_import_auto)
           await closedAuto().catch(log); // אירועים סגורים מהשרת: רק כשאלמוג ביקש (closed_events_auto)
           await gantt.step(await config()).catch(log); // גאנט מתיקי האירוע (קריאה בלבד)
           await suppliersAuto().catch(log); // קטלוג הספקים מהגיליון: רק כשאלמוג ביקש (suppliers_import_auto)

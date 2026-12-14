@@ -232,6 +232,22 @@ const SECRET_NAMES = ["שירה ועידו", "נועה וגיא", "מאיה ור
     assert.equal(await count("select count(*) c from import_files"), 0);
   });
 
+  await ok("מהשרת (14.12): תיק מהדרייב בלי ליד (events_import_extra) נכנס; check → checked בלי כתיבה, apply → done עם כרטיס חדש", async () => {
+    const XID = "1XtraFileFromDriveNoLead_aaaaaaaaaaaaaaaa";
+    G.setSheet(XID, { "הוצאות ותשלומים": [["שירות", "ספק", "מחיר"], ["הפקה", "רבר", "2000"]] }, "תיק אירוע - טל ויונתן - מפיק בקליק");
+    const set = (k: string, v: string) => db("insert into app_config(key,value) values ($1,$2) on conflict (key) do update set value=excluded.value", [k, v]);
+    await set("events_import_extra", JSON.stringify([XID, "not a file id"]));
+    await set("events_import_auto", "check");
+    for (let i = 0; i < 8 && !/checked/.test(String((await db("select value from app_config where key='events_import_auto'"))[0].value)); i++) await cron();
+    assert.equal((await db("select value from app_config where key='events_import_auto'"))[0].value, "checked");
+    assert.equal(await count("select count(*) c from leads where event_file_url like $1", ["%" + XID + "%"]), 0);
+    await set("events_import_auto", "apply");
+    for (let i = 0; i < 8 && !/done/.test(String((await db("select value from app_config where key='events_import_auto'"))[0].value)); i++) await cron();
+    assert.equal((await db("select value from app_config where key='events_import_auto'"))[0].value, "done");
+    const nl = await db("select name, status from leads where event_file_url like $1", ["%" + XID + "%"]);
+    assert.deepEqual(nl.map((x) => [x.name, x.status]), [["טל ויונתן", "won"]]);
+  });
+
   assert.equal(errors.length, 0, errors.map(String).join("\n"));
   console.log(`כל ${n} בדיקות ייבוא תיקי האירוע בשרת עברו`);
 })().catch((e) => {

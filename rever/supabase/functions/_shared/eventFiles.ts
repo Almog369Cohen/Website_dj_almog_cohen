@@ -218,8 +218,11 @@ const norm = (s: any) => nameTokens(s).join(" ");
 export function nameFromTitle(t: any) {
   return String(t ?? "")
     .replace(/תיק\s*(ה)?אירוע/g, "")
+    .replace(/מפיק\s*בקליק|\bפורמט\b|\(?\s*(העתק|עותק)\s*(של)?\s*\)?|copy of/gi, "")
+    .replace(/\s+-\s+-\s+/g, " - ")
     .replace(/\d{1,2}[./]\d{1,2}[./]\d{2,4}/g, "")
     .replace(/^[\s\-–:|]+|[\s\-–:|]+$/g, "")
+    .replace(/\s+/g, " ")
     .trim();
 }
 export const dateFromTitle = (t: any) => {
