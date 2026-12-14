@@ -1,7 +1,7 @@
 // החלטות אלמוג 14.12: כללי ספקים כפולים + התאמת שמות חלקית באירועים סגורים
 import assert from "node:assert/strict";
 import { planSupplierImport } from "../supabase/functions/_shared/supplierSheet.ts";
-import { fuzzyLeads } from "../supabase/functions/_shared/closedEvents.ts";
+import { fuzzyLeads, planClosedEvents, detectMapping } from "../supabase/functions/_shared/closedEvents.ts";
 
 let n = 0;
 const ok = (name: string, f: () => void) => (f(), n++, console.log("✓ " + name));
@@ -33,5 +33,11 @@ ok("אירועים: תאריך סותר = לא אותו אירוע; שם אחד 
 ok("אירועים: כמה מועמדים: עדיפות לסגור ואז לתאריך", () => {
   const ls = [L("a", "שירן כהן ועומר", "open"), L("b", "שירן ועומר לוי", "won", "2027-01-01"), L("c", "שירן ועומר", "won")];
   assert.deepEqual(fuzzyLeads("שירן ועומר", "2027-01-01", ls).map((l) => l.id), ["b"]);
+});
+ok("אירועים: שורת שנה (\"2026\") לא נהיית אירוע", () => {
+  const rows = [["שם הזוג", "תאריך האירוע"], ["2026", ""], ["דנה ויוסי", "01/02/2027"]];
+  const p = planClosedEvents(rows, detectMapping(rows), [], [], { admin: true });
+  assert.deepEqual(p.rows.map((r) => r.name), ["דנה ויוסי"]);
+  assert.equal(p.counts.skipped, 1);
 });
 console.log(`\n✓ ${n} בדיקות כללי ייבוא 14.12`);

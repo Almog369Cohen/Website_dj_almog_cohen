@@ -248,7 +248,8 @@ export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: Ce
     const keys = [...p.phones.map((x) => "p" + phoneKey(x)), p.name ? "n" + nameKey(p.name) : ""].filter((x) => x && x !== "n");
     const base = { row: p.row, key: keys[0] ?? "r" + p.row, name: p.name, values: p.v, before: {}, ...(p.money.length ? { money_skipped: p.money } : {}) };
     if (p.money.length) counts.money_skipped++;
-    if (!p.name && !p.phones.length) {
+    // שורת כותרת של שנה ("2026") או שם בלי אף אות = לא זוג (14.12)
+    if ((!p.name && !p.phones.length) || (p.name && !/\p{L}/u.test(p.name))) {
       counts.skipped++;
       continue;
     }
