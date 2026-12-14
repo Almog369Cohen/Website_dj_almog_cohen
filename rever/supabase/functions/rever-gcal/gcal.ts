@@ -411,6 +411,44 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
     },
   });
 
+  /**
+   * "📥 אירועים סגורים" מהשרת עצמו (בלי שמנהל ילחץ), לפי app_config.closed_events_auto:
+   *   "check": בדיקה בלבד. נשמרות רק ספירות ושמות עמודות (closed_events_preview), בלי פרטי לקוחות. אחר כך "checked".
+   *   "apply": אחרי אישור של אלמוג: אותו אישור כמו במסך, לכל השורות שהבדיקה מציעה (קיים / חדש / להפוך לאירוע),
+   *            בלי תאריכים שונים (נשארים הצעה) ובלי "לבדיקה". אחר כך "done". ביטול כמו במסך (7 ימים).
+   * ריק / אחר: כלום.
+   */
+  const CE_SYSTEM = { id: "system", name: "📥 ייבוא אירועים סגורים", am: true };
+  async function closedAuto() {
+    const cfg = await config();
+    const mode = cfg.closed_events_auto;
+    if (mode !== "check" && mode !== "apply") return "idle";
+    const chk = (await closedEv.check(cfg, CE_SYSTEM, "")) as Row;
+    if (chk.error) {
+      await setConfig({ closed_events_preview: JSON.stringify({ at: now().toISOString(), error: chk.error }) });
+      return "error";
+    }
+    const rows = (chk.rows as Row[]) ?? [];
+    const reasons: Record<string, number> = {};
+    for (const r of rows) if (r.status === "review") reasons[String(r.reason ?? "?")] = (reasons[String(r.reason ?? "?")] ?? 0) + 1;
+    const preview: Row = {
+      at: now().toISOString(),
+      counts: chk.counts,
+      review_reasons: reasons,
+      date_suggestions: rows.filter((r) => r.date).length,
+      columns: ((chk.columns as Row[]) ?? []).map((c) => ({ header: c.header, field: c.field ?? null })),
+      money_columns: chk.money_columns,
+    };
+    if (mode === "check") {
+      await setConfig({ closed_events_preview: JSON.stringify(preview), closed_events_auto: "checked" });
+      return "checked";
+    }
+    const items = rows.filter((r) => r.status === "link" || r.status === "new" || r.status === "convert").map((r) => ({ row: Number(r.row), lead_id: (r.lead_id as string) ?? undefined, sig: r.sig as string, take_date: false }));
+    const res = (items.length ? await closedEv.confirm(await config(), CE_SYSTEM, items) : { ok: true, created: 0, linked: 0, converted: 0 }) as Row;
+    await setConfig({ closed_events_preview: JSON.stringify({ ...preview, applied: res }), ...(res.ok ? { closed_events_auto: "done" } : {}) });
+    return res.ok ? "applied" : "error";
+  }
+
   /* ───────── המרות ───────── */
   type Item = Row & { id: string };
   /** אירוע בגוגל → שדות של פריט ביומן. הקטגוריה = הקטגוריה של היומן שהאירוע בו */
@@ -1357,6 +1395,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           const r = await sync("cron");
           const ir = await intake.run("cron"); // אחרי היומן, באותו מנעול
           const er = await events.step("cron"); // ייבוא תיקי אירוע שהתחיל: ממשיכים חבילה אחת בכל ריצה עד הסוף
+          await closedAuto().catch(log); // אירועים סגורים מהשרת: רק כשאלמוג ביקש (closed_events_auto)
           return json({ ok: !("error" in r) && !("error" in ir), busy: "busy" in r, intake: "busy" in ir ? "busy" : "error" in ir ? "error" : "ok", events_import: "busy" in er ? "busy" : "error" in er ? "error" : "idle" in er ? "idle" : "ok" });
         }
         if (url.pathname.endsWith("/intake-now")) {
