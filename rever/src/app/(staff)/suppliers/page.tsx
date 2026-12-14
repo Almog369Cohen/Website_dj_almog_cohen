@@ -36,6 +36,7 @@ import {
 } from "@/lib/suppliersCatalog";
 import { SUPPLIER_CATEGORIES, type CatalogSupplier } from "@/lib/types";
 import "@/components/suppliers/suppliers.css";
+import { HELP, HelpTip } from "@/components/Onboarding";
 
 /**
  * קטלוג הספקים של רבר. כל הצוות מוסיף ועורך; מחיקה לפי הרשאת מחיקה; איחוד כפולים: מנהלים.
@@ -141,7 +142,7 @@ export default function SuppliersPage() {
     <div className="sp-page">
       <div className="top">
         <div>
-          <h1>קטלוג ספקים</h1>
+          <h1>קטלוג ספקים</h1><HelpTip text={HELP.suppliers} />
           <div className="sub">
             {liveCount.toLocaleString("he-IL")} ספקים · מכאן מוסיפים ספק לאירוע ומציעים לזוג
           </div>

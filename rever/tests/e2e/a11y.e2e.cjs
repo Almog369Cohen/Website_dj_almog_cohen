@@ -20,7 +20,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
     const ctx = await br.newContext({ viewport: vp, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: dev === '390', hasTouch: dev === '390' });
     const p = await ctx.newPage();
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     for (const s of [...SCREENS, 'login']) {
@@ -66,7 +66,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
     const ctx = await br.newContext({ viewport: { width: 1440, height: 900 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
     const p = await ctx.newPage();
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     await p.goto(B + '/leads');
@@ -87,7 +87,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
     const ctx = await br.newContext({ viewport: { width: 320, height: 640 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     for (const s of SCREENS) {

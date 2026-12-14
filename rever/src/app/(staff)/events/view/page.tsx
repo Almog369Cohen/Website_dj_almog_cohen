@@ -42,6 +42,7 @@ import { MAX_GUESTS } from "@/lib/guests";
 import { eventStage, runOfShow, stageFolds } from "@/lib/eventStage";
 import { parseTaskTemplate } from "@/lib/taskTemplate";
 import { addDays } from "@/lib/taskBoard";
+import { markStep } from "@/lib/onboarding";
 
 type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "guests" | "docs" | "payments" | "portal";
 
@@ -58,6 +59,10 @@ function EventById() {
   const { lead, watch } = useStore();
   useEffect(() => watch(), [watch]); // עובדים יחד על הכרטיס: רענון כל 15 שניות
   const l = lead(id);
+  const found = !!l;
+  useEffect(() => {
+    if (found) markStep("event"); // היכרות: "פתיחת דף אירוע"
+  }, [found]);
   if (!l)
     return (
       <div className="empty">

@@ -21,6 +21,7 @@ import { daysUntil, eventTodos } from "@/lib/events";
 import { DemoGuide } from "@/components/DemoGuide";
 import { TeamTasks } from "@/components/TeamTasks";
 import { H_LOST, INTAKE_BY, handlingOf, stageOf } from "@/lib/leadSheet";
+import { FirstSteps, HELP, HelpTip } from "@/components/Onboarding";
 
 export default function TodayPage() {
   const { db, settings, me, can } = useStore();
@@ -266,6 +267,7 @@ export default function TodayPage() {
             {hello}
             {settings.owner_name ? `, ${settings.owner_name}` : ""}
           </h1>
+          <HelpTip text={HELP.today} />
           <div className="sub">
             יום {DAYS[now.getDay()]}, {now.getDate()} ב{MONTHS[now.getMonth()]} ·{" "}
             {meetingsToday === 0 ? "אין פגישות" : meetingsToday === 1 ? "פגישה אחת" : (
@@ -295,6 +297,7 @@ export default function TodayPage() {
         </button>
       </div>
 
+      <FirstSteps />
       <div id="callbacks" />
       {/* טלפון: הכל ברשימה אחת לפי שעה */}
       {!wide && (

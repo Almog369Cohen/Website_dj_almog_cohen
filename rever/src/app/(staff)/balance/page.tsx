@@ -10,6 +10,7 @@ import { MONTHS, nis, shortDate, todayYmd, uid } from "@/lib/format";
 import { balanceOf, migrateSupplierCosts, monthlyBalance, openBalances } from "@/lib/money";
 import { catLabel } from "@/components/EventSuppliers";
 import type { Expense } from "@/lib/types";
+import { HELP, HelpTip } from "@/components/Onboarding";
 
 const EXPENSE_CATS = ["שכירות", "שיווק ופרסום", "רכב ודלק", "משכורות", "ציוד", "תוכנות ומנויים", "הנהלת חשבונות", "אחר"];
 const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
@@ -75,7 +76,7 @@ function BalancePageInner() {
       )}
       <div className="top">
         <div>
-          <h1>מאזן</h1>
+          <h1>מאזן</h1><HelpTip text={HELP.balance} />
           <div className="sub">כמה נכנס, כמה יצא לספקים ולהוצאות, ומה נשאר. מנהלים בלבד</div>
         </div>
         <div className="seg ml" role="tablist" aria-label="שנה">

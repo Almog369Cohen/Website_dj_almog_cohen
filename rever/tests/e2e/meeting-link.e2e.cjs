@@ -11,7 +11,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     const tag = `[${dev}]`;
     const ctx = await br.newContext({ viewport: vp, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: dev === '390', hasTouch: dev === '390' });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(B + '/'); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.goto(B + '/'); await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     const ids = await p.evaluate((LS) => {

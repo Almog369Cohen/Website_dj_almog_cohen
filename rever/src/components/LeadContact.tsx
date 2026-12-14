@@ -9,6 +9,7 @@ import { cleanPhone } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 import type { Lead } from "@/lib/types";
 import { Modal } from "./ui";
+import { markStep } from "@/lib/onboarding";
 
 const firstName = (n: string) => String(n || "").trim().split(/\s+/)[0] || "";
 /** טלפון תקין לוואטסאפ: 972 + 8–9 ספרות */
@@ -66,6 +67,7 @@ export function WaCompose({ l, onClose }: { l: Lead; onClose(): void }) {
             onClick={(e) => {
               if (!ok || !text.trim()) return e.preventDefault();
               void log(l.id, "message", text.trim());
+              markStep("wa"); // היכרות: "שליחת וואטסאפ מליד"
               onClose();
             }}
           >

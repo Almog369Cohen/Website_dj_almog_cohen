@@ -16,6 +16,7 @@ import type { CalendarItem, CalendarKind, Lead } from "@/lib/types";
 import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES, statusLabel } from "@/lib/types";
 import { calendarCats, isManualWedding } from "@/lib/agenda";
 import { fromLocalInput, nis, toLocalInput, todayYmd, uid } from "@/lib/format";
+import { markStep } from "@/lib/onboarding";
 
 const num = (v: string) => (v === "" ? undefined : Number(v));
 
@@ -329,6 +330,7 @@ export function CalendarModal({
           const ok = await save("calendar_items", { ...f, ends_at: f.ends_at && +new Date(f.ends_at) > +new Date(f.start) ? f.ends_at : undefined }, item);
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
+          if (!item && f.kind === "meeting") markStep("meeting"); // היכרות: "הוספת פגישה ביומן"
           const l = lead(f.lead_id);
           if (!item && l && f.kind === "meeting") {
             await log(l.id, "meeting", `נקבעה פגישה${f.location ? " (" + f.location + ")" : ""}`);

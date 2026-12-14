@@ -11,6 +11,7 @@ import { nextUp } from "@/lib/cardSummary";
 import { useNarrow } from "@/components/SectionJump";
 import { todayYmd } from "@/lib/format";
 import { NewEventButton } from "@/components/NewEvent";
+import { HELP, HelpTip } from "@/components/Onboarding";
 
 export default function EventsPage() {
   const { db, me } = useStore();
@@ -54,7 +55,7 @@ export default function EventsPage() {
     <>
       <div className="top">
         <div>
-          <h1>אירועים</h1>
+          <h1>אירועים</h1><HelpTip text={HELP.events} />
           <div className="sub">כל אירוע שנסגר מקבל כרטיס אירוע: לו״ז, ספקים וצ'קליסט הכנה</div>
         </div>
         <span className="seg ml">

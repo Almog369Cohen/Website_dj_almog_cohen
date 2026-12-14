@@ -25,6 +25,7 @@ import { LeadBulkBar } from "@/components/LeadBulkBar";
 import { BULK_ALL_MAX } from "@/lib/leadBulk";
 import { SourceStats } from "@/components/SourceStats";
 import { dupList } from "@/lib/dupes";
+import { HELP, HelpTip } from "@/components/Onboarding";
 
 export default function LeadsPage() {
   return (
@@ -161,7 +162,7 @@ function Leads() {
     <>
       <div className="top leads-top">
         <div>
-          <h1>לידים</h1>
+          <h1>לידים</h1><HelpTip text={HELP.leads} />
           <div className="sub">
             {active.toLocaleString("he-IL")} לידים פתוחים
             {wonCount > 0 && (
