@@ -282,6 +282,10 @@ export function memberCan(m: Member | undefined, perm: Perm): boolean {
 /** כרטיס אירוע (לליד שנסגר). id = מזהה הליד. רשימות נשמרות כ-JSON כדי שיעבדו גם בגוגל שיטס */
 export interface EventPlan {
   id: string;
+  /** גאנט מתיק האירוע בשיטס (JSON, _shared/gantt.ts): רק השרת כותב, קריאה בלבד מהשיטס */
+  gantt?: string;
+  /** מתי הגאנט נקרא מהשיטס */
+  gantt_at?: string;
   /** תצוגת ספקים לזוג לאירוע הזה (cards / list / timeline / domains). ריק = ברירת המחדל בהגדרות. רק מנהל משנה */
   supplier_layout?: string;
   updated_by?: string; // מי שמר אחרון (להודעה "X עדכן את זה עכשיו")

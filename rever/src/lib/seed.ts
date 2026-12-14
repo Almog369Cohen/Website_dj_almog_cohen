@@ -50,7 +50,7 @@ export function demoDB(): DB {
       status: "quote", price: 20000,
       money_items: JSON.stringify([{ id: "mq1", service: "הפקת בר מצווה", supplier: "רבר הפקות", price: 20000, show_client: true }]), next_followup: at(0, 12), followup_note: "לבדוק אם ראו את הצעת המחיר", last_contact: at(-3, 12), created_at: at(-10) }),
     L({ id: "l3", assigned_to: "m-gal", name: "שירן ועומר", phone: "050-0000003", event_type: "חתונה", event_date: day(20), guests: 400, source: "אינסטגרם",
-      venue: "אולם הגן", status: "won", price: 30000, last_contact: at(-5), created_at: at(-60),
+      venue: "אולם הגן", status: "won", price: 30000, last_contact: at(-5), created_at: at(-60), event_file_url: "https://docs.google.com/spreadsheets/d/1DemoEventFileDemoEventFileDemo000001/edit",
       money_items: JSON.stringify([
         { id: "mi1", service: "הפקה וניהול האירוע", supplier: "רבר הפקות", price: 9000, show_client: true },
         { id: "mi2", service: "צילום", supplier: "סטודיו לדוגמה", price: 8000, show_client: true, cost: 6000, cost_paid: { date: day(-5), amount: 6000, method: "transfer" } },
@@ -118,6 +118,26 @@ export function demoDB(): DB {
     event_plans: [
       {
         id: "l3",
+        // גאנט לדוגמה (בהדגמה אין חיבור לשיטס; במערכת האמיתית נקרא מלשונית "גאנט" בתיק האירוע)
+        gantt: JSON.stringify({
+          at: at(0, 9),
+          tab: "גאנט",
+          items: [
+            { title: "חתימת חוזה מול חברת ההפקה + מקדמה", status: "done", note: "מיידי" },
+            { title: "סגירת לוקיישן", status: "done", note: "ראשוני" },
+            { title: "הכנת אקסל מוזמנים", status: "done", due: day(-50) },
+            { title: "פגישת תכנון ובניית אירוע - הצגת הספקים הרלוונטים", status: "done", due: day(-35) },
+            { title: "סגירת שאר הספקים המשניים", status: "doing", due: day(-3) },
+            { title: "סגירת לינה לזוג ליום לפני\\+אחרי", status: "na", due: day(-3) },
+            { title: "פגישה ראשונית עם מעצבת", status: "todo", due: day(2) },
+            { title: "יום טעימות", status: "todo", due: day(6) },
+            { title: "פגישת תפריט מוסיקלי עם הדי ג'יי", status: "todo", due: day(9) },
+            { title: "התחלת שיחות ואסמסים לאישור הגעה", status: "todo", due: day(12) },
+            { title: "פגישת ליין אפ לאירוע - הפקה", status: "todo", due: day(15) },
+            { title: "הושבה", status: "todo", due: day(18), note: 'ע"י הזוג', couple: true },
+            { title: "תיק אישי", status: "todo", due: day(19), note: 'ע"י הזוג', couple: true },
+          ],
+        }),
         timeline: JSON.stringify([
           { id: "t1", time: "16:00", title: "הגעת ספקים והקמה", who: "גל", show_client: false },
           { id: "t2", time: "18:30", title: "צילומי זוג ומשפחה", who: "צלם" },

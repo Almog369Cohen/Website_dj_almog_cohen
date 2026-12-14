@@ -1,5 +1,6 @@
+import { ganttProgress, parseGanttData } from "../../supabase/functions/_shared/gantt";
 import type { DB, EventPlan, Lead, Supplier, TimelineItem } from "./types";
-import { shortDate, uid } from "./format";
+import { shortDate, todayYmd, uid } from "./format";
 import { lateTasks, parseTasks } from "./tasks";
 import { duePays, moneyOf, moneyPlan } from "./money";
 import { checkKey, parseTaskTemplate } from "./taskTemplate";
@@ -295,6 +296,12 @@ export type Progress =
  * days: ימים עד האירוע (daysUntil), null = אין תאריך
  */
 export function eventProgress(v: PlanView, days: number | null): Progress {
+  // אפיון ג (14.12): יש גאנט מהשיטס = המוכנות לפי הגאנט (הושלמו מתוך הרלוונטיות). צ'קליסט ההכנה ירד מהמסך
+  const g = parseGanttData(v.plan?.gantt);
+  if (g?.items.length) {
+    const p = ganttProgress(g.items, todayYmd());
+    return { phase: "before", label: `גאנט ${p.pct}% · ${p.done}/${p.total}${p.late ? ` · ${p.late} באיחור` : ""}`, short: `${p.pct}%`, pct: p.pct, done: p.done, total: p.total };
+  }
   if (!v.exists) return { phase: "empty", label: "עוד לא התחלנו", short: "—", pct: null, done: 0, total: 0 };
   if (days !== null && days < 0) {
     const after = checkItems(v).filter((i) => i.section === "after");

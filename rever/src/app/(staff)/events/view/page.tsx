@@ -31,6 +31,7 @@ import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
 import { printHtml, timelinePrintHtml } from "@/lib/printTimeline";
 import { ApplyTemplateButton, BundleBar, useApplyTemplates } from "@/components/EventTemplates";
+import { GanttCard, ganttSummary } from "@/components/GanttCard";
 import { GuestList } from "@/components/GuestList";
 import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
@@ -688,13 +689,9 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
   // חוק הפריסה: כל החלקים ברוחב מלא, אחד מתחת לשני. הערות פנימיות ו"ביום האירוע" בחלק מקופל בתחתית
   return (
     <Board id="ev-prep" scope={l.id}>
-      <Section id="checklist" title="✅ צ'קליסט הכנה" width="full" summary={eventProgress(v, daysUntil(l.event_date)).label} defaultOpen>
-        <Checklist v={v} fresh={fresh} savePlan={savePlan} head={false} />
-        {/* מקבצים ותבנית (הגדרות > תבניות לכל אירוע): מוסיפים רק מה שחסר */}
-        <div className="row" style={{ gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          <BundleBar kind="check" l={l} v={v} savePlan={savePlan} current={checkItems(v).filter((i) => !i.builtin).map((i) => i.label)} />
-          <ApplyTemplateButton l={l} v={v} savePlan={savePlan} />
-        </div>
+      {/* אפיון ג (14.12): הגאנט מהשיטס במקום צ'קליסט ההכנה. קריאה בלבד, עורכים בשיטס */}
+      <Section id="gantt" title="📋 גאנט האירוע" width="full" summary={ganttSummary(v.plan, l)} defaultOpen>
+        <GanttCard l={l} plan={v.plan} />
       </Section>
       <Section id="team-tasks" title="📋 משימות צוות" width="full" summary={openTasks ? `${openTasks} פתוחות` : "אין פתוחות"} defaultOpen>
         <TeamTasks leadId={l.id} />

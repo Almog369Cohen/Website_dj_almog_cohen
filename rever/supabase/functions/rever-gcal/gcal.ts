@@ -24,6 +24,7 @@ import { linkByPhone, phoneIndex, LINK_CATS } from "../_shared/meetingLink.ts";
 import { makeEventImport } from "./eventImport.ts";
 import { makeClosedDates } from "./closedDates.ts";
 import { makeClosedEvents } from "./closedEvents.ts";
+import { makeGanttSync } from "./ganttSync.ts";
 import { readSheetTab } from "./closedDates.ts";
 import { detectMapping } from "../_shared/closedEvents.ts";
 import { CLOSED_SHEET_KEY, DEFAULT_CLOSED_SHEET, parseSheetLink } from "../_shared/closedDates.ts";
@@ -400,6 +401,17 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
   });
 
   /** "📥 ייבוא אירועים סגורים" (closedEvents.ts): אותו טוקן (Sheets קריאה בלבד), אותו מנעול. מנהל בלבד; כסף רק במצב מנהל */
+  /** גאנט האירוע מתיק האירוע (ganttSync.ts): קריאה בלבד, אותו טוקן Sheets. cron + "רענן" באירוע */
+  const gantt = makeGanttSync({
+    db,
+    sheetsGet: (cfg, path) => gcall(cfg, G.sheets ?? GOOGLE.sheets, "GET", path),
+    now,
+    log,
+    ping: (cfg, tables) => {
+      if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables }).catch(log);
+    },
+  });
+
   const closedEv = makeClosedEvents({
     db,
     config: () => config(),
@@ -1441,6 +1453,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           const ir = await intake.run("cron"); // אחרי היומן, באותו מנעול
           const er = await events.step("cron"); // ייבוא תיקי אירוע שהתחיל: ממשיכים חבילה אחת בכל ריצה עד הסוף
           await closedAuto().catch(log); // אירועים סגורים מהשרת: רק כשאלמוג ביקש (closed_events_auto)
+          await gantt.step(await config()).catch(log); // גאנט מתיקי האירוע (קריאה בלבד)
           return json({ ok: !("error" in r) && !("error" in ir), busy: "busy" in r, intake: "busy" in ir ? "busy" : "error" in ir ? "error" : "ok", events_import: "busy" in er ? "busy" : "error" in er ? "error" : "idle" in er ? "idle" : "ok" });
         }
         if (url.pathname.endsWith("/intake-now")) {
@@ -1479,6 +1492,13 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           if (action === "rules_run") return json(await rules.run("manual", { ruleId: String(body.id ?? ""), by: me.name }));
           if (action === "rules_undo") return json(await rules.undo(me, String(body.run_id ?? "")));
           return json({ error: "בקשה לא תקינה" }, 400);
+        }
+        // "🔄 רענן" גאנט באירוע: כל עובד מחובר (קריאה בלבד מהשיטס, הכתיבה רק לעותק במערכת)
+        if (action === "gantt_refresh") {
+          const s = await staff(body.token);
+          if ("error" in s) return json(s.error);
+          if (!(await secretGet("gcal_refresh"))) return json({ error: "החיבור ל-Google לא פעיל. מנהל צריך לחבר אותו בהגדרות" });
+          return json(await gantt.refresh(s.cfg, String(body.id ?? "")));
         }
         if (action === "gcal_event_create" || action === "gcal_event_patch") {
           const s = await staff(body.token);

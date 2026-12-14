@@ -216,3 +216,33 @@ button.ev-side-row:hover b{text-decoration:underline}
   .ev-one .pv-side{display:flex;flex-direction:column;gap:10px;max-width:180px}
   .ev-one .pv-open{display:inline-flex}
 }
+
+/* ───── גאנט האירוע (אפיון ג): קריאה בלבד מהשיטס ───── */
+.gantt-bar{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.gantt-late-n{color:var(--red,#c0392b)}
+.gantt-err{background:#fff6e5;border:1px solid #f1d7a4;color:#7a5a1f;border-radius:10px;padding:8px 12px;margin:0 0 8px;font-size:14px}
+.gantt-list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.gantt-row{display:grid;grid-template-columns:minmax(0,1fr) 104px 92px minmax(120px,30%);gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);font-size:14.5px}
+.gantt-head{font-size:12.5px;font-weight:700;color:var(--muted);padding-block:6px}
+.gantt-title{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.gantt-couple{margin-inline-start:6px;font-size:11.5px}
+.gantt-st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.gs-done{background:#dcf5e3;color:#11643a}
+.gs-doing{background:#fff1cc;color:#7a4f00}
+.gs-todo{background:#eef0f3;color:#3a3f4b}
+.gs-na{background:#f4f4f5;color:#8a8f98}
+.gantt-row.na .gantt-title{color:var(--muted);text-decoration:line-through}
+.gantt-due{font-variant-numeric:tabular-nums;white-space:nowrap}
+.gantt-due.late{color:var(--red,#c0392b);font-weight:700}
+.gantt-row.late{background:#fff5f4}
+.gantt-note{color:var(--dim);font-size:13.5px;min-width:0;overflow-wrap:anywhere}
+.gantt-ro{font-size:12.5px;margin-top:8px}
+.gantt-empty p{margin:0 0 10px;line-height:1.6}
+@media (max-width:700px){
+  .gantt-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t s" "d n"}
+  .gantt-head{display:none}
+  .gantt-row>:nth-child(1){grid-area:t}
+  .gantt-row>:nth-child(2){grid-area:s}
+  .gantt-row>:nth-child(3){grid-area:d}
+  .gantt-row>:nth-child(4){grid-area:n}
+}
