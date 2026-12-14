@@ -1,7 +1,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo ב-:4555 תחת /demo/rever, ואז node tests/e2e/event-suppliers.e2e.cjs after
 // ספקי האירוע: 8 ספקים, כמה נכנסים במסך (1280 / 390). TAG=before|after. אחרי: פתיחה (אקורדיון) ועריכה שנשמרת
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const TAG = process.argv[2] || 'after';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
@@ -20,6 +20,7 @@ const SUP = [['venue', 'אולם וקייטרינג', 'אולם הגן'], ['phot
       const plan = db.event_plans.find((x) => x.id === 'l3');
       plan.suppliers = JSON.stringify(SUP.map(([category, role, name], i) => ({ id: 'sp' + i, category, role, name, phone: '050-00000' + (10 + i), confirmed: i % 3 !== 2, show_client: i % 2 === 0, client_price: i === 0 ? '₪320 למנה' : undefined, includes: i === 1 ? 'מגנטים + אלבום' : undefined, contract_url: i === 2 ? 'https://example.com/c.pdf' : undefined })));
       localStorage.setItem(LS, JSON.stringify(db));
+      localStorage.setItem('rever-evs-view', 'cards'); // ברירת המחדל טבלה (ב20); כאן בודקים את הכרטיסים
     }, { LS, SUP });
     await p.goto(B + '/events/view?id=l3#suppliers'); await p.waitForSelector('.evs');
     const card = p.locator('.evs');
@@ -53,6 +54,16 @@ const SUP = [['venue', 'אולם וקייטרינג', 'אולם הגן'], ['phot
       check(saved.phone === '052-7777777' && saved.show_client === true, `${dev}: העריכה נשמרה (טלפון ${saved.phone}, הזוג רואה ${saved.show_client})`);
       await p.reload(); await p.waitForSelector('.evs');
       check((await p.locator('.evs-row', { hasText: 'סטודיו אור' }).innerText()).includes('הזוג רואה'), `${dev}: אחרי רענון: הצ'יפ מעודכן`);
+    }
+    if (TAG === 'after') {
+      // ב20: טבלה עם וואטסאפ לכל ספק עם טלפון (wa.me בלבד)
+      await p.locator('.evs-mode button', { hasText: 'טבלה' }).click();
+      const t = p.getByTestId('evs-table');
+      await t.waitFor();
+      const was = await t.getByTestId('evs-wa').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+      check(was.length === 8 && was.every((h) => /^https:\/\/wa\.me\/9725\d{8}$/.test(h)), `${dev}: טבלה: וואטסאפ לכל 8 הספקים (${was[0]})`);
+      const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check(over <= 1, `${dev}: טבלה בלי גלילה לרוחב (${over}px)`);
     }
     check(errs.length === 0, `${dev}: בלי שגיאות JS ${errs.join('|')}`);
     await ctx.close();

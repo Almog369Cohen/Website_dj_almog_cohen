@@ -1117,11 +1117,29 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .evs-table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
 .evs-table th{text-align:start;font-weight:600;font-size:12.5px;color:var(--muted);padding:6px 4px;border-bottom:1px solid var(--line)}
 .evs-table td{padding:4px;border-bottom:1px solid var(--line);vertical-align:middle}
-.evs-table th:nth-child(1){width:22%}.evs-table th:nth-child(2){width:24%}.evs-table th:nth-child(4){width:22%}
+.evs-table th:nth-child(1){width:18%}.evs-table th:nth-child(2){width:20%}.evs-table th:nth-child(4){width:22%}.evs-table th:nth-child(5){width:124px}
+.evs-table .evs-wa{white-space:nowrap}
+/* טלפון: כל ספק = כרטיס קטן, שם העמודה מעל כל ערך (בלי גלילה הצידה) */
+@media (max-width:640px){
+  .evs-table,.evs-table tbody,.evs-table tr,.evs-table td{display:block;width:100%}
+  .evs-table thead{display:none}
+  .evs-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .evs-table td{border:0;padding:0}
+  .evs-table td:nth-child(3),.evs-table td:nth-child(4){grid-column:1/-1}
+  .evs-table td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+  .evs-table .evs-linkc>a.link{min-width:44px;min-height:44px}
+}
 .evs-table .cell{width:100%;min-width:0}
 .evs-linkc{display:flex;gap:4px;align-items:center}
-@media (max-width:640px){.evs-table{min-width:560px}}
+.evs-linkc>a.link{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px}
 .sup-more>summary{cursor:pointer;font-weight:600;margin-top:10px}
+/* אפיון ב21: שדות הספק קטנים יותר (שם, מחיר ללקוח, מה השירות כולל, עמוד ברשתות). רק במחשב: בטלפון 16px ו-44px מגע */
+@media (min-width:641px){
+  .sup-modal .form{gap:8px 12px}
+  .sup-modal .f :is(input,select){height:var(--ctl-h-sm);font-size:14px;padding-block:0}
+  .sup-modal .f textarea{font-size:14px;padding-block:6px}
+  .evs-two .cell,.evs-top .cell{height:var(--ctl-h-sm);font-size:14px}
+}
 /* "היום": פירוט הפגישות בצבעי הקטגוריה */
 .meet-break .meet-chip{display:inline-flex;align-items:center;gap:5px;background:var(--cb,#eef0f3);color:var(--ct,var(--c,inherit));border:1px solid color-mix(in srgb,var(--c,#888) 30%,transparent);font-weight:600}
 .meet-break .meet-chip i{width:8px;height:8px;border-radius:50%;background:var(--c,currentColor)}

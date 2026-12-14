@@ -6,7 +6,7 @@
 // - כרטיס ספק בקטלוג: קומפקטי, "עוד פרטים" מקופל
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 (async () => {
@@ -23,7 +23,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
       db.suppliers.push({ id: 'spx', category: 'dj', name: 'די ג׳יי דמו', active: true, includes: '5 שעות + הגברה', social_url: 'https://example.com/dj-demo', price_min: 7500 });
       const plan = db.event_plans.find((x) => x.id === 'l3');
       plan.suppliers = JSON.stringify([
-        { id: 'a1', category: 'venue', role: 'אולם', name: 'אולם דמו', confirmed: true, details: 'כולל חניה', link: 'https://example.com/venue' },
+        { id: 'a1', category: 'venue', role: 'אולם', name: 'אולם דמו', confirmed: true, details: 'כולל חניה', link: 'https://example.com/venue', phone: '050-0000042' },
         { id: 'a2', role: '', name: '', confirmed: false, show_client: false },
       ]);
       const lead = db.leads.find((x) => x.id === 'l3');
@@ -32,12 +32,15 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
       try { localStorage.removeItem('rever-evs-view'); } catch {}
     }, LS);
     await p.goto(B + '/events/view?id=l3#suppliers'); await p.waitForSelector('.evs');
-    // טבלה
-    await p.locator('.evs-mode button', { hasText: 'טבלה' }).click();
+    // טבלה: ברירת המחדל (אפיון ב20)
     const table = p.getByTestId('evs-table');
     await table.waitFor();
-    const heads = (await table.locator('th').allInnerTexts()).map((x) => x.trim());
-    check(JSON.stringify(heads) === JSON.stringify(['סוג שירות', 'שם ספק', 'פירוט', 'לינק']), `${tag} טבלה: ${heads.join(' | ')}`);
+    check(true, `${tag} טבלה היא ברירת המחדל`);
+    const heads = (await table.locator('th').evaluateAll((ths) => ths.map((t) => t.textContent.trim())));
+    check(JSON.stringify(heads) === JSON.stringify(['סוג שירות', 'שם ספק', 'פירוט', 'לינק לתמונות / אתר', 'וואטסאפ']), `${tag} טבלה: ${heads.join(' | ')}`);
+    const wa = table.locator('tbody tr').first().getByTestId('evs-wa');
+    check((await wa.getAttribute('href')) === 'https://wa.me/972500000042' && (await wa.getAttribute('target')) === '_blank', `${tag} וואטסאפ: קישור wa.me מהטלפון, בלי שליחה (${await wa.getAttribute('href')})`);
+    check(await table.locator('tbody tr').nth(1).getByTestId('evs-wa').count() === 0, `${tag} בלי טלפון: בלי וואטסאפ`);
     check(await table.locator('tbody tr').count() === 2, `${tag} 2 שורות`);
     check(await table.locator('tbody tr').first().locator('input[aria-label^="פירוט"]').inputValue() === 'כולל חניה', `${tag} פירוט מוצג`);
     // שם מהקטלוג בשורה הריקה
@@ -45,6 +48,8 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     check(await nm.getAttribute('list') === 'evs-catalog-names' && await p.locator('#evs-catalog-names option[value="די ג׳יי דמו"]').count() === 1, `${tag} שם הספק מציע מהקטלוג`);
     await nm.fill('די ג׳יי דמו'); await nm.press('Tab'); await p.waitForTimeout(400);
     const s2 = await p.evaluate((LS) => JSON.parse(JSON.parse(localStorage.getItem(LS)).event_plans.find((x) => x.id === 'l3').suppliers)[1], LS);
+    const link2 = await table.locator('tbody tr').nth(1).locator('a[aria-label^="פתיחת הלינק"]').getAttribute('href').catch(() => '');
+    check(link2 === 'https://example.com/dj-demo', `${tag} לינק לתמונות / אתר מהקטלוג (${link2})`);
     check(s2.supplier_id === 'spx' && s2.category === 'dj' && s2.details === '5 שעות + הגברה' && s2.link === 'https://example.com/dj-demo' && /7,500/.test(s2.client_price || ''), `${tag} בחירה מהקטלוג מילאה: ${s2.category} · ${s2.details} · ${s2.link} · ${s2.client_price} · ${s2.supplier_id}`);
     // לינק לא תקין
     const lk = table.locator('tbody tr').first().locator('input[aria-label^="לינק"]');
@@ -58,6 +63,8 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     check(over <= 1, `${tag} בלי גלילה לרוחב (${over}px)`);
     await p.locator('.evs-mode button', { hasText: 'כרטיסים' }).click();
     check(await p.getByTestId('evs-table').count() === 0 && await p.locator('.evs-row').count() === 2, `${tag} חזרה לכרטיסים`);
+    await p.reload(); await p.waitForSelector('.evs');
+    check(await p.getByTestId('evs-table').count() === 0, `${tag} "כרטיסים" נשמר אחרי רענון`);
     // כספים: "הוסף לכספים"
     await p.goto(B + '/events/view?id=l3#payments'); await p.waitForTimeout(600);
     const hint = p.getByTestId('supplier-money-hint');
@@ -71,6 +78,10 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     await p.getByRole('button', { name: /עריכה/ }).first().click();
     const modal = p.locator('.modal');
     await modal.waitFor();
+    if (dev === '1366') {
+      const hs = await modal.locator('.form').first().locator('input').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+      check(hs.length >= 3 && hs.every((h) => h > 0 && h <= 34), `${tag} ב21: השדות קטנים (${hs.join(',')}px)`);
+    }
     check(await modal.getByLabel('מחיר ללקוח').inputValue() === '7500' && await modal.getByLabel('עמוד לרשתות').inputValue() === 'https://example.com/dj-demo', `${tag} כרטיס: שם, מחיר ללקוח, מה כולל, עמוד לרשתות בראש`);
     check(!(await modal.locator('details.sup-more').evaluate((d) => d.open)) && !(await modal.getByLabel('קטגוריה').isVisible()), `${tag} "עוד פרטים" מקופל (קטגוריה / חוזה בפנים)`);
     await modal.getByLabel('עמוד לרשתות').fill('https://example.com/dj-new');

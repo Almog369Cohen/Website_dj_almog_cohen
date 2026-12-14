@@ -148,7 +148,7 @@ export function allocatePlan(plan: PlanPayment[], paid: number) {
 
 /** פרטי התשלום של שורה (מקדמה, נותר, מועד, שיטה): רק כשמסומן show_pay. חייב להתאים ל-payOf_ ב-Code.gs */
 function payOf(i: MoneyItem) {
-  if (!i.show_pay) return {};
+  if (i.show_pay !== true) return {}; // פרטיות קודם: רק true מפורש
   const deposit = Number(i.deposit) || 0;
   // רשימה סגורה (חייב להתאים ל-payOf_ ב-Code.gs): תאריך רק YYYY-MM-DD, שיטת תשלום רק מפתח ב-PAY_METHODS
   const due = /^\d{4}-\d{2}-\d{2}$/.test(String(i.due ?? "")) ? i.due : undefined;
