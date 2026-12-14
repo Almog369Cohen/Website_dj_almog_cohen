@@ -2,7 +2,7 @@
 import { suggestPlan } from "@/lib/paymentPlan";
 import { Fold } from "./Fold";
 import { askConfirm } from "@/lib/confirm";
-import { CommitInput, FieldLabel, IconButton } from "./ui";
+import { CommitArea, CommitInput, FieldLabel, IconButton } from "./ui";
 import { useCardLabels } from "./cardTable";
 import { Fragment, useState } from "react";
 import { useAdminMode } from "./AdminMode";
@@ -40,7 +40,11 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
   const tracked = m.plan.length > 0; // יש תוכנית תשלומים: "שולם" / "נותר" הם עובדה
   const money = (v: string) => (v && Number(v) ? nis(Number(v)) : v); // ₪9,000 כשלא עורכים
   const num = (v: string) => Number(String(v).replace(/[^\d.]/g, "")) || 0;
-  const cols = 6 + (canMark ? 5 : 0); // כל העמודות בטבלה (לשורת "פרטי מנהל")
+  // מחיר לראש: מחיר ÷ מוזמנים, רק כשיש מספר מוזמנים (אפיון ב19)
+  const guests = Number(l.guests) || 0;
+  const perHead = guests > 0;
+  const head = (price: number) => (price ? nis(Math.round(price / guests)) : "—");
+  const cols = 7 + (perHead ? 1 : 0) + (canMark ? 4 : 0); // כל העמודות בטבלה (לשורת "פרטי מנהל")
 
   const saveItems = (items: MoneyItem[]) => {
     const total = items.reduce((s, i) => s + (Number(i.price) || 0), 0);
@@ -83,7 +87,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
         <h2>
           🧾 טבלת הכספים
           <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
-            ללקוח = הזוג רואה את השורה (שירות · ספק · מחיר). המתג השני = גם את פרטי התשלום
+            להראות ללקוח: &quot;שורה&quot; = שירות, ספק ומחיר. &quot;תשלום&quot; = גם שולם, נותר, שיטה ומועד. פירוט נשאר פנימי
           </span>
         </h2>
         <div className="tablewrap">
@@ -92,18 +96,17 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
               <tr>
                 <th className="m-sum" aria-hidden="true"></th>
                 <th>שירות</th>
-                <th>ספק</th>
+                <th>שם ספק</th>
+                <th>פירוט</th>
                 <th>מחיר</th>
-                <th title="להציג את השורה בדף הלקוח (שירות, ספק, מחיר)">ללקוח</th>
-                {canMark && <th>מקדמה</th>}
-                {canMark && <th>נותר</th>}
-                {canMark && <th>מועד</th>}
-                {canMark && <th>שיטה</th>}
-                {canMark && (
-                  <th title="להראות ללקוח גם מקדמה, נותר, מועד ושיטה" data-card="להראות ללקוח">
-                    <span className="m-th-show">להראות ללקוח</span> <small className="m-th-sub">פרטי תשלום</small>
-                  </th>
-                )}
+                {perHead && <th title={`מחיר ÷ ${guests} מוזמנים`}>מחיר לראש</th>}
+                {canMark && <th>שולם</th>}
+                {canMark && <th>נותר לתשלום</th>}
+                {canMark && <th>שיטת תשלום</th>}
+                {canMark && <th>מועד תשלום</th>}
+                <th title="שורה: הזוג רואה שירות, ספק ומחיר. תשלום: גם שולם, נותר, שיטה ומועד" data-card="להראות ללקוח">
+                  <span className="m-th-show">להראות ללקוח</span>
+                </th>
                 <th>
                   <span className="sr-only">פעולות</span>
                 </th>
@@ -131,32 +134,30 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                       </button>
                     </td>
                     <td>
-                      <CommitInput live={`money:${i.id}:service`} className="cell" value={i.service} placeholder="למשל: צילום" onCommit={(val) => setItem(i.id, { service: val })} />
-                      {i.note && (
-                        <small className="muted money-note" title={i.note}>
-                          {i.note}
-                        </small>
-                      )}
+                      <CommitInput live={`money:${i.id}:service`} className="cell" value={i.service} placeholder="למשל: צילום" aria-label={`שירות ${i.service}`} onCommit={(val) => setItem(i.id, { service: val })} />
                     </td>
                     <td>
-                      <CommitInput live={`money:${i.id}:supplier`} className="cell" value={i.supplier ?? ""} placeholder="שם הספק" onCommit={(val) => setItem(i.id, { supplier: val || undefined })} />
+                      <CommitInput live={`money:${i.id}:supplier`} className="cell" value={i.supplier ?? ""} placeholder="שם הספק" aria-label={`שם ספק ${i.service}`} onCommit={(val) => setItem(i.id, { supplier: val || undefined })} />
+                    </td>
+                    <td className="m-detail">
+                      {/* פירוט: פנימי לצוות (note), לא נשלח לזוג גם כשהשורה מוצגת */}
+                      <CommitArea live={`money:${i.id}:note`} className="cell m-note" rows={1} maxLength={500} aria-label={`פירוט ${i.service}`} placeholder="פירוט" value={i.note ?? ""} onCommit={(val) => val.trim() !== (i.note ?? "") && setItem(i.id, { note: val.trim() || undefined })} />
                     </td>
                     <td>
                       <CommitInput live={`money:${i.id}:price`} className="cell num" inputMode="numeric" aria-label={`מחיר ${i.service}`} display={money} value={i.price ? String(i.price) : ""} onCommit={(val) => num(val) !== i.price && setItem(i.id, { price: num(val) })} />
                     </td>
-                    <td>
-                      <label className="switch" title="להציג את השורה לזוג">
-                        <input type="checkbox" aria-label={`להציג ללקוח: ${i.service}`} checked={i.show_client === true} onChange={(e) => setItem(i.id, { show_client: e.target.checked })} />
-                        <span />
-                      </label>
-                    </td>
+                    {perHead && (
+                      <td className="num m-head" data-testid="m-head">
+                        {Number(i.price) ? head(Number(i.price)) : <span className="muted">—</span>}
+                      </td>
+                    )}
                     {canMark && (
                       <td>
                         <CommitInput
                           live={`money:${i.id}:deposit`}
                           className="cell num"
                           inputMode="numeric"
-                          aria-label={`מקדמה ${i.service}`}
+                          aria-label={`שולם ${i.service}`}
                           placeholder="—"
                           display={money}
                           value={i.deposit ? String(i.deposit) : ""}
@@ -165,14 +166,9 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                       </td>
                     )}
                     {canMark && (
-                      <td className="num">
-                        {/* אין מקדמה בשורה = אין נתון לשורה: "—" (לא המחיר המלא כ"נותר") */}
+                      <td className="num m-left" data-testid="m-left">
+                        {/* אין תשלום בשורה = אין נתון לשורה: "—" (לא המחיר המלא כ"נותר") */}
                         {Number(i.deposit) > 0 ? <b className={remaining > 0 && i.due && i.due < today ? "late" : ""}>{nis(remaining)}</b> : <span className="muted">—</span>}
-                      </td>
-                    )}
-                    {canMark && (
-                      <td>
-                        <input className="cell" type="date" lang="he-IL" aria-label={`מועד לתשלום ${i.service}`} value={i.due ?? ""} onChange={(e) => e.target.value !== (i.due ?? "") && setItem(i.id, { due: e.target.value || undefined })} />
                       </td>
                     )}
                     {canMark && (
@@ -189,12 +185,28 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                     )}
                     {canMark && (
                       <td>
-                        <label className="switch" title="להראות ללקוח גם מקדמה, נותר, מועד ושיטה">
-                          <input type="checkbox" aria-label={`להראות ללקוח את פרטי התשלום: ${i.service}`} checked={!!i.show_pay} onChange={(e) => setItem(i.id, { show_pay: e.target.checked || undefined })} />
-                          <span />
-                        </label>
+                        <input className="cell" type="date" lang="he-IL" aria-label={`מועד תשלום ${i.service}`} value={i.due ?? ""} onChange={(e) => e.target.value !== (i.due ?? "") && setItem(i.id, { due: e.target.value || undefined })} />
                       </td>
                     )}
+                    <td className="m-show">
+                      {/* ברירת מחדל: כבוי. הזוג רואה רק מה שסומן במפורש (=== true) */}
+                      <label className="m-sw" title="להציג את השורה לזוג (שירות, ספק, מחיר)">
+                        <span className="switch">
+                          <input type="checkbox" aria-label={`להציג ללקוח: ${i.service}`} checked={i.show_client === true} onChange={(e) => setItem(i.id, { show_client: e.target.checked })} />
+                          <span />
+                        </span>
+                        <small>שורה</small>
+                      </label>
+                      {canMark && (
+                        <label className="m-sw" title="להראות ללקוח גם שולם, נותר, שיטה ומועד (יחד)">
+                          <span className="switch">
+                            <input type="checkbox" aria-label={`להראות ללקוח את פרטי התשלום: ${i.service}`} checked={i.show_pay === true} onChange={(e) => setItem(i.id, { show_pay: e.target.checked || undefined })} />
+                            <span />
+                          </span>
+                          <small>תשלום</small>
+                        </label>
+                      )}
+                    </td>
                     <td className="m-acts">
                       {showCost && (
                         <button type="button" className={"btn sm m-adm-b" + (adm ? " on" : "")} aria-expanded={adm} aria-label={`פרטי מנהל: ${i.service || "שורה"}`} onClick={() => setAdminRow(adm ? null : i.id)}>
@@ -251,45 +263,53 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                 <tr className="fee-row">
                   <td>
                     <b>{FEE_ITEM_LABEL}</b>
-                    <small className="muted money-note">% בנוסף לעסקה (מכרטיס שכר ההפקה)</small>
+                    <small className="muted fee-note">% בנוסף לעסקה (מכרטיס שכר ההפקה)</small>
                   </td>
                   <td></td>
+                  <td></td>
                   <td className="num">{nis(fee.price)}</td>
+                  {perHead && <td className="num">{head(fee.price)}</td>}
+                  {canMark && <td colSpan={4}></td>}
                   <td>
                     <label className="switch" title={am.on ? "להציג את שורת שכר ההפקה לזוג" : "משנים במצב מנהל"}>
                       <input type="checkbox" aria-label="להציג ללקוח: שכר הפקה" checked={fee.show_client === true} disabled={!am.on} onChange={(e) => updateLead(l, { fee_show_client: e.target.checked })} />
                       <span />
                     </label>
                   </td>
-                  {canMark && <td colSpan={5}></td>}
                   <td></td>
                 </tr>
               )}
             </tbody>
             {(own.length > 0 || fee) && (
               <tfoot>
-                <tr>
-                  <td colSpan={2}>
+                <tr className="m-total">
+                  <td colSpan={3}>
                     <b>סה״כ</b> <small className="muted">{VAT_NOTE}</small>
                   </td>
-                  <td>
+                  <td data-testid="money-total">
                     <b>{nis(m.total)}</b>
+                    <small className="m-foot-l">סה״כ הוצאות</small>
                   </td>
-                  <td></td>
+                  {perHead && (
+                    <td>
+                      <b>{head(m.total)}</b>
+                      <small className="m-foot-l">לראש</small>
+                    </td>
+                  )}
                   {canMark && (
                     <td data-testid="money-dep-total">
                       {hasDeposits ? <b>{nis(deposits)}</b> : <span className="muted">—</span>}
-                      {hasDeposits && <small className="m-foot-l">מקדמות שהוזנו בשורות</small>}
+                      <small className="m-foot-l">סה״כ שולם</small>
                     </td>
                   )}
                   {canMark && (
-                    <td>
+                    <td data-testid="money-left-total">
                       {hasDeposits ? <b>{nis(Math.max(0, m.total - deposits))}</b> : <span className="muted">—</span>}
-                      {hasDeposits && <small className="m-foot-l">לפי השורות</small>}
+                      <small className="m-foot-l">סה״כ נותר</small>
                     </td>
                   )}
-                  {canMark && <td colSpan={3}></td>}
-                  <td></td>
+                  {canMark && <td colSpan={2}></td>}
+                  <td colSpan={2}></td>
                 </tr>
                 {showCost && (
                   <tr className="m-admin m-admin-total">
@@ -305,7 +325,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
         </div>
         {canMark && hasDeposits && Math.abs(deposits - m.paid) > 0.5 && (
           <p className="muted m-dep-note" data-testid="money-dep-note">
-            ℹ️ המקדמות שהוזנו בשורות ({nis(deposits)}) {tracked ? `שונות ממה שנרשם כשולם בתוכנית התשלומים (${nis(m.paid)})` : "עוד לא נרשמו כתשלום"}. &quot;שולם&quot; למעלה נספר רק מתוכנית התשלומים.
+            ℹ️ ה&quot;שולם&quot; שהוזן בשורות ({nis(deposits)}) {tracked ? `שונות ממה שנרשם כשולם בתוכנית התשלומים (${nis(m.paid)})` : "עוד לא נרשמו כתשלום"}. &quot;שולם&quot; למעלה נספר רק מתוכנית התשלומים.
           </p>
         )}
         <button className="link" style={{ marginTop: 10 }} onClick={() => saveItems([...own, { id: uid(), service: "", price: 0, show_client: false }])}>

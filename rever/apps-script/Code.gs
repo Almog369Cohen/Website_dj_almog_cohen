@@ -1898,7 +1898,7 @@ function clientLabels_(raw) {
 }
 /** פרטי התשלום של שורה לזוג: רק כשמסומן show_pay (חייב להתאים ל-payOf ב-src/lib/portal.ts) */
 function payOf_(i, o) {
-  if (!i.show_pay) return;
+  if (i.show_pay !== true) return; // פרטיות קודם: רק true מפורש
   var deposit = Number(i.deposit) || 0;
   o.deposit = deposit;
   o.remaining = Math.max(0, (Number(i.price) || 0) - deposit);

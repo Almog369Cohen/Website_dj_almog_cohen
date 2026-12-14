@@ -208,3 +208,21 @@ export function contractState(until: string | undefined, today: string) {
   const days = Math.round((+new Date(until + "T12:00:00") - +new Date(today + "T12:00:00")) / 86400000);
   return days <= 30 ? ("soon" as const) : ("ok" as const);
 }
+
+/**
+ * שורה בטבלת ספקי האירוע (אפיון ב20): סוג שירות, שם ספק, פירוט, לינק לתמונות / אתר, לינק לוואטסאפ.
+ * מה שהוזן לאירוע גובר; ריק = מהקטלוג של רבר (social_url / אינסטגרם, includes, טלפון).
+ * וואטסאפ = קישור wa.me בלבד (פותח שיחה, לא שולח כלום). לצוות בלבד: לא נשלח לזוג.
+ */
+export function eventSupplierRow(ev: Supplier, c?: Pick<CatalogSupplier, "phone" | "social_url" | "instagram" | "includes" | "contact_name">) {
+  const https = (u?: string) => (u && /^https:\/\/\S+$/i.test(u.trim()) ? u.trim() : undefined);
+  const phone = (ev.phone || c?.phone || "").trim();
+  const digits = phone.replace(/\D/g, "");
+  const intl = digits.startsWith("0") ? "972" + digits.slice(1) : digits;
+  return {
+    link: https(ev.link) || https(c?.social_url) || instagramUrl(instagramHandle(c?.instagram)),
+    detailsHint: c?.includes?.trim() || undefined,
+    wa: intl.length >= 9 && intl.length <= 15 ? `https://wa.me/${intl}` : undefined,
+    contact: c?.contact_name?.trim() || undefined,
+  };
+}

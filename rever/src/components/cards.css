@@ -146,11 +146,19 @@ button.ev-side-row:hover b{text-decoration:underline}
 .money-tbl .m-th-sub{display:block;font-size:11.5px;font-weight:500}
 .money-tbl .money-note{white-space:normal;max-width:none;overflow:visible;overflow-wrap:anywhere;margin-top:2px}
 .ev-grid .money-tbl :is(input,select).cell:not([type=checkbox]),.money-tbl :is(input,select).cell:not([type=checkbox]){min-width:72px}
-.money-tbl input[type=date].cell{width:144px;min-width:0;padding-inline:4px} /* התאריך המלא + סמל היומן, גם ב-1093 (אפיון ב18) */
-.money-tbl .m-th-show{white-space:nowrap}
+.money-tbl input[type=date].cell{width:134px;min-width:0;padding-inline:4px} /* התאריך המלא + סמל היומן, גם ב-1093 (אפיון ב18) */
+.money-tbl .m-th-show{white-space:normal}
 /* השירות והספק מקבלים את המקום הפנוי; מספרים צרים */
-.money-tbl tr.mrow>td:nth-child(2) .cell{min-width:150px}
-.money-tbl tr.mrow>td:nth-child(3) .cell{min-width:120px}
+.money-tbl tr.mrow>td:nth-child(2) .cell{min-width:110px}
+.money-tbl tr.mrow>td:nth-child(3) .cell{min-width:96px}
+/* פירוט (אפיון ב19): נשבר לשורות וגדל עם הטקסט, לא דוחף את הטבלה הצידה */
+.money-tbl .m-note{display:block;width:100%;min-width:100px;min-height:var(--ctl-h-dense);height:auto;max-height:9em;field-sizing:content;resize:none;white-space:pre-wrap;overflow-wrap:anywhere;padding:7px 8px;line-height:1.35;font:inherit;font-size:13.5px}
+.money-tbl .m-head{white-space:nowrap;color:var(--muted)}
+.money-tbl .m-left{white-space:nowrap}
+.money-tbl td.m-show{white-space:nowrap}
+.money-tbl .m-sw{display:flex;align-items:center;gap:4px;padding-block:1px}
+.money-tbl .m-sw small{font-size:12px;color:var(--muted)}
+.money-tbl .fee-note{display:block;font-size:12px;color:var(--muted)}
 .money-tbl .m-acts{white-space:nowrap;text-align:left}
 .money-tbl .m-acts>*+*{margin-inline-start:4px}
 .money-tbl .m-adm-b.on{background:var(--text);color:#fff;border-color:var(--text)}
@@ -171,7 +179,7 @@ button.ev-side-row:hover b{text-decoration:underline}
 /* מחשב: צ'יפים צפופים יותר, כדי שכל השורה תיכנס ב-1366 כשאפשר */
 @media (min-width:901px){.acc-jump{gap:4px}.acc-jump .acc-jump-b{padding:0 10px}}
 /* טבלת הכספים בחלק צר מ-980px (מחשב נייד 1093×560, או עמודה צרה): כל שורה בשתי שורות, בלי גלילה הצידה ובלי להסתיר מידע.
-   שורה 1: שירות · ספק · מחיר · ללקוח. שורה 2: מקדמה · נותר · מועד · שיטה · להראות ללקוח · פעולות. שם העמודה מעל כל ערך.
+   שורה 1: שירות · שם ספק · פירוט. שורה 2: מחיר · לראש · שולם · נותר · שיטה · מועד. שורה 3: להראות ללקוח · פעולות. שם העמודה מעל כל ערך.
    לפי רוחב החלק (container query), לא לפי המסך. בטלפון (≤640) נשארת תצוגת הכרטיסים */
 .money-panel{container:money/inline-size}
 @media (min-width:641px){
@@ -181,7 +189,9 @@ button.ev-side-row:hover b{text-decoration:underline}
     .money-tbl tr.mrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 10px;align-items:end;padding:10px 0;border-bottom:1px solid var(--line2)}
     .money-tbl tr.mrow>td{border:0;padding:0!important;min-width:0}
     .money-tbl tr.mrow>td.m-sum{display:none}
-    .money-tbl tr.mrow>td:nth-child(2),.money-tbl tr.mrow>td:nth-child(3){grid-column:span 2}
+    .money-tbl tr.mrow>td:nth-child(2),.money-tbl tr.mrow>td:nth-child(3),.money-tbl tr.mrow>td:nth-child(4){grid-column:span 2}
+    .money-tbl tr.mrow>td.m-show{grid-column:span 5}
+    .money-tbl tr.mrow>td.m-show .m-sw{display:inline-flex;margin-inline-end:14px}
     .money-tbl tr.mrow>td[data-label]::before{content:attr(data-label);display:block;font-size:11.5px;font-weight:500;color:var(--muted);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .money-tbl tr.mrow>td.m-acts::before{content:"\00a0"}
     .money-tbl tr.mrow>td.m-acts{text-align:left}

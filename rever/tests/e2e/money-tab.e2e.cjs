@@ -1,10 +1,11 @@
 // טאב כספים בכרטיס אירוע (חוק הפריסה): טבלה ברוחב מלא בלי גלילה הצידה ב-1366 / 1440 / 1920, ההערה נשברת,
 // עמודות מנהל בשורת "פרטי מנהל" מקופלת, פאנל הצד יורד כשהכספים פתוחים (ובשאר: לא גבוה מהמסך),
-// והמתג "להראות ללקוח": הזוג רואה מקדמה, נותר, מועד ושיטה.
+// והמתג "להראות ללקוח": הזוג רואה שולם, נותר, מועד ושיטה.
+// אפיון ב19: עמודות שירות · שם ספק · פירוט · מחיר · מחיר לראש · שולם · נותר לתשלום · שיטת תשלום · מועד תשלום, מתג לכל שורה (כבוי), שורת סיכום.
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/money-tab.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
 const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשברת לשורות ולא נחתכת או דוחפת את הטבלה הצידה בשום רוחב מסך';
@@ -63,20 +64,39 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
     if (!phone) {
       const paidCard = await p.locator('[data-testid=money-paid]').innerText();
       const depTot = (await p.locator('[data-testid=money-dep-total]').innerText()).trim();
-      const rowsLeft = await p.locator('.money-tbl tr.mrow').evaluateAll((rs) => rs.map((r) => r.querySelector('td.num')?.innerText.trim()));
+      const rowsLeft = await p.locator('.money-tbl tr.mrow').evaluateAll((rs) => rs.map((r) => r.querySelector('td.m-left')?.innerText.trim()));
       check(/₪15,000/.test(paidCard) && /תוכנית התשלומים/.test(paidCard), `[${dev}] "שולם" למעלה: לפי תוכנית התשלומים (${paidCard.replace(/\s+/g, ' ')})`);
-      check(depTot === '—' && rowsLeft.every((x) => x === '—'), `[${dev}] בלי מקדמות בשורות: סיכום ונותר "—" ולא ₪0 / המחיר המלא (${depTot} · ${rowsLeft.join(',')})`);
+      check(/^—/.test(depTot) && rowsLeft.every((x) => x === '—'), `[${dev}] בלי מקדמות בשורות: סיכום ונותר "—" ולא ₪0 / המחיר המלא (${depTot} · ${rowsLeft.join(',')})`);
       const footer = await p.locator('.money-tbl tfoot').innerText();
       check(!/₪0(?![\d,])/.test(footer), `[${dev}] אין "₪0" בשורת הסיכום`);
       const price = await p.locator('.money-tbl tr.mrow').first().getByLabel(`מחיר ${svc}`).inputValue();
       check(/^₪\d{1,3}(,\d{3})+$/.test(price), `[${dev}] מחיר מוצג כ-₪ עם פסיקים (${price})`);
     }
     if (!phone) {
-      const note = await p.locator('.money-tbl .money-note').first().evaluate((e) => ({ h: e.getBoundingClientRect().height, sw: e.scrollWidth, cw: e.clientWidth, lh: parseFloat(getComputedStyle(e).lineHeight) || 16 }));
+      const note = await p.locator('.money-tbl .m-note').first().evaluate((e) => ({ h: e.getBoundingClientRect().height, sw: e.scrollWidth, cw: e.clientWidth, lh: parseFloat(getComputedStyle(e).lineHeight) || 16 }));
       check(note.h > note.lh * 1.5 && note.sw <= note.cw + 1, `[${dev}] ההערה נשברת לשורות (${Math.round(note.h)}px)`);
       const heads = await p.locator('.money-tbl thead th').allInnerTexts();
       check(!heads.some((h) => /עלות|שולם לספק|רווח/.test(h)), `[${dev}] בלי עמודות מנהל בכותרת`);
       check(heads.some((h) => /להראות ללקוח/.test(h)), `[${dev}] המתג נקרא "להראות ללקוח"`);
+      const want = ['שירות', 'שם ספק', 'פירוט', 'מחיר', 'מחיר לראש', 'שולם', 'נותר לתשלום', 'שיטת תשלום', 'מועד תשלום', 'להראות ללקוח'];
+      const hs = heads.map((h) => h.trim()).filter((h) => h && h !== 'פעולות');
+      check(JSON.stringify(hs) === JSON.stringify(want), `[${dev}] ב19: העמודות לפי הסדר (${hs.join(' | ')})`);
+      // מחיר לראש = מחיר ÷ מוזמנים (400 בדמו)
+      const priceV = await p.locator('.money-tbl tr.mrow').first().getByLabel(`מחיר ${svc}`).inputValue();
+      const perHead = (await p.locator('.money-tbl tr.mrow').first().getByTestId('m-head').innerText()).trim();
+      const exp = '₪' + Math.round(Number(priceV.replace(/\D/g, '')) / 400).toLocaleString('en-US');
+      check(perHead === exp, `[${dev}] מחיר לראש ${perHead} (צפוי ${exp})`);
+      // שורת סיכום: סה"כ הוצאות, סה"כ שולם, סה"כ נותר
+      const foot = await p.locator('.money-tbl tfoot tr.m-total').innerText();
+      check(/סה״כ הוצאות/.test(foot) && /סה״כ שולם/.test(foot) && /סה״כ נותר/.test(foot), `[${dev}] שורת סיכום: ${foot.replace(/\s+/g, ' ')}`);
+      // שורה חדשה: המתג כבוי כברירת מחדל
+      const before = await p.locator('.money-tbl tr.mrow').count();
+      await p.getByRole('button', { name: '+ שורה' }).click();
+      await p.waitForTimeout(300);
+      const nr = p.locator('.money-tbl tr.mrow').nth(before);
+      check(!(await nr.locator('input[aria-label^="להציג ללקוח"]').isChecked()) && !(await nr.locator('input[aria-label^="להראות ללקוח את פרטי התשלום"]').isChecked()), `[${dev}] שורה חדשה: "להראות ללקוח" כבוי`);
+      await nr.getByRole('button', { name: /^הסרת/ }).click();
+      await p.waitForTimeout(300);
     }
 
     // ── 1ב. כל רוחב תוכן מ-680px ומעלה: בלי גלילה הצידה (רק פעם אחת, ב-1093) ──
@@ -93,7 +113,7 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
       check(bad2.length === 0, `[${dev}] רוחבי מסך 901–1600: טבלת הכספים בלי גלילה הצידה${bad2.length ? ' · ' + bad2.join(' | ') : ''}`);
       const two = await p.locator('.money-tbl tr.mrow').first().evaluate((r) => getComputedStyle(r).display);
       const lbl = await p.locator('.money-tbl tr.mrow').first().locator('td').nth(5).evaluate((td) => getComputedStyle(td, '::before').content);
-      check(two === 'grid' && /מקדמה/.test(lbl), `[${dev}] חלק צר: שורה בשתי שורות עם שם העמודה מעל הערך (${two}, ${lbl})`);
+      check(two === 'grid' && /מחיר לראש/.test(lbl), `[${dev}] חלק צר: שורה בשתי שורות עם שם העמודה מעל הערך (${two}, ${lbl})`);
     }
 
     // ── 2. מצב מנהל: עלות / שולם לספק / רווח בשורה מקופלת ──
@@ -128,15 +148,15 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
       await openOnly('payments');
       if (phone) await p.locator('.money-tbl tr.mrow').first().locator('.m-sum-b').click();
       const row = p.locator('.money-tbl tr.mrow').first();
-      await row.getByLabel(`מקדמה ${svc}`).fill('2500');
-      await row.getByLabel(`מקדמה ${svc}`).press('Tab');
-      await row.getByLabel(`מועד לתשלום ${svc}`).fill('2030-02-03');
+      await row.getByLabel(`שולם ${svc}`).fill('2500');
+      await row.getByLabel(`שולם ${svc}`).press('Tab');
+      await row.getByLabel(`מועד תשלום ${svc}`).fill('2030-02-03');
       await row.getByLabel(`שיטת תשלום ${svc}`).selectOption('bit');
-      await row.locator(`label.switch:has(input[aria-label="להראות ללקוח את פרטי התשלום: ${svc}"])`).click();
+      await row.locator(`.switch:has(input[aria-label="להראות ללקוח את פרטי התשלום: ${svc}"])`).click();
       await p.waitForTimeout(500);
       const it = await p.evaluate((LS) => JSON.parse(JSON.parse(localStorage.getItem(LS)).leads.find((x) => x.id === 'l3').money_items)[0], LS);
       if (!phone) {
-        check(/מקדמות שהוזנו בשורות/.test(await p.locator('[data-testid=money-dep-total]').innerText()), `[${dev}] יש מקדמה בשורה: הסיכום נקרא "מקדמות שהוזנו בשורות"`);
+        check(/₪2,500/.test(await p.locator('[data-testid=money-dep-total]').innerText()) && /סה״כ שולם/.test(await p.locator('[data-testid=money-dep-total]').innerText()), `[${dev}] יש "שולם" בשורה: "סה״כ שולם" ₪2,500`);
         check(/שונות ממה שנרשם כשולם/.test(await p.locator('[data-testid=money-dep-note]').innerText()), `[${dev}] הסבר כשהמקדמות בשורות שונות מ"שולם"`);
       }
       check(it.show_pay === true && it.deposit === 2500 && it.method === 'bit' && it.due === '2030-02-03', `[${dev}] נשמר: show_pay, מקדמה, מועד, שיטה`);
@@ -149,7 +169,7 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
       const remaining = (Number(it.price) || 0) - 2500;
       check(/מקדמה ₪2,500/.test(pay) && new RegExp('נותר ₪' + remaining.toLocaleString('en-US')).test(pay) && /עד 3\.2/.test(pay) && /ביט/.test(pay), `[${dev}] דף הלקוח: "${pay}"`);
       // כבוי: הזוג לא רואה
-      await row.locator(`label.switch:has(input[aria-label="להראות ללקוח את פרטי התשלום: ${svc}"])`).click();
+      await row.locator(`.switch:has(input[aria-label="להראות ללקוח את פרטי התשלום: ${svc}"])`).click();
       await p.waitForTimeout(400);
       await c.reload();
       await c.waitForSelector('.exp');

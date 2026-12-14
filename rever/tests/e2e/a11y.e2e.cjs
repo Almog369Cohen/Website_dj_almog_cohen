@@ -4,7 +4,7 @@
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
 const AXE = require.resolve('axe-core/axe.min.js');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
 const ALL = process.argv.includes('--all');
 // כל מסכי הצוות (נתוני הדמו). כרטיס אירוע: גם עם "קישור ללקוח" פתוח (מתגים, תצוגה מקדימה)
 const SCREENS = ['/today', '/tasks', '/leads', '/leads/view?id=l3', '/calendar', '/events', '/events/view?id=l3', '/events/view?id=l3#portal', '/suppliers', '/messages', '/finance', '/balance', '/settings'];

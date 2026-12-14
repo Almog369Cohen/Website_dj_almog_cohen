@@ -5,7 +5,7 @@
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
 const path = require('path');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
 const REPORT = process.argv.includes('--report');
 const SHOTS = (process.argv.find((a) => a.startsWith('--shots=')) || '').slice(8);
 const SCREENS = ['/today', '/tasks', '/leads', '/leads/view?id=l3', '/calendar', '/events', '/events/view?id=l3', '/suppliers', '/messages', '/finance', '/balance', '/settings'];

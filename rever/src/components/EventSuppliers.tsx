@@ -4,7 +4,7 @@ import { useAdminMode } from "./AdminMode";
 import { CommitInput, IconButton, Seg } from "./ui";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
-import { catalogByName, catalogFromEvent, fillFromCatalog, findInCatalog } from "@/lib/catalog";
+import { catalogByName, catalogFromEvent, eventSupplierRow, fillFromCatalog, findInCatalog } from "@/lib/catalog";
 import { migrateSupplierCosts, moneyItems } from "@/lib/money";
 import type { PlanView } from "@/lib/events";
 import { nis, uid } from "@/lib/format";
@@ -26,10 +26,11 @@ export const catLabel = (s: { role?: string; category?: string; name: string }) 
 export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
   const { db, save, toast, can, lead } = useStore();
   const [open, setOpen] = useState<string | null>(null);
-  const [mode, setMode] = useState<"cards" | "table">("cards");
+  // אפיון ב20: ברירת המחדל טבלה (כמו לשונית "ספקים" בתיק האירוע). "כרטיסים" נשמר אם נבחר
+  const [mode, setMode] = useState<"cards" | "table">("table");
   useEffect(() => {
     try {
-      if (localStorage.getItem(VIEW_KEY) === "table") setMode("table");
+      if (localStorage.getItem(VIEW_KEY) === "cards") setMode("cards");
     } catch {
       /* */
     }
@@ -99,13 +100,16 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
                 <th scope="col">סוג שירות</th>
                 <th scope="col">שם ספק</th>
                 <th scope="col">פירוט</th>
-                <th scope="col">לינק</th>
+                <th scope="col">לינק לתמונות / אתר</th>
+                <th scope="col">וואטסאפ</th>
               </tr>
             </thead>
             <tbody>
-              {v.suppliers.map((s) => (
+              {v.suppliers.map((s) => {
+                const r = eventSupplierRow(s, s.name?.trim() ? findInCatalog(s, db.suppliers) : undefined);
+                return (
                 <tr key={s.id}>
-                  <td>
+                  <td data-label="סוג שירות">
                     <select className="cell" aria-label={`סוג שירות: ${s.name || "ספק"}`} value={s.category ?? ""} onChange={(e) => set(s.id, { category: e.target.value || undefined, role: SUPPLIER_CATEGORIES.find((x) => x.id === e.target.value)?.label ?? s.role })}>
                       <option value="">{s.role || "—"}</option>
                       {SUPPLIER_CATEGORIES.map((x) => (
@@ -115,24 +119,35 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
                       ))}
                     </select>
                   </td>
-                  <td>
+                  <td data-label="שם ספק">
                     <CommitInput live={`suppliers:${s.id}:name`} className="cell" list={LIST_ID} aria-label={`שם ספק: ${s.name || "ספק"}`} placeholder="שם הספק" value={s.name} onCommit={(val) => setName(s, val)} />
                   </td>
-                  <td>
-                    <CommitInput live={`suppliers:${s.id}:details`} className="cell" maxLength={300} aria-label={`פירוט: ${s.name || "ספק"}`} placeholder="פירוט" value={s.details ?? ""} onCommit={(val) => val.trim() !== (s.details ?? "") && set(s.id, { details: val.trim() || undefined })} />
+                  <td data-label="פירוט">
+                    <CommitInput live={`suppliers:${s.id}:details`} className="cell" maxLength={300} aria-label={`פירוט: ${s.name || "ספק"}`} placeholder={r.detailsHint ? `מהקטלוג: ${r.detailsHint}` : "פירוט"} value={s.details ?? ""} onCommit={(val) => val.trim() !== (s.details ?? "") && set(s.id, { details: val.trim() || undefined })} />
                   </td>
-                  <td>
+                  <td data-label="לינק לתמונות / אתר">
                     <div className="evs-linkc">
-                    <CommitInput live={`suppliers:${s.id}:link`} className="cell" dir="ltr" type="url" aria-label={`לינק: ${s.name || "ספק"}`} placeholder="https://" value={s.link ?? ""} onCommit={(val) => setLink(s, val)} />
-                    {s.link && (
-                      <a className="link" href={s.link} target="_blank" rel="noreferrer noopener" aria-label={`פתיחת הלינק של ${s.name}`}>
+                    <CommitInput live={`suppliers:${s.id}:link`} className="cell" dir="ltr" type="url" aria-label={`לינק: ${s.name || "ספק"}`} placeholder={r.link && !s.link ? r.link.replace(/^https:\/\//, "") : "https://"} value={s.link ?? ""} onCommit={(val) => setLink(s, val)} />
+                    {r.link && (
+                      <a className="link" href={r.link} target="_blank" rel="noreferrer noopener" aria-label={`פתיחת הלינק של ${s.name || "הספק"}`}>
                         ↗
                       </a>
                     )}
                     </div>
                   </td>
+                  <td data-label="וואטסאפ" className="evs-wa">
+                    {/* קישור בלבד: פותח שיחה בוואטסאפ, לא שולח כלום */}
+                    {r.wa ? (
+                      <a className="btn sm" href={r.wa} target="_blank" rel="noreferrer noopener" aria-label={`וואטסאפ: ${s.name || "ספק"}`} data-testid="evs-wa">
+                        💬 וואטסאפ
+                      </a>
+                    ) : (
+                      <span className="muted" title="אין טלפון לספק">—</span>
+                    )}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
