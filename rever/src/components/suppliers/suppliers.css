@@ -146,3 +146,14 @@
 /* כותרת אקורדיון ארוכה ("N ספקים מתיקי האירוע…") במסך צר: נשברת בתוך הכותרת, לא גוללת את הדף */
 .sp-page .fold-h{min-width:0}
 .sp-page .fold-t{min-width:0;white-space:normal;overflow-wrap:anywhere}
+/* טלפון: "לפי סוג" ו"כרטיסים / טבלה" גם כאן (כמו במחשב). הטבלה גוללת לרוחב בתוך הכרטיס, עמודת השם דביקה, הדף לא זז */
+@media (max-width:900px){
+  .sp-bar{gap:8px}
+  .sp-group{min-height:44px}
+  .sp-group input{width:22px;height:22px}
+  .sp-view{height:44px}
+  .sp-table{--lg-h:52px!important;max-height:calc(100vh - 220px);max-width:100%}
+  .sp-table .lg-sort{min-height:44px}
+  .sp-table .lg-td .btn.sm{min-height:44px}
+  .sp-table .lg-td a{display:inline-flex;align-items:center;min-height:44px}
+}

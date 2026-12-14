@@ -170,9 +170,11 @@ button.gc-title h1{overflow:hidden;text-overflow:ellipsis}
   .gc-bar .gc-title{max-width:50vw}
   .gc-bar .gc-title h1{font-size:21px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
   .gc-mini-drop{display:block;max-height:0;overflow:hidden;transition:max-height .2s ease;margin:0 -16px;background:#fff;border-bottom:1px solid transparent}
-  .gc-mini-drop.open{max-height:320px;border-bottom-color:var(--gline);padding:4px 12px 10px}
+  .gc-mini-drop.open{max-height:380px;border-bottom-color:var(--gline);padding:4px 12px 10px}
   .gc-mini-drop .mm-d{width:36px;height:36px;font-size:13px}
-  .gc-mini-drop .mm-h{display:none}
+  /* חודש קודם / הבא בלוח הקטן: כמו במחשב (בגודל מגע) */
+  .gc-mini-drop .mm-h{display:flex;padding:0 4px 2px}
+  .gc-mini-drop .mm-h .gc-ic.sm{width:44px;height:44px;font-size:20px}
   .gc-body{margin-inline:-16px;touch-action:pan-y}
   .gc .cal,.gc .tg,.sch{border-radius:0;border-inline:0}
   .sch{padding:0 8px 10px;border:0}

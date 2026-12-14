@@ -120,7 +120,8 @@ export default function SuppliersPage() {
   const liveCount = db.suppliers.filter((s) => !isMerged(s)).length;
   // בלי בחירה של העובד: טבלה במסך רחב (1440+) כשיש יותר מ-20 ספקים, אחרת כרטיסים
   const view = prefs.viewSet ? prefs.view : xl && liveCount > 20 ? "table" : "cards";
-  const table = wide && view === "table";
+  // גם בטלפון: הטבלה גוללת לרוחב בתוך הכרטיס (עמודת השם דביקה), לא הדף
+  const table = view === "table";
   const onlyType = types.length === 1 ? typeOf(types[0]) : null;
   const filteredOut = !!q.trim() || activeCount(fs) > (types.length ? 1 : 0);
   const clearAll = () => (setFs({}), setQ(""));
@@ -211,8 +212,7 @@ export default function SuppliersPage() {
         <label className="row sp-group">
           <input type="checkbox" checked={prefs.group} onChange={(e) => setPrefs((p) => ({ ...p, group: e.target.checked }))} /> לפי סוג
         </label>
-        {wide && (
-          <span className="seg" role="group" aria-label="תצוגה">
+        <span className="seg sp-view" role="group" aria-label="תצוגה">
             <button className={view === "cards" ? "on" : ""} aria-pressed={view === "cards"} onClick={() => setPrefs((p) => ({ ...p, view: "cards", viewSet: true }))}>
               ▦ כרטיסים
             </button>
@@ -220,7 +220,6 @@ export default function SuppliersPage() {
               ☰ טבלה
             </button>
           </span>
-        )}
       </div>
 
 

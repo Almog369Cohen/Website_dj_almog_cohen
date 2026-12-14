@@ -26,8 +26,7 @@ const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + 
     // 🖨 הדפסת הלו״ז (כרטיס האירוע)
     await p.goto(B + '/events/view?id=l3#timeline'); await p.waitForTimeout(600);
     const pr = p.getByTestId('tl-print');
-    if (dev === '390') check(!(await pr.isVisible()), `${tag} 🖨 רק במחשב (בטלפון מוסתר)`);
-    else check(await pr.isVisible(), `${tag} כפתור 🖨 בלו״ז`);
+    check(await pr.isVisible(), `${tag} כפתור 🖨 בלו״ז (גם בטלפון: כל כפתור שבמחשב זמין בטלפון)`);
     await pr.evaluate((b) => b.click()); await p.waitForTimeout(30);
     const html = await p.evaluate(() => { const f = [...document.querySelectorAll('iframe[aria-hidden="true"]')].pop(); return f ? f.contentDocument.documentElement.outerHTML : ''; });
     check(/@page\{size:A4/.test(html) && html.includes('שירן ועומר') && /<tr><td class="t">/.test(html) && !/class="(btn|nav|sidebar)/.test(html), `${tag} דף הדפסה: A4, שם האירוע, שורות הלו״ז, בלי כפתורים (${html.length} תווים)`);

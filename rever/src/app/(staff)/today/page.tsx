@@ -77,9 +77,9 @@ export default function TodayPage() {
   const myTasksDue = db.tasks.filter((t) => t.status !== "done" && t.who !== "couple" && t.due && t.due <= todayIso && (scope === "all" || t.assignee === me?.id));
   // "הבא בתור" (טלפון): פגישות, משימות ופולואפים של היום ברשימה אחת לפי שעה. באיחור קודם; בלי שעה בסוף
   const nextUp = [
-    ...due.map((l) => ({ key: "f" + l.id, at: isOverdue(l.next_followup) ? -1 : +new Date(l.next_followup!), icon: "👤", title: l.name, sub: (isOverdue(l.next_followup) ? "באיחור · " : "לחזור · ") + (l.followup_note || "לחזור ללקוח"), late: isOverdue(l.next_followup), href: `/leads/view?id=${l.id}`, tel: l.phone })),
-    ...todayAgenda.filter((a) => !(a.kind === "followup" && a.lead_id && due.some((l) => l.id === a.lead_id))).map((a) => ({ key: "a" + a.key, at: a.allDay ? 0 : +new Date(a.start), icon: a.kind === "event" ? "💍" : a.kind === "meeting" ? "📅" : "⏰", title: a.title, sub: (a.allDay ? "כל היום" : time(a.start)) + (a.sub ? " · " + a.sub : ""), late: false, href: a.lead_id ? (a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`) : "/calendar", tel: undefined as string | undefined })),
-    ...myTasksDue.map((t) => ({ key: "t" + t.id, at: t.due! < todayIso ? -1 : Infinity, icon: "✅", title: t.title, sub: (t.due! < todayIso ? "באיחור · " : "היום · ") + (nameOf(t.assignee) ?? "בלי אחראי"), late: t.due! < todayIso, href: "/tasks", tel: undefined })),
+    ...due.map((l) => ({ key: "f" + l.id, at: isOverdue(l.next_followup) ? -1 : +new Date(l.next_followup!), icon: "👤", title: l.name, sub: (isOverdue(l.next_followup) ? "באיחור · " : "לחזור · ") + (l.followup_note || "לחזור ללקוח"), late: isOverdue(l.next_followup), href: `/leads/view?id=${l.id}`, tel: l.phone, lead: l as Lead | undefined })),
+    ...todayAgenda.filter((a) => !(a.kind === "followup" && a.lead_id && due.some((l) => l.id === a.lead_id))).map((a) => ({ key: "a" + a.key, at: a.allDay ? 0 : +new Date(a.start), icon: a.kind === "event" ? "💍" : a.kind === "meeting" ? "📅" : "⏰", title: a.title, sub: (a.allDay ? "כל היום" : time(a.start)) + (a.sub ? " · " + a.sub : ""), late: false, href: a.lead_id ? (a.kind === "event" ? `/events/view?id=${a.lead_id}` : `/leads/view?id=${a.lead_id}`) : "/calendar", tel: undefined as string | undefined, lead: undefined })),
+    ...myTasksDue.map((t) => ({ key: "t" + t.id, at: t.due! < todayIso ? -1 : Infinity, icon: "✅", title: t.title, sub: (t.due! < todayIso ? "באיחור · " : "היום · ") + (nameOf(t.assignee) ?? "בלי אחראי"), late: t.due! < todayIso, href: "/tasks", tel: undefined, lead: undefined })),
   ].sort((a, b) => a.at - b.at);
   const wide = useWide(); // "הבא בתור" רק בטלפון (במחשב: שתי העמודות)
   const hour = now.getHours();
@@ -319,10 +319,15 @@ export default function TodayPage() {
                     <small>{x.sub}</small>
                   </span>
                 </button>
-                {x.tel && (
-                  <a className="ib" href={`tel:${x.tel}`} aria-label={`שיחה: ${x.title}`}>
-                    📞
-                  </a>
+                {/* פולואפ: אותן פעולות כמו במחשב (📞 💬 ו"⋯": מחר / 3 ימים / שבוע / תאריך / לא רלוונטי / מטפל) */}
+                {x.lead ? (
+                  <LeadActions l={x.lead} onDate={() => setScheduling(x.lead!)} />
+                ) : (
+                  x.tel && (
+                    <a className="ib" href={`tel:${x.tel}`} aria-label={`שיחה: ${x.title}`}>
+                      📞
+                    </a>
+                  )
                 )}
               </div>
             )}
@@ -357,7 +362,8 @@ export default function TodayPage() {
       {folds.ready && (
         <div className={wide ? "today-grid" : "today-stack"}>
           <div className="today-main">{cards.map((c) => <Fragment key={c.id}>{c.node}</Fragment>)}</div>
-          {wide && (
+          {/* "ביומן" (היום + מחר, "ליומן ←"): גם בטלפון, מתחת לכרטיסים */}
+          {(
             <div className="today-side">
               {agenda.length === 0 ? (
                 <div className="card today-empty" id="card-agenda">
@@ -531,9 +537,10 @@ function LeadActions({ l, onDate }: { l: Lead; onDate(): void }) {
         <Button size="sm" variant="ghost" className="danger-ish" onClick={notRelevant}>
           לא רלוונטי
         </Button>
-      </MoreActions>
-      {canAssign && (
-        <select className="sm desk-only" aria-label={`מטפל: ${l.name}`} value={l.assigned_to ?? ""} onChange={(e) => updateLead(l, { assigned_to: e.target.value || undefined })}>
+        {/* בתוך "⋯" בטלפון: לחיצה על הבחירה לא סוגרת את התפריט */}
+        {canAssign && (
+          <span className="lead-assign" onClick={(e) => e.stopPropagation()}>
+        <select className="sm" aria-label={`מטפל: ${l.name}`} value={l.assigned_to ?? ""} onChange={(e) => updateLead(l, { assigned_to: e.target.value || undefined })}>
           <option value="">מטפל…</option>
           {db.members
             .filter((m) => m.active)
@@ -543,7 +550,9 @@ function LeadActions({ l, onDate }: { l: Lead; onDate(): void }) {
               </option>
             ))}
         </select>
-      )}
+          </span>
+        )}
+      </MoreActions>
     </div>
   );
 }

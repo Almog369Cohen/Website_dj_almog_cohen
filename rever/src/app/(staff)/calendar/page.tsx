@@ -355,7 +355,7 @@ export default function CalendarPage() {
       )}
       <div className="gc-main">
         {narrow ? (
-          // סרגל אחד, 56px, דביק. מקומות קבועים: ☰ · שם החודש · 🔍 · היום · אני (בלי חצים: מחליקים)
+          // סרגל אחד, 56px, דביק. מקומות קבועים: ☰ · שם החודש · ‹ › · 🔍 · היום · אני (החלקה עובדת, והחצים כמו במחשב)
           <div className="gc-bar" role="toolbar" aria-label="יומן">
             <button className="gc-ic gc-menu-btn" aria-expanded={drawer} aria-label="תפריט: תצוגה ויומנים" onClick={() => setDrawer(true)}>
               ☰
@@ -367,6 +367,12 @@ export default function CalendarPage() {
               </span>
             </button>
             <span className="gc-sp" />
+            <button className="gc-ic gc-step" onClick={() => step(-1)} aria-label="הקודם">
+              ›
+            </button>
+            <button className="gc-ic gc-step" onClick={() => step(1)} aria-label="הבא">
+              ‹
+            </button>
             <button className="gc-ic" aria-label="חיפוש" onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}>
               🔍
             </button>

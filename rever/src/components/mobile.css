@@ -234,3 +234,10 @@ body.has-lead-bar .fab,body.has-lead-bar .fab-menu{display:none}
   .lead-acts{max-width:none;flex-wrap:nowrap;flex-basis:100%;justify-content:flex-start;padding-inline-start:42px}
   .stuck-body .lead-info{display:none}
 }
+/* "הבא בתור" (טלפון): פולואפ עם אותן פעולות כמו במחשב: 📞 💬 ו"⋯" (מחר / 3 ימים / שבוע / תאריך / לא רלוונטי / מטפל) */
+.nu>.lead-acts{flex:none;flex-basis:auto;max-width:none;padding:0;gap:4px}
+.lead-assign{display:contents}
+@media (max-width:900px){
+  .mact-m .lead-assign{display:block}
+  .mact-m .lead-assign select{width:100%;min-height:44px;font-size:16px}
+}

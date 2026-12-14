@@ -610,7 +610,7 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
               <button className="btn sm" onClick={() => copyText(timelineText(l, v)).then((ok) => toast(ok ? "הלו״ז הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
                 📋 העתקה
               </button>
-              <button className="btn sm desk-only" data-testid="tl-print" onClick={() => printHtml(timelinePrintHtml(l, v))}>
+              <button className="btn sm" data-testid="tl-print" onClick={() => printHtml(timelinePrintHtml(l, v))}>
                 🖨 הדפסה
               </button>
             </>
