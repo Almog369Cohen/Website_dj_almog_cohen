@@ -601,7 +601,7 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
     <div className="card">
       <h2>
         🕒 לו״ז האירוע
-        <span className="r row" style={{ gap: 6 }}>
+        <span className="r row tl-acts" style={{ gap: 6 }}>
           {rows.length > 0 && (
             <>
               <a className="btn sm wa-ic" href={waLink("", timelineText(l, v))} target="_blank" rel="noreferrer" onClick={onSent}>

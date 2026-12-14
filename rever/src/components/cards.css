@@ -258,3 +258,5 @@ button.ev-side-row:hover b{text-decoration:underline}
   .gantt-row>:nth-child(3){grid-area:d}
   .gantt-row>:nth-child(4){grid-area:n}
 }
+/* לו״ז: שליחה / העתקה / הדפסה נשברים לשורה נוספת במסך צר (320) במקום לגלול את הדף */
+.tl-acts{flex-wrap:wrap;justify-content:flex-end;min-width:0;max-width:100%}
