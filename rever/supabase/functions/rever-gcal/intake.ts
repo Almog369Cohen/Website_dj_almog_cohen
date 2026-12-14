@@ -10,10 +10,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { COLS, createdAt, diffLeads, followupFromSheet, parseTabs, planLeads, rowFingerprint, toDb, type ParsedRow } from "../_shared/leadIntake.ts";
 import { dupList, INTAKE_BY } from "../_shared/leadSheet.ts";
+import { planSheetSync, SYNC_FIELDS, SYNC_LABELS } from "../_shared/sheetSync.ts";
 export { INTAKE_BY };
 
 type Row = Record<string, unknown>;
 export const MAX_INTAKE = 30;
+/** כמה לידים קיימים מתעדכנים מהגיליון בריצה אחת (השאר בריצות הבאות, כל 5 דקות) */
+export const SYNC_MAX = 150;
 export const DEFAULT_INTAKE_TABS = ["טופס שאלון", "טופס מיידי פייסבוק"];
 export const INTAKE_ORDER = ["leads", "activities", "intake_seen"];
 
@@ -153,8 +156,71 @@ export function makeIntake(d: IntakeDeps) {
   /**
    * ריצה. dry: מצב ניסיון (ברירת מחדל עד שמנהל מכבה): רק ספירות. allow: אישור מנהל למעבר מהתקרה
    */
+  /** הגיליון שנקרא בריצה הנוכחית (לעדכון לידים קיימים אחרי הקליטה) */
+  let ctx: { parsed: any; rows: Map<string, ParsedRow> } | null = null;
+
+  /**
+   * עדכון לידים קיימים מהגיליון (sheetSync.ts): כל התוכן מהשורות שלהם, בלי לדרוס מה שהצוות שינה במערכת.
+   * intake_sync = "1": כותבים. אחרת: רק ספירה (בתוצאת הריצה), לאישור לפני ההפעלה.
+   * עד SYNC_MAX לידים בריצה (קודם אלה עם תוכן חדש); השאר בריצות הבאות.
+   */
+  async function sync(cfg: Record<string, string>, stats: Row) {
+    if (!ctx) return;
+    const { parsed, rows } = ctx;
+    const seen = await seenOf([...rows.keys()]);
+    const byLead = new Map<string, ParsedRow[]>();
+    for (const [fp, r] of rows) {
+      const id = seen.get(fp);
+      if (id) (byLead.get(id) ?? byLead.set(id, []).get(id)!).push(r);
+    }
+    const ids = [...byLead.keys()];
+    const leads = new Map<string, Row>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await d.db.from("leads").select(["id", "row_rev", "deleted_at", "sheet_seen", ...SYNC_FIELDS].join(",")).in("id", ids.slice(i, i + 100));
+      if (error) throw new Error(`leads: ${error.message}`);
+      for (const x of (data ?? []) as Row[]) leads.set(String(x.id), x);
+    }
+    const members = await d.all("members", "id,name,active,role");
+    const plan = planSheetSync(byLead, leads, members, parsed.tabs);
+    const withFields = plan.updates.filter((u) => u.fields.length);
+    const byField: Record<string, number> = {};
+    for (const u of withFields) for (const f of u.fields) byField[SYNC_LABELS[f] ?? f] = (byField[SYNC_LABELS[f] ?? f] ?? 0) + 1;
+    const live = cfg.intake_sync === "1" && !stats.dry;
+    const st: Row = { on: live, leads: withFields.length, fields: byField, kept_system: plan.kept, pending_seen: plan.updates.length - withFields.length };
+    stats.sync = st;
+    if (!live || !plan.updates.length) return;
+    const batch = [...withFields, ...plan.updates.filter((u) => !u.fields.length)].slice(0, SYNC_MAX);
+    const at = d.now().toISOString();
+    const changes: Row[] = [];
+    for (const u of batch) {
+      const e = leads.get(u.id)!;
+      if (u.fields.length) {
+        changes.push({ table: "leads", op: "update", id: u.id, expect: { row_rev: e.row_rev ?? null }, values: { ...u.set, sheet_seen: u.seen, row_rev: (Number(e.row_rev) || 0) + 1 } });
+        const aid = "intksync-" + d.sha(u.id + "|" + JSON.stringify(u.set));
+        changes.push({ table: "activities", op: "insert", id: aid, values: { id: aid, lead_id: u.id, kind: "note", text: `🔄 עודכן מהגיליון: ${u.fields.map((f) => SYNC_LABELS[f] ?? f).join(", ")}`, at, by: INTAKE_BY } });
+      } else {
+        changes.push({ table: "leads", op: "update", id: u.id, values: { sheet_seen: u.seen } }); // רק "מה ראינו בגיליון": בלי גרסה חדשה (המסכים לא נטענים מחדש)
+      }
+    }
+    // אותו עדכון כבר נרשם בהיסטוריה (ריצה שנפלה באמצע): לא רושמים פעמיים
+    const aids = changes.filter((c) => c.table === "activities").map((c) => String(c.id));
+    if (aids.length) {
+      const { data } = await d.db.from("activities").select("id").in("id", aids);
+      const have = new Set(((data ?? []) as Row[]).map((x) => String(x.id)));
+      for (let i = changes.length - 1; i >= 0; i--) if (changes[i].table === "activities" && have.has(String(changes[i].id))) changes.splice(i, 1);
+    }
+    const { error } = await d.db.rpc("rever_apply", { p_changes: changes, p_order: INTAKE_ORDER });
+    if (error) {
+      if (error.code === "RV409") return void (st.busy = true); // מישהו ערך בדיוק עכשיו: הריצה הבאה
+      throw new Error(`rever_apply (sync): ${error.message}`);
+    }
+    st.written = batch.filter((u) => u.fields.length).length;
+    if (st.written) d.ping(cfg, ["leads", "activities"]);
+  }
+
   async function run(trigger: string, o: { dry?: boolean; allow?: boolean } = {}) {
     if (!(await d.db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: 120 })).data) return { busy: true };
+    ctx = null;
     const stats = { trigger, dry: false, rows: 0, new: 0, created: 0, merged: 0, flagged: 0, held: 0, assigned: 0, exceptions: [] as string[], at: d.now().toISOString() };
     let cfg: Record<string, string> = {};
     try {
@@ -163,6 +229,7 @@ export function makeIntake(d: IntakeDeps) {
       const dry = !!o.dry || cfg.intake_dry_run !== "0";
       stats.dry = dry;
       const { parsed, rows } = await read(cfg);
+      ctx = { parsed, rows };
       stats.rows = rows.size;
       const seen = await seenOf([...rows.keys()]);
       const fresh = [...rows].filter(([fp]) => !seen.has(fp));
@@ -286,7 +353,15 @@ export function makeIntake(d: IntakeDeps) {
     }
   }
   async function finish(cfg: Record<string, string>, stats: Row, err: string | null) {
-    void cfg;
+    if (!err) {
+      try {
+        await sync(cfg, stats);
+      } catch (e) {
+        d.log(e); // עדכון מהגיליון שנכשל לא מפיל את הקליטה
+        stats.sync = { ...((stats.sync as Row) ?? {}), error: true };
+      }
+    }
+    ctx = null;
     await d.setConfig({ intake_last_run: String(stats.at), intake_last_result: JSON.stringify(stats), intake_error: err, intake_held: stats.held ? String(stats.held) : null });
     return { ok: true, ...stats };
   }
