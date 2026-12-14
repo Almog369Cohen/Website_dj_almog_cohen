@@ -6,12 +6,14 @@
  *   - בגיליון ריק: לא נוגעים (לא מוחקים במערכת).
  *   - במערכת ריק: ממלאים מהגיליון.
  *   - במערכת עדיין הערך שלקחנו מהגיליון בפעם הקודמת (אף אחד לא שינה במערכת): לוקחים את הערך החדש מהגיליון.
+ *   - ליד שאף אחד מהצוות לא ערך במערכת (updated_by = "📥 גיליון"): הגיליון הוא המקור, לוקחים ממנו.
  *   - מישהו שינה במערכת (או שאין עדיין "פעם קודמת"): המערכת נשארת. בהערות: מוסיפים רק שורות שעוד לא כתובות במערכת.
  *   - תאריך חתונה: רק כשריק במערכת (לא משנים תאריך שקבעו).
  * sheet_seen (jsonb, מיגרציה 043): מה שלקחנו מהגיליון בפעם האחרונה, לכל שדה. לא נשלח למסכים.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { planLeads, toDb, type ParsedRow } from "./leadIntake.ts";
+import { INTAKE_BY } from "./leadSheet.ts";
 
 type Row = Record<string, any>;
 
@@ -85,6 +87,7 @@ export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<s
     } catch {
       prevSeen = {};
     }
+    const untouched = e.updated_by === INTAKE_BY; // אף אחד מהצוות לא שמר את הליד במערכת
     const set: Row = {};
     const seen: Row = { ...prevSeen };
     const fields: string[] = [];
@@ -101,7 +104,7 @@ export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<s
         fields.push(f);
       } else if (FILL_ONLY.has(f)) {
         kept++;
-      } else if (last !== null && last === C) {
+      } else if (untouched || (last !== null && last === C)) {
         set[f] = sv; // אף אחד לא שינה במערכת מאז הפעם הקודמת: מה שבגיליון עכשיו
         fields.push(f);
       } else if (TEXT_FIELDS.has(f)) {

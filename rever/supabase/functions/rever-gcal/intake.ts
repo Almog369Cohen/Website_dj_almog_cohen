@@ -176,7 +176,7 @@ export function makeIntake(d: IntakeDeps) {
     const ids = [...byLead.keys()];
     const leads = new Map<string, Row>();
     for (let i = 0; i < ids.length; i += 100) {
-      const { data, error } = await d.db.from("leads").select(["id", "row_rev", "deleted_at", "sheet_seen", ...SYNC_FIELDS].join(",")).in("id", ids.slice(i, i + 100));
+      const { data, error } = await d.db.from("leads").select(["id", "row_rev", "deleted_at", "sheet_seen", "updated_by", ...SYNC_FIELDS].join(",")).in("id", ids.slice(i, i + 100));
       if (error) throw new Error(`leads: ${error.message}`);
       for (const x of (data ?? []) as Row[]) leads.set(String(x.id), x);
     }

@@ -113,6 +113,19 @@ const row = (o: Partial<Record<"when" | "name" | "status" | "owner" | "notes" | 
     assert.equal((await lead()).call_notes, after.call_notes);
   });
 
+  await ok("ליד שהצוות לא ערך במערכת, עם ערך ישן מהקליטה: הערך החדש מהגיליון נכנס (גם בלי 'פעם קודמת')", async () => {
+    const other = [HEAD, ...sheet.slice(1), row({ when: "2026-12-10 09:00", name: "שושנה ושמעון", phone: "052-2223334", status: "חדש" })];
+    G.setSheet(SHEET, { [Q]: other });
+    await cron(); // נקלט עם "חדש"
+    await pg.query(`update leads set sheet_seen = null where name like 'שושנה%'`); // כמו ליד ישן מלפני העדכון מהגיליון
+    other[2] = row({ when: "2026-12-10 09:00", name: "שושנה ושמעון", phone: "052-2223334", status: "פולו אפ", notes: "לחזור אחרי החגים" });
+    G.setSheet(SHEET, { [Q]: other });
+    await cron();
+    const l = (await q(`select handling_status, call_notes from leads where name like 'שושנה%'`))[0];
+    assert.deepEqual([l.handling_status, l.call_notes], ["פולו אפ", "לחזור אחרי החגים"]);
+    G.setSheet(SHEET, { [Q]: sheet });
+  });
+
   await ok("ערך שנמחק בגיליון: לא נמחק במערכת", async () => {
     sheet[1] = row({ email: "", status: "", owner: "", notes: "" });
     G.setSheet(SHEET, { [Q]: sheet });
