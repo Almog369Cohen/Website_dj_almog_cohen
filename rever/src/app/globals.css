@@ -282,6 +282,8 @@ textarea.locked{background:#eef0f3 !important;color:var(--dim) !important;cursor
 .staffbtn b{font-size:16px}.staffbtn small{color:var(--muted);font-size:12px;line-height:1.3}
 .pindots{display:flex;gap:12px;justify-content:center;direction:ltr}
 .pindots span{width:14px;height:14px;border-radius:50%;border:2px solid #c8ccd3}
+.pindots{min-height:22px;align-items:center}
+.pindots .pinhint{width:auto;height:auto;border:0;border-radius:0;font-size:14px;color:var(--muted,#5b616b)}
 .pindots span.on{background:var(--text);border-color:var(--text)}
 .pinpad{display:grid;grid-template-columns:repeat(3,72px);gap:10px;direction:ltr}
 .pinkey{height:60px;border-radius:14px;border:1px solid var(--line);background:#fff;font-size:22px;font-weight:600}

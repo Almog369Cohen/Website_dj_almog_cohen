@@ -428,8 +428,10 @@ function StaffPicker({
               <h3>שלום {sel.name}</h3>
               <div className="muted" style={{ marginTop: 4 }}>{sel.has_pin === false ? "עוד לא הוגדר לך קוד. בקשו מגל או מליאל." : "הקישו את הקוד האישי"}</div>
             </div>
-            <div className="pindots" aria-label="קוד">
-              {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
+            {/* 14.12: הקוד יכול להיות 4–8 ספרות. בלי 4 עיגולים קבועים שנראים כמו "קוד של 4"; רק מה שהוקלד */}
+            <div className="pindots" aria-label={`הוקלדו ${pin.length} ספרות`} data-len={pin.length}>
+              {!pin && !demo && <span className="pinhint">הקישו את כל הספרות ואז ✓</span>}
+              {Array.from({ length: demo ? Math.max(4, pin.length) : pin.length }, (_, i) => (
                 <span key={i} className={i < pin.length ? "on" : ""} />
               ))}
             </div>
