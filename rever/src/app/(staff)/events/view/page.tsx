@@ -836,7 +836,7 @@ function CoupleTasksTab({ l, v, savePlan }: { l: Lead; v: PlanView; savePlan: (p
         <h2>
           📝 המשימות של הזוג
           <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
-            הזוג רואה ועורך את אותה רשימה
+            רשימה פנימית · הזוג רואה רק את משימות הגאנט "ע״י הזוג"
           </span>
         </h2>
         <CoupleTaskList l={l} v={v} />
@@ -1061,8 +1061,6 @@ function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView;
           sections={sections}
           onOpenTab={onOpenTab}
           timeline={<TimelineTab l={l} v={v} fresh={fresh} onChange={(x) => saveAndShow({ timeline: JSON.stringify(x) })} onSent={() => undefined} />}
-          tasks={<CoupleTaskList l={l} v={v} />}
-          tasksExtra={<CoupleBundles l={l} v={v} savePlan={savePlan} />}
         />
       </div>
 

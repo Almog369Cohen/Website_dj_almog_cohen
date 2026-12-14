@@ -6,7 +6,7 @@ import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
 import { hhmm, resolveLayout, type SupplierLayout } from "./supplierView";
-import { TASKS_LOG_PREFIX, describeChange, parseTasks, partnersOf, sanitizeClientTaskTemplate, sanitizeDismissed, sanitizeTasks, tplKindOf, viewTasks, type ClientTask, type ClientTaskTemplate, type ClientTaskTplItem } from "./tasks";
+import { TASKS_LOG_PREFIX, describeChange, parseTasks, sanitizeDismissed, sanitizeTasks, type ClientTask } from "./tasks";
 
 /**
  * הקישור ללקוח: מה הלקוח מקבל.
@@ -55,12 +55,43 @@ export function sectionsOf(raw: unknown): Record<PortalSection, boolean> {
  */
 export interface ClientSupplier { name: string; cat: string; instagram?: string; closed: boolean; price?: string; includes?: string; time?: string; place?: string }
 
+/** משימת זוג מהגאנט: רשימה סגורה של שדות (חייב להתאים ל-clientGantt_ ב-apps-script/Code.gs) */
+export interface ClientGanttItem { title: string; status: "done" | "doing" | "todo"; due?: string }
+export const CLIENT_GANTT_FIELDS = ["title", "status", "due"] as const;
+const CLIENT_GANTT_STATUS = ["done", "doing", "todo"];
+/**
+ * event_plans.gantt (JSON מהשיטס) → מה שהזוג רואה: רק פריט עם couple === true, בלי "לא רלוונטי",
+ * ורק שם (עד 200 תווים), סטטוס מוכר ותאריך YYYY-MM-DD. כל השאר (הערות, שורות של הצוות, tab, at, error) לא יוצא.
+ * חייב להתאים ל-clientGantt_ ב-Code.gs
+ */
+export function clientGantt(raw: unknown): ClientGanttItem[] {
+  const g = parse<unknown>(typeof raw === "string" ? raw : undefined, null);
+  const items = g && typeof g === "object" && Array.isArray((g as { items?: unknown }).items) ? ((g as { items: unknown[] }).items) : [];
+  const out: ClientGanttItem[] = [];
+  for (const x of items) {
+    if (!x || typeof x !== "object") continue;
+    const it = x as Record<string, unknown>;
+    if (it.couple !== true || !CLIENT_GANTT_STATUS.includes(String(it.status))) continue;
+    const title = String(it.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!title) continue;
+    const due = typeof it.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.due) ? it.due : undefined;
+    out.push({ title, status: it.status as ClientGanttItem["status"], ...(due ? { due } : {}) });
+    if (out.length >= 300) break;
+  }
+  return out;
+}
+/** "הצעד הבא שלכם": המשימה הפתוחה עם תאריך היעד הקרוב (בלי תאריך = בסוף, לפי הסדר בגאנט). חייב להתאים ל-Code.gs */
+export function ganttNextStep(list: ClientGanttItem[]) {
+  const open = list.filter((t) => t.status !== "done");
+  const next = open.filter((t) => t.due).sort((a, b) => (a.due! < b.due! ? -1 : a.due! > b.due! ? 1 : 0))[0] ?? open[0];
+  return next ? { title: next.title, ...(next.due ? { start: next.due } : {}) } : undefined;
+}
+
 export interface ClientView {
   business: string;
   event: { name: string; type: string; date?: string; venue?: string; guests?: number };
   sections: Record<PortalSection, boolean>;
-  readiness?: number;
-  steps?: { label: string; done: boolean }[];
+  // בלי readiness / steps: צ'קליסט ההכנה ירד מדף הזוג (ג3, 14.12)
   timeline?: { time: string; title: string }[];
   payments?: {
     total: number;
@@ -89,7 +120,11 @@ export interface ClientView {
   next_step?: { title: string; start?: string };
   /** טקסטים ערוכים לדף הזוג: רק client.* (src/lib/labels.ts) */
   labels?: Record<string, string>;
-  tasks?: { list: ClientTask[]; rev: number; partners: { a: string; b: string }; dismissed: string[]; suggest?: ClientTaskTplItem[] };
+  /**
+   * משימות הזוג (ב23 / ג7, החלטת אלמוג 14.12): רק שורות הגאנט שמסומנות "ע"י הזוג", לקריאה בלבד.
+   * רק שם, סטטוס ותאריך יעד. בלי הערות, בלי שאר השורות, בלי קישור לשיטס ובלי שעת סנכרון
+   */
+  tasks?: { gantt: ClientGanttItem[] };
 }
 
 const parse = <X>(s: string | undefined, d: X): X => {
@@ -150,27 +185,11 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     // בלי updated_at: מטא-דאטה פנימית (מועצה 11.12)
   };
 
-  if (sections.status) {
-    // האחוז רק מהשלבים שהצוות בחר להציג, לא מבדיקות פנימיות (פרטיות קודם, 11.12). חייב להתאים ל-Code.gs
-    const cr = clientReadiness(pv, plan.client_steps);
-    view.steps = cr.steps;
-    if (cr.pct !== undefined) view.readiness = cr.pct;
-  }
+  // ג3 (14.12): צ'קליסט ההכנה ירד מדף הזוג: בלי steps / readiness גם כש-status נשמר true. חייב להתאים ל-Code.gs
   if (sections.tasks) {
-    view.tasks = {
-      list: viewTasks(plan.client_tasks), // רק שדות ידועים, גם אם נשמר משהו נוסף
-      rev: Number(plan.client_tasks_rev) || 0,
-      partners: partnersOf(lead, plan),
-      dismissed: sanitizeDismissed(parse<unknown>(plan.dismissed_suggestions, [])),
-    };
-    // הצעות מהתבנית (בלי תבנית: הזוג רואה את הרשימה שבקוד). חייב להתאים ל-Code.gs
-    const ctpl = sanitizeClientTaskTemplate(settings?.client_task_template);
-    const kind = ctpl ? (JSON.parse(ctpl) as Partial<ClientTaskTemplate>)[tplKindOf(lead.event_type)] : undefined;
-    if (kind) view.tasks.suggest = kind.suggest;
-  }
-  if (view.tasks) {
-    const next = view.tasks.list.filter((t) => !t.done && t.section !== "after").sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
-    if (next) view.next_step = { title: next.title, ...(next.start ? { start: next.start } : {}) };
+    view.tasks = { gantt: clientGantt(plan.gantt) }; // מתעדכן מתיק האירוע בלבד. חייב להתאים ל-Code.gs
+    const next = ganttNextStep(view.tasks.gantt);
+    if (next) view.next_step = next;
   }
   if (sections.timeline) {
     view.timeline = parse<TimelineItem[]>(plan.timeline, [])

@@ -4,7 +4,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/client-control.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
 
@@ -37,10 +37,8 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
       const items = JSON.parse(l.money_items || '[]');
       items[0].show_client = true;
       l.money_items = JSON.stringify(items);
-      // סטטוס הכנה: הזוג רואה 2 שלבים (חוזה ✓, פגישה ⏳) = 50%; "תיאום עם המקום" הוסתר בתבנית הצ'קליסט
+      // ג3: סטטוס הכנה ירד מדף הזוג. גם אם נשמר "status: true" ונבחרו שלבים, הזוג לא רואה אותם
       pl.client_steps = JSON.stringify(['contract', 'meeting']);
-      pl.checklist = JSON.stringify({ ...JSON.parse(pl.checklist || '{}'), contract: true, meeting: false });
-      db.settings[0].check_template = JSON.stringify({ items: [{ id: 'venue', hidden: true }] });
       localStorage.setItem(LS, JSON.stringify(db));
       return { t: tl[0].title, s: sup[0].name, m: items[0].service };
     }, LS);
@@ -65,7 +63,7 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
 
     // ── 1. קליק על כל חלק פותח עריכה ──
     const ids = await p.locator('[data-board=client-control] [data-sec]').evaluateAll((els) => els.map((e) => e.dataset.sec));
-    check(ids.join(',') === 'status,tasks,guests,timeline,payments,suppliers,details,producer', `[${dev}] 8 חלקים (${ids.join(',')})`);
+    check(ids.join(',') === 'tasks,guests,timeline,payments,suppliers,details,producer', `[${dev}] 7 חלקים, בלי סטטוס הכנה (ג3) (${ids.join(',')})`);
     const empty = [];
     for (const id of ids) {
       await sec(id).locator('.bsec-tog').click();
@@ -76,21 +74,18 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
     }
     check(empty.length === 0, `[${dev}] כל חלק נפתח לעריכה במקום${empty.length ? ' · ריקים: ' + empty.join(',') : ''}`);
 
-    // ── 1ב. סטטוס הכנה: האחוז שהזוג רואה (רק השלבים שנבחרו), לא המוכנות של הצוות; פריט שהוסתר בתבנית לא מוצע ──
-    await sw('הלקוח רואה: ✨ סטטוס הכנה').click();
-    await p.waitForTimeout(600);
-    const stSum = await sec('status').locator('.fold-sum').innerText();
-    check(/2 שלבים מוצגים · הזוג רואה 50%/.test(stSum), `[${dev}] סיכום הסטטוס = מה שהזוג רואה (${stSum})`);
-    check(/50%/.test(await pv()), `[${dev}] התצוגה החיה מציגה 50% (כמו הסיכום)`);
-    await sec('status').locator('.bsec-tog').click();
-    check((await p.locator('input[aria-label="שלב ללקוח: תיאום עם המקום"]').count()) === 0, `[${dev}] "תיאום עם המקום" (מוסתר בתבנית) לא ברשימת השלבים`);
-    check((await p.locator('input[aria-label="שלב ללקוח: החוזה נחתם"]').count()) === 1, `[${dev}] שלב רגיל כן ברשימה`);
-    await p.locator('label.switch:has(input[aria-label="שלב ללקוח: פגישת תיאום"])').click();
-    await p.waitForTimeout(600);
-    check(/1 שלבים מוצגים · הזוג רואה 100%/.test(await sec('status').locator('.fold-sum').innerText()), `[${dev}] כיבוי "פגישת תיאום": הזוג רואה 100%`);
-    check(/100%/.test(await pv()), `[${dev}] התצוגה החיה: 100%`);
-    await sec('status').locator('.bsec-tog').click();
-    await sw('הלקוח רואה: ✨ סטטוס הכנה').click();
+    // ── 1ב. משימות הזוג (ב23 / ג7): רק שורות הגאנט "ע"י הזוג", לקריאה בלבד; בלי צ'קליסט הכנה (ג3) ──
+    const tkSum = await sec('tasks').locator('.fold-sum').innerText();
+    check(/^מוסתר · 2 משימות "ע״י הזוג" מהגאנט/.test(tkSum), `[${dev}] סיכום המשימות מהגאנט (${tkSum})`);
+    check(!(await pv()).includes('הושבה'), `[${dev}] כבוי: משימות הגאנט לא בתצוגה`);
+    await sw('הלקוח רואה: ✅ המשימות שלנו').click();
+    await p.waitForTimeout(700);
+    const pvt = await pv();
+    check(pvt.includes('הושבה') && pvt.includes('תיק אישי') && pvt.includes('מתעדכן מתיק האירוע'), `[${dev}] דלוק: "הושבה" + "תיק אישי" + "מתעדכן מתיק האירוע" בתצוגה`);
+    check(!pvt.includes('יום טעימות') && !pvt.includes('ע"י הזוג') && !pvt.includes('מיידי'), `[${dev}] שורות צוות והערות הגאנט לא בתצוגה`);
+    check(!/איפה אנחנו עומדים/.test(pvt) && (await fr.locator('.ring, ul.steps').count()) === 0, `[${dev}] בלי צ'קליסט / אחוז מוכנות בדף הזוג (ג3)`);
+    check((await fr.locator('.tk-chk, .tk-plus').count()) === 0, `[${dev}] לקריאה בלבד: בלי סימון ובלי הצעות`);
+    await sw('הלקוח רואה: ✅ המשימות שלנו').click();
     await p.waitForTimeout(400);
 
     // ── 2. לו"ז: מתג החלק + "ללקוח" בשורה → תצוגה חיה ──

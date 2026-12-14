@@ -344,8 +344,8 @@ export interface Supplier {
 export interface PlanPayment { id: string; name: string; amount: number; due?: string }
 export type PortalSection = "status" | "tasks" | "guests" | "timeline" | "payments" | "suppliers" | "details";
 export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string }[] = [
-  { id: "status", label: "✨ סטטוס הכנה" },
-  { id: "tasks", label: "✅ המשימות שלנו", hint: "הזוג עורך" },
+  // "status" (סטטוס הכנה) ירד מדף הזוג (ג3, 14.12): המפתח נשאר ב-PortalSection כדי שערך שמור לא יישבר, אבל לא מוצג ולא נשלח
+  { id: "tasks", label: "✅ המשימות שלנו", hint: "מתעדכן מתיק האירוע: רק משימות \"ע״י הזוג\" מהגאנט" },
   { id: "guests", label: "👥 המוזמנים שלנו", hint: "הזוג עורך, מייבא ומייצא" },
   { id: "timeline", label: "🕒 לו״ז הערב", hint: "בלי \"מי אחראי\"" },
   { id: "payments", label: "💳 התשלומים", hint: "שורות \"ללקוח\", תוכנית התשלומים, כמה שולם וכמה נותר. בלי עלויות ורווח" },

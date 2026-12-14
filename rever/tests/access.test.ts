@@ -391,14 +391,22 @@ async function main() {
     assert.ok(!JSON.stringify(v!.contact).includes("050-1112222"));
     assert.ok(!JSON.stringify(v).includes("סודי") && !JSON.stringify(v).includes("482913"));
     // דליפה: טלפון ועלות ספק, ושדה זר שנשמר במשימה, לא מגיעים ללקוח
-    const keep = { suppliers: tables.event_plans[0].suppliers, client_tasks: tables.event_plans[0].client_tasks };
+    const keep = { suppliers: tables.event_plans[0].suppliers, client_tasks: tables.event_plans[0].client_tasks, gantt: tables.event_plans[0].gantt, gantt_at: tables.event_plans[0].gantt_at };
     Object.assign(tables.event_plans[0], {
       suppliers: JSON.stringify([{ id: "s1", name: "דני", phone: "054-9998877", cost: 8000, category: "dj", show_client: true }]),
-      client_tasks: JSON.stringify([{ ...T("k9", "טבעות"), staff_note: "סודי-משימה" }]),
+      client_tasks: JSON.stringify([{ ...T("k9", "טבעות-פנימי"), staff_note: "סודי-משימה" }]),
+      // ב23: הזוג רואה רק שורות גאנט "ע"י הזוג" (שם, סטטוס, תאריך). שורת צוות, הערות וקישור לשיטס לא יוצאים
+      gantt: JSON.stringify({ at: "2026-12-14T07:00:00.000Z", tab: "גאנט", url: "https://docs.google.com/spreadsheets/d/SECRET-SHEET", items: [
+        { title: "טבעות", status: "todo", due: "2027-01-02", note: 'ע"י הזוג סודי-הערה', couple: true },
+        { title: "סגירת-ספקים-צוות", status: "doing", due: "2027-01-03", note: "פנימי" },
+      ] }),
+      gantt_at: "2026-12-14T07:00:00.000Z",
     });
-    const lv = JSON.stringify(await portalView(session));
+    const gv = (await portalView(session))!;
+    const lv = JSON.stringify(gv);
     assert.ok(lv.includes("דני") && lv.includes("טבעות"));
-    for (const secret of ["054-9998877", "8000", "staff_note", "סודי-משימה"]) assert.ok(!lv.includes(secret), "דלף: " + secret);
+    assert.deepEqual(gv.tasks, { gantt: [{ title: "טבעות", status: "todo", due: "2027-01-02" }] });
+    for (const secret of ["054-9998877", "8000", "staff_note", "סודי-משימה", "טבעות-פנימי", "סגירת-ספקים-צוות", "סודי-הערה", "SECRET-SHEET", "docs.google", "2026-12-14"]) assert.ok(!lv.includes(secret), "דלף: " + secret);
     Object.assign(tables.event_plans[0], keep);
     // דליפה: סה"כ ונותר רק מהשורות הגלויות (שורה מוסתרת לא ניתנת לחישוב מההפרש)
     const keepLead = { money_items: tables.leads[0].money_items, money_plan: tables.leads[0].money_plan };

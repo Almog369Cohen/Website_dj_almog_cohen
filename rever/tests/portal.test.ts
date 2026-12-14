@@ -125,8 +125,9 @@ ok("דליפה: שדות לא מוכרים במשימות ובהצעות שנס�
   assert.deepEqual(J(gs), J(ts));
   const f = JSON.stringify(ts);
   for (const secret of ["סודי-משימה", "staff_note", "4321", "hacker", "weird", "לא-תאריך", "<script>", "סודי-הצעה", "בלי מזהה"]) assert.ok(!f.includes(secret), "דלף: " + secret);
-  assert.deepEqual(ts.tasks!.list.map((t) => [t.id, t.owner, t.status, t.section, t.category]), [["t1", "both", "todo", "before", "rings"], ["t2", "none", "todo", "before", "other"]]);
-  assert.deepEqual(ts.tasks!.dismissed, ["s-bus"]);
+  // ב23 (14.12): הרשימה הפנימית (client_tasks) לא נשלחת לזוג. הזוג רואה רק את משימות הגאנט "ע"י הזוג"
+  assert.ok(!f.includes("טבעות") && !f.includes("s-bus"));
+  assert.deepEqual(ts.tasks, { gantt: [] });
 });
 ok("תשלומים: סה\"כ, שולם, יתרה, ותוכנית לפי הסדר", () => {
   assert.equal(view.payments!.total, 27500); // רק השורות הגלויות (20000 + 7500), בלי השורה המוסתרת של 2500
@@ -164,7 +165,7 @@ ok("דליפה: סה\"כ ונותר מחושבים רק מהשורות הגלו�
   }
 });
 ok("סטטוס: רק השלבים שנבחרו ללקוח; איש הקשר = העסק (לא העובד המטפל)", () => {
-  assert.deepEqual(view.steps!.map((s) => s.done), [true, true, true, false, false]);
+  assert.ok(!("steps" in view) && !("readiness" in view)); // ג3: צ'קליסט ההכנה ירד מדף הזוג
   assert.deepEqual(view.contact, { name: "רבר הפקות", phone: "050-0000000" });
   assert.equal(view.details!.arrival, "19:30");
 });
@@ -226,8 +227,7 @@ const T = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
 ok("משימות הזוג: מגיעות ללקוח עם שמות בני הזוג; חלק כבוי לא נשלח; זהה בשני השרתים", () => {
   const p2 = { ...plan, client_tasks: JSON.stringify([T("k1", "טבעות", { done: true })]), client_tasks_rev: 4, dismissed_suggestions: JSON.stringify(["s-bus"]) };
   const v = clientView({ lead, plan: p2, db });
-  assert.deepEqual(v.tasks!.partners, { a: "שירן", b: "עומר" });
-  assert.equal(v.tasks!.rev, 4); assert.equal(v.tasks!.list.length, 1);
+  assert.deepEqual(v.tasks, { gantt: [] }); // בלי גאנט מקושר: רשימה ריקה. בלי client_tasks / שמות / rev (ב23)
   assert.deepEqual(J(gsCtx.clientView_(lead, p2, db.payments, db.docs, db.settings, db.members)), J(v));
   const off = { ...p2, portal_sections: JSON.stringify({ ...OLD_ON, tasks: false }) };
   assert.equal(clientView({ lead, plan: off, db }).tasks, undefined);
@@ -370,7 +370,7 @@ ok("ברירת מחדל: הכל כבוי. אירוע חדש = 0 סעיפים ל�
   for (const pl of [fresh, withSup, { ...withSup, portal_sections: "" }, { ...withSup, portal_sections: "{bad" }, { ...withSup, portal_sections: JSON.stringify({ suppliers: "yes", tasks: 1 }) }]) {
     const v = clientView({ lead, plan: pl, db });
     assert.equal(Object.values(v.sections).filter(Boolean).length, 0, "סעיפים דלוקים");
-    for (const k of ["readiness", "steps", "tasks", "timeline", "payments", "suppliers", "details"] as const) assert.equal(v[k], undefined, k);
+    for (const k of ["readiness", "steps", "tasks", "timeline", "payments", "suppliers", "details"]) assert.equal((v as unknown as Record<string, unknown>)[k], undefined, k);
     assert.deepEqual(Object.keys(v.event).sort(), ["date", "name", "type"]);
     assert.deepEqual(gsv(pl), J(v), "Code.gs = portal.ts");
   }
@@ -378,8 +378,8 @@ ok("ברירת מחדל: הכל כבוי. אירוע חדש = 0 סעיפים ל�
   const on = { ...withSup, portal_sections: JSON.stringify({ suppliers: true }) };
   const names = JSON.stringify(clientView({ lead, plan: on, db }).suppliers);
   assert.ok(names.includes("ספק-גלוי") && !names.includes("ספק-חדש"));
-  // סטטוס דלוק בלי שלבים שנבחרו: מוכנות בלבד, 0 שלבים
-  assert.deepEqual(clientView({ lead, plan: { ...withSup, portal_sections: JSON.stringify({ status: true }) }, db }).steps, []);
+  // סטטוס דלוק: צ'קליסט ההכנה ירד מדף הזוג (ג3), אין steps
+  assert.equal((clientView({ lead, plan: { ...withSup, portal_sections: JSON.stringify({ status: true }) }, db }) as unknown as Record<string, unknown>).steps, undefined);
   // משימות כבויות: הזוג לא יכול לשמור משימות
   assert.throws(() => applyClientTasks(fresh, { tasks: [], rev: 0 }), /לא פתוחות/);
 });

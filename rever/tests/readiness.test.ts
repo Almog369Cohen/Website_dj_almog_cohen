@@ -83,14 +83,12 @@ ok("סיכום 'הכנה' בכרטיס = הצ'קליסט המלא; לזוג רק
   assert.deepEqual([r.done, r.total], [4, 8]); // חוזה, ספקים, מקדמה (אוטומטי) + פגישה (ידני)
   assert.match(eventSummaries(db, l, v, { prices: true, today: "2026-12-01" }).prep, /^מוכנות 50% · 4\/8/);
   const ts = clientView({ lead: l, plan, db });
-  assert.equal(ts.readiness, 75); // פרטיות קודם: לזוג רק מהשלבים שנבחרו (3 מ-4), לא 4/8 הפנימי
+  assert.ok(!("readiness" in ts) && !("steps" in ts)); // ג3 (14.12): צ'קליסט ההכנה ירד מדף הזוג
   const ctx: Record<string, unknown> = {};
   vm.createContext(ctx);
   vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), ctx);
   const gs = JSON.parse(JSON.stringify((ctx.clientView_ as (...a: unknown[]) => unknown)(l, plan, [], [], db.settings, [], []))) as typeof ts;
-  assert.equal(gs.readiness, 75);
-  assert.deepEqual(gs.steps, ts.steps);
-  assert.deepEqual(ts.steps!.map((s) => s.done), [true, true, true, false]);
+  assert.deepEqual(gs, JSON.parse(JSON.stringify(ts)));
 });
 ok("autoChecks בלי ליד: רק חוזה / ספקים / לו\"ז (בלי כסף)", () => {
   const a = autoChecks(undefined, planView(base({ contract_status: "signed" })));

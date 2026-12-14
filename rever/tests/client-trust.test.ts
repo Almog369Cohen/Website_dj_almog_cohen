@@ -37,14 +37,21 @@ ok("בלי מטפל: אין מפיק (לא עובד אחר)", () => {
   assert.equal(v.producer, undefined);
   assert.equal(v.updated_at, undefined);
 });
-ok("הצעד הבא: המשימה הפתוחה הראשונה של הזוג (לא 'אחרי'), רק כשחלק המשימות מוצג", () => {
-  const on = both(lead, { id: "e", client_tasks: tasks, portal_sections: JSON.stringify({ tasks: true }) } as EventPlan, M);
-  assert.deepEqual(on.next_step, { title: "לשלוח רשימת מוזמנים", start: "2027-01-10" });
-  const off = both(lead, { id: "e", client_tasks: tasks } as EventPlan, M);
+// ב23 (14.12): הצעד הבא = משימת הגאנט "ע"י הזוג" הפתוחה עם תאריך היעד הקרוב. client_tasks כבר לא מקור
+const gantt = JSON.stringify({ at: "x", items: [
+  { title: "הושבה", status: "todo", due: "2027-01-20", note: 'ע"י הזוג', couple: true },
+  { title: "פנימי-צוות", status: "todo", due: "2027-01-01" },
+  { title: "תיק אישי", status: "doing", due: "2027-01-10", note: 'ע"י הזוג', couple: true },
+  { title: "בוצע", status: "done", due: "2027-01-05", couple: true },
+] });
+ok("הצעד הבא: משימת הזוג הפתוחה הקרובה מהגאנט, רק כשחלק המשימות מוצג", () => {
+  const on = both(lead, { id: "e", gantt, client_tasks: tasks, portal_sections: JSON.stringify({ tasks: true }) } as EventPlan, M);
+  assert.deepEqual(on.next_step, { title: "תיק אישי", start: "2027-01-10" });
+  const off = both(lead, { id: "e", gantt, client_tasks: tasks } as EventPlan, M);
   assert.equal(off.next_step, undefined);
 });
-ok("כל המשימות בוצעו: אין צעד הבא", () => {
-  const v = both(lead, { id: "e", client_tasks: JSON.stringify([{ id: "t1", title: "x", done: true }]), portal_sections: JSON.stringify({ tasks: true }) } as EventPlan, M);
+ok("כל משימות הזוג בגאנט הושלמו: אין צעד הבא", () => {
+  const v = both(lead, { id: "e", gantt: JSON.stringify({ items: [{ title: "x", status: "done", couple: true }] }), client_tasks: tasks, portal_sections: JSON.stringify({ tasks: true }) } as EventPlan, M);
   assert.equal(v.next_step, undefined);
 });
 ok("משימות צוות (רק הצוות רואה) לא יוצאות לדף הלקוח, גם כשכל החלקים פתוחים ויש הערות פנימיות", () => {

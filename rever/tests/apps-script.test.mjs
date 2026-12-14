@@ -292,11 +292,17 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   const flat = JSON.stringify(v);
   assert.ok(!flat.includes("סודי") && !flat.includes("8000") && !flat.includes("cost") && !flat.includes("482913"));
   // דליפה: טלפון ועלות ספק, ושדה זר שנשמר במשימה, לא מגיעים ללקוח
-  const p0 = ctx.readTable_("event_plans")[0], keep = { suppliers: p0.suppliers, client_tasks: p0.client_tasks };
-  ctx.writeRow_("event_plans", { ...p0, suppliers: JSON.stringify([{ id: "s1", name: "דני", phone: "054-9998877", cost: 8000, category: "dj", show_client: true }]), client_tasks: JSON.stringify([{ id: "k9", title: "טבעות", owner: "both", category: "rings", status: "todo", done: false, section: "before", order: 0, staff_note: "סודי-משימה" }]) });
-  const lv = JSON.stringify(call({ action: "portal_view", session }).view);
+  const p0 = ctx.readTable_("event_plans")[0], keep = { suppliers: p0.suppliers, client_tasks: p0.client_tasks, gantt: p0.gantt || "" };
+  // ב23: הזוג רואה רק שורות גאנט "ע"י הזוג" (שם, סטטוס, תאריך). הרשימה הפנימית, שורת צוות, הערות וקישור לשיטס לא יוצאים
+  const gantt = JSON.stringify({ at: "2026-12-14T07:00:00.000Z", tab: "גאנט", url: "https://docs.google.com/spreadsheets/d/SECRET-SHEET", items: [
+    { title: "טבעות", status: "todo", due: "2027-01-02", note: 'ע"י הזוג סודי-הערה', couple: true },
+    { title: "סגירת-ספקים-צוות", status: "doing", due: "2027-01-03", note: "פנימי" },
+  ] });
+  ctx.writeRow_("event_plans", { ...p0, gantt, suppliers: JSON.stringify([{ id: "s1", name: "דני", phone: "054-9998877", cost: 8000, category: "dj", show_client: true }]), client_tasks: JSON.stringify([{ id: "k9", title: "טבעות-פנימי", owner: "both", category: "rings", status: "todo", done: false, section: "before", order: 0, staff_note: "סודי-משימה" }]) });
+  const gv = call({ action: "portal_view", session }).view, lv = JSON.stringify(gv);
   assert.ok(lv.includes("דני") && lv.includes("טבעות"));
-  for (const secret of ["054-9998877", "8000", "staff_note", "סודי-משימה"]) assert.ok(!lv.includes(secret), "דלף: " + secret);
+  assert.deepEqual(gv.tasks, { gantt: [{ title: "טבעות", status: "todo", due: "2027-01-02" }] });
+  for (const secret of ["054-9998877", "8000", "staff_note", "סודי-משימה", "טבעות-פנימי", "סגירת-ספקים-צוות", "סודי-הערה", "SECRET-SHEET", "docs.google", "2026-12-14"]) assert.ok(!lv.includes(secret), "דלף: " + secret);
   ctx.writeRow_("event_plans", { ...ctx.readTable_("event_plans")[0], ...keep });
   // דליפה: סה"כ ונותר רק מהשורות הגלויות (שורה מוסתרת לא ניתנת לחישוב מההפרש)
   const l0 = ctx.readTable_("leads")[0], keepLead = { money_items: l0.money_items, money_plan: l0.money_plan };

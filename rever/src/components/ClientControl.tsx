@@ -1,23 +1,20 @@
 "use client";
 import { useStore } from "@/lib/store";
 import { Board, Section } from "./Board";
-import { Checklist } from "./Checklist";
 import { MoneyPanel } from "./MoneyPanel";
 import { EventSuppliers } from "./EventSuppliers";
 import { SupplierLayoutPicker } from "./SupplierLayoutPicker";
 import { CommitArea, CommitInput, FieldLabel } from "./ui";
-import { CHECKS, isDone, type PlanView } from "@/lib/events";
-import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, clientReadiness } from "@/lib/portal";
-import { parseCheckTemplate } from "@/lib/eventTemplates";
+import type { PlanView } from "@/lib/events";
+import { clientGantt } from "@/lib/portal";
 import { isVisibleItem, moneyItems } from "@/lib/money";
-import { parseTasks } from "@/lib/tasks";
 import { PORTAL_SECTIONS, type EventPlan, type Lead, type PortalSection } from "@/lib/types";
 
 /**
  * "מה הלקוח רואה" כמרכז שליטה (אלמוג 12.12: "לערוך פה כל דבר בקליק, בצורה נוחה").
  * כל חלק הוא Section: מימין המתג (portal_sections), שורת סיכום ("5 מתוך 8 שורות לו״ז מוצגות"), ובקליק עריכה מלאה במקום.
  * אותם רכיבים ואותה שמירה כמו בלשוניות (savePlan / updateLead): אין מקור נתונים שני. הפרטיות לא משתנה: הכל === true.
- * timeline / tasks: רכיבים של כרטיס האירוע (מגיעים מבחוץ). tasksExtra: מקום לכפתורי "➕ מקבץ" / "שמור כמקבץ" (dev3).
+ * timeline: רכיב של כרטיס האירוע (מגיע מבחוץ). משימות הזוג: שורות הגאנט "ע"י הזוג", לקריאה בלבד (ב23).
  */
 type Parse = <X>(s: string | undefined, d: X) => X;
 const parse: Parse = (s, d) => {
@@ -61,8 +58,6 @@ export function ClientControl({
   raw,
   sections,
   timeline,
-  tasks,
-  tasksExtra,
   onOpenTab,
 }: {
   l: Lead;
@@ -72,8 +67,6 @@ export function ClientControl({
   raw: Record<string, unknown>;
   sections: Record<PortalSection, boolean>;
   timeline: React.ReactNode;
-  tasks: React.ReactNode;
-  tasksExtra?: React.ReactNode;
   onOpenTab(id: string): void;
 }) {
   const { db, can, updateLead } = useStore();
@@ -83,12 +76,7 @@ export function ClientControl({
   const off = (on: boolean, s: string) => (on ? s : `מוסתר · ${s}`);
 
   // סיכומים
-  const steps = parse<string[]>(v.plan.client_steps, DEFAULT_CLIENT_STEPS);
-  const r = clientReadiness(v, v.plan.client_steps); // מה שהזוג רואה בפועל (כמו clientView), לא המוכנות של הצוות
-  // פריט שהוסתר בתבנית הצ'קליסט לא מוצע. אם כבר נבחר הוא נשאר ברשימה, כדי שאפשר יהיה לכבות אותו (הזוג עדיין רואה אותו)
-  const tplHidden = new Set(parseCheckTemplate(db.settings[0]?.check_template).items.filter((i) => i.hidden).map((i) => i.id));
-  const stepChoices = CHECKS.filter((c) => !tplHidden.has(c.id) || steps.includes(c.id));
-  const ctasks = parseTasks(v.plan.client_tasks);
+  const gtasks = clientGantt(v.plan.gantt); // בדיוק מה שהזוג רואה (אותה פונקציה כמו clientView)
   const guests = (db.guests ?? []).filter((g) => g.lead_id === l.id);
   const heads = guests.reduce((s, g) => s + (Number(g.count) || 1), 0);
   const yes = guests.filter((g) => g.rsvp === "yes").reduce((s, g) => s + (Number(g.count) || 1), 0);
@@ -104,40 +92,32 @@ export function ClientControl({
     <div className="cc" id="portal-sections" data-testid="client-control">
       <Board id="client-control" scope={l.id}>
         <Section
-          id="status"
-          title={label("status")}
+          id="tasks"
+          title={label("tasks")}
           width="full"
           lazy
-          start={<Sw k="status" name={label("status")} on={sections.status} flag={flag} />}
-          summary={off(sections.status, r.ids.length ? `${r.ids.length} שלבים מוצגים · הזוג רואה ${r.pct}%` : "לא נבחרו שלבים")}
+          start={<Sw k="tasks" name={label("tasks")} on={sections.tasks} flag={flag} />}
+          summary={off(sections.tasks, gtasks.length ? `${gtasks.length} משימות "ע״י הזוג" מהגאנט · ${gtasks.filter((t) => t.status !== "done").length} פתוחות` : "אין בגאנט משימות \"ע״י הזוג\"")}
         >
-          <h3 className="cc-h3">השלבים שהזוג רואה</h3>
-          {stepChoices.map((c) => (
-            <div key={c.id} className="trow">
-              <span className={steps.includes(c.id) ? "" : "muted"}>
-                {isDone(v, c.id) ? "✓" : "⏳"} {CLIENT_STEP_LABELS[c.id] ?? c.label}
-              </span>
-              <label className="switch ml">
-                <input
-                  type="checkbox"
-                  aria-label={`שלב ללקוח: ${CLIENT_STEP_LABELS[c.id] ?? c.label}`}
-                  checked={steps.includes(c.id)}
-                  onChange={(e) => save({ client_steps: JSON.stringify(e.target.checked ? [...steps, c.id] : steps.filter((x) => x !== c.id)) })}
-                />
-                <span />
-              </label>
-            </div>
-          ))}
-          <h3 className="cc-h3">הצ&apos;קליסט (מה שמסומן ✓ כאן מסומן גם לזוג)</h3>
-          <Checklist v={v} fresh={fresh} savePlan={save} head={false} />
-        </Section>
-
-        <Section id="tasks" title={label("tasks")} width="full" lazy start={<Sw k="tasks" name={label("tasks")} on={sections.tasks} flag={flag} />} summary={off(sections.tasks, `${ctasks.length} משימות · ${ctasks.filter((t) => !t.done).length} פתוחות`)}>
-          {/* מקום לכפתורי המקבצים של dev3 ("➕ מקבץ", "שמור כמקבץ / כברירת מחדל") */}
-          <div className="cc-slot" data-slot="couple-task-packs">
-            {tasksExtra}
-          </div>
-          {tasks}
+          {/* ב23 / ג7 (14.12): הזוג רואה רק את שורות הגאנט "ע"י הזוג" (שם, סטטוס, תאריך יעד). עורכים בשיטס בלבד */}
+          <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>
+            מתעדכן מתיק האירוע. הזוג רואה רק משימות שכתוב בהערות שלהן &quot;ע״י הזוג&quot;: שם, סטטוס ותאריך יעד. בלי ההערות ובלי שאר הגאנט.
+          </p>
+          {gtasks.length === 0 ? (
+            <p className="muted" data-testid="cc-gantt-empty">אין כרגע משימות &quot;ע״י הזוג&quot; בגאנט של האירוע.</p>
+          ) : (
+            gtasks.map((t, i) => (
+              <div key={i} className="trow" data-testid="cc-gantt-row">
+                <span className={t.status === "done" ? "muted" : ""}>
+                  {t.status === "done" ? "✓" : t.status === "doing" ? "◐" : "○"} {t.title}
+                </span>
+                <span className="muted ml" style={{ fontSize: 13 }}>{t.due ? `עד ${Number(t.due.slice(8, 10))}.${Number(t.due.slice(5, 7))}` : ""}</span>
+              </div>
+            ))
+          )}
+          <button type="button" className="btn sm" style={{ marginTop: 8 }} onClick={() => onOpenTab("prep")}>
+            📋 לגאנט המלא (לשונית הכנה)
+          </button>
         </Section>
 
         <Section id="guests" title={label("guests")} width="full" lazy start={<Sw k="guests" name={label("guests")} on={sections.guests} flag={flag} />} summary={off(sections.guests, guests.length ? `${heads} מוזמנים · ${yes} אישרו הגעה` : "עוד אין מוזמנים")}>

@@ -1,16 +1,16 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo ב-:4555 תחת /demo/rever, ואז node tests/e2e/client-task-template.e2e.cjs
 // הגדרות → "משימות הזוג": עריכה (שינוי שם, מחיקה, סדר, הוספה, הצעה), שמירה (מנהל בלבד), אירוע חדש נטען מהתבנית,
-// והזוג רואה את ההצעה מהתבנית. 1366×768 ו-1093×560 (מחשב נייד במשרד). נתונים סינתטיים.
+// והזוג לא רואה את התבנית / ההצעות: בדף הזוג רק משימות הגאנט "ע"י הזוג" (ב23, 14.12). 1366×768 ו-1093×560 (מחשב נייד במשרד). נתונים סינתטיים.
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOTS = process.env.SHOTS || '.';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || !extra ? '' : '\n    ' + JSON.stringify(extra)));
 const login = async (p, name, pin) => {
   await p.goto(B + '/'); await p.locator('.staffbtn', { hasText: name }).first().click();
   for (const d of pin) await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
-  await p.waitForTimeout(700);
+  await p.waitForTimeout(700); await p.waitForLoadState('networkidle');
 };
 // העורך לא תלוי במיקום: לשונית "📋 תבניות לכל אירוע" (dev3), ואם אין, הקיפול "🎛 התאמות"
 const openEditor = async (p) => {
@@ -104,12 +104,14 @@ const dbOf = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS)
     const planTitles = JSON.parse((await dbOf(p)).event_plans.find((x) => x.id === 'l3').client_tasks || '[]').map((t) => t.title);
     check(JSON.stringify(planTitles) === JSON.stringify(titles), `${tag} הזוג קיבל את התבנית (${planTitles.length} משימות, ראשונה: ${planTitles[0]})`, planTitles.slice(0, 3));
 
-    // ── הזוג רואה את ההצעה מהתבנית ──
+    // ── ב23 (14.12): הזוג רואה רק את משימות הגאנט "ע"י הזוג", לא את התבנית ולא הצעות שהמערכת המציאה ──
     await p.goto(B + '/e?k=demo-shiran-omer-xxxxxxxxxxxxxxx'); await p.waitForTimeout(500);
     await p.locator('input[autocomplete="one-time-code"]').fill('482913');
     await p.locator('.p-btn').click(); await p.waitForTimeout(900);
-    check(await p.locator('.tk-plus[aria-label="להוסיף: הצעת תבנית לבדיקה"]').count() === 1, `${tag} דף הזוג: ההצעה מהתבנית מוצעת`);
-    check(await p.getByText('בדיקת תבנית: רשימת מוזמנים').count() >= 1, `${tag} דף הזוג: המשימות מהתבנית`);
+    check(await p.locator('.tk-plus').count() === 0 && await p.getByText('הצעת תבנית לבדיקה').count() === 0, `${tag} דף הזוג: בלי הצעות מהתבנית`);
+    check(await p.getByText('בדיקת תבנית: רשימת מוזמנים').count() === 0, `${tag} דף הזוג: הרשימה הפנימית (מהתבנית) לא מוצגת`);
+    const gl = await p.getByTestId('couple-gantt').locator('li b').allInnerTexts();
+    check(JSON.stringify(gl) === JSON.stringify(['הושבה', 'תיק אישי']), `${tag} דף הזוג: משימות הגאנט "ע"י הזוג" בלבד`, gl);
     check(errs.length === 0, `${tag} בלי שגיאות JS ${errs.join('|')}`);
     await ctx.close();
   }

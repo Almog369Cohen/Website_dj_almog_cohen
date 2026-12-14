@@ -1,14 +1,12 @@
 "use client";
 import { friendlyError } from "@/lib/errors";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { ClientView } from "@/lib/portal";
+import type { ClientGanttItem, ClientView } from "@/lib/portal";
 import { cleanPhone } from "@/lib/format";
 import * as api from "@/lib/portalClient";
 import { framedCrossOrigin } from "@/lib/frame";
 import { clientSession, PortalError } from "@/lib/portalClient";
-import { TaskList, type SaveState } from "@/components/TaskList";
-import { tplKindOf, type ClientTask } from "@/lib/tasks";
 import { PAY_METHODS, type Guest, type PayMethod } from "@/lib/types";
 import { GuestList } from "@/components/GuestList";
 import { clientText } from "@/lib/labels";
@@ -148,7 +146,6 @@ function Portal() {
   const who = v.contact.name || v.business; // אם עוד לא שויך מלווה: שם העסק
   const d = v.details;
   const hasDetails = !!d && !!(d.venue || d.arrival || d.guests || d.day_contact || d.requests);
-  const fresh = !!v.steps && (v.readiness ?? 0) === 0 && v.steps.every((s) => !s.done); // יום ראשון: עוד כלום לא סומן
 
   return (
     <>
@@ -211,36 +208,7 @@ function Portal() {
         )}
 
         <div className="colA">
-          {v.steps && (
-            <section className="sec">
-              <h2 className="serif"><span className="ic" aria-hidden="true">✨</span>{tx("client.status")}</h2>
-              {fresh ? (
-                <p className="welcome">
-                  <b>ברוכים הבאים!</b>
-                  זה הדף של האירוע שלכם. ככל שנתקדם יחד, תראו כאן את ההכנות, הלו״ז, הספקים והתשלומים.
-                </p>
-              ) : (
-                <div className="ready">
-                  <div className="ring" style={{ ["--p" as string]: `${v.readiness ?? 0}%` }}><span>{v.readiness ?? 0}%</span></div>
-                  <p>
-                    <b>{(v.readiness ?? 0) >= 100 ? tx("client.ready_done") : tx("client.ready_progress")}</b>
-                    {tx("client.ready_sub")}
-                  </p>
-                </div>
-              )}
-              <ul className="steps">
-                {v.steps.map((s) => (
-                  <li key={s.label} className={s.done ? "done" : "wait"}>
-                    <span className="st" aria-hidden="true">{s.done ? "✓" : "⏳"}</span>
-                    {s.label}
-                    {!s.done && <small>בתהליך</small>}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {v.tasks && <TasksSection key={v.tasks.rev} view={v} readOnly={preview} onReload={load} sessionKey={key} />}
+          {v.tasks && <TasksSection view={v} />}
 
           {v.sections?.guests && <GuestsSection view={v} preview={preview} onReload={load} sessionKey={key} />}
 
@@ -454,61 +422,38 @@ function NoLink() {
   );
 }
 
-/** "המשימות שלנו": שמירה מיידית, אחת-אחת, עם חיווי. התנגשות = טוענים מחדש. */
-function TasksSection({ view, readOnly, onReload, sessionKey }: { view: ClientView; readOnly: boolean; onReload(): void; sessionKey: string }) {
-  const t = view.tasks!;
-  const [tasks, setTasks] = useState<ClientTask[]>(t.list);
-  const [dismissed, setDismissed] = useState<string[]>(t.dismissed);
-  const [save, setSave] = useState<SaveState>("idle");
-  const rev = useRef(t.rev);
-  const pending = useRef<{ tasks: ClientTask[]; dismissed: string[] } | null>(null);
-  const busy = useRef(false);
+const GANTT_LABEL: Record<ClientGanttItem["status"], string> = { done: "הושלמה", doing: "בעבודה", todo: "לא התחילה" };
+const GANTT_ICON: Record<ClientGanttItem["status"], string> = { done: "✓", doing: "◐", todo: "○" };
 
-  const flush = useCallback(async () => {
-    if (busy.current || !pending.current) return;
-    busy.current = true;
-    const s = clientSession.get(sessionKey);
-    while (pending.current) {
-      const next = pending.current;
-      pending.current = null;
-      setSave("saving");
-      try {
-        rev.current = await api.saveTasks(s ?? "", { ...next, rev: rev.current });
-        setSave("saved");
-      } catch (e) {
-        busy.current = false;
-        if (e instanceof PortalError && (e.code === "conflict" || e.code === "auth" || e.code === "inactive")) return onReload();
-        pending.current = pending.current ?? next;
-        setSave("error");
-        return;
-      }
-    }
-    busy.current = false;
-    setTimeout(() => setSave((x) => (x === "saved" ? "idle" : x)), 1800);
-  }, [onReload, sessionKey]);
-
+/** "המשימות שלנו" (ב23 / ג7): שורות הגאנט "ע"י הזוג" מתיק האירוע, לקריאה בלבד. עורכים רק בשיטס */
+function TasksSection({ view }: { view: ClientView }) {
+  const list = view.tasks!.gantt;
+  const today = new Date().toLocaleDateString("en-CA");
   return (
-    <section className="sec" id="tasks">
+    <section className="sec" id="tasks" data-testid="couple-gantt">
       <h2 className="serif">
         <span className="ic" aria-hidden="true">✅</span>{clientText(view.labels, "client.tasks")}
+        <span className="r" data-testid="couple-gantt-src">מתעדכן מתיק האירוע</span>
       </h2>
-      <TaskList
-        tasks={tasks}
-        dismissed={dismissed}
-        partners={t.partners}
-        eventType={view.event.type}
-        eventDate={view.event.date}
-        template={t.suggest ? { [tplKindOf(view.event.type)]: { base: [], suggest: t.suggest } } : undefined}
-        readOnly={readOnly}
-        save={save}
-        onRetry={flush}
-        onChange={(nt, nd) => {
-          setTasks(nt);
-          setDismissed(nd);
-          pending.current = { tasks: nt, dismissed: nd };
-          flush();
-        }}
-      />
+      {list.length === 0 ? (
+        <p className="muted">עוד אין משימות שלכם. הן יופיעו כאן כשיתעדכן תיק האירוע.</p>
+      ) : (
+        <ul className="gtasks">
+          {list.map((t, i) => {
+            const late = t.status !== "done" && !!t.due && t.due < today;
+            return (
+              <li key={i} className={"g-" + t.status}>
+                <span className="gi" aria-hidden="true">{GANTT_ICON[t.status]}</span>
+                <div>
+                  <b>{t.title}</b>
+                  {t.due && <span className={late ? "late" : undefined}>עד {dm(t.due)}{late ? " · עבר המועד" : ""}</span>}
+                </div>
+                <em className="gs">{GANTT_LABEL[t.status]}</em>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

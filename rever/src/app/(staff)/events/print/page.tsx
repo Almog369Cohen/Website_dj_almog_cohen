@@ -189,13 +189,14 @@ function CouplePrint({ id }: { id: string }) {
         </div>
       </header>
 
-      {s.status && v.steps && v.steps.length > 0 && (
+      {s.tasks && v.tasks && v.tasks.gantt.length > 0 && (
         <section className="cp-sec">
-          <h2>✨ איפה אנחנו עומדים{v.readiness !== undefined ? ` · ${v.readiness}%` : ""}</h2>
+          <h2>✅ המשימות שלכם · מתעדכן מתיק האירוע</h2>
           <ul className="cp-steps">
-            {v.steps.map((x) => (
-              <li key={x.label} className={x.done ? "done" : ""}>
-                {x.done ? "✓" : "○"} {x.label}
+            {v.tasks.gantt.map((x, i) => (
+              <li key={i} className={x.status === "done" ? "done" : ""}>
+                {x.status === "done" ? "✓" : "○"} {x.title}
+                {x.due ? ` · עד ${shortDate(x.due)}` : ""}
               </li>
             ))}
           </ul>

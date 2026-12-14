@@ -160,7 +160,7 @@ const MESSY = {
     assert.equal(normTitle("  אישורי־הגעה  ״מהמוזמנים״ "), normTitle("אישורי הגעה מהמוזמנים"));
   });
 
-  await ok("הזוג: ההצעות מהתבנית רק כשהלשונית 'משימות' פתוחה, זהה ב-portal.ts וב-Code.gs; בלי תבנית אין שדה חדש", () => {
+  await ok("ב23 (14.12): ההצעות מהתבנית לא נשלחות לזוג (רק משימות הגאנט 'ע\"י הזוג'), זהה ב-portal.ts וב-Code.gs", () => {
     const lead = { id: "e", name: "זוג בדיקה", status: "won", event_type: "חתונה", phone: "0", source: "x", created_at: "x" } as Lead;
     const view = (sections: object, tpl?: string) => {
       const plan = { id: "e", portal_sections: JSON.stringify(sections), client_tasks: "[]" } as EventPlan;
@@ -171,7 +171,7 @@ const MESSY = {
       return a;
     };
     const raw = sanitizeClientTaskTemplate(TPL);
-    assert.deepEqual(view({ tasks: true }, raw).tasks.suggest, JSON.parse(raw).wedding.suggest);
+    assert.deepEqual(view({ tasks: true }, raw).tasks, { gantt: [] }, "בלי הצעות שהמערכת המציאה");
     assert.equal(view({ tasks: false }, raw).tasks, undefined, "לשונית סגורה = כלום");
     assert.equal("suggest" in view({ tasks: true }).tasks, false, "בלי תבנית: כמו היום");
     assert.equal("suggest" in view({ tasks: true }, JSON.stringify({ mitzva: { base: [], suggest: [] } })).tasks, false, "סוג אחר בתבנית: חתונה מהקוד");

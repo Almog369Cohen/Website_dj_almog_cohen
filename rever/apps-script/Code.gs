@@ -1940,6 +1940,25 @@ function readiness_(lead, plan, vatRate, checkTpl) {
   return { pct: ids.length ? Math.round(done / ids.length * 100) : 0, auto: auto, checklist: checklist };
 }
 
+/**
+ * משימות הזוג מהגאנט (ג7 / ב23): רק פריט עם couple === true, בלי "לא רלוונטי", ורק שם / סטטוס / תאריך יעד.
+ * הערות, שאר השורות, קישור לשיטס ושעת הסנכרון לא יוצאים לזוג. חייב להתאים ל-clientGantt ב-src/lib/portal.ts
+ */
+function clientGantt_(raw) {
+  var g = typeof raw === "string" ? parse_(raw, null) : null;
+  var items = g && typeof g === "object" && Array.isArray(g.items) ? g.items : [], out = [];
+  for (var i = 0; i < items.length && out.length < 300; i++) {
+    var it = items[i];
+    if (!it || typeof it !== "object" || it.couple !== true || ["done", "doing", "todo"].indexOf(String(it.status)) < 0) continue;
+    var title = String(it.title == null ? "" : it.title).replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!title) continue;
+    var o = { title: title, status: String(it.status) };
+    if (typeof it.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.due)) o.due = it.due;
+    out.push(o);
+  }
+  return out;
+}
+
 function clientView_(lead, plan, payments, docs, settingsRows, members, catalog) {
   // הכל כבוי עד שהצוות מדליק במפורש: רק true שנשמר מוצג (חייב להתאים ל-sectionsOf ב-src/lib/portal.ts)
   var sections = { status: false, tasks: false, guests: false, timeline: false, payments: false, suppliers: false, details: false };
@@ -1961,19 +1980,12 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     if (owner.title) view.producer.title = String(owner.title);
     if (owner.phone && s.producer_phone === true) view.producer.phone = String(owner.phone); // טלפון אישי רק כשסומן
   }
-  if (sections.status) {
-    var rd = readiness_(lead, plan, Number(settings.vat_rate) || 18, settings.check_template);
-    view.steps = parse_(plan.client_steps, DEFAULT_CLIENT_STEPS).filter(function (id) { return CLIENT_STEP_LABELS[id]; })
-      .map(function (id) { return { label: CLIENT_STEP_LABELS[id], done: checkDone_(rd.checklist, rd.auto, id) }; });
-    // האחוז רק מהשלבים שנבחרו לזוג (חייב להתאים ל-portal.ts)
-    if (view.steps.length) view.readiness = Math.round(view.steps.filter(function (x) { return x.done; }).length / view.steps.length * 100);
-  }
+  // ג3 (14.12): צ'קליסט ההכנה ירד מדף הזוג: בלי steps / readiness (חייב להתאים ל-portal.ts)
   if (sections.tasks) {
-    view.tasks = { list: viewTasks_(plan.client_tasks), rev: Number(plan.client_tasks_rev) || 0, partners: partners_(lead, plan), dismissed: sanitizeDismissed_(parse_(plan.dismissed_suggestions, [])) };
-    var ctpl = sanitizeClientTaskTemplate_(settings.client_task_template), ckind = /חתונה/.test(lead.event_type || "") ? "wedding" : /מצווה/.test(lead.event_type || "") ? "mitzva" : "generic";
-    if (ctpl && JSON.parse(ctpl)[ckind]) view.tasks.suggest = JSON.parse(ctpl)[ckind].suggest; // הצעות מהתבנית (בלי תבנית: הזוג רואה את הרשימה שבקוד)
-    var nxt = view.tasks.list.filter(function (t) { return !t.done && t.section !== "after"; }).sort(function (a, b) { return (a.order || 0) - (b.order || 0); })[0];
-    if (nxt) { view.next_step = { title: nxt.title }; if (nxt.start) view.next_step.start = nxt.start; }
+    view.tasks = { gantt: clientGantt_(plan.gantt) }; // משימות הזוג = שורות הגאנט "ע"י הזוג" בלבד, לקריאה (חייב להתאים ל-clientGantt ב-portal.ts)
+    var open = view.tasks.gantt.filter(function (t) { return t.status !== "done"; });
+    var nxt = open.filter(function (t) { return t.due; }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; })[0] || open[0];
+    if (nxt) { view.next_step = { title: nxt.title }; if (nxt.due) view.next_step.start = nxt.due; }
   }
   if (sections.timeline) {
     view.timeline = parse_(plan.timeline, []).filter(function (t) { return t.show_client === true && t.title; })

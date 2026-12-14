@@ -161,3 +161,15 @@
 .portal .trust-btns a{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;font-size:18px;border:1px solid var(--line)}
 .portal .trust-btns .w{background:var(--wa);border-color:var(--wa)}
 .portal .trust-n{border-inline-start:4px solid #c9a15a !important}
+/* משימות הזוג מהגאנט (ב23 / ג7): לקריאה בלבד */
+.portal .gtasks{list-style:none;margin-top:6px}
+.portal .gtasks li{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:15.5px}
+.portal .gtasks li>div{flex:1;min-width:0}
+.portal .gtasks b{display:block;font-weight:600;overflow-wrap:anywhere}
+.portal .gtasks li>div span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.portal .gtasks li>div span.late{color:#a3261b}
+.portal .gtasks .gi{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;flex:none;background:#f3efe7;color:#6b6257}
+.portal .gtasks .gs{flex:none;font-style:normal;font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px;background:#f3efe7;color:#5e564b}
+.portal .gtasks .g-done .gi,.portal .gtasks .g-done .gs{background:var(--greenbg);color:#1d6b47}
+.portal .gtasks .g-doing .gi,.portal .gtasks .g-doing .gs{background:var(--goldbg);color:#7a5517}
+.portal .gtasks .g-done b{color:var(--muted)}
