@@ -1,6 +1,6 @@
 "use client";
 import { FB_FIELDS, SHEET_FIELDS } from "./leadSheet";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { useStore } from "./store";
 import { getOfficeRt } from "./repo";
@@ -97,6 +97,7 @@ export function useCardLive(leadId: string) {
       timers.push(setInterval(track, 10_000), setInterval(sync, 5_000)); // "עדיין כאן" + ניקוי מי שיצא בלי להודיע
     };
     join(0);
+    setOfficeLead(leadId); // לטבלת הלידים אצל השאר: "ליאל בכרטיס הזה עכשיו"
     const refresh = () => refreshCard(leadId);
     const vis = () => document.visibilityState === "visible" && refresh();
     const leave = () => ch.current?.untrack().catch(() => {});
@@ -117,6 +118,7 @@ export function useCardLive(leadId: string) {
       }
       setPeers([]);
       setConnected(false);
+      if (officeLead === leadId) setOfficeLead(null);
     };
   }, [leadId, refreshCard, track]);
 
@@ -140,34 +142,112 @@ export function useCardLive(leadId: string) {
 }
 
 /**
+ * נוכחות במשרד: איזה ליד / אירוע פתוח עכשיו אצל כל עובד, לסימון בטבלת הלידים (כמו בגוגל שיטס).
+ * בערוץ רק מזהה ושם עובד ומזהה הליד הפתוח. אף פעם לא נתונים. בלי Realtime: אין סימון, והכל עובד כרגיל
+ */
+export interface OfficePeer {
+  id: string;
+  name: string;
+  lead: string;
+  ts: number;
+}
+let officeLead: string | null = null;
+let officePeers: OfficePeer[] = [];
+let officeTrack: (() => void) | null = null;
+const officeSubs = new Set<() => void>();
+const EMPTY: OfficePeer[] = [];
+function setOfficeLead(id: string | null) {
+  if (officeLead === id) return;
+  officeLead = id;
+  officeTrack?.();
+}
+function setOfficePeers(next: OfficePeer[]) {
+  const key = (l: OfficePeer[]) => l.map((p) => p.id + "@" + p.lead).join("|");
+  if (key(next) === key(officePeers)) return;
+  officePeers = next;
+  officeSubs.forEach((f) => f());
+}
+/** מי פתוח על איזה ליד (בלי אותי, בלי מי שלא התעדכן 30 שניות). עובד אחד בשני כרטיסים = שתי רשומות */
+export function readOfficePeers(state: Record<string, unknown[]>, myId: string | undefined, now = Date.now()): OfficePeer[] {
+  const by = new Map<string, OfficePeer>();
+  for (const metas of Object.values(state)) {
+    for (const m of metas as Partial<OfficePeer>[]) {
+      if (!m || typeof m.id !== "string" || m.id === myId || typeof m.name !== "string" || typeof m.lead !== "string" || !m.lead) continue;
+      const ts = Number(m.ts) || 0;
+      if (now - ts > STALE) continue;
+      const k = m.id + "@" + m.lead;
+      const prev = by.get(k);
+      if (!prev || ts > prev.ts) by.set(k, { id: m.id, name: m.name, lead: m.lead, ts });
+    }
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name, "he"));
+}
+/** מי מהצוות פתוח עכשיו על הליד הזה (לטבלת הלידים) */
+export function useOfficePeers(leadId: string): OfficePeer[] {
+  const all = useSyncExternalStore(
+    (f) => (officeSubs.add(f), () => officeSubs.delete(f)),
+    () => officePeers,
+    () => EMPTY,
+  );
+  return all.filter((p) => p.lead === leadId);
+}
+
+/**
  * ערוץ "המשרד": מישהו שמר ברשימה שאינה כרטיס (לידים, ספקים, יומן, משימות, הגדרות) = רענון ברקע אצל כל מי שפתוח.
- * בערוץ רק שמות טבלאות. בלי Realtime: הרענון הרגיל (כל דקה / חזרה לחלון) נשאר
+ * + נוכחות: איזה ליד פתוח אצל כל אחד. בערוץ רק שמות טבלאות, ובנוכחות רק מזהים ושם. בלי Realtime: הרענון הרגיל נשאר
  */
 export function useOfficeLive() {
-  const { refreshAll, ready, db } = useStore();
+  const { refreshAll, ready, db, me } = useStore();
   const topic = useRef<string | null>(null);
-  const ch = useRef<{ c: RealtimeChannel; client: SupabaseClient } | null>(null);
+  const ch = useRef<{ c: RealtimeChannel; client: SupabaseClient; timers: ReturnType<typeof setInterval>[] } | null>(null);
+  const self = useRef<{ id: string; name: string } | null>(null);
+  self.current = me ? { id: me.id, name: me.name } : null;
+  const close = () => {
+    const cur = ch.current;
+    ch.current = null;
+    officeTrack = null;
+    if (!cur) return;
+    cur.timers.forEach(clearInterval);
+    cur.c.untrack().catch(() => {});
+    cur.client.removeChannel(cur.c).catch(() => {});
+    setOfficePeers([]);
+  };
   useEffect(() => {
     const rt = getOfficeRt();
     if (!rt || topic.current === rt.topic) return;
     topic.current = rt.topic;
     const client = rtClient(rt.url, rt.key);
-    if (ch.current) ch.current.client.removeChannel(ch.current.c).catch(() => {});
-    const c = client.channel(rt.topic, { config: { broadcast: { self: false } } });
+    close();
+    const c = client.channel(rt.topic, { config: { broadcast: { self: false }, presence: { key: Math.random().toString(36).slice(2, 10) } } });
     let t: ReturnType<typeof setTimeout> | undefined;
     c.on("broadcast", { event: "changed" }, () => {
       clearTimeout(t);
       t = setTimeout(refreshAll, 300); // כמה שמירות ברצף = רענון אחד
     });
-    c.subscribe();
-    ch.current = { c, client };
+    const sync = () => setOfficePeers(readOfficePeers(c.presenceState() as Record<string, unknown[]>, self.current?.id));
+    c.on("presence", { event: "sync" }, sync);
+    let joined = false;
+    const track = () => {
+      const s = self.current;
+      if (!joined || !s) return;
+      c.track({ id: s.id, name: s.name, lead: officeLead ?? "", ts: Date.now() }).catch(() => {});
+    };
+    c.subscribe((status) => {
+      joined = status === "SUBSCRIBED";
+      track();
+    });
+    officeTrack = track;
+    ch.current = { c, client, timers: [setInterval(track, 10_000), setInterval(sync, 5_000)] }; // "עדיין כאן" + ניקוי מי שיצא בלי להודיע
   }, [ready, db, refreshAll]);
-  useEffect(
-    () => () => {
-      if (ch.current) ch.current.client.removeChannel(ch.current.c).catch(() => {});
-    },
-    [],
-  );
+  useEffect(() => {
+    const leave = () => ch.current?.c.untrack().catch(() => {});
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      close();
+      topic.current = null;
+    };
+  }, []);
 }
 
 /** הקשר של הכרטיס החי: לשדות (מי מקליד כאן, "אני מקליד") */

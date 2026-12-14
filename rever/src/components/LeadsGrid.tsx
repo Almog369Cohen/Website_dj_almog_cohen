@@ -13,6 +13,7 @@ import { DupBadge } from "./Dupes";
 import { ImportantBadge } from "./Important";
 import { ClosedTag, PreferredChip } from "./LeadActions";
 import { isOpenLead } from "@/lib/leadList";
+import { useOfficePeers } from "@/lib/live";
 import { ageDays } from "@/lib/followPlan";
 import { isOverdue, relDay, shortDate } from "@/lib/format";
 import { looseDate, NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, minWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
@@ -461,6 +462,7 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
             </Link>
             <ImportantBadge l={l} icon />
             <DupBadge l={l} />
+            <RowPeers id={l.id} />
             {openFollowup(l)}
           </div>
           {noName(l) && nameMail(l) ? (
@@ -532,6 +534,24 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
 }
 
 /** שורה שנייה בעמודת השם: "לפני 3 ימים". כתום: חדש, 2 ימים ומעלה, ועוד לא היה קשר */
+/** כמו בגוגל שיטס: מי מהצוות בכרטיס של הליד הזה עכשיו (עיגול עם האות הראשונה). רק בחיבור חי; בלי = כלום */
+function RowPeers({ id }: { id: string }) {
+  const peers = useOfficePeers(id);
+  if (!peers.length) return null;
+  const names = [...new Set(peers.map((p) => p.name))];
+  const label = `${names.join(", ")} בכרטיס עכשיו`;
+  return (
+    <span className="lg-peers" title={label} aria-label={label} data-testid="row-peers">
+      {names.slice(0, 3).map((n) => (
+        <span key={n} className="lg-peer" aria-hidden="true">
+          {n.trim().charAt(0)}
+        </span>
+      ))}
+      {names.length > 3 && <span className="lg-peer more" aria-hidden="true">+{names.length - 3}</span>}
+    </span>
+  );
+}
+
 function AgeLine({ l }: { l: Lead }) {
   const d = ageDays(l);
   const stale = l.status === "new" && d >= 2 && !l.last_contact;
@@ -591,7 +611,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
             }}
           >
             <div className="lc2-l1">
-              <b className={"lc2-name" + (noName(l) ? " lg-noname" : "")}>{shownName(l)}</b> <ImportantBadge l={l} icon /> <DupBadge l={l} />
+              <b className={"lc2-name" + (noName(l) ? " lg-noname" : "")}>{shownName(l)}</b> <ImportantBadge l={l} icon /> <DupBadge l={l} /> <RowPeers id={l.id} />
               {sel?.has(l.id) && <span className="sr-only">(נבחר)</span>}
               {isOpenLead(l) ? (
                 <button type="button" className={"tag s-" + l.status + " lc2-pill"} onClick={(e) => (e.stopPropagation(), setSheet({ kind: "status", l }))}>
