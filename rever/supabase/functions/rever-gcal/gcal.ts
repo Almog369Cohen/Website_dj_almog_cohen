@@ -71,6 +71,13 @@ export interface GcalOpts {
   clientId?: string;
   clientSecret?: string;
   cronSecret?: string;
+  /**
+   * REVER_INTAKE_SECRET: "דחיפה" מ-Make (POST …/rever-gcal/intake-now, כותרת x-intake-secret) = קליטת לידים מהגיליון עכשיו,
+   * בלי לחכות ל-5 הדקות. לא מקבלים שום נתון של ליד מבחוץ: רק "תקרא עכשיו" (אותה קליטה, אותן הגנות). ריק = כבוי
+   */
+  intakeSecret?: string;
+  /** המתנה בין ניסיונות כשהסנכרון תפוס (בבדיקות: 0) */
+  intakeRetryMs?: number;
   /** האתר (חזרה אחרי החיבור): …/settings */
   siteUrl: string;
   /** הכתובת של הפונקציה עצמה (ל-redirect_uri): https://<ref>.supabase.co/functions/v1/rever-gcal */
@@ -1351,6 +1358,19 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           const ir = await intake.run("cron"); // אחרי היומן, באותו מנעול
           const er = await events.step("cron"); // ייבוא תיקי אירוע שהתחיל: ממשיכים חבילה אחת בכל ריצה עד הסוף
           return json({ ok: !("error" in r) && !("error" in ir), busy: "busy" in r, intake: "busy" in ir ? "busy" : "error" in ir ? "error" : "ok", events_import: "busy" in er ? "busy" : "error" in er ? "error" : "idle" in er ? "idle" : "ok" });
+        }
+        if (url.pathname.endsWith("/intake-now")) {
+          const got = req.headers.get("x-intake-secret") ?? "";
+          if (!opts.intakeSecret || !safeEq(got, opts.intakeSecret)) return json({ error: "unauthorized" }, 401);
+          // הסנכרון של כל 5 דקות תופס את אותו מנעול: מנסים שוב כמה פעמים. לא הצליח = הריצה הבאה (עד 5 דקות) קולטת
+          const wait = opts.intakeRetryMs ?? 2500;
+          let ir: Row = { busy: true };
+          for (let i = 0; i < 5 && "busy" in ir; i++) {
+            if (i) await new Promise((r) => setTimeout(r, wait));
+            ir = (await intake.run("push")) as Row;
+          }
+          const created = Number((ir as Row).created) || 0;
+          return json({ ok: !("error" in ir), intake: "busy" in ir ? "busy" : "error" in ir ? "error" : "skipped" in ir ? "skipped" : "ok", created });
         }
         const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "?").slice(0, 64);
         const hit = await db.rpc("rever_hit", { p_key: `gcal:${ip}:${Math.floor(Date.now() / 60000)}`, p_limit: 60 });
