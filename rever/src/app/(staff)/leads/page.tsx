@@ -126,7 +126,7 @@ function Leads() {
   const chipDefs: [string, string, string, FilterState[string], string?][] = [
     ["need", "צריך פולואפ", "followup", ["need"], "פתוחים בלי פולואפ (בלי הרדומים)"],
     // ⭐ חשובים (פולו אפ / לא זמין, 14 יום) במקום "חדשים ≤30 יום" (נשאר בסינון המתקדם)
-    ["imp", "⭐ חשובים", "imp", true, "מצב טיפול פולואפ / לא זמין, ב-14 הימים האחרונים"],
+    ["imp", "⭐ חשובים", "imp", true, "מצב טיפול פולואפ / לא זמין, ב-14 הימים האחרונים, או ⭐ שסומן ידנית"],
     ["meet", "פגישות שלא נסגרו", "pipe", ["meeting"]],
     ...(db.leads.some(isDup) ? ([["dup", "⚠️ אולי כפול", "dup", true, "ייתכן שאותה חתונה הגיעה מכמה אנשי קשר"]] as [string, string, string, FilterState[string], string][]) : []),
     ["lost", "לא רלוונטי", "status", [H_LOST]],

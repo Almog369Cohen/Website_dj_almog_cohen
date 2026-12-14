@@ -671,7 +671,8 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
 /** כרטיס בלו״ז: צבע היומן, כותרת בשורה אחת, ותמיד שעות (או "כל היום") בשורה השנייה */
 function SchCard({ a, label, color, onItem, ini }: { a: AgendaItem; label(a: AgendaItem): string; color(a: AgendaItem): string; onItem(e: React.MouseEvent, a: AgendaItem): void; ini?(a: AgendaItem): string | undefined }) {
   const who = ini?.(a);
-  return (
+  const toggleDone = useToggleDone();
+  const card = (
     <button type="button" className={"sch-card " + color(a)} onClick={(e) => onItem(e, a)}>
       <span className="sch-t">
         {who && (
@@ -683,6 +684,27 @@ function SchCard({ a, label, color, onItem, ini }: { a: AgendaItem; label(a: Age
       </span>
       <span className="sch-tm">{a.allDay ? "כל היום" : <bdi dir="ltr">{`${time(a.start)}–${time(endOf(a).toISOString())}`}</bdi>}</span>
     </button>
+  );
+  if (!a.checkable) return card;
+  // ב5: "✓ הושלם" ישר מהלו״ז, בלי לפתוח חלון ובלי לצאת מהיומן (משימת צוות / פריט משימה; מגוגל = נשמר רק במערכת)
+  const done = a.status === "done";
+  return (
+    <div className="sch-row">
+      {card}
+      <button
+        type="button"
+        className={"sch-tick" + (done ? " on" : "")}
+        aria-pressed={done}
+        aria-label={(done ? "להחזיר לפתוח: " : "✓ הושלם: ") + label(a)}
+        title={done ? "↺ להחזיר לפתוח" : "✓ הושלם"}
+        onClick={(e) => {
+          e.stopPropagation();
+          void toggleDone(a);
+        }}
+      >
+        {done ? "↺" : "✓"}
+      </button>
+    </div>
   );
 }
 

@@ -33,7 +33,7 @@ const seed = (LS) => {
   check(sw[0] <= sw[1] + 1, `B3. בלי גלילה הצידה ב-1366 (${sw[0]} ≤ ${sw[1]})`);
   const srcClip = await p.locator('.lg-tr .lg-td').evaluateAll((els) => els.filter((e) => e.closest('.lg-tr') && e === e.parentElement.lastElementChild).slice(0, 20).filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
   check(srcClip.length === 0, `B3. "מקור" לא חתוך ${srcClip.join(' | ')}`);
-  check((await p.locator('.lg-tr a.lg-wa').count()) > 0, 'B3. 💬 בטבלה כברירת מחדל');
+  check((await p.locator('.lg-tr .lg-wa').count()) > 0, 'B3. 💬 בטבלה כברירת מחדל');
   await p.screenshot({ path: 'leads-1366-b3.png' });
 
   // ── 16. מקרא ⭐ ──
@@ -66,8 +66,10 @@ const seed = (LS) => {
   await p.evaluate(() => { const k = 'rever-leads-grid:m-gal'; const v = JSON.parse(localStorage.getItem(k) || '{}'); v.order = ['name', 'phone', ...(v.order || []).filter((x) => x !== 'phone' && x !== 'name')]; v.hidden = (v.hidden || []).filter((x) => x !== 'phone'); localStorage.setItem(k, JSON.stringify(v)); localStorage.setItem(k + ':fu', '1'); });
   await p.reload(); await p.waitForSelector('.lg-tr');
   await p.locator('input.search').fill('זוג וואטסאפ'); await p.waitForTimeout(400);
-  const wa = p.locator('.lg-tr', { hasText: 'זוג וואטסאפ בדיקה' }).locator('a.lg-wa');
-  const href = await wa.getAttribute('href').catch(() => null);
+  // ב7: 💬 בשורה פותח חלון כתיבה; "שלח" = wa.me עם הטקסט
+  await p.locator('.lg-tr', { hasText: 'זוג וואטסאפ בדיקה' }).locator('.lg-wa').click();
+  const href = (await p.locator('[data-testid=wa-send]').getAttribute('href').catch(() => null))?.replace(/\?text=.*$/, '') ?? null;
+  await p.keyboard.press('Escape');
   const tel = await p.locator('.lg-tr', { hasText: 'זוג וואטסאפ בדיקה' }).locator('a[href^="tel:"]').count();
   check(href === 'https://wa.me/972501234567' && tel === 1, `15. 💬 ליד 📞: ${href}`);
 
