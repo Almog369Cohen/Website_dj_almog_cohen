@@ -69,7 +69,7 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     check(await p.locator('details[data-fold=portal] .fold-sum-warn').innerText().then((t) => t.includes('דף ריק')), `[${dev}] דף ריק: סיכום אדום`);
     await p.locator('[data-testid=portal-empty] button').evaluate((b) => b.click()); await p.waitForTimeout(700);
     const secTop = await p.locator('#portal-sections').boundingBox();
-    check(secTop && secTop.y < vp.height && secTop.y > -5, `[${dev}] "לבחור מה מוצג" גולל למתגים`);
+    check(secTop && secTop.y < vp.height && secTop.y > -5, `[${dev}] "לבחור מה מוצג" גולל למתגים (y=${secTop && Math.round(secTop.y)} h=${vp.height})`);
     await p.getByRole('checkbox', { name: /^הלקוח רואה:/ }).first().evaluate((c) => c.click()); await p.waitForTimeout(500);
     check(!(await p.getByRole('button', { name: /העתקת ההודעה לזוג/ }).isDisabled()) && !(await p.locator('[data-testid=portal-empty]').count()), `[${dev}] חלק אחד דלוק → אפשר לשלוח`);
     if (dev === '1440') {

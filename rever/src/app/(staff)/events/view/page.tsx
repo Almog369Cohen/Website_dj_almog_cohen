@@ -927,7 +927,17 @@ function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView;
   const sections = sectionsOf(v.plan.portal_sections); // רק מה שהודלק במפורש (ברירת מחדל: הכל כבוי)
   // אלמוג: כל החלקים כבויים כברירת מחדל. כל עוד לא נבחר כלום, לא שולחים לזוג קישור לדף ריק
   const nothingShown = !Object.values(sections).some(Boolean);
-  const toSections = () => document.getElementById("portal-sections")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  // 14.12: בטלפון הגלילה החלקה לא תמיד הגיעה (הדף ארוך ומשתנה בזמן הגלילה). פותחים את החלק הסגור וגוללים מיד
+  const toSections = () => {
+    const el = document.getElementById("portal-sections");
+    if (!el) return;
+    let d = el.closest("details");
+    while (d) {
+      if (!d.open) d.open = true;
+      d = d.parentElement?.closest("details") ?? null;
+    }
+    requestAnimationFrame(() => el.scrollIntoView({ block: "start", behavior: "auto" }));
+  };
   // הודעה אחת: קישור + קוד, להעתקה או לשליחה בוואטסאפ (החלטת אלמוג: פשוט לזוג)
   // ההודעה מתארת רק את מה שבאמת דלוק (מועצה 11.12: לא להבטיח לזוג מה שלא יראה)
   const SHOWN_WORDS: [keyof typeof sections, string][] = [["timeline", "הלו״ז"], ["tasks", "המשימות שלכם"], ["guests", "רשימת המוזמנים"], ["payments", "התשלומים"], ["suppliers", "הספקים"], ["details", "פרטי האירוע"], ["status", "סטטוס ההכנה"]];

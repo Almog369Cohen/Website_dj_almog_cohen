@@ -113,7 +113,7 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
     await p.waitForTimeout(600);
     check((await pv()).includes(d.m), `[${dev}] תשלומים דלוקים: "${d.m}" בתצוגה`);
     await sec('payments').locator('.bsec-tog').click();
-    await sec('payments').locator(`label.switch:has(input[aria-label="להציג ללקוח: ${d.m}"])`).first().click();
+    await sec('payments').locator(`input[aria-label="להציג ללקוח: ${d.m}"]`).first().evaluate((c) => c.click());
     await p.waitForTimeout(600);
     check(!(await pv()).includes(d.m), `[${dev}] שורת כסף "ללקוח" כבויה: "${d.m}" נעלמה`);
     check(await p.locator('input[aria-label="הלקוח רואה: 🧾 תוכנית התשלומים"]').isEnabled(), `[${dev}] בתוך התשלומים: מתג "תוכנית התשלומים"`);
@@ -123,6 +123,9 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
     await p.waitForTimeout(600);
     check((await pv()).includes(d.s), `[${dev}] ספקים דלוקים: "${d.s}" בתצוגה`);
     await sec('suppliers').locator('.bsec-tog').click();
+    // ב20: ברירת המחדל טבלה; את "הזוג רואה" בספק עורכים בתצוגת כרטיסים
+    await sec('suppliers').locator('.evs-mode button', { hasText: 'כרטיסים' }).first().evaluate((b) => b.click());
+    await p.waitForTimeout(300);
     await sec('suppliers').locator('.evs-head', { hasText: d.s }).first().click();
     await sec('suppliers').locator('label.evs-l', { hasText: 'הזוג רואה' }).first().click();
     await p.waitForTimeout(600);
