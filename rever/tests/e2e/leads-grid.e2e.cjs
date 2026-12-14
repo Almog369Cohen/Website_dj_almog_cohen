@@ -88,7 +88,7 @@ const seed = (p) => p.evaluate((LS) => {
   {
     const idx = (await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key))).indexOf('inquiry_at');
     const vals = await p.locator('.lg-tr').evaluateAll((rows, i) => rows.slice(0, 10).map((r) => r.children[i]?.textContent.trim() ?? ''), idx);
-    check(vals.length > 0 && vals.every((v) => /^\d{1,2}\.\d{1,2}\.\d{2}$/.test(v)), `"תאריך פניה" מלא בכל השורות (${vals.slice(0, 3).join(', ')})`);
+    check(vals.length > 0 && vals.every((v) => /^\d{1,2}\.\d{1,2}\.\d{2}( \d{2}:\d{2})?$/.test(v)), `"תאריך פניה" מלא בכל השורות (${vals.slice(0, 3).join(', ')})`);
   }
   const order1b = await p.locator('.lg-th').evaluateAll((els) => els.map((e) => e.dataset.key));
   if (OUT) await p.screenshot({ path: `${OUT}/leads-grid-1280.png` });

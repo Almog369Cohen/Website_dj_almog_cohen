@@ -25,13 +25,13 @@ export const ROW_H: Record<Density, number> = { comfortable: 48, compact: 36 };
 export const MIN_W = 70, MAX_W = 600;
 const KIND_W: Record<string, number> = { followup: 150, status: 190, member: 150, long: 240, phone: 130, email: 200, url: 100, date: 120, multi: 200, choice: 160, text: 140 };
 /** רוחב לפי עמודה (ברירת המחדל נכנסת ב-1366×768 בלי גלילה הצידה), אחרת לפי סוג */
-const KEY_W: Record<string, number> = { [NAME_KEY]: 220, phone: 150, handling_status: 160, next_followup: 132, assigned_to: 118, preferred_date: 118, source: 108, inquiry_at: 96 };
+const KEY_W: Record<string, number> = { [NAME_KEY]: 220, phone: 150, handling_status: 160, next_followup: 132, assigned_to: 118, preferred_date: 118, source: 108, inquiry_at: 120 };
 export const defaultWidth = (f: Col) => KEY_W[f.key] ?? KIND_W[f.kind] ?? 140;
 /**
  * רוחב מינימלי: העמודות גמישות (minmax(מינימום, משקל fr)) ומתכווצות עד כאן. ברירת המחדל (7 עמודות) = 760px,
  * כלומר נכנסת בלי גלילה הצידה מ-780px תוכן (מחשב נייד 1093×560) ומעלה. עמודה שהמשתמש שינה את רוחבה = קבועה
  */
-const KEY_MIN: Record<string, number> = { [NAME_KEY]: 140, phone: 150, handling_status: 120, next_followup: 100, assigned_to: 80, preferred_date: 90, source: 80, inquiry_at: 84 };
+const KEY_MIN: Record<string, number> = { [NAME_KEY]: 140, phone: 150, handling_status: 120, next_followup: 100, assigned_to: 80, preferred_date: 90, source: 80, inquiry_at: 108 };
 export const minWidth = (f: Col) => KEY_MIN[f.key] ?? Math.min(110, Math.round((KIND_W[f.kind] ?? 140) * 0.7));
 
 /** ברירת מחדל: העמודות ב-visible מוצגות בסדר הזה, והשאר מוסתרות (אפשר להציג מ"⚙️ עמודות"). בלי visible: הכל */
@@ -83,6 +83,53 @@ export function moveColumn(order: string[], from: string, to: string): string[] 
 /* תאריכים חופשיים: _shared/leadWatch.ts (משותף לשרת) */
 export { looseDate } from "../../supabase/functions/_shared/leadWatch";
 import { looseDate } from "../../supabase/functions/_shared/leadWatch";
+/**
+ * מתי נכנס הליד, בשעון ישראל "מקודד" ב-UTC (כמו looseDate: קוראים עם getUTC*). קודם מהגיליון ("2026-12-14 10:32"),
+ * ולליד שנוצר במערכת: created_at (UTC אמיתי) מומר לשעון ישראל. time=false = יש רק תאריך. NaN = לא ידוע
+ */
+export function inquiryMs(l: Pick<Lead, "inquiry_at" | "created_at">): { ms: number; time: boolean } {
+  const raw = String(l.inquiry_at ?? "").trim();
+  const m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if (m) return { ms: Date.UTC(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0), time: !!m[4] };
+  const loose = looseDate(raw);
+  if (Number.isFinite(loose)) return { ms: loose, time: false };
+  const c = Date.parse(String(l.created_at ?? ""));
+  if (!Number.isFinite(c)) return { ms: NaN, time: false };
+  return { ms: israelWall(c), time: true };
+}
+const IL = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** רגע אמיתי (UTC) → שעון ישראל מקודד ב-UTC */
+function israelWall(ms: number): number {
+  const p = Object.fromEntries(IL.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+}
+const two = (n: number) => String(n).padStart(2, "0");
+/** "14.12.26 10:32" (עמודת "תאריך פניה") */
+export function inquiryText(l: Pick<Lead, "inquiry_at" | "created_at">): string {
+  const { ms, time } = inquiryMs(l);
+  if (!Number.isFinite(ms)) return String(l.inquiry_at ?? "");
+  const d = new Date(ms);
+  return `${d.getUTCDate()}.${d.getUTCMonth() + 1}.${String(d.getUTCFullYear()).slice(2)}` + (time ? ` ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : "");
+}
+/**
+ * מתחת לשם: מתי נכנס. "היום 10:32" / "אתמול 18:05" / "12.12 09:14 · לפני 2 ימים" (שנה אחרת: "12.12.25").
+ * full = לחלון "עוד" (title): "נכנס: 12.12.2026 בשעה 09:14"
+ */
+export function inquiryLabel(l: Pick<Lead, "inquiry_at" | "created_at">, now = Date.now()): { short: string; full: string; days: number } | null {
+  const { ms, time } = inquiryMs(l);
+  if (!Number.isFinite(ms)) return null;
+  const d = new Date(ms);
+  const today = israelWall(now);
+  const dayOf = (x: number) => Math.floor(x / 864e5);
+  const days = Math.max(0, dayOf(today) - dayOf(ms));
+  const hm = time ? `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : "";
+  const sameYear = new Date(today).getUTCFullYear() === d.getUTCFullYear();
+  const date = `${d.getUTCDate()}.${d.getUTCMonth() + 1}` + (sameYear ? "" : `.${String(d.getUTCFullYear()).slice(2)}`);
+  const short = days === 0 ? `היום${hm ? " " + hm : ""}` : days === 1 ? `אתמול${hm ? " " + hm : ""}` : `${date}${hm ? " " + hm : ""} · לפני ${days} ימים`;
+  const full = `נכנס: ${d.getUTCDate()}.${d.getUTCMonth() + 1}.${d.getUTCFullYear()}${hm ? " בשעה " + hm : ""}`;
+  return { short, full, days };
+}
+
 const DATE_KEYS = new Set(["inquiry_at", "preferred_date", "event_date", "created_at", "next_followup"]);
 export const isDateColumn = (f: Col) => f.kind === "date" || DATE_KEYS.has(f.key);
 
@@ -93,8 +140,8 @@ export function sortValue(l: Lead, f: Col, nameOf: (id?: string) => string | und
   // תאריך מועדף חופשי: לפי תחילת הטווח המשוער ("קיץ 27" = 1.6.27)
   if (f.key === "preferred_date") return rangeMs(parsePreferred(v, l.inquiry_at || l.created_at))[0];
   if (isDateColumn(f)) {
-    let t = looseDate(v);
-    if (f.key === "inquiry_at" && Number.isNaN(t)) t = Date.parse(String(l.created_at ?? "")); // ליד שנוצר במערכת: מתי נוצר
+    if (f.key === "inquiry_at") return inquiryMs(l).ms; // כולל שעה: לידים מאותו יום לפי סדר הכניסה
+    const t = looseDate(v);
     return Number.isNaN(t) ? NaN : t;
   }
   return String(v ?? "").trim();

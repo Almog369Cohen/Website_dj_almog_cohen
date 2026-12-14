@@ -16,7 +16,7 @@ import { isOpenLead } from "@/lib/leadList";
 import { useOfficePeers } from "@/lib/live";
 import { ageDays } from "@/lib/followPlan";
 import { isOverdue, relDay, shortDate } from "@/lib/format";
-import { looseDate, NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, minWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
+import { inquiryLabel, inquiryText, NAME_KEY, ROW_H, clampW, defaultPrefs, defaultWidth, minWidth, isDateColumn, moveColumn, sanitizePrefs, sortRows, visibleColumns, windowRange, type GridPrefs } from "@/lib/leadsGrid";
 import "./leadsGrid.css";
 
 /**
@@ -147,14 +147,6 @@ export function cellText(l: Lead, key: string): string {
   if (f?.kind === "multi") return listOf(String(v)).join(" · ");
   if (f?.kind === "date") return shortDate(String(v));
   return String(v);
-}
-
-function inquiryText(l: Lead): string {
-  let t = looseDate(l.inquiry_at);
-  if (!Number.isFinite(t)) t = Date.parse(String(l.created_at ?? ""));
-  if (!Number.isFinite(t)) return String(l.inquiry_at ?? "");
-  const d = new Date(t);
-  return `${d.getUTCDate()}.${d.getUTCMonth() + 1}.${String(d.getUTCFullYear()).slice(2)}`;
 }
 
 /** פולואפ שהגיע (בתוך עמודת השם / הכרטיס) */
@@ -552,10 +544,16 @@ function RowPeers({ id }: { id: string }) {
   );
 }
 
+/** מתחת לשם: מתי הליד נכנס (תאריך ושעה). כתום = חדש שלא דיברו איתו יומיים */
 function AgeLine({ l }: { l: Lead }) {
   const d = ageDays(l);
   const stale = l.status === "new" && d >= 2 && !l.last_contact;
-  return <small className={"lg-age" + (stale ? " stale" : "")}>{d === 0 ? "היום" : d === 1 ? "אתמול" : `לפני ${d} ימים`}</small>;
+  const at = inquiryLabel(l);
+  return (
+    <small className={"lg-age" + (stale ? " stale" : "")} title={at?.full} data-testid="lead-in">
+      {at ? at.short : d === 0 ? "היום" : d === 1 ? "אתמול" : `לפני ${d} ימים`}
+    </small>
+  );
 }
 
 /** טלפון: כרטיס לכל ליד (שם, סטאטוס, תאריך, הפעולה הבאה). 60 בכל פעם, עוד נטענים בגלילה */
@@ -630,7 +628,9 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
                   {regions.length > 1 ? ` +${regions.length - 1}` : ""}
                 </span>
               )}
-              <span className={l.status === "new" && age >= 2 && !l.last_contact ? "lg-age stale" : ""}>{age === 0 ? "היום" : age === 1 ? "אתמול" : `לפני ${age} ימים`}</span>
+              <span className={l.status === "new" && age >= 2 && !l.last_contact ? "lg-age stale" : ""} title={inquiryLabel(l)?.full} data-testid="lead-in">
+                {inquiryLabel(l)?.short ?? (age === 0 ? "היום" : age === 1 ? "אתמול" : `לפני ${age} ימים`)}
+              </span>
             </div>
             <div className="lc2-l3" onClick={(e) => e.stopPropagation()}>
               <FollowupInput l={l} />
