@@ -1,10 +1,10 @@
 :HL["/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
-:HL["/_next/static/css/91010192741e3b33.css","style"]
-:HL["/_next/static/css/2bc6e2285c944531.css","style"]
-:HL["/_next/static/css/759b7d924b4caa09.css","style"]
+:HL["/_next/static/css/50989d3485e71c04.css","style"]
+:HL["/_next/static/css/706dc884957418e2.css","style"]
+:HL["/_next/static/css/754c4d1db37422c0.css","style"]
 4:[["children",{"s":"__PAGE__","h":160}]]
 3:[["children",{"s":"view","h":96,"c":"$Q4"}]]
 2:[["children",{"s":"suppliers","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
-0:{"b":"EIiCNV-bv0uuRar8yfAzP","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"ZLAzMwzQxncSYinlRmfzH","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
