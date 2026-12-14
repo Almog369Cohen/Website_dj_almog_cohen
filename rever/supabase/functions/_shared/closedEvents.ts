@@ -127,6 +127,8 @@ export interface CeRow {
   name: string;
   lead_id?: string;
   lead_name?: string;
+  /** הותאם לפי שמות פרטיים (לא שם זהה) */
+  fuzzy?: boolean;
   /** link / convert: מה יתמלא (רק ריקים). new: כל הערכים */
   values: CeValues;
   /** link / convert: הערך הנוכחי של כל שדה שיתמלא (להגנה מדריסה) */
@@ -257,7 +259,14 @@ export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: Ce
       const ids = new Set<string>();
       for (const ph of p.phones) for (const l of byPhone.get(phoneKey(ph)) ?? []) ids.add(l.id);
       if (!ids.size && p.name) for (const l of byName.get(nameKey(p.name)) ?? []) ids.add(l.id);
-      if (ids.size > 1) review("ambiguous");
+      let fuzzy = false, many = false;
+      if (!ids.size && p.name) {
+        // 14.12: בגיליון "שירן ועומר", במערכת "שירן כהן ועומר לוי". כל השמות מהגיליון נמצאים בשם הליד (או להפך), ותאריך לא סותר
+        const fz = fuzzyLeads(p.name, p.day, live);
+        if (fz.length === 1) (ids.add(fz[0].id), (fuzzy = true));
+        else many = fz.length > 1;
+      }
+      if (ids.size > 1 || many) review("ambiguous");
       else if (!ids.size) {
         if (!p.name) review("no_name");
         else {
@@ -278,13 +287,33 @@ export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: Ce
         if (p.day && !cur) (fill.event_date = p.day), (before.event_date = null);
         else if (p.day && cur !== p.day) date = { current: cur!, proposed: p.day };
         const status: CeStatus = l.status === "won" ? "link" : "convert";
-        out.push({ ...base, status, lead_id: l.id, lead_name: String(l.name ?? ""), values: fill, before, ...(date ? { date } : {}) });
+        out.push({ ...base, status, lead_id: l.id, lead_name: String(l.name ?? ""), values: fill, before, ...(date ? { date } : {}), ...(fuzzy ? { fuzzy: true } : {}) });
         counts[status]++;
       }
     }
   }
   for (const r of out) r.sig = rowSig(r);
   return { mapping, rows: out, counts, money_columns };
+}
+
+/**
+ * התאמת שם חלקית (14.12): שמות פרטיים בגיליון מול שם מלא במערכת. לפחות 2 שמות בצד הקצר, כולם בצד הארוך.
+ * תאריך שסותר (שני הצדדים עם תאריך שונה) = לא אותו אירוע. כמה מועמדים: עדיפות לאירוע סגור, ואז לתאריך זהה.
+ */
+export function fuzzyLeads(name: string, day: string | null, leads: CeLead[]): CeLead[] {
+  const t = nameTokens(name);
+  if (t.length < 2) return [];
+  let hits = leads.filter((l) => {
+    const lt = nameTokens(String(l.name ?? ""));
+    if (lt.length < 2) return false;
+    const [a, b] = t.length <= lt.length ? [t, lt] : [lt, t];
+    if (!a.every((x) => b.includes(x))) return false;
+    const cur = dayOf(l.event_date);
+    return !(day && cur && cur !== day);
+  });
+  if (hits.length > 1 && hits.some((l) => l.status === "won")) hits = hits.filter((l) => l.status === "won");
+  if (hits.length > 1 && day && hits.some((l) => dayOf(l.event_date) === day)) hits = hits.filter((l) => dayOf(l.event_date) === day);
+  return hits;
 }
 
 /** חתימה קצרה (FNV-1a) של מה שהמשתמש ראה בשורה */

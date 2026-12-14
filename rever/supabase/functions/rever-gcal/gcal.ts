@@ -457,12 +457,21 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
       money_columns: chk.money_columns,
     };
     if (mode === "check") {
-      await setConfig({ closed_events_preview: JSON.stringify(preview), closed_events_auto: "checked" });
+      // 14.12: רשימה לאימות לפני ייבוא (מי מתחבר למי, מי חדש, מה לבדיקה). נמחקת אחרי הייבוא.
+      const pick = (st: string) => rows.filter((r) => r.status === st);
+      const review = {
+        fuzzy: rows.filter((r) => r.fuzzy).map((r) => `${r.name} → ${r.lead_name}`),
+        link: pick("link").filter((r) => !r.fuzzy).map((r) => `${r.name} → ${r.lead_name}`),
+        convert: pick("convert").map((r) => `${r.name} → ${r.lead_name}`),
+        new: pick("new").map((r) => `${r.name} · ${(r.values as Row)?.event_date ?? "בלי תאריך"}`),
+        review: pick("review").map((r) => `${r.name} (${r.reason})`),
+      };
+      await setConfig({ closed_events_preview: JSON.stringify(preview), closed_events_review: JSON.stringify(review), closed_events_auto: "checked" });
       return "checked";
     }
     const items = rows.filter((r) => r.status === "link" || r.status === "new" || r.status === "convert").map((r) => ({ row: Number(r.row), lead_id: (r.lead_id as string) ?? undefined, sig: r.sig as string, take_date: false }));
     const res = (items.length ? await closedEv.confirm(await config(), CE_SYSTEM, items) : { ok: true, created: 0, linked: 0, converted: 0 }) as Row;
-    await setConfig({ closed_events_preview: JSON.stringify({ ...preview, applied: res }), ...(res.ok ? { closed_events_auto: "done" } : {}) });
+    await setConfig({ closed_events_preview: JSON.stringify({ ...preview, applied: res }), ...(res.ok ? { closed_events_auto: "done", closed_events_review: "" } : {}) });
     return res.ok ? "applied" : "error";
   }
 
@@ -493,13 +502,13 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         })),
       );
       const parsed = parseSupplierSheet(rows);
-      const existing = await all("suppliers", "id,name,category,merged_into");
+      const existing = await all("suppliers", "id,name,category,phone,merged_into");
       const plan = planSupplierImport(parsed.items, existing);
       Object.assign(out, { tab: (tab?.properties as Row)?.title, rows: parsed.items.length, add: plan.add.length, skipped: plan.skipped.length, with_phone: plan.add.filter((x) => x.phone).length, list: plan.add.map((x) => `${x.name} · ${x.service || x.category}`).slice(0, 120), existing: plan.skipped.map((x) => x.name).slice(0, 60) });
       if (mode === "apply" && plan.add.length) {
         const at = now().toISOString();
         const changes = plan.add.map((x) => {
-          const id = "sp_" + sha(x.name + "|" + x.category).slice(0, 12);
+          const id = "sp_" + sha(x.name + "|" + x.category + "|" + (x.phone ?? "")).slice(0, 12);
           const values: Row = { id, category: x.category, name: x.name, active: true, created_at: at, row_rev: 1, notes: x.service ? `סוג שירות: ${x.service}` : null };
           for (const k of ["includes", "instagram", "social_url", "phone", "contact_name"] as const) if (x[k]) values[k] = x[k];
           return { table: "suppliers", op: "insert", id, values };

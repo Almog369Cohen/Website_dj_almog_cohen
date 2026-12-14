@@ -95,15 +95,44 @@ export function parseSupplierSheet(rows: Cell[][]): { items: SheetSupplier[]; he
 }
 
 /** מה ייכנס: רק ספקים שאין להם עדיין שם זהה באותה קטגוריה. כפול בתוך הגיליון = פעם אחת */
-export function planSupplierImport(items: SheetSupplier[], existing: { name?: unknown; category?: unknown; merged_into?: unknown }[]) {
+/**
+ * מה נכנס (החלטת אלמוג 14.12):
+ *  • אותו שם בסוג שירות אחר = ספק נפרד (אלמוג צלם, אלמוג די ג'יי).
+ *  • אותו שם ואותו סוג: טלפון שונה = ספק אחר. נכנס עם שם מזהה (שם + איש קשר / טלפון).
+ *  • אותו שם, אותו סוג ואותו טלפון (או שבאחד מהם אין טלפון) = אותו ספק. לא נכנס שוב, הקיים לא משתנה.
+ */
+export function planSupplierImport(items: SheetSupplier[], existing: { name?: unknown; category?: unknown; phone?: unknown; merged_into?: unknown }[]) {
   const key = (n: unknown, c: unknown) => norm(n) + "|" + String(c ?? "");
-  const have = new Set(existing.filter((e) => !e.merged_into).map((e) => key(e.name, e.category)));
+  const ph = (p: unknown) => String(p ?? "").replace(/\D/g, "").replace(/^972/, "0");
+  const seen = new Map<string, string[]>(); // שם+סוג → טלפונים ("" = בלי טלפון)
+  const names = new Set<string>();
+  for (const e of existing) {
+    if (e.merged_into) continue;
+    const k = key(e.name, e.category);
+    seen.set(k, [...(seen.get(k) ?? []), ph(e.phone)]);
+    names.add(key(e.name, e.category));
+  }
   const add: SheetSupplier[] = [];
   const skipped: SheetSupplier[] = [];
   for (const it of items) {
     const k = key(it.name, it.category);
-    if (have.has(k)) skipped.push(it);
-    else (have.add(k), add.push(it));
+    const p = ph(it.phone);
+    const prev = seen.get(k);
+    if (prev && (!p || prev.some((x) => !x || x === p))) {
+      skipped.push(it);
+      continue;
+    }
+    let out = it;
+    if (prev) {
+      // שם כפול עם טלפון אחר: שם מזהה, בלי לשנות את הקיים
+      const extra = it.contact_name && norm(it.contact_name) !== norm(it.name) ? it.contact_name : it.phone || "";
+      let name = extra ? `${it.name} (${extra})` : it.name;
+      for (let i = 2; names.has(key(name, it.category)); i++) name = `${it.name} (${i})`;
+      out = { ...it, name };
+    }
+    seen.set(k, [...(prev ?? []), p]);
+    names.add(key(out.name, out.category));
+    add.push(out);
   }
   return { add, skipped };
 }
