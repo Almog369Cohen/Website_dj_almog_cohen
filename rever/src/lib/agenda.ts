@@ -286,12 +286,18 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
     if (l && !manual.has(l.id)) manual.set(l.id, c.id);
   }
   const leadOfManual = new Map([...manual].map(([l, c]) => [c, l]));
+  // ב5: פריט ביומן שהפך למשימת צוות (cal_item_id, מהיומן הכללי של רבר / גוגל): לחיצה פותחת את המשימה עצמה,
+  // ו"✓ הושלם" מסמן את המשימה. המשימה לא מוצגת פעם שנייה ("משימה: …") כשהפריט שלה ביומן
+  const taskOfItem = new Map<string, NonNullable<DB["tasks"]>[number]>();
+  for (const t of db.tasks ?? []) if (t.cal_item_id && !taskOfItem.has(t.cal_item_id)) taskOfItem.set(t.cal_item_id, t);
+  const itemIds = new Set(db.calendar_items.map((c) => c.id));
   for (const c of db.calendar_items) {
     const linked = leadOfManual.get(c.id);
     const l = db.leads.find((x) => x.id === (c.lead_id || linked));
     const ts = titleStatus(c.title);
     const locked = isManualWedding(c);
-    const done = !!c.done_at || ts.status === "done";
+    const tk = linked ? undefined : taskOfItem.get(c.id);
+    const done = tk ? tk.status === "done" : !!c.done_at || ts.status === "done";
     if (done && !showDone) continue;
     out.push({
       key: "c" + c.id,
@@ -309,7 +315,10 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
       ...(linked ? {} : { item_id: c.id }), // מקושר לליד: לחיצה פותחת את כרטיס האירוע
       src: c.source === "google" ? "google" : "system",
       ...(c.description ? { desc: firstLine(c.description).slice(0, 200) } : {}),
+      // מקושר למשימת צוות: המשימה קובעת (בוצע / פתוח), והסימון נשמר במשימה
+      ...(tk ? { task_id: tk.id, checkable: true, ...(tk.status === "done" ? { status: "done" as const } : {}) } : {}),
     });
+    if (tk && tk.status !== "done" && out[out.length - 1].status === "done") delete out[out.length - 1].status; // ✅ בגוגל אבל המשימה פתוחה: המשימה קובעת
   }
   for (const l of db.leads) {
     if (l.status === "won" && l.event_date && !manual.has(l.id)) {
@@ -344,6 +353,7 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
     }
   }
   for (const t of db.tasks ?? []) {
+    if (t.cal_item_id && itemIds.has(t.cal_item_id)) continue; // מוצגת דרך הפריט שלה ביומן (ב5)
     // משימה שבוצעה: מחוקה ביומן (או מוסתרת, לפי "להציג מה שהושלם"); בגוגל היא יורדת (taskOnCalendar)
     const done = t.status === "done";
     if (done ? !showDone || !taskOnCalendar({ ...t, status: "open" }) : !taskOnCalendar(t)) continue;

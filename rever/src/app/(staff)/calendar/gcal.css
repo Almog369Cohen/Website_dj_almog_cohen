@@ -109,6 +109,11 @@ button.gc-title h1{overflow:hidden;text-overflow:ellipsis}
 .sch-t{font-size:14px;font-weight:500;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sch-tm{font-size:12px;line-height:16px;opacity:.95;font-variant-numeric:tabular-nums}
 .sch-card.st-done{opacity:.55}
+.sch-row{display:flex;align-items:stretch;gap:4px;min-width:0}
+.sch-row>.sch-card[class*=" c-"]{flex:1 1 auto;min-width:0;width:auto}
+.sch-tick{flex:0 0 44px;min-height:44px;border:1px solid var(--line,#d1d5db);border-radius:8px;background:var(--card,#fff);color:#065f46;font:inherit;font-size:18px;font-weight:700;cursor:pointer}
+.sch-tick:hover{background:#ecfdf5}
+.sch-tick.on{color:#374151}
 .sch-card.st-done .sch-t{text-decoration:line-through}
 .sch-now{position:relative;height:2px;background:#ea4335;margin:3px 0}
 .sch-now::before{content:"";position:absolute;inset-inline-start:-5px;top:-4px;width:10px;height:10px;border-radius:50%;background:#ea4335}

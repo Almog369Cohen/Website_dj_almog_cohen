@@ -3,7 +3,7 @@ import { normHandling } from "./leadSheet";
 import { watchMap } from "../../supabase/functions/_shared/leadWatch";
 import { wonPatch as sharedWonPatch } from "../../supabase/functions/_shared/wonPatch";
 /** ⭐ חשוב (פולו אפ / לא זמין, 14 יום): הקוד ב-_shared/leadWatch.ts (משותף לחוקים האוטומטיים בשרת) */
-export { WATCH_DAYS, isWatchHandling, watchSetAt, followupWatch, watchMap, type Watch } from "../../supabase/functions/_shared/leadWatch";
+export { WATCH_DAYS, isWatchHandling, watchSetAt, followupWatch, watchMap, manualStars, importantNow, STAR_ON_TEXT, STAR_OFF_TEXT, IMPORTANT_RULE_TEXT, type Watch } from "../../supabase/functions/_shared/leadWatch";
 const DAY = 86400000;
 
 /**

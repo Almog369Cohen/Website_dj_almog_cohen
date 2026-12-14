@@ -9,7 +9,8 @@ import { isLost, isOpenLead } from "@/lib/leadList";
 import { PreferredChip, useReopen } from "./LeadActions";
 import { LeadMeetings } from "./LeadMeetings";
 import "./leadsGrid.css";
-import { ImportantBadge } from "./Important";
+import { ImportantBadge, ImportantRule, StarToggle } from "./Important";
+import { LeadContactButtons } from "./LeadContact";
 
 /** פולואפ בעוד n ימים, 10:00 מקומי */
 const inDays = (n: number) => {
@@ -67,12 +68,17 @@ export function LeadHero({ l, onFollowup }: { l: Lead; onFollowup(): void }) {
       <div className="lh-row">
         <span className={"tag s-" + l.status}>{handlingOf(l) || "חדש"}</span>
         <ImportantBadge l={l} left />
+        {/* ב7: 📞 חיוג + 💬 וואטסאפ (חלון כתיבה → wa.me) */}
+        <LeadContactButtons l={l} />
+        {/* ב8: ⭐ ידני, גובר על החוק */}
+        <StarToggle l={l} />
         <span>{owner ? `👤 ${owner}` : <span className="muted">בלי מטפל</span>}</span>
         <span className="muted">
           פנו {agoText(age)}
           {l.source ? ` · ${l.source}` : ""}
         </span>
       </div>
+      {open && <ImportantRule />}
       <div className="lh-row lh-chips">
         {(l.event_date || l.preferred_date) && <span className="chip"><PreferredChip l={l} /></span>}
         {guests && <span className="chip">👥 {guests}</span>}

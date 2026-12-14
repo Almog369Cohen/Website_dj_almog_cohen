@@ -49,6 +49,19 @@ export function TaskBoard() {
   const mobile = useMobile();
   const [couple, setCouple] = useState(false);
   const [editing, setEditing] = useState<TeamTask | null>(null);
+  // 🗄️ ארכיון: מה שהושלם מוצג מחוק, או מוסתר. לא מוחקים כלום. נשמר במכשיר (לכל עובד)
+  const [archive, setArchiveState] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(ARCHIVE_KEY) === "0") setArchiveState(false);
+    } catch {}
+  }, []);
+  const setArchive = (on: boolean) => {
+    setArchiveState(on);
+    try {
+      localStorage.setItem(ARCHIVE_KEY, on ? "1" : "0");
+    } catch {}
+  };
   const today = todayYmd();
   const view: TaskView = resolveView(me, settings, !!mobile);
   // משימות פתוחות של אירועים שעברו לפני יותר מ-14 יום: לא בתצוגות, אלא בקבוצה סגורה למטה
@@ -63,7 +76,8 @@ export function TaskBoard() {
   }, [view, mobile]);
 
   if (mobile === null) return null; // עד שיודעים אם זה טלפון (כדי לא להבהב בין תצוגות)
-  const ctx: ViewCtx = { tasks, today, put, open: setEditing };
+  const ctx: ViewCtx = { tasks, today, put, open: setEditing, showDone: archive, setShowDone: setArchive };
+  const doneCount = tasks.filter((t) => t.status === "done").length;
   return (
     <div className="tb">
       <div className="top">
@@ -71,6 +85,15 @@ export function TaskBoard() {
           <h1>✅ משימות</h1>
           <div className="sub">כל המשימות של הצוות: לאירועים ומשימות כלליות</div>
         </div>
+        <button
+          className={"chip tb-archive ml" + (archive ? " on" : "")}
+          aria-pressed={archive}
+          data-testid="tasks-archive"
+          onClick={() => setArchive(!archive)}
+          title={archive ? "משימות שהושלמו מוצגות מחוקות. לחיצה מסתירה אותן (לא נמחקות)" : "משימות שהושלמו מוסתרות. לחיצה מציגה אותן"}
+        >
+          🗄️ ארכיון ({doneCount}) · {archive ? "מוצג" : "מוסתר"}
+        </button>
       </div>
       <div className="tb-bar">
         <div className="seg tb-views" role="tablist" aria-label="תצוגה" ref={views}>
@@ -101,8 +124,12 @@ export function TaskBoard() {
   );
 }
 
+const ARCHIVE_KEY = "rever-tasks-archive";
 interface ViewCtx {
   tasks: TeamTask[];
+  /** 🗄️ ארכיון: להציג (מחוק) את מה שהושלם */
+  showDone: boolean;
+  setShowDone(on: boolean): void;
   today: string;
   put(t: TeamTask): Promise<unknown>;
   open(t: TeamTask): void;
@@ -341,7 +368,7 @@ function QuickAdd({ view }: { view: TaskView }) {
 function ListView(c: ViewCtx) {
   const g = timeGroups(c.tasks, c.today);
   const done = sortByDue(c.tasks.filter((t) => t.status === "done")).reverse();
-  const [showDone, setShowDone] = useState(false);
+  const { showDone } = c;
   const empty = BUCKETS.every((b) => !g[b.id].length);
   return (
     <>
@@ -368,12 +395,17 @@ function ListView(c: ViewCtx) {
           </section>
         ),
       )}
-      {done.length > 0 && (
-        <button className="link tb-more" onClick={() => setShowDone(!showDone)}>
-          {showDone ? "הסתרת" : "הצגת"} משימות שהושלמו ({done.length})
-        </button>
+      {/* 🗄️ ארכיון: מה שהושלם, מחוק, בקבוצה סגורה בסוף (או מוסתר לגמרי) */}
+      {done.length > 0 && showDone && (
+        <details className="tb-arch" data-bucket="archive">
+          <summary>
+            <h3>
+              🗄️ ארכיון · הושלמו <span className="tb-cnt">{done.length}</span>
+            </h3>
+          </summary>
+          <More list={done} render={(t) => <Row key={t.id} t={t} {...c} />} />
+        </details>
       )}
-      {showDone && <More list={done} render={(t) => <Row key={t.id} t={t} {...c} />} />}
     </div>
     </>
   );
@@ -507,7 +539,8 @@ function KanbanView(c: ViewCtx) {
           <h3>
             {col.label} <span className="tb-cnt">{col.list.length}</span>
           </h3>
-          <More list={col.list} page={col.id === "done" ? 6 : 12} render={(t) => <Card key={t.id} t={t} {...c} start={d.start} dragging={d.dragging} clickOk={d.clickOk} />} />
+          {(col.id !== "done" || c.showDone) && <More list={col.list} page={col.id === "done" ? 6 : 12} render={(t) => <Card key={t.id} t={t} {...c} start={d.start} dragging={d.dragging} clickOk={d.clickOk} />} />}
+          {col.id === "done" && !c.showDone && col.list.length > 0 && <div className="tb-drop-hint">🗄️ הארכיון מוסתר</div>}
           {!col.list.length && <div className="tb-drop-hint">גררו לכאן</div>}
         </div>
       ))}
@@ -545,7 +578,7 @@ function EventView(c: ViewCtx) {
           <div className="tb-acc-b">
             {!open.length && <div className="muted tb-empty">הכל הושלם 🎉</div>}
             <More list={open} render={(t) => <Row key={t.id} t={t} {...c} hideEvent />} />
-            {fin.length > 0 && <More list={fin} page={3} render={(t) => <Row key={t.id} t={t} {...c} hideEvent />} />}
+            {fin.length > 0 && c.showDone && <More list={fin} page={3} render={(t) => <Row key={t.id} t={t} {...c} hideEvent />} />}
           </div>
         )}
       </div>

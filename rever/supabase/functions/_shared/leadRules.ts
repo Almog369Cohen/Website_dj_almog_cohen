@@ -7,7 +7,7 @@
  */
 import { H_LOST, H_WON, normHandling, statusFromHandling, stageOf } from "./leadSheet.ts";
 import { parsePreferred } from "./preferredDate.ts";
-import { followupWatch, looseDate, watchSetAt } from "./leadWatch.ts";
+import { importantNow, looseDate, manualStars, watchSetAt } from "./leadWatch.ts";
 
 export type Cond =
   | { k: "handling"; in: string[] } // מצב טיפול באחד מהערכים ("" = בלי מצב טיפול)
@@ -140,7 +140,7 @@ export interface Ctx {
 }
 
 /** האם הליד עומד בתנאי */
-export function matches(c: Cond, l: RLead, x: { now: number; setAt: Map<string, number>; watchAt: Map<string, number> }): boolean {
+export function matches(c: Cond, l: RLead, x: { now: number; setAt: Map<string, number>; watchAt: Map<string, number>; stars?: Map<string, { on: boolean; at: number }> }): boolean {
   switch (c.k) {
     case "handling":
       return c.in.map(normHandling).includes(normHandling(l.handling_status));
@@ -176,7 +176,7 @@ export function matches(c: Cond, l: RLead, x: { now: number; setAt: Map<string, 
       return p.to < today;
     }
     case "not_watch":
-      return !followupWatch(l as Parameters<typeof followupWatch>[0], x.watchAt, x.now);
+      return !importantNow(l as Parameters<typeof importantNow>[0], x.watchAt, x.stars ?? new Map(), x.now); // כולל ⭐ ידני (ב8)
     case "not_archived":
       return !s(l.archived_at).trim();
   }
@@ -219,7 +219,7 @@ export function rrPool(members: RMember[] = [], picked: string[] = []): RMember[
  */
 export function evaluate(rules: Rule[], leads: RLead[], ctx: Ctx): RulePlan[] {
   const now = +ctx.now;
-  const x = { now, setAt: statusSetAt(ctx.activities), watchAt: watchSetAt(ctx.activities as never) };
+  const x = { now, setAt: statusSetAt(ctx.activities), watchAt: watchSetAt(ctx.activities as never), stars: manualStars(ctx.activities as never) };
   const cap = ctx.cap ?? RULE_CAP;
   let budget = ctx.budget ?? Infinity;
   const touched = new Set<string>();

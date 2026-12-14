@@ -8,7 +8,7 @@ import { H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFr
 import { HandlingSelect, OwnerSelect } from "./LeadSheet";
 import { FollowupPicker } from "./FollowupPicker";
 import { fuChip } from "@/lib/followChip";
-import { waLink } from "@/lib/whatsapp";
+import { WaCompose } from "./LeadContact";
 import { DupBadge } from "./Dupes";
 import { ImportantBadge } from "./Important";
 import { ClosedTag, PreferredChip } from "./LeadActions";
@@ -241,7 +241,7 @@ export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty,
           {sorted.length.toLocaleString("he-IL")} לידים
         </span>
         <span className="muted lg-legend" data-testid="star-legend">
-          ⭐ = פולואפ / לא זמין – נשאר בראש 14 יום
+          ⭐ חשוב = מצב טיפול פולואפ / לא זמין (14 יום), או סימון ידני בכרטיס הליד
         </span>
         {wide && (
           <>
@@ -494,12 +494,7 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
         <a href={`tel:${l.phone}`} onClick={stop} aria-label={`שיחה: ${l.name}`}>
           📞 {l.phone}
         </a>
-        {l.phone && (
-          // וואטסאפ ישירות (wa.me, בלי טקסט): לשיחה מהירה. הודעה עם תבנית: מכרטיס הליד
-          <a className="lg-wa" href={waLink(l.phone, "").replace(/\?text=$/, "")} target="_blank" rel="noopener noreferrer" onClick={stop} aria-label={`וואטסאפ: ${l.name}`} title="וואטסאפ">
-            💬
-          </a>
-        )}
+        {l.phone && <WaButton l={l} />}
       </div>
     );
   if (f.key === "preferred_date")
@@ -574,7 +569,6 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
   };
   const endPress = () => press.current.t && clearTimeout(press.current.t);
   const { db } = useStore();
-  const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
   // עורכים בגיליון מלמטה (לא 3 רשימות בתוך כל כרטיס)
   const [sheet, setSheet] = useState<null | { kind: "status" | "owner"; l: Lead }>(null);
   const [n, setN] = useState(60);
@@ -642,9 +636,8 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
               <a className="ib" href={`tel:${l.phone}`} aria-label={`שיחה: ${l.name}`}>
                 📞
               </a>
-              <a className="ib" href={`${base}/leads/view?id=${encodeURIComponent(l.id)}#wa`} onClick={(e) => (e.preventDefault(), router.push(`/leads/view?id=${encodeURIComponent(l.id)}#wa`))} aria-label={`וואטסאפ: ${l.name}`}>
-                💬
-              </a>
+              {/* ב7: 💬 פותח חלון כתיבה; "שלח" פותח את וואטסאפ עם הטקסט (השליחה ידנית) */}
+              <WaButton l={l} className="ib" />
             </div>
           </div>
         );
@@ -742,5 +735,18 @@ function ColumnsMenu({ prefs, setPrefs, onClose }: { prefs: GridPrefs; setPrefs:
         איפוס: עמודות ברירת המחדל
       </button>
     </Pop>
+  );
+}
+
+/** ב7: 💬 בשורה / בכרטיס: חלון כתיבה, ו"שלח" פותח wa.me עם הטקסט. לא שולח לבד */
+function WaButton({ l, className = "lg-wa" }: { l: Lead; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="lg-wa-wrap" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <button type="button" className={className} aria-label={`וואטסאפ: ${l.name}`} title="כתיבת הודעה בוואטסאפ" onClick={() => setOpen(true)}>
+        💬
+      </button>
+      {open && <WaCompose l={l} onClose={() => setOpen(false)} />}
+    </span>
   );
 }
