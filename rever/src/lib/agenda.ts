@@ -369,7 +369,16 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
 /** "מגוגל" / "מהמערכת" (לתווית ולטולטיפ) */
 export const srcLabel = (a: Pick<AgendaItem, "src">) => (a.src === "google" ? "מגוגל" : "מהמערכת");
 
-export interface GridPlaced<T> extends Placed<T> { /** באשכול יש "+N": המסלולים משאירים פס צר בצד ל-"+N" */ reserve: boolean }
+export interface GridPlaced<T> extends Placed<T> {
+  /** באשכול יש "+N": המסלולים משאירים פס צר בצד ל-"+N" */
+  reserve: boolean;
+  /** פריט ארוך (BG_MIN דקות ומעלה, למשל "יום במשרד 09:30–18:00"): מצויר ברקע ברוחב מלא ולא תופס עמודה (כמו בגוגל) */
+  bg?: boolean;
+  /** פריט רגיל שיושב מעל פריט רקע: מוזח מעט, כדי שהרקע ייראה */
+  overBg?: boolean;
+}
+/** מכמה דקות פריט שעות הופך לפריט רקע בתצוגת היום / השבוע (אפיון ב3: עמודות רק בחפיפה אמיתית) */
+export const BG_MIN = 240;
 /**
  * פריסת שעות לפי מפרט היומן (כמו Google Calendar בטלפון): אשכול חופף מקבל עד maxCols עמודות.
  * כשיש יותר: העמודות הולכות לפריטים לפי rank (נמוך = קודם; פגישות לפני משימות) ואז לפי אורך (ארוך קודם);
@@ -377,14 +386,17 @@ export interface GridPlaced<T> extends Placed<T> { /** באשכול יש "+N": �
  */
 export function layoutGrid<T extends Pick<AgendaItem, "key" | "start" | "end">>(items: T[], day: Date, maxCols: number, rank: (it: T) => number = () => 0, minDur = 15): { placed: GridPlaced<T>[]; more: More<T>[] } {
   const d0 = +new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const rows = items
+  const all = items
     .map((it) => {
       const top = Math.max(0, (+new Date(it.start) - d0) / 60000);
       const bottom = Math.min(24 * 60, (+endOf(it) - d0) / 60000);
-      return { it, top, bottom: Math.max(bottom, top + minDur), col: 0, cols: 1, span: 1, reserve: false };
+      return { it, top, bottom: Math.max(bottom, top + minDur), col: 0, cols: 1, span: 1, reserve: false, len: bottom - top };
     })
     .sort((a, b) => a.top - b.top || b.bottom - a.bottom || String(a.it.key).localeCompare(String(b.it.key)));
-  const placed: GridPlaced<T>[] = [];
+  // פריטים ארוכים: רקע ברוחב מלא, לא נכנסים לחלוקה לעמודות. השאר נפרסים ביניהם בלבד
+  const bgRows = all.filter((r) => r.len >= BG_MIN && rank(r.it) < 2);
+  const rows = all.filter((r) => !bgRows.includes(r));
+  const placed: GridPlaced<T>[] = bgRows.map(({ len: _len, ...r }) => ({ ...r, col: 0, cols: 1, span: 1, reserve: false, bg: true }));
   const more: More<T>[] = [];
   const overlap = (a: { top: number; bottom: number }, b: { top: number; bottom: number }) => a.top < b.bottom && b.top < a.bottom;
   const spans = (shown: typeof rows, lanes: number) => {
@@ -437,5 +449,6 @@ export function layoutGrid<T extends Pick<AgendaItem, "key" | "start" | "end">>(
     groupEnd = Math.max(groupEnd, r.bottom);
   }
   flush(group);
+  for (const g of placed) if (!g.bg && bgRows.some((b) => overlap(b, g))) g.overBg = true;
   return { placed, more };
 }

@@ -1175,3 +1175,7 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 /* מצב טיפול בצבעים (כמו בגיליון של רבר): src/lib/handlingColors.ts */
 select.hs-chip{border-radius:999px;padding:0 10px;font-weight:700;border:none;-webkit-appearance:none;appearance:none;background-image:none;max-width:100%;text-overflow:ellipsis}
 select.hs-chip option{background:#fff;color:#1f2330}
+
+/* פריט ארוך ביומן (4 שעות ומעלה): רקע ברוחב מלא, מאחורי הפגישות (אפיון ב3) */
+.tg-ev.bg{z-index:0;opacity:.55;box-shadow:none}
+.tg-ev:not(.bg){z-index:1}

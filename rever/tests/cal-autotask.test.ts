@@ -38,7 +38,10 @@ const ok = async (name: string, fn: () => Promise<unknown> | unknown) => (await 
     assert.deepEqual(MEETING_CATS, ["new_client", "existing_client", "supplier_client", "meeting"]);
     // "X פגישות": כל קטגוריית פגישה; לא משימות / פולואפ / ימי אירוע / "משימה: …"
     const c = countMeetings([{ cat: "new_client" }, { cat: "meeting", title: "פגישה במשרד" }, { cat: "supplier_client" }, { cat: "tasks" }, { cat: "followup" }, { cat: "event" }, { cat: "meeting", title: "משימה: לשלוח חוזה" }]);
-    assert.deepEqual([c.total, c.by.map((x) => x.id + ":" + x.n).join(",")], [3, "new_client:1,supplier_client:1,meeting:1"]);
+    // אפיון ב1 (14.12): "פגישת לקוח & ספק" לא נספרת. 1 לקוח חדש + 1 "פגישה במשרד" (היומן "פגישה עם לקוח חדש") = 2
+    assert.deepEqual([c.total, c.by.map((x) => x.id + ":" + x.n).join(",")], [2, "new_client:1,meeting:1"]);
+    // יום עם פגישה אחת ו-8 משימות = "1 פגישות" (שורת הבדיקה של ב1)
+    assert.equal(countMeetings([{ cat: "meeting", title: "פגישה במשרד קוראל & רבר הפקות" }, ...Array.from({ length: 8 }, (_, i) => ({ cat: "tasks", title: "משימה " + i }))]).total, 1);
   });
 
   const pg = await freshPg();

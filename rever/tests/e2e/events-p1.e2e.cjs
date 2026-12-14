@@ -16,7 +16,7 @@ const satAfter = (fri) => ymd(new Date(new Date(fri + 'T12:00:00Z').getTime() + 
   const br = await chromium.launch();
   const bad = [];
   const check = (c, m) => (console.log((c ? '✓ ' : '✗ ') + m), c || bad.push(m));
-  for (const [dev, vp] of [['390', { width: 390, height: 844 }], ['1440', { width: 1440, height: 900 }], ['1920', { width: 1920, height: 1080 }]]) {
+  for (const [dev, vp] of [['390', { width: 390, height: 844 }], ['1366', { width: 1366, height: 657 }], ['1920', { width: 1920, height: 1080 }]]) {
     const phone = dev === '390';
     const ctx = await br.newContext({ viewport: vp, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: phone, hasTouch: phone });
     const p = await ctx.newPage();
@@ -133,6 +133,11 @@ const satAfter = (fri) => ymd(new Date(new Date(fri + 'T12:00:00Z').getTime() + 
       check(await p.locator('.mact-m a', { hasText: 'דף הפקה להדפסה' }).isVisible(), `[${dev}] טלפון: "דף הפקה להדפסה" בתוך ⋯`);
       await p.keyboard.press('Escape');
       check(!(await p.locator('.ev-side').count()), `[${dev}] טלפון: אין פאנל צד`);
+    } else if (vp.width < 1600) {
+      // מחשב נייד (אפיון ב14): בלי פאנל צד, החלקים ברוחב מלא
+      check(!(await p.locator('.ev-side').count()), `[${dev}] מחשב נייד: אין פאנל צד`);
+      const mw = await p.locator('details.fold[data-fold=prep]').evaluate((e) => e.getBoundingClientRect().width);
+      check(mw >= vp.width - 340, `[${dev}] "הכנה" ברוחב מלא (${Math.round(mw)}px)`);
     } else {
       const side = p.locator('.ev-side');
       await side.waitFor();

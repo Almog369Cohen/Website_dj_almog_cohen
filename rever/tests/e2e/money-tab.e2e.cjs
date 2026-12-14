@@ -115,7 +115,7 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
     }
 
     // ── 3. שאר החלקים: פאנל הצד חוזר, לא גבוה מהמסך (פאנל צד רק מ-1280) ──
-    if (!phone && vp.width >= 1280) {
+    if (!phone && vp.width >= 1600) { // פאנל צד רק במסך רחב (אפיון ב14: במחשב נייד החלקים ברוחב מלא)
       await openOnly('timeline');
       const side = p.locator('aside.ev-side');
       check((await side.count()) === 1, `[${dev}] חלק אחר: פאנל הצד חוזר`);

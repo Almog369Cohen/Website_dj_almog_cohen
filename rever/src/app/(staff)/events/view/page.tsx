@@ -86,9 +86,11 @@ function EventCard({ l }: { l: Lead }) {
   const stage = eventStage(days);
   const foldDefaults = useMemo(() => stageFolds(stage), [stage]);
   const folds = useFolds(foldDefaults, l.id);
-  const wide = useNarrow(1279) === false; // מחשב רחב: החלקים ברוחב הגמיש ופאנל צד ברוחב קבוע
+  const wide = useNarrow(1279) === false; // מחשב: פריסת מחשב (החלקים ברוחב הגמיש)
+  // פאנל הצד רק במסך רחב (1600 ומעלה). מחשב נייד (1366 / 1440 / 1536): החלקים ברוחב מלא, בלי פאנל צד (אפיון ב14)
+  const roomy = useNarrow(1599) === false;
   // כספים פתוחים: הטבלה צריכה את כל הרוחב. פאנל הצד יורד, והמוכנות + "הבא" עולים לראש הכרטיס (כמו במסך צר)
-  const side = wide && !(folds.ready && ((can("prices") && folds.isOpen("payments")) || (can("portal") && folds.isOpen("portal"))));
+  const side = wide && roomy && !(folds.ready && ((can("prices") && folds.isOpen("payments")) || (can("portal") && folds.isOpen("portal"))));
   const [current, setCurrent] = useState<Tab | undefined>();
   // smooth: נגיעה בקיצור. קישור עם # (כניסה לדף): קפיצה מיידית, ברגע שהחלק מרונדר
   // קפיצה לחלק (מיידית, בלי גלילה חלקה): החלק "נעוץ" כמודגש עד שגוללים משם (גם כשהדף לא יכול לגלול עד שהחלק בראש המסך).

@@ -63,7 +63,7 @@ export default function TodayPage() {
   const tomorrowEnd = endOfDay(new Date(now.getTime() + 86400000));
   // משימות הצוות מופיעות למטה ברשימה משלהן: לא פעמיים
   const agenda = agendaItems(db).filter((a) => !a.task_id && new Date(a.start) >= startOfDay() && new Date(a.start) <= tomorrowEnd);
-  // "X פגישות": כל קטגוריית פגישה (calCats.MEETING_CATS: לקוח חדש / קיים / לקוח & ספק / כללית). לא משימות, פולואפ וימי אירוע
+  // "X פגישות" (אפיון ב1): לקוח חדש + לקוח קיים / סבב לוקיישנים (calCats.COUNTED_MEETING_CATS). לא לקוח & ספק, משימות, פולואפ וימי אירוע
   const meetBreak = countMeetings(agenda.filter((a) => new Date(a.start) <= endOfDay()));
   const meetingsToday = meetBreak.total;
   const meetCats = calendarCats(settings);

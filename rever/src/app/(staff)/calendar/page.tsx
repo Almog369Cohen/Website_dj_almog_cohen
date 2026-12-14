@@ -807,10 +807,14 @@ function TimeGrid(p: {
   const y = (min: number) => (min / 60) * HOUR_PX;
   const rank = (a: AgendaItem) => (a.status === "done" ? 2 : isTask(a) ? 1 : 0);
   const RES = p.narrow ? 16 : 24; // פס ה-"+N"
-  const pos = (col: number, span: number, n: number, reserve: boolean) =>
-    reserve
-      ? { insetInlineStart: `calc((100% - ${RES}px) * ${col / n} + 1px)`, width: `calc((100% - ${RES}px) * ${span / n} - 2px)` }
-      : { insetInlineStart: `calc(${(col / n) * 100}% + 1px)`, width: `calc(${(span / n) * 100}% - 2px)` };
+  // פריט מעל פריט רקע (ארוך): מוזח BG_GAP פיקסלים, כדי שהרקע ייראה (כמו בגוגל)
+  const BG_GAP = 14;
+  const pos = (col: number, span: number, n: number, reserve: boolean, overBg = false) => {
+    const g = overBg ? BG_GAP : 0;
+    return reserve
+      ? { insetInlineStart: `calc((100% - ${RES + g}px) * ${col / n} + ${1 + g}px)`, width: `calc((100% - ${RES + g}px) * ${span / n} - 2px)` }
+      : { insetInlineStart: `calc((100% - ${g}px) * ${col / n} + ${1 + g}px)`, width: `calc((100% - ${g}px) * ${span / n} - 2px)` };
+  };
 
   return (
     <div className={"tg" + (single ? " single" : p.narrow ? " tg-fit" : " tg-week")} style={single || p.narrow ? undefined : { ["--tg-min" as string]: `${gut + p.days.length * 112}px` }}>
@@ -867,14 +871,14 @@ function TimeGrid(p: {
               {hours.map((h) => (
                 <button key={h} className="tg-slot" style={{ height: HOUR_PX }} onClick={() => p.onSlot(d, h)} aria-label={`הוספה ב-${h}:00`} />
               ))}
-              {placed.map(({ it, top, bottom, col, cols: n, span, reserve }) => {
+              {placed.map(({ it, top, bottom, col, cols: n, span, reserve, bg, overBg }) => {
                 const short = bottom - top < 30;
                 const h = short ? 18 : Math.max(18, ((bottom - top) / 60) * HOUR_PX - 2);
                 return (
                   <button
                     key={it.key}
-                    className={"tg-ev " + p.color(it) + (short ? " short" : "")}
-                    style={{ top: y(top), height: h, ...pos(col, span, n, reserve) }}
+                    className={"tg-ev " + p.color(it) + (short ? " short" : "") + (bg ? " bg" : "")}
+                    style={{ top: y(top), height: h, ...pos(col, span, n, reserve, overBg) }}
                     onClick={(e) => p.onItem(e, it)}
                     title={p.tip(it)}
                     {...dragAttrs(it)}
