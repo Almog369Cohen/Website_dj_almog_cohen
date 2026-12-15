@@ -107,6 +107,7 @@ function audit(wide) {
       ['settings', '/settings'],
       ['suppliers', '/suppliers'],
       ['finance', '/finance'],
+      ['events-links', '/events/links'],
       ...EV_TABS.map((t) => [`events-view#${t}`, `/events/view?id=${ev}#${t}`]),
     ].filter(([n]) => !only || only.some((o) => n.startsWith(o)));
     for (const [n, url] of pages) {
