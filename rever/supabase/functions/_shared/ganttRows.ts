@@ -167,10 +167,11 @@ export const ganttNorm = (s: unknown) =>
     .toLowerCase()
     .replace(/[\s"'״׳`?!.,:;()[\]{}\-–—_/\\+*|]/g, "");
 /** מפתח לכל שורה: "שם" ובמופע השני והלאה "שם#2" */
-export function ganttKeys(items: Pick<GanttItem, "title">[]): string[] {
+export function ganttKeys(items: Pick<GanttItem, "title" | "kind">[]): string[] {
   const seen = new Map<string, number>();
   return items.map((it) => {
-    const n = ganttNorm(it.title) || "_";
+    // כותרת קבוצה: מפתח נפרד ("§ספקים"), כדי שכותרת ומשימה באותו שם לא יתבלבלו
+    const n = (it.kind === "header" ? "§" : "") + (ganttNorm(it.title) || "_");
     const c = (seen.get(n) ?? 0) + 1;
     seen.set(n, c);
     return c > 1 ? `${n}#${c}` : n;
@@ -209,7 +210,7 @@ export function rowsFromSheetItems(items: GanttItem[] | undefined, leadId: strin
   return list.map((it, i) => {
     const key = it.key || keys[i];
     const seen = it.seen ? { ...cleanSeen(it.seen)!, ...(it.couple === true ? { couple: true } : {}) } : sheetSeen(it);
-    return cleanRow({ ...seen, id: sheetRowId(leadId, key), key, si: i, seen })!;
+    return cleanRow({ ...seen, ...(it.kind === "header" ? { kind: "section", status: "none" } : {}), id: sheetRowId(leadId, key), key, si: i, seen })!;
   });
 }
 
@@ -271,22 +272,38 @@ export function mergeSheet(rows: GanttRow[], items: GanttItem[], leadId: string)
   items.forEach((it, i) => {
     const k = keys[i];
     const sheet = sheetSeen(it);
+    const head = it.kind === "header";
+    const sameKind = (x: GanttRow) => (x.kind === "section") === head;
     let r = byKey.get(k);
+    if (!r && head) {
+      // כותרת שנקראה בעבר כמשימה (לפני שזיהינו כותרות): אותה שורה, אם אף אחד לא ערך אותה ברבר = הופכת לכותרת
+      const old = byKey.get(k.slice(1));
+      if (old && old.kind !== "section" && old.si === i && old.seen && FIELDS.every((f) => get(old, f) === get(old.seen, f))) {
+        old.kind = "section";
+        old.status = "none";
+        byKey.delete(k.slice(1));
+        byKey.set(k, old);
+        r = old;
+      }
+    }
     if (!r) {
       // שם שונה בשיטס: אותו מקום בשיטס (si) ושורה שהמפתח שלה נעלם = אותה שורה
-      r = out.find((x) => x.key && !newKeys.has(x.key) && x.si === i && x.kind !== "section");
+      r = out.find((x) => x.key && !newKeys.has(x.key) && x.si === i && sameKind(x));
       if (r) byKey.set(k, r);
     }
     let fillOnly = false;
     if (!r) {
       // שורה ברבר בלי קישור לשיטס (גאנט ידני) באותו שם: מקשרים, השיטס רק ממלא שדות ריקים
       const n = ganttNorm(it.title);
-      r = out.find((x) => !x.key && x.kind !== "section" && ganttNorm(x.title) === n);
+      r = out.find((x) => !x.key && sameKind(x) && ganttNorm(x.title) === n);
       if (r) fillOnly = true;
     }
     if (r) {
       const before = JSON.stringify(r);
-      if (!r.deleted_at) {
+      if (r.kind === "section") {
+        // כותרת: רק השם מתעדכן (אם לא נערך ברבר)
+        if (!fillOnly && r.seen && r.title === r.seen.title && sheet.title !== r.seen.title) r.title = sheet.title;
+      } else if (!r.deleted_at) {
         for (const f of FIELDS) {
           if (fillOnly || !r.seen) {
             if (!get(r, f) && get(sheet, f) && f !== "status") put(r, f, sheet);
@@ -304,7 +321,7 @@ export function mergeSheet(rows: GanttRow[], items: GanttItem[], leadId: string)
       lastPos = out.indexOf(r);
       return;
     }
-    const nr = cleanRow({ ...sheet, id: sheetRowId(leadId, k), key: k, si: i, seen: sheet })!;
+    const nr = cleanRow({ ...sheet, ...(head ? { kind: "section", status: "none" } : {}), id: sheetRowId(leadId, k), key: k, si: i, seen: sheet })!;
     let id = nr.id;
     for (let n = 2; out.some((x) => x.id === id); n++) id = sheetRowId(leadId, `${k}~${n}`);
     nr.id = id;
@@ -391,20 +408,23 @@ export function rowsFromTemplate(tpl: TemplateLike[], o: { today: string; couple
   });
 }
 /**
- * העתקה מגאנט של אירוע אחר: שם, ע״י, "לזוג", כותרות ומועד (יחסית לתאריך האירוע: אותו מרחק מהאירוע). בלי סטטוס, בלי הערות,
- * בלי קישור לשיטס של האירוע האחר. שורות שנמחקו לא מועתקות
+ * העתקה מגאנט של אירוע אחר (אלמוג: "להעתיק את כל התוכן"): שם, סטטוס, ע״י, "לזוג", הערות, כותרות, ומועד יחסית לתאריך האירוע
+ * (אותו מרחק מהאירוע; בלי תאריך אירוע במקור = אותו תאריך). בלי קישור לשיטס של האירוע האחר. שורות שנמחקו לא מועתקות
  */
-export function copyRows(src: GanttRow[], srcEventDate: string | null | undefined, o: { newId: () => string; couple: boolean }): GanttRow[] {
+export function copyRows(src: GanttRow[], srcEventDate: string | null | undefined, o: { newId: () => string }): GanttRow[] {
   const ev = typeof srcEventDate === "string" && DAY_RE.test(srcEventDate.slice(0, 10)) ? srcEventDate.slice(0, 10) : "";
   return liveRows(src).map((s) => {
-    const r: GanttRow = { id: o.newId(), title: s.title, status: s.kind === "section" ? "none" : "todo" };
+    const r: GanttRow = { id: o.newId(), title: s.title, status: s.kind === "section" ? "none" : s.status };
     if (s.kind === "section") r.kind = "section";
     const due = rowDue(s, ev);
     if (typeof s.offset === "number" && !s.due) r.offset = s.offset;
     else if (due && ev) r.offset = Math.round((Date.parse(ev + "T00:00:00Z") - Date.parse(due + "T00:00:00Z")) / 864e5);
+    else if (due) r.due = due;
     else if (s.dueText) r.dueText = s.dueText;
+    if (s.dueText && !r.due && r.offset === undefined) r.dueText = s.dueText;
     if (s.who) r.who = s.who;
-    if (o.couple && s.couple) r.couple = true;
+    if (s.couple === true) r.couple = true;
+    if (s.note) r.note = s.note;
     return cleanRow(r)!;
   });
 }

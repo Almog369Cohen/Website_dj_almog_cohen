@@ -3,7 +3,7 @@
 // - אין לשונית "גאנט": הודעה + גאנט ידני.
 // - גאנט ידני מהגאנט הקבוע של רבר: שורות עם תאריך יחסי לאירוע (זז כשתאריך האירוע זז), בלי משימות צוות.
 // - עריכה כמו בשיטס: סטטוס בצבע (4 ערכים, תפריט במקלדת), שם במקום (Enter / Esc), חצים בין התאים, הוספה ב-Enter, מחיקה עם ביטול.
-// - "לזוג": השורה מופיעה מיד בדף הזוג עם הסטטוס הצבעוני; שורות הצוות לא. העתקה מאירוע אחר. 44px, בלי גלילה לרוחב.
+// - "מי רואה" ("👥 הזוג רואה" / "🔒 רק צוות"): השורה מופיעה מיד בדף הזוג עם הסטטוס הצבעוני; שורות הצוות לא. העתקה מאירוע אחר. 44px, בלי גלילה לרוחב.
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo under /demo/rever> && E2E_BASE=http://localhost:<port>/demo/rever node tests/e2e/manual-gantt.e2e.cjs [תיקיית צילומים]
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
@@ -78,7 +78,8 @@ const NO_TAB = 'בתיק האירוע אין לשונית "גאנט"';
     const modal = p.locator('.modal');
     await modal.waitFor();
     check(/הגאנט הקבוע של רבר/.test(await modal.innerText()) && /העתקה מאירוע אחר/.test(await modal.innerText()) && /ריק/.test(await modal.innerText()), `${tag} שלוש אפשרויות: תבנית רבר / העתקה / ריק`);
-    await modal.getByText('לסמן "👥 לזוג" את השורות של הזוג').click();
+    check(/הזוג רואה" = השורה מופיעה בדף של הזוג/.test(await modal.innerText()) && !(await modal.getByTestId('gantt-manual-couple').isChecked()), `${tag} הסבר במשפט אחד מה זה "הזוג רואה", והתיבה כבויה כברירת מחדל`);
+    await modal.getByText('להציג לזוג את השורות של ע״י הזוג').click();
     await modal.getByTestId('gantt-manual-go').click();
     await p.waitForTimeout(700);
     const r4 = await rowsOf('l4');
@@ -167,10 +168,12 @@ const NO_TAB = 'בתיק האירוע אין לשונית "גאנט"';
     // ── 7. "לזוג": שורת צוות שסומנה מופיעה מיד בדף הזוג, עם הסטטוס הצבעוני ──
     const prod = box.getByTestId('gantt-row').filter({ hasText: 'פגישת תכנון ובניית אירוע' });
     const tog = prod.getByTestId('gantt-couple-toggle');
-    check((await tog.getAttribute('aria-pressed')) === 'false', `${tag} שורת הפקה: לא לזוג כברירת מחדל`);
+    check((await tog.getAttribute('aria-pressed')) === 'false' && (await tog.innerText()).includes('🔒 רק צוות'), `${tag} שורת הפקה: "🔒 רק צוות" כברירת מחדל`);
+    check((await box.locator('.gt-head').count()) === 0 || /מי רואה/.test(await box.locator('.gt-head').innerText()), `${tag} כותרת העמודה "מי רואה"`);
     await tog.click();
     await p.waitForTimeout(400);
-    check((await tog.getAttribute('aria-pressed')) === 'true', `${tag} "👥 לזוג" נדלק`);
+    check((await tog.getAttribute('aria-pressed')) === 'true' && (await tog.innerText()).includes('👥 הזוג רואה'), `${tag} נגיעה אחת: "👥 הזוג רואה"`);
+    check(/הזוג יראה את השורה: שם, סטטוס ותאריך/.test(await p.locator('.toast').last().innerText()), `${tag} הודעה: "הזוג יראה את השורה: שם, סטטוס ותאריך"`);
     // שורת זוג אחת "הושלמה" כדי לראות צבע ירוק בדף הזוג
     const cpl = box.getByTestId('gantt-row').filter({ hasText: 'שליחת SAVE THE DATE' });
     await cpl.getByTestId('gantt-pill').click();
@@ -207,7 +210,8 @@ const NO_TAB = 'בתיק האירוע אין לשונית "גאנט"';
     await p.waitForTimeout(700);
     const r5 = await rowsOf('l5');
     const live4 = (await rowsOf('l4')).filter((r) => !r.deleted_at);
-    check(r5.length === live4.length && r5.every((r) => r.status === 'todo' && !r.couple && !r.note) && r5.find((r) => r.title === 'הכנת אקסל מוזמנים').offset === 150, `${tag} העתקה: כל השורות, אותו מרחק מהאירוע, בלי סטטוס / הערות / "לזוג"`, r5.length + '/' + live4.length);
+    const sig = (r) => [r.title, r.status, r.kind || '', r.who || '', !!r.couple, r.note || ''].join('|');
+    check(r5.length === live4.length && r5.every((r, i) => sig(r) === sig(live4[i]) && !r.key) && r5.find((r) => r.title === 'הכנת אקסל מוזמנים').offset === 150, `${tag} העתקה: כל התוכן (סטטוס, ע״י, הזוג רואה, הערות, מועד יחסי)`, r5.length + '/' + live4.length);
     check(errs.length === 0, `${tag} בלי שגיאות בדף${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
     await ctx.close();
   }

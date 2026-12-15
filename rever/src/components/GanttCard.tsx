@@ -56,7 +56,7 @@ export function ganttSummary(plan?: Pick<EventPlan, "id" | "gantt" | "gantt_rows
 const cut = (s: string) => (s.length > 40 ? s.slice(0, 39) + "…" : s);
 type Col = "title" | "status" | "due" | "who" | "couple" | "note";
 const COLS: Col[] = ["title", "status", "due", "who", "couple", "note"];
-const COL_LABEL: Record<Col, string> = { title: "משימה", status: "סטטוס", due: "תאריך יעד", who: "ע״י", couple: "לזוג", note: "הערות" };
+const COL_LABEL: Record<Col, string> = { title: "משימה", status: "סטטוס", due: "תאריך יעד", who: "ע״י", couple: "מי רואה", note: "הערות" };
 
 export function GanttCard({ l, plan, savePlan, fresh }: { l: Lead; plan?: EventPlan; savePlan: (p: Partial<EventPlan>) => void | Promise<void>; fresh: () => PlanView }) {
   const { toast, refreshCard, allDb, db, me, log, settings } = useStore();
@@ -291,15 +291,16 @@ export function GanttCard({ l, plan, savePlan, fresh }: { l: Lead; plan?: EventP
             className={"gt-cell gantt-tocpl" + (r.couple ? " on gantt-couple" : "")}
             data-cell={`${r.id}:couple`}
             aria-pressed={!!r.couple}
-            aria-label={`לזוג: ${r.couple ? "הזוג רואה את השורה" : "רק הצוות"}. להחלפה`}
+            aria-label={`מי רואה: ${r.couple ? "הזוג רואה את השורה" : "רק הצוות"}. נגיעה מחליפה`}
+            title={r.couple ? "הזוג רואה את השורה (שם, סטטוס ותאריך). נגיעה מסתירה" : "רק הצוות רואה. נגיעה מציגה לזוג (שם, סטטוס ותאריך)"}
             data-testid="gantt-couple-toggle"
             onClick={async () => {
-              await setRow(r.id, { couple: !r.couple || undefined }, r.couple ? `הסתיר/ה מהזוג: "${title(r)}"` : `סימן/ה "לזוג": "${title(r)}"`);
-              toast(r.couple ? "🔒 רק הצוות רואה את השורה" : "👥 הזוג יראה את השורה (שם, סטטוס ותאריך)");
+              await setRow(r.id, { couple: !r.couple || undefined }, r.couple ? `הסתיר/ה מהזוג: "${title(r)}"` : `הציג/ה לזוג: "${title(r)}"`);
+              toast(r.couple ? "🔒 השורה הוסתרה מהזוג" : "👥 הזוג יראה את השורה: שם, סטטוס ותאריך");
               setFocusAfter({ id: r.id, col: "couple" });
             }}
           >
-            {r.couple ? "👥 לזוג" : "🔒 צוות"}
+            {r.couple ? "👥 הזוג רואה" : "🔒 רק צוות"}
           </button>
         </div>
         <div className="gt-c gt-note" role="cell">
@@ -612,7 +613,7 @@ function ManualGantt({ l, rows, onClose, onCreate, settingsTemplate, others, pla
       else {
         const s = sources.find((x) => x.o.id === src);
         if (!s) return;
-        await onCreate(copyRows(s.rows, s.o.event_date, { newId, couple }), `העתקה מ"${s.o.name}"`);
+        await onCreate(copyRows(s.rows, s.o.event_date, { newId }), `העתקה מ"${s.o.name}"`);
       }
     } finally {
       setBusy(false);
@@ -634,7 +635,7 @@ function ManualGantt({ l, rows, onClose, onCreate, settingsTemplate, others, pla
             <input type="radio" name="gm" checked={how === "copy"} onChange={() => setHow("copy")} disabled={!sources.length} />
             <span>
               <b>📄 העתקה מאירוע אחר</b>
-              <small>{sources.length ? "השורות, ע״י והמועדים (באותו מרחק מהאירוע). בלי סטטוס ובלי הערות." : "אין עדיין אירוע אחר עם גאנט"}</small>
+              <small>{sources.length ? "כל התוכן: שורות, כותרות, סטטוס, ע״י, מי רואה, הערות, ומועדים באותו מרחק מהאירוע." : "אין עדיין אירוע אחר עם גאנט"}</small>
             </span>
           </label>
           {how === "copy" && sources.length > 0 && (
@@ -655,14 +656,14 @@ function ManualGantt({ l, rows, onClose, onCreate, settingsTemplate, others, pla
             </span>
           </label>
         </fieldset>
-        {how !== "empty" && (
-          <label className="gm-opt gm-couple">
-            <input type="checkbox" checked={couple} onChange={(e) => setCouple(e.target.checked)} />
-            <span>
-              לסמן &quot;👥 לזוג&quot; את השורות של הזוג
-              <small>הזוג יראה אותן (שם, סטטוס ותאריך) כשהחלק &quot;✅ המשימות שלנו&quot; פתוח בדף שלו. אפשר לשנות בכל שורה.</small>
-            </span>
-          </label>
+        {how === "tpl" && (
+          <div className="gm-couple">
+            <p className="muted gm-what">👥 &quot;הזוג רואה&quot; = השורה מופיעה בדף של הזוג (רק שם, סטטוס ותאריך). אפשר לשנות בכל שורה.</p>
+            <label className="gm-opt">
+              <input type="checkbox" checked={couple} onChange={(e) => setCouple(e.target.checked)} data-testid="gantt-manual-couple" />
+              <span>להציג לזוג את השורות של ע״י הזוג</span>
+            </label>
+          </div>
         )}
         {!l.event_date && how !== "empty" && <p className="muted">אין עדיין תאריך לאירוע: התאריכים יופיעו לבד כשייקבע.</p>}
         {rows.length > 0 && how !== "empty" && <p className="muted">יש כבר {rows.length} שורות בגאנט. מוסיפים רק שורות שעוד אין (לפי השם).</p>}
