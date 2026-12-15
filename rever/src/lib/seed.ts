@@ -230,12 +230,13 @@ export function demoDB(): DB {
 const M = (p: Partial<Member> & Pick<Member, "id" | "name" | "role">): Member => ({
   can_prices: false, can_finance: false, can_admin_mode: false, can_vault: false, can_delete: false, can_templates: false, active: true, has_pin: true, ...p,
 });
-/** קודים בדמו: גל 1111 · ליאל 2222 · ארד 3333 · ספיר 4444 */
+/** קודים בדמו: גל 1111 · ליאל 2222 · ארד 3333 · ספיר 4444 · נועה 5555 (צוות בלי הרשאות מיוחדות) */
 export const DEMO_MEMBERS: Member[] = [
   M({ id: "m-gal", name: "גל", title: "בעלים", phone: "050-0000101", role: "admin", pin: "1111" }),
   M({ id: "m-liel", name: "ליאל", title: "בעלים", phone: "050-0000102", role: "admin", pin: "2222" }),
   M({ id: "m-arad", name: "ארד", title: "עוזר ומנהל תפעול · חזרה ללקוחות", phone: "050-0000103", role: "team", can_prices: true, can_admin_mode: true, can_templates: true, can_portal: true, pin: "3333" }),
   M({ id: "m-sapir", name: "ספיר", title: "מזכירה", phone: "050-0000104", role: "team", can_prices: true, can_admin_mode: true, pin: "4444" }),
+  M({ id: "m-noa", name: "נועה", title: "צוות", phone: "050-0000105", role: "team", pin: "5555" }),
 ];
 
 export function emptyDB(): DB {

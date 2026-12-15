@@ -418,7 +418,7 @@ function LeadView({ l }: { l: Lead }) {
           <a href={`tel:${l.phone}`} onClick={call}>
             <span className="e" aria-hidden>📞</span>שיחה
           </a>
-          <button type="button" className="wa" onClick={() => setWaOpen(true)}>
+          <button type="button" className="wa" aria-haspopup="dialog" aria-expanded={waOpen} onClick={() => setWaOpen(true)}>
             <span className="e" aria-hidden>💬</span>וואטסאפ
           </button>
           <button type="button" onClick={() => setModal("followup")}>

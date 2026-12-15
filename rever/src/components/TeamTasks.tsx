@@ -44,7 +44,7 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
         </button>
         {t.who === "couple" && <span className="tag t-gray" title="הזוג עושה, ההפקה עוקבת (לא ביומן)">זוג</span>}
         {l && (
-          <Link className="tag t-gray" href={l.status === "won" ? `/events/view?id=${l.id}` : `/leads/view?id=${l.id}`}>
+          <Link className="tag t-gray tt-ev" href={l.status === "won" ? `/events/view?id=${l.id}` : `/leads/view?id=${l.id}`}>
             {l.name}
           </Link>
         )}

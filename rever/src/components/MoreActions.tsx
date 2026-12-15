@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 /**
  * ראש כרטיס בטלפון: הכפתור הראשי נשאר בחוץ, והשאר מאחורי "⋯" (חוסך חצי מסך של כפתורים).
@@ -9,6 +9,20 @@ export function MoreActions({ children, label = "עוד פעולות" }: { child
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const id = useId();
+  // התפריט נפתח מתחת ל-"⋯"; כשה-"⋯" באמצע השורה (למשל ליד שם ארוך) התפריט היה יוצא מהמסך. מזיזים אותו פנימה
+  const menu = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    if (!open) return setShift(0);
+    const m = menu.current;
+    if (!m || getComputedStyle(m).display === "contents") return;
+    const r = m.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    let dx = 0;
+    if (r.right > vw - 8) dx = vw - 8 - r.right;
+    if (r.left + dx < 8) dx = 8 - r.left;
+    setShift(Math.round(dx));
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const off = (e: Event) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
@@ -23,7 +37,7 @@ export function MoreActions({ children, label = "עוד פעולות" }: { child
         ⋯
       </button>
       {/* חשיפה (disclosure), לא role=menu: אין ניווט חצים, ובמחשב הכפתורים פשוט בשורה */}
-      <span className="mact-m" id={id} onClick={() => setOpen(false)}>
+      <span className="mact-m" id={id} ref={menu} style={shift ? { transform: `translateX(${shift}px)` } : undefined} onClick={() => setOpen(false)}>
         {children}
       </span>
     </span>

@@ -103,7 +103,11 @@
 /* טלפון: כרטיס ליד בשלוש שורות (~112px). עורכים בגיליון מלמטה */
 .lead-card.lc2 { gap: 4px; padding: 10px 12px; margin-bottom: 8px }
 .lc2-l1 { display: flex; align-items: center; gap: 6px; min-width: 0 }
-.lc2-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.lc2-pick { margin-block: -10px; margin-inline: -10px -4px }
+.lc2-pick .lg-pick { margin: 0 }
+.lc2-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; font-weight: 700; position: relative }
+/* השם בשורה של 22px; כל הכרטיס הוא המטרה (פותח את אותו ליד), ולכן המטרה של הקישור נחשבת 44 */
+.lc2-name::after { content: ""; position: absolute; inset: -11px 0 }
 .lc2-pill { border: none; cursor: pointer; white-space: nowrap; flex: none }
 .lc2-l2 { display: flex; flex-wrap: wrap; gap: 2px 10px; overflow: hidden; max-height: 2.6em }
 .lc2-l3 { display: flex; align-items: center; gap: 8px }
@@ -173,7 +177,7 @@
 .fp-d.today { border-color: var(--gold) }
 .fp-d.on { background: var(--gold); color: #fff; border-color: var(--gold) }
 .fp-note { display: grid; gap: 4px }
-@media (max-width:700px){.fp-d{width:44px;height:44px}.fp-grid{gap:0}}
+@media (max-width:700px), (pointer:coarse){.fp-d{width:44px;height:44px}.fp-grid{gap:0}}
 .lg-wa { margin-inline-start: 8px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 0; border: 0; background: none; font: inherit; cursor: pointer }
 .lg-wa-wrap { display: inline-flex }
 .lg-legend { font-size: 12.5px }

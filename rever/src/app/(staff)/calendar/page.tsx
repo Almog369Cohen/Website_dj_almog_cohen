@@ -133,6 +133,13 @@ export default function CalendarPage() {
   }, [view, focusYmd, writeUrl]);
   useDocTitle("יומן");
   // בטלפון: סרגל אחד של היומן במקום הכותרת של האפליקציה
+  // המגירה (☰): Esc סוגר, כמו כל חלון אחר במערכת
+  useEffect(() => {
+    if (!drawer) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), setDrawer(false));
+    document.addEventListener("keydown", k, true);
+    return () => document.removeEventListener("keydown", k, true);
+  }, [drawer]);
   useEffect(() => {
     document.body.classList.add("cal-route");
     return () => document.body.classList.remove("cal-route");
@@ -243,6 +250,7 @@ export default function CalendarPage() {
     if (view === "list") setListFrom(x);
     else setCursor(x);
     setMiniOpen(false);
+    setDrawer(false);
   };
 
   const yr = (d: Date) => (d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : "");
@@ -518,6 +526,8 @@ export default function CalendarPage() {
                 </button>
               ))}
             </div>
+            {/* 721–1099 (מחשב 1093, אייפד): אין לוח חודש בצד ואין חץ ליד שם החודש. בלי זה אין מעבר לתאריך רחוק */}
+            {!wide && !narrow && <div className="gc-drawer-mini">{mini}</div>}
             <hr />
             {myCals}
             {legend}
@@ -931,7 +941,7 @@ function TimeGrid(p: {
       <div className="tg-head" style={{ gridTemplateColumns: cols }}>
         <div />
         {p.days.map((d) => (
-          <button key={ymd(d)} className={"tg-day" + (sameDay(d, p.now) ? " today" : "")} onClick={() => p.onDay(d)} disabled={single}>
+          <button key={ymd(d)} className={"tg-day" + (sameDay(d, p.now) ? " today" : "")} onClick={() => p.onDay(d)} disabled={single} aria-label={`${DAYS[d.getDay()]} ${d.getDate()}`}>
             <small>{p.narrow ? LETTERS[d.getDay()] : DAYS[d.getDay()]}</small>
             <b>{d.getDate()}</b>
           </button>

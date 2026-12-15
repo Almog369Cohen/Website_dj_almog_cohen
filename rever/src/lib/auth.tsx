@@ -481,7 +481,7 @@ function StaffPicker({
             ניתוק המכשיר מחשבון הגוגל
           </button>
         )}
-        {demo && <div className="banner" style={{ fontSize: 12.5 }}>מצב דמו · קודים: גל 1111 · ליאל 2222 · ארד 3333 · ספיר 4444</div>}
+        {demo && <div className="banner" style={{ fontSize: 12.5 }}>מצב דמו · קודים: גל 1111 · ליאל 2222 · ארד 3333 · ספיר 4444 · נועה 5555</div>}
       </div>
     </div>
   );
