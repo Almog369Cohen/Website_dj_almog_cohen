@@ -37,6 +37,8 @@ export const DEV_ORIGINS = [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 export const RATE: Record<string, { ip: number; all?: number }> = {
   // כניסות: רק לפי IP. מונה כללי לכל הכתובות היה מאפשר לתוקף אחד לחסום את כל המשרד
   login: { ip: 30 },
+  /** קוד הקמה חד-פעמי לבעלים (owner_setup): צמוד יותר מכניסה רגילה. רק לפי IP (מונה כללי = תוקף אחד חוסם את הבעלים) */
+  owner_setup: { ip: 10 },
   portal_login: { ip: 30 },
   setup_first: { ip: 10, all: 100 },
   set_pin: { ip: 30, all: 300 },
@@ -66,7 +68,7 @@ export const CLIENT_ERRORS_MAX = 5000;
 /** חיבור ה-AI (ai_key*): רק כשהשרת שלו (rever-mcp) פרוס ומופעל: REVER_MCP_ENABLED=1 */
 export const AI_KEYS_OFF = "חיבור ה-AI לא פעיל במערכת";
 /** פעולות בלי הזדהות: מגבלת הקצב שלהן נחסמת כשהמונה לא זמין */
-const UNAUTH_ACTIONS = ["login", "portal_login", "setup_first", "staff", "client_error"];
+const UNAUTH_ACTIONS = ["login", "owner_setup", "portal_login", "setup_first", "staff", "client_error"];
 
 /** שגיאה מהדפדפן → שורה בלי מידע אישי: טלפונים, מיילים, אסימונים ומספרים ארוכים מוחלפים; עד 500 תווים / stack עד 2KB */
 export function cleanClientError(b: Record<string, unknown>) {
@@ -237,6 +239,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
     switch (action) {
       case "staff":
       case "login":
+      case "owner_setup":
       case "setup_first":
       case "set_pin":
       case "logout_all":
@@ -807,7 +810,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       if (!opts.internal && RATE[action] && action !== "any" && (ip || RATE[action].all) && !(await allowed(action, ip, RATE[action], unauth))) return json(JSON.stringify({ error: RATE_ERROR }), 429);
       // כניסת עובד: האם מהרשת הזו היו יותר מדי טעויות (הדפדפן לא קובע את זה)
       let reqBody = body;
-      if (parsed && action === "login") {
+      if (parsed && (action === "login" || action === "owner_setup")) {
         parsed.ip_blocked = opts.internal ? false : await ipBlocked(ip);
         reqBody = JSON.stringify(parsed);
       }
@@ -869,7 +872,7 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       if (parsed && action === "guests_save") touched.push(String(parsed.lead_id ?? ""));
       const okBody = !/"error"/.test(r.body.slice(0, 20));
       // כניסה שנכשלה (קוד שגוי / עובד לא קיים / בהשהיה): נספרת לרשת
-      if (action === "login" && !okBody && /קוד שגוי|לא נמצא|יותר מדי ניסיונות/.test(r.body) && !opts.internal && ip) await db.rpc("rever_hit", { p_key: pinFailKey(ip), p_limit: 1e9 }).then((x: { error: unknown }) => x.error && log(x.error), log);
+      if ((action === "login" || action === "owner_setup") && !okBody && /קוד שגוי|לא נמצא|יותר מדי ניסיונות|קוד ההקמה/.test(r.body) && !opts.internal && ip) await db.rpc("rever_hit", { p_key: pinFailKey(ip), p_limit: 1e9 }).then((x: { error: unknown }) => x.error && log(x.error), log);
       // אילו שדות השתנו בכרטיס (שמות בלבד, בלי ערכים)
       const fields = [...new Set(r.changes.filter((c) => (c.table === "leads" || c.table === "event_plans") && c.values).flatMap((c) => Object.keys(c.values!)).filter((k) => !["row_rev", "updated_by", "updated_at"].includes(k)))];
       if (touched.length && okBody) ping(store.config, touched.filter(Boolean), { by: null, fields });
@@ -898,6 +901,12 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       for (const k of r.configChanged) {
         if (k === "SECRET" && opts.tokenSecret) continue; // המפתח מ-Edge secrets לא נשמר במסד
         const { error } = await db.from("app_config").upsert({ key: k, value: r.config[k] }, { onConflict: "key" });
+        if (error) throw new Error(`app_config: ${error.message}`);
+      }
+      // מפתחות שנמחקו (קוד ההקמה החד-פעמי אחרי שימוש). מפתח החתימה לא נמחק מכאן אף פעם
+      for (const k of r.configDeleted ?? []) {
+        if (k === "SECRET") continue;
+        const { error } = await db.from("app_config").delete().eq("key", k);
         if (error) throw new Error(`app_config: ${error.message}`);
       }
       return json(r.body);
