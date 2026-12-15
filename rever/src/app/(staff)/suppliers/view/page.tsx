@@ -101,8 +101,8 @@ function SupplierView() {
             </div>
             <div className="kpi">
               <div className="l">רווח מעבודה איתו</div>
-              <div className="v" style={{ color: h.price - h.cost >= 0 ? "var(--green)" : "var(--red)" }}>{h.price || h.cost ? nis(h.price - h.cost) : "—"}</div>
-              <small>&nbsp;</small>
+              <div className="v" style={{ color: h.margin >= 0 ? "var(--green)" : "var(--red)" }}>{h.cost ? nis(h.margin) : "—"}</div>
+              <small>מחיר פחות עלות, רק בשורות עם עלות</small>
             </div>
           </>
       </div>

@@ -28,3 +28,13 @@ export function kpiValue(c: Coverage, value: string): { v: string; note?: string
   if (c.low) return { v: "—", note: `חסר ב-${c.missing.length} אירועים` };
   return c.missing.length ? { v: value, note: `חלקי: חסר ב-${c.missing.length} אירועים` } : { v: value };
 }
+
+/**
+ * KPI "הכנסות רבר" (שכר הפקה + רווח מספקים): אותו עיקרון. events = אירועים סגורים, missing = בלי שכר הפקה,
+ * counted = עם הכנסה מתועדת כלשהי. רוב האירועים בלי שכר = "—" (סכום חלקי קטן הוא לא עובדה); אחרת הערך, ועם חוסר: "חלקי"
+ */
+export function incomeKpi(s: { events: number; missing: number; counted: number }, value: string): { v: string; note?: string } {
+  if (!s.counted) return { v: "—", note: s.events ? `חסר שכר הפקה ב-${s.missing} אירועים` : undefined };
+  if (s.events && s.missing / s.events > 0.5) return { v: "—", note: `חסר שכר הפקה ב-${s.missing} מ-${s.events} אירועים` };
+  return s.missing ? { v: value, note: `חלקי: חסר שכר הפקה ב-${s.missing} אירועים` } : { v: value };
+}

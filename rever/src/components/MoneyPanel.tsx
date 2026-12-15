@@ -10,7 +10,7 @@ import { useAdminMode } from "./AdminMode";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
 import { SupplierMoneyHint } from "./SupplierMoneyHint";
-import { FEE_ITEM_LABEL, VAT_NOTE, feeItem, moneyItems, moneyOf, moneyPlan, planRevealsHidden, todayIL } from "@/lib/money";
+import { FEE_ITEM_LABEL, FEE_SOURCE_LABEL, VAT_NOTE, feeItem, moneyItems, moneyOf, moneyPlan, planRevealsHidden, reverIncomeOf, todayIL } from "@/lib/money";
 import { nis, shortDate, uid } from "@/lib/format";
 import { PAY_METHODS, type Lead, type MoneyItem, type MoneyPaid, type MoneyPay, type PayMethod } from "@/lib/types";
 
@@ -342,8 +342,17 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                 {showCost && (
                   <tr className="m-admin m-admin-total">
                     <td colSpan={cols}>
-                      🔒 <b>פרטי מנהל:</b> עלות לרבר {nis(totalCost)} · רווח{" "}
-                      <b style={{ color: m.total - totalCost >= 0 ? "var(--green)" : "var(--red)" }}>{nis(m.total - totalCost)}</b>
+                      {(() => {
+                        // הכנסה לרבר = שכר הפקה + רווח מספקים (מחיר פחות עלות בשורות עם עלות). הסה"כ למעלה הוא הכסף של הזוג, לא הכנסה
+                        const r = reverIncomeOf(l, vat);
+                        return (
+                          <span data-testid="money-rever-income">
+                            🔒 <b>פרטי מנהל:</b> עלות לרבר {nis(totalCost)} · רווח מספקים {r.profitLines ? nis(r.supplierProfit) : "—"} · שכר הפקה{" "}
+                            {r.feeSource === "missing" ? <span className="tag t-red">{FEE_SOURCE_LABEL.missing}</span> : <>{nis(r.fee)}{r.feeSource === "expected" ? ` (${FEE_SOURCE_LABEL.expected})` : ""}</>} · הכנסה לרבר{" "}
+                            <b style={{ color: r.income >= 0 ? "var(--green)" : "var(--red)" }}>{r.feeSource === "missing" && !r.profitLines ? "—" : nis(r.income)}</b>
+                          </span>
+                        );
+                      })()}
                     </td>
                   </tr>
                 )}

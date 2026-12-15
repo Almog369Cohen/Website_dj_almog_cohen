@@ -8,16 +8,18 @@ import { VaultTabs } from "@/components/VaultTabs";
 import { VaultGate } from "@/components/AdminMode";
 import { Modal, FieldLabel } from "@/components/ui";
 import { MONTHS, nis, shortDate, todayYmd, uid } from "@/lib/format";
-import { balanceOf, migrateSupplierCosts, monthlyBalance, openBalances } from "@/lib/money";
+import { FEE_SOURCE_LABEL, VAT_NOTE, balanceOf, migrateSupplierCosts, monthlyBalance, openBalances } from "@/lib/money";
 import { catLabel } from "@/components/EventSuppliers";
+import { incomeKpi } from "@/lib/moneyCoverage";
 import type { Expense } from "@/lib/types";
 
 const EXPENSE_CATS = ["שכירות", "שיווק ופרסום", "רכב ודלק", "משכורות", "ציוד", "תוכנות ומנויים", "הנהלת חשבונות", "אחר"];
 const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
 
 /**
- * מאזן (מנהלים בלבד): רווח לכל אירוע, סיכום חודשי, הוצאות העסק, ומה פתוח לשני הכיוונים.
- * הכנסות ועלויות ספקים מכרטיסי הלקוחות (מחיר ועלות בכל שורה). הוצאות העסק מהטבלה שכאן.
+ * מאזן (מנהלים בלבד): הכנסה לרבר לכל אירוע, סיכום חודשי, הוצאות העסק, ומה פתוח לשני הכיוונים.
+ * הכנסה לרבר = שכר הפקה (נסגר, או צפוי) + רווח מספקים (מחיר פחות עלות בשורה). התקציב של הזוג הוא לא הכנסה:
+ * מוצג בנפרד כ"מחזור" (src/lib/money.ts reverIncomeOf, docs/money/MONEY-MODEL.md). הוצאות העסק מהטבלה שכאן.
  */
 export default function BalancePage() {
   return (
@@ -32,6 +34,7 @@ export default function BalancePage() {
 
 function BalancePageInner() {
   const { db, updateLead, save, toast } = useStore();
+  const vat = Number(db.settings[0]?.vat_rate) || 18;
   // עלויות שעוד נמצאות בטבלת הספקים הישנה של אירועים: מעבירים לשורות הכסף (מקור עלות אחד)
   const toMigrate = db.event_plans.map((p) => ({ p, l: db.leads.find((x) => x.id === p.id) })).filter((x) => x.l && migrateSupplierCosts(x.l, x.p.suppliers, catLabel));
   const years = [...new Set([new Date().getFullYear(), ...db.leads.filter((l) => l.status === "won" && l.event_date).map((l) => Number(l.event_date!.slice(0, 4))), ...db.expenses.map((e) => Number(String(e.date).slice(0, 4)))])]
@@ -40,17 +43,23 @@ function BalancePageInner() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [editing, setEditing] = useState<Expense | null>(null);
 
-  const months = monthlyBalance(db.leads, db.expenses, year);
-  const sum = months.reduce((s, m) => ({ income: s.income + m.income, cost: s.cost + m.supplierCost, exp: s.exp + m.expenses, net: s.net + m.net }), { income: 0, cost: 0, exp: 0, net: 0 });
+  const months = monthlyBalance(db.leads, db.expenses, year, vat);
+  const sum = months.reduce(
+    (s, m) => ({ income: s.income + m.income, expected: s.expected + m.expected, profit: s.profit + m.supplierProfit, turnover: s.turnover + m.turnover, exp: s.exp + m.expenses, net: s.net + m.net }),
+    { income: 0, expected: 0, profit: 0, turnover: 0, exp: 0, net: 0 },
+  );
   const events = db.leads
     .filter((l) => l.status === "won" && l.event_date?.startsWith(String(year)))
-    .map((l) => ({ l, b: balanceOf(l) }))
+    .map((l) => ({ l, b: balanceOf(l, undefined, vat) }))
     .sort((a, b) => a.l.event_date!.localeCompare(b.l.event_date!));
   const open = openBalances(db.leads);
   const owedToUs = open.owedToUs.reduce((s, x) => s + x.amount, 0);
   const weOwe = open.weOwe.reduce((s, x) => s + x.amount, 0);
   const expenses = db.expenses.filter((e) => String(e.date).startsWith(String(year))).sort((a, b) => b.date.localeCompare(a.date));
-  const maxBar = Math.max(1, ...months.map((m) => Math.max(m.income, m.supplierCost + m.expenses)));
+  const missing = events.filter((x) => x.b.feeSource === "missing");
+  const withIncome = events.filter((x) => x.b.feeSource !== "missing" || x.b.profitLines > 0).length;
+  const ik = incomeKpi({ events: events.length, missing: missing.length, counted: withIncome }, nis(sum.income));
+  const maxBar = Math.max(1, ...months.map((m) => Math.max(m.income, m.expenses)));
 
   return (
     <>
@@ -80,7 +89,7 @@ function BalancePageInner() {
       <div className="top">
         <div>
           <h1>מאזן</h1>
-          <div className="sub">כמה נכנס, כמה יצא לספקים ולהוצאות, ומה נשאר. מנהלים בלבד</div>
+          <div className="sub">הכנסה לרבר (שכר הפקה + רווח מספקים), הוצאות העסק, ומה נשאר. התקציב של הזוג לא נספר כהכנסה. מנהלים בלבד</div>
         </div>
         <div className="seg ml" role="tablist" aria-label="שנה">
           {years.map((y) => (
@@ -91,16 +100,19 @@ function BalancePageInner() {
         </div>
       </div>
 
-      <div className="kpis kpis4">
+      <div className="kpis kpis4" data-testid="balance-kpis">
         <div className="kpi">
-          <div className="l">הכנסות {year}</div>
-          <div className="v">{nis(sum.income)}</div>
-          <small>{events.length} אירועים</small>
+          <div className="l">הכנסות רבר {year}</div>
+          <div className="v">{ik.v}</div>
+          <small>
+            {ik.v !== "—" && sum.expected ? `מזה ${nis(sum.expected)} צפוי · ` : ""}
+            {ik.note ? <b className={missing.length ? "late" : undefined}>{ik.note}</b> : `${events.length} אירועים`}
+          </small>
         </div>
         <div className="kpi">
-          <div className="l">עלויות ספקים</div>
-          <div className="v">{nis(sum.cost)}</div>
-          <small>{sum.income ? Math.round((sum.cost / sum.income) * 100) : 0}% מההכנסות</small>
+          <div className="l">מזה רווח מספקים</div>
+          <div className="v">{sum.profit ? nis(sum.profit) : "—"}</div>
+          <small>מחיר ללקוח פחות עלות, בשורות עם עלות</small>
         </div>
         <div className="kpi">
           <div className="l">הוצאות העסק</div>
@@ -109,10 +121,32 @@ function BalancePageInner() {
         </div>
         <div className="kpi">
           <div className="l">רווח נקי</div>
-          <div className="v" style={{ color: sum.net >= 0 ? "var(--green)" : "var(--red)" }}>{nis(sum.net)}</div>
-          <small>הכנסות פחות ספקים והוצאות</small>
+          <div className="v" style={{ color: ik.v === "—" ? undefined : sum.net >= 0 ? "var(--green)" : "var(--red)" }}>{ik.v === "—" ? "—" : nis(sum.net)}</div>
+          <small>הכנסות רבר פחות הוצאות העסק · {VAT_NOTE}</small>
         </div>
       </div>
+      <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }} data-testid="balance-turnover">
+        מחזור האירועים (כסף של הזוגות, לא הכנסה של רבר): {nis(sum.turnover)}
+      </p>
+      {missing.length > 0 && (
+        <div className="card cov-card" data-testid="balance-missing-fee" style={{ marginTop: 12 }}>
+          <h2>💼 חסר שכר הפקה ({missing.length})</h2>
+          <p className="muted" style={{ fontSize: 13.5 }}>באירועים האלה לא הוזן שכר הפקה (לא נסגר ולא צפוי), ולכן ההכנסה מהם לא נספרת. ממלאים בכרטיס, ב&quot;שכר הפקה&quot; (מצב מנהל).</p>
+          <ul className="cov-list">
+            {missing.slice(0, 50).map(({ l }) => (
+              <li key={l.id}>
+                <span>
+                  <b>{l.name}</b> <small className="muted">{l.event_date ? shortDate(l.event_date) : "בלי תאריך"}</small>
+                </span>
+                <Link className="btn sm" href={`/leads/view?id=${encodeURIComponent(l.id)}`}>
+                  + שכר הפקה
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {missing.length > 50 && <p className="muted">ועוד {missing.length - 50}…</p>}
+        </div>
+      )}
 
       <div className="bal-grid">
         <div className="card">
@@ -122,8 +156,7 @@ function BalancePageInner() {
               <thead>
                 <tr>
                   <th>חודש</th>
-                  <th>הכנסות</th>
-                  <th>ספקים</th>
+                  <th>הכנסות רבר</th>
                   <th>הוצאות</th>
                   <th>רווח נקי</th>
                   <th className="bal-barcol" aria-hidden></th>
@@ -133,8 +166,10 @@ function BalancePageInner() {
                 {months.map((m) => (
                   <tr key={m.month} className={!m.income && !m.expenses ? "muted" : ""}>
                     <td>{monthLabel(m.month)}</td>
-                    <td>{m.income ? nis(m.income) : "—"}</td>
-                    <td>{m.supplierCost ? nis(m.supplierCost) : "—"}</td>
+                    <td>
+                      {m.income ? nis(m.income) : "—"}
+                      {m.missingFee > 0 && <small className="late"> · חסר ב-{m.missingFee}</small>}
+                    </td>
                     <td>{m.expenses ? nis(m.expenses) : "—"}</td>
                     <td>
                       <b style={{ color: m.net > 0 ? "var(--green)" : m.net < 0 ? "var(--red)" : undefined }}>{m.net ? nis(m.net) : "—"}</b>
@@ -142,7 +177,7 @@ function BalancePageInner() {
                     <td className="bal-barcol" aria-hidden>
                       <div className="bal-bar">
                         <i style={{ width: `${(m.income / maxBar) * 100}%` }} />
-                        <i className="out" style={{ width: `${((m.supplierCost + m.expenses) / maxBar) * 100}%` }} />
+                        <i className="out" style={{ width: `${(m.expenses / maxBar) * 100}%` }} />
                       </div>
                     </td>
                   </tr>
@@ -150,14 +185,15 @@ function BalancePageInner() {
               </tbody>
             </table>
           </div>
-          <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>הכנסות ועלויות ספקים לפי חודש האירוע. הוצאות העסק לפי התאריך שלהן.</p>
+          <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>הכנסות רבר (שכר הפקה + רווח מספקים) לפי חודש האירוע. הוצאות העסק לפי התאריך שלהן. {VAT_NOTE}.</p>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div className="card">
             <h2>
-              ⬇️ כסף שמגיע לנו <span className="r">{nis(owedToUs)}</span>
+              ⬇️ זוגות שעוד צריכים לשלם <span className="r">{nis(owedToUs)}</span>
             </h2>
+            <p className="muted" style={{ fontSize: 12.5, margin: "0 0 6px" }}>לפי תוכנית התשלומים של הזוג (כולל כסף שמגיע לספקים). לא הכנסה של רבר.</p>
             {open.owedToUs.length === 0 && <div className="muted">אין יתרות פתוחות</div>}
             {open.owedToUs.map(({ lead, amount }) => (
               <Link key={lead.id} href={`/leads/view?id=${lead.id}`} className="trow bal-row">
@@ -170,7 +206,7 @@ function BalancePageInner() {
           </div>
           <div className="card">
             <h2>
-              ⬆️ כסף שאנחנו חייבים <span className="r">{nis(weOwe)}</span>
+              ⬆️ עלויות ספקים שלא שולמו <span className="r">{nis(weOwe)}</span>
             </h2>
             {open.weOwe.length === 0 && <div className="muted">כל הספקים שולמו (או שלא הוזנו עלויות)</div>}
             {open.weOwe.map(({ lead, item, amount }) => (
@@ -186,17 +222,17 @@ function BalancePageInner() {
       </div>
 
       <div className="card" style={{ marginTop: 20 }}>
-        <h2>🎉 רווח לכל אירוע · {year}</h2>
+        <h2>🎉 הכנסה לרבר לכל אירוע · {year}</h2>
         <div className="tablewrap">
-          <table className="tbl">
+          <table className="tbl" data-testid="balance-events">
             <thead>
               <tr>
                 <th>תאריך</th>
                 <th>אירוע</th>
-                <th>הלקוח משלם</th>
-                <th>עלויות</th>
-                <th>רווח</th>
-                <th>%</th>
+                <th>שכר הפקה</th>
+                <th>רווח מספקים</th>
+                <th>הכנסה לרבר</th>
+                <th>מחזור (כסף של הזוג)</th>
               </tr>
             </thead>
             <tbody>
@@ -207,14 +243,28 @@ function BalancePageInner() {
                     <Link className="link" href={`/leads/view?id=${l.id}`}>
                       {l.event_type}: {l.name}
                     </Link>
-                    {!b.cost && <small className="muted"> · לא הוזנו עלויות</small>}
                   </td>
-                  <td>{nis(b.total)}</td>
-                  <td>{nis(b.cost)}</td>
                   <td>
-                    <b style={{ color: b.profit >= 0 ? "var(--green)" : "var(--red)" }}>{nis(b.profit)}</b>
+                    {b.feeSource === "missing" ? (
+                      <span className="tag t-red">{FEE_SOURCE_LABEL.missing}</span>
+                    ) : (
+                      <>
+                        {nis(b.fee)} {b.feeSource === "expected" && <span className="tag t-gold">{FEE_SOURCE_LABEL.expected}</span>}
+                      </>
+                    )}
                   </td>
-                  <td>{b.total ? Math.round((b.profit / b.total) * 100) + "%" : "—"}</td>
+                  <td>
+                    {b.profitLines ? nis(b.supplierProfit) : <span className="muted">—</span>}
+                    {b.costNoPrice > 0 && <small className="muted"> · {b.costNoPrice} שורות עם עלות בלי מחיר</small>}
+                  </td>
+                  <td>
+                    {b.feeSource === "missing" && !b.profitLines ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      <b style={{ color: b.income >= 0 ? "var(--green)" : "var(--red)" }}>{nis(b.income)}</b>
+                    )}
+                  </td>
+                  <td className="muted">{b.turnover ? nis(b.turnover) : "—"}</td>
                 </tr>
               ))}
               {!events.length && (
@@ -227,6 +277,9 @@ function BalancePageInner() {
             </tbody>
           </table>
         </div>
+        <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>
+          שכר הפקה: מה שנסגר בכרטיס, ואם עוד לא נסגר, הצפוי שהוזן (מסומן &quot;צפוי&quot;). רווח מספקים: מחיר ללקוח פחות עלות לרבר, רק בשורות שהוזנה בהן עלות. {VAT_NOTE}.
+        </p>
       </div>
 
       <div className="card" style={{ marginTop: 20 }}>
