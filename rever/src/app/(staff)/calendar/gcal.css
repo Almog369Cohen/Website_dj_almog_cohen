@@ -21,6 +21,7 @@
 .gc-ic:hover{background:#f1f3f4}
 .gc-ic.sm{width:28px;height:28px;font-size:17px}
 .gc-todaybtn{border-radius:999px;padding-inline:18px}
+.gc-todaybtn:disabled,.gc-today:disabled{opacity:.45;cursor:default}
 .gc-title{display:flex;align-items:center;gap:6px;background:none;border:0;font:inherit;cursor:pointer;padding:0 4px;color:inherit;min-width:0}
 button.gc-title h1{overflow:hidden;text-overflow:ellipsis}
 .gc-caret{font-size:14px;color:#5f6368;transition:transform .15s}
@@ -141,6 +142,8 @@ button.gc-title h1{overflow:hidden;text-overflow:ellipsis}
 .gc-drawer-h b{font-size:20px;font-weight:500}
 .gc-drawer hr{border:0;border-top:1px solid var(--gline);margin:8px 0}
 .gc-drawer .gc-cals,.gc-drawer .gc-sync,.gc-drawer .gc-gnote{padding-inline:8px}
+.gc-drawer-mini{padding:4px 12px 4px}
+.gc-drawer-mini .mm-h .gc-ic.sm{width:44px;height:44px;font-size:20px}
 .gc-dviews{display:flex;flex-direction:column;padding-inline-end:12px}
 .gc-dviews button{display:flex;align-items:center;gap:16px;height:48px;padding:0 20px;border:0;border-radius:0 24px 24px 0;background:none;font:inherit;font-size:15px;font-weight:500;color:#3c4043;cursor:pointer;text-align:start}
 .gc-dviews button .gc-vic{color:#5f6368}

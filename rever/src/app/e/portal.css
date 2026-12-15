@@ -184,6 +184,7 @@
 .portal .gtasks .g-wa{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:#1d6b47}
 .portal .office{margin-top:12px;font-size:13.5px;color:#d6cbb8}
 .portal .office a{color:#fff;text-decoration:underline;text-underline-offset:3px;display:inline-block;min-height:24px}
+@media (pointer:coarse){.portal .office a{display:inline-flex;align-items:center;min-height:44px}}
 /* 200% טקסט / 195px: שום רשת לא כופה 2-3 עמודות צרות (מספר לא נשבר באמצע, אין גלילה לרוחב) */
 .portal .count{flex-wrap:wrap}
 .portal .pay3{grid-template-columns:repeat(auto-fit,minmax(min(100%,6em),1fr))}

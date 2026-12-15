@@ -246,10 +246,10 @@ export function LeadsGrid({ rows, onWon, onLost, prefs, setPrefs, filter, empty,
         {wide && (
           <>
             <span className="seg lg-density" role="group" aria-label="צפיפות">
-              <button className={prefs.density === "comfortable" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, density: "comfortable" }))}>
+              <button className={prefs.density === "comfortable" ? "on" : ""} aria-pressed={prefs.density === "comfortable"} onClick={() => setPrefs((p) => ({ ...p, density: "comfortable" }))}>
                 מרווח
               </button>
-              <button className={prefs.density === "compact" ? "on" : ""} onClick={() => setPrefs((p) => ({ ...p, density: "compact" }))}>
+              <button className={prefs.density === "compact" ? "on" : ""} aria-pressed={prefs.density === "compact"} onClick={() => setPrefs((p) => ({ ...p, density: "compact" }))}>
                 צפוף
               </button>
             </span>
@@ -403,7 +403,7 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
               data-key={f.key}
               data-movable={f.key !== NAME_KEY || undefined}
             >
-              <button className="lg-sort" onPointerDown={(e) => startMove(f, e)} onClick={() => (moved.current ? (moved.current = false) : sortBy(f))} title="לחיצה: מיון · גרירה: שינוי סדר">
+              <button className="lg-sort" aria-label={`מיון לפי ${f.label}`} onPointerDown={(e) => startMove(f, e)} onClick={() => (moved.current ? (moved.current = false) : sortBy(f))} title="לחיצה: מיון · גרירה: שינוי סדר">
                 <span className="lg-label" title={f.label}>
                   <span className="lg-full">{f.label}</span>
                   {SHORT_LABEL[f.key] && <span className="lg-short">{SHORT_LABEL[f.key]}</span>}
@@ -620,7 +620,16 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
             }}
           >
             <div className="lc2-l1">
-              <b className={"lc2-name" + (noName(l) ? " lg-noname" : "")}>{shownName(l)}</b> <ImportantBadge l={l} icon /> <DupBadge l={l} /> <RowPeers id={l.id} />
+              {toggle && (
+                // בחירה מרובה גם בטלפון (כמו תיבת הסימון בטבלה במחשב), לא רק בלחיצה ארוכה. מטרת מגע 44
+                <label className="chk-hit lc2-pick" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+                  <input type="checkbox" className="lg-pick" checked={!!sel?.has(l.id)} aria-label={`בחירה: ${l.name}`} onChange={() => toggle(l.id)} />
+                </label>
+              )}
+              {/* השם = קישור לליד (מקלדת / קורא מסך, כמו שם הליד בטבלה במחשב). הלחיצה עצמה מטופלת בכרטיס (פתיחה / בחירה) */}
+              <Link href={`/leads/view?id=${l.id}`} prefetch={false} className={"lc2-name" + (noName(l) ? " lg-noname" : "")} onClick={(e) => e.preventDefault()}>
+                {shownName(l)}
+              </Link> <ImportantBadge l={l} icon /> <DupBadge l={l} /> <RowPeers id={l.id} />
               <span className={"lc2-in" + (l.status === "new" && age >= 2 && !l.last_contact ? " stale" : "")} title={inquiryLabel(l)?.full} data-testid="lead-in">
                 📥 {inquiryLabel(l)?.short.split(" · ")[0] ?? (age === 0 ? "היום" : age === 1 ? "אתמול" : `לפני ${age} ימים`)}
               </span>

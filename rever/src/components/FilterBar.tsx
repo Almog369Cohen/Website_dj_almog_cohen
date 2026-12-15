@@ -110,7 +110,7 @@ export function FilterBar<T>({
             ))}
         </div>
       )}
-      {open && <Advanced defs={defs} base={base} state={state} setState={setState} total={total} noun={noun} onClose={() => setOpen(false)} focusKey={focusKey} onClear={clearAll} />}
+      {open && <Advanced defs={defs} base={base} state={state} setState={setState} total={total} noun={noun} onClose={() => setOpen(false)} focusKey={focusKey} onClear={clearAll} canClear={n > 0 || !!q} />}
     </div>
   );
 }
@@ -123,7 +123,7 @@ function describe<T>(d: FilterDef<T>, v: FilterState[string]): string {
   return [r.from && `מ-${dm(r.from)}`, r.to && `עד ${dm(r.to)}`].filter(Boolean).join(" ");
 }
 
-function Advanced<T>({ defs, base, state, setState, total, noun, onClose, focusKey, onClear }: { defs: FilterDef<T>[]; base: T[]; state: FilterState; setState(s: FilterState): void; total: number; noun: string; onClose(): void; focusKey?: string; onClear(): void }) {
+function Advanced<T>({ defs, base, state, setState, total, noun, onClose, focusKey, onClear, canClear }: { defs: FilterDef<T>[]; base: T[]; state: FilterState; setState(s: FilterState): void; total: number; noun: string; onClose(): void; focusKey?: string; onClear(): void; canClear: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -152,7 +152,8 @@ function Advanced<T>({ defs, base, state, setState, total, noun, onClose, focusK
           <button className="btn pri" onClick={onClose}>
             הצג {heCount(total, noun)}
           </button>
-          <button className="btn" onClick={onClear}>
+          {/* אין מה לנקות: כפתור כבוי (לא כפתור שלא עושה כלום) */}
+          <button className="btn" onClick={onClear} disabled={!canClear}>
             נקה הכל
           </button>
         </div>

@@ -63,7 +63,13 @@ async function drag(p, cardSel, colSel, touch) {
   for (let i = 0; i < 80; i++) {
     const c = await p.locator(colSel).first().boundingBox();
     const cx = c.x + c.width / 2;
-    if (cx > 80 && cx < vw - 80) { x = cx; y = c.y + Math.min(60, c.height / 2); await ev('touchMove', x, y); break; }
+    if (cx > 80 && cx < vw - 80) {
+      // אמצע החלק הנראה של העמודה (בטלפון העמודות אחת מתחת לשנייה: לא מתחת לסרגל הדביק למעלה / התחתון)
+      const vh = p.viewportSize().height, top = Math.max(c.y, 110), bot = Math.min(c.y + c.height, vh - 90);
+      x = cx; y = top < bot ? (top + bot) / 2 : c.y + Math.min(60, c.height / 2);
+      await ev('touchMove', x, y);
+      break;
+    }
     x = cx <= 80 ? 6 : vw - 6; // מחזיקים בקצה: הלוח נגלל לבד
     await ev('touchMove', x, y);
     await p.waitForTimeout(80);

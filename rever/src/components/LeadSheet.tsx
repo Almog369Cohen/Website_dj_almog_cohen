@@ -241,7 +241,7 @@ export function LeadStatusesSettings() {
         >
           שמירה
         </button>
-        <button className="btn" onClick={() => setText(DEFAULT_LEAD_STATUSES.join("\n"))}>
+        <button className="btn" disabled={text === DEFAULT_LEAD_STATUSES.join("\n")} title={text === DEFAULT_LEAD_STATUSES.join("\n") ? "הרשימה כבר ברירת המחדל" : undefined} onClick={() => setText(DEFAULT_LEAD_STATUSES.join("\n"))}>
           ברירת המחדל
         </button>
       </div>

@@ -134,6 +134,13 @@ export default function CalendarPage() {
   }, [view, focusYmd, writeUrl]);
   useDocTitle("יומן");
   // בטלפון: סרגל אחד של היומן במקום הכותרת של האפליקציה
+  // המגירה (☰): Esc סוגר, כמו כל חלון אחר במערכת
+  useEffect(() => {
+    if (!drawer) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), setDrawer(false));
+    document.addEventListener("keydown", k, true);
+    return () => document.removeEventListener("keydown", k, true);
+  }, [drawer]);
   useEffect(() => {
     document.body.classList.add("cal-route");
     return () => document.body.classList.remove("cal-route");
@@ -244,6 +251,7 @@ export default function CalendarPage() {
     if (view === "list") setListFrom(x);
     else setCursor(x);
     setMiniOpen(false);
+    setDrawer(false);
   };
 
   const yr = (d: Date) => (d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : "");
@@ -259,6 +267,8 @@ export default function CalendarPage() {
           : `יום ${DAYS[cursor.getDay()]}, ${cursor.getDate()} ב${MONTHS[cursor.getMonth()]}`;
   const step = (n: number) => (view === "list" ? setListFrom(stepCursor("list", listFrom, n)) : setCursor(stepCursor(view, cursor, n)));
   const goToday = () => (view === "list" ? setListFrom(today0()) : setCursor(today0()));
+  // "היום" כשהיום כבר מוצג: כבוי (לא כפתור שלא עושה כלום)
+  const atToday = view === "list" ? sameDay(listFrom, today0()) : view === "month" ? cursor.getMonth() === now.getMonth() && cursor.getFullYear() === now.getFullYear() : viewDays(view, cursor).some((d) => sameDay(d, now));
 
   // החלקה הצידה (כמו בגוגל). RTL: אצבע ימינה = הבא
   // התוכן זז עם האצבע; עוברים תקופה ב-30% מהרוחב או בהחלקה מהירה (0.3px/ms), אחרת חוזר למקום
@@ -403,7 +413,7 @@ export default function CalendarPage() {
             <button className="gc-ic" aria-label="חיפוש" onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}>
               🔍
             </button>
-            <button className="gc-ic gc-today" onClick={goToday} aria-label="היום" title="היום">
+            <button className="gc-ic gc-today" onClick={goToday} aria-label="היום" title={atToday ? "היום כבר מוצג" : "היום"} disabled={atToday}>
               <span className="tnum">{now.getDate()}</span>
             </button>
             <span className="gc-me" aria-hidden="true">
@@ -412,7 +422,7 @@ export default function CalendarPage() {
           </div>
         ) : (
           <div className="gc-top">
-            <button className="btn gc-todaybtn" onClick={goToday} aria-label="היום">
+            <button className="btn gc-todaybtn" onClick={goToday} aria-label="היום" title={atToday ? "היום כבר מוצג" : undefined} disabled={atToday}>
               היום
             </button>
             <div className="gc-arrows">
@@ -521,6 +531,8 @@ export default function CalendarPage() {
                 </button>
               ))}
             </div>
+            {/* 721–1099 (מחשב 1093, אייפד): אין לוח חודש בצד ואין חץ ליד שם החודש. בלי זה אין מעבר לתאריך רחוק */}
+            {!wide && !narrow && <div className="gc-drawer-mini">{mini}</div>}
             <hr />
             {myCals}
             {legend}
@@ -934,7 +946,7 @@ function TimeGrid(p: {
       <div className="tg-head" style={{ gridTemplateColumns: cols }}>
         <div />
         {p.days.map((d) => (
-          <button key={ymd(d)} className={"tg-day" + (sameDay(d, p.now) ? " today" : "")} onClick={() => p.onDay(d)} disabled={single}>
+          <button key={ymd(d)} className={"tg-day" + (sameDay(d, p.now) ? " today" : "")} onClick={() => p.onDay(d)} disabled={single} aria-label={`${DAYS[d.getDay()]} ${d.getDate()}`}>
             <small>{p.narrow ? LETTERS[d.getDay()] : DAYS[d.getDay()]}</small>
             <b>{d.getDate()}</b>
           </button>

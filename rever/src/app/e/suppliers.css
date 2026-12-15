@@ -40,12 +40,16 @@
 .portal .sv-grab{width:40px;height:5px;border-radius:3px;background:#e2d8c6;align-self:center}
 .portal .sv-head{display:flex;align-items:center;gap:12px;width:100%}
 .portal .sv-head h3{font-size:22px;line-height:1.2}
-.portal .sv-x{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;font-size:15px;color:var(--muted);cursor:pointer;flex:none}
+.portal .sv-x{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;font-size:15px;color:var(--muted);cursor:pointer;flex:none}
 .portal .sv-blk{width:100%;background:#fbf7f0;border-radius:14px;padding:12px 14px}
 .portal .sv-blk small{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
 .portal .sv-blk p{font-size:15px;line-height:1.6;white-space:pre-line}
 .portal .sv-price{font-weight:700;font-size:17px}
 .portal .sv-ig{font-size:14.5px;color:#8a6420;text-decoration:underline;text-decoration-color:rgba(138,100,32,.35);text-underline-offset:4px;min-height:24px}
+/* מגע: קישור האינסטגרם ומספר המשרד (שורת טקסט) עם מטרה של 44px */
+@media (pointer:coarse){
+  .portal .sv-ig{display:inline-flex;align-items:center;min-height:44px}
+}
 @keyframes sv-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 @keyframes sv-fade{from{opacity:0}to{opacity:1}}
 @media (min-width:1000px){.portal .sv-back{align-items:center}.portal .sv-sheet{border-radius:22px;max-width:480px}}

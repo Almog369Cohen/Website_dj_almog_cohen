@@ -185,9 +185,10 @@ button.ev-side-row:hover b{text-decoration:underline}
 @media (min-width:901px){.acc-jump{gap:4px}.acc-jump .acc-jump-b{padding:0 10px}}
 /* טבלת הכספים בחלק צר מ-980px (מחשב נייד 1093×560, או עמודה צרה): כל שורה בשתי שורות, בלי גלילה הצידה ובלי להסתיר מידע.
    שורה 1: שירות · שם ספק · פירוט. שורה 2: מחיר · לראש · שולם · נותר · שיטה · מועד. שורה 3: להראות ללקוח · פעולות. שם העמודה מעל כל ערך.
-   לפי רוחב החלק (container query), לא לפי המסך. בטלפון (≤640) נשארת תצוגת הכרטיסים */
+   לפי רוחב החלק (container query), לא לפי המסך. עד 720 (טלפון, Split View של אייפד) נשארת תצוגת הכרטיסים המקופלים
+   (globals.css): בין 641 ל-720 שני הכללים התנגשו והשורות נעלמו לגמרי (בלי שורת סיכום ובלי שדות) */
 .money-panel{container:money/inline-size}
-@media (min-width:641px){
+@media (min-width:721px){
   @container money (max-width:980px){
     .money-tbl thead{display:none}
     .money-tbl,.money-tbl tbody,.money-tbl tfoot{display:block;width:100%}

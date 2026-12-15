@@ -27,7 +27,7 @@ const AV: Record<LeadStatus, [string, string]> = {
 export function Avatar({ text, s, late }: { text: string; s: LeadStatus; late?: boolean }) {
   const [bg, fg] = late ? ["var(--redbg)", "var(--red)"] : AV[s];
   return (
-    <div className="av" style={{ background: bg, color: fg }}>
+    <div className="av" style={{ background: bg, color: fg }} aria-hidden="true">
       {text}
     </div>
   );

@@ -904,6 +904,9 @@ summary:not(.fold-h){display:list-item;line-height:32px}
 .cat-link,.evs a.muted,a.muted[href^="https://instagram"],a.muted[href^="https://www.instagram"]{display:inline-flex;align-items:center;min-height:24px}
 @media screen and (max-width:900px),screen and (pointer:coarse){
   .chk-hit{min-width:44px;min-height:44px}
+  /* משימות צוות: הצ'יפ של שם האירוע (25px) עם מטרת מגע של 44 בלי לשנות את גובה השורה */
+  .tt-row .tt-ev{position:relative}
+  .tt-row .tt-ev::after{content:"";position:absolute;inset:-10px 0}
   .card h2 > a{display:inline-flex;align-items:center;min-height:44px}
   .ib.sm::after{inset:-2px}
   /* בורר מקטעים: הכפתורים ממלאים את כל ה-44 (המסגרת בצל, לא בגבול) */

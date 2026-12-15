@@ -335,7 +335,7 @@ function LeadView({ l }: { l: Lead }) {
             }}
           >
             <input className="search" style={{ minWidth: 0, flex: 1 }} enterKeyHint="send" placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn">הוספה</button>
+            <button className="btn" disabled={!note.trim()}>הוספה</button>
           </form>
           {acts.map((a) => (
             <div key={a.id} className="tli">
@@ -426,7 +426,7 @@ function LeadView({ l }: { l: Lead }) {
           <a href={`tel:${l.phone}`} onClick={call}>
             <span className="e" aria-hidden>📞</span>שיחה
           </a>
-          <button type="button" className="wa" onClick={() => setWaOpen(true)}>
+          <button type="button" className="wa" aria-haspopup="dialog" aria-expanded={waOpen} onClick={() => setWaOpen(true)}>
             <span className="e" aria-hidden>💬</span>וואטסאפ
           </button>
           <button type="button" onClick={() => setModal("followup")}>

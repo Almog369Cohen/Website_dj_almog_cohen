@@ -310,7 +310,7 @@ export default function TodayPage() {
           </h2>
           {nextUp.length === 0 && (
             <div className="empty">
-              היום פנוי 🎉 <Link className="link" href="/leads">לעבור על הלידים ←</Link>
+              היום פנוי 🎉 · <Link className="link" href="/leads">ללידים ←</Link>
             </div>
           )}
           <More
