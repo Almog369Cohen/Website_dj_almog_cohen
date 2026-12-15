@@ -28,6 +28,7 @@ import { BackupSettings } from "@/components/BackupSettings";
 import ImportSheet from "@/components/ImportSheet";
 import { relDay } from "@/lib/format";
 import type { DB } from "@/lib/types";
+import { HELP, HelpTip, OnboardingReset } from "@/components/Onboarding";
 
 const SECTION_IDS = ["system", "team", "connections", "templates", "custom", "business", "maintenance"];
 /** פתוח כברירת מחדל: מצב המערכת וצוות (בטלפון צוות סגור). המכשיר זוכר מה פתחת */
@@ -87,9 +88,10 @@ export default function SettingsPage() {
       <BackBar parent="/today" parentLabel="היום" title="הגדרות" mobileOnly />
       <div className="top">
         <div>
-          <h1>הגדרות</h1>
+          <h1>הגדרות</h1><HelpTip text={HELP.settings} />
           <div className="sub">מצב המערכת, צוות, חיבורים והתאמות</div>
         </div>
+        <OnboardingReset />
       </div>
       <AccJump items={SECTIONS.map((x) => ({ id: x.id, label: x.label, on: folds.isOpen(x.id) }))} onJump={(id) => openSection(id)} />
       {admin && (

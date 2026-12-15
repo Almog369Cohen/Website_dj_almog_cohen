@@ -33,7 +33,7 @@ function synth() {
     p.on('dialog', (d) => d.type() === 'prompt' ? d.accept('') : d.accept());
     await p.addInitScript(() => { new MutationObserver(() => document.querySelector('[data-testid=confirm-yes]')?.click()).observe(document, { childList: true, subtree: true }); }); // חלון האישור של המערכת (askConfirm): מאשרים
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     const leads = synth();

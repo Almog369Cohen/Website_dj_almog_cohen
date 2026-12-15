@@ -26,6 +26,7 @@ import { useNarrow } from "@/components/SectionJump";
 import { moneyLine } from "@/lib/cardSummary";
 import { handlingOf, stageOf } from "@/lib/leadSheet";
 import { ScheduleMeeting, useGcalWrite } from "@/components/GcalMeetingForms";
+import { markStep } from "@/lib/onboarding";
 
 const DOT: Record<ActivityKind, string> = {
   created: "var(--blue)",
@@ -49,6 +50,10 @@ function LeadById() {
   const id = useSearchParams().get("id") ?? "";
   const { lead } = useStore();
   const l = lead(id);
+  const found = !!l;
+  useEffect(() => {
+    if (found) markStep("lead"); // היכרות: "פתיחת ליד"
+  }, [found]);
   if (!l)
     return (
       <>
@@ -179,6 +184,7 @@ function LeadView({ l }: { l: Lead }) {
         ...(isOpen ? { next_followup: followup.toISOString(), followup_note: "לבדוק אם ענו להודעה" } : { next_followup: undefined, followup_note: undefined }),
       });
       await log(l.id, "message", text);
+      markStep("wa"); // היכרות: "שליחת וואטסאפ מליד"
       if (l.status === "new") await log(l.id, "status", `שלב שונה ל"${statusLabel("talk")}"`);
       toast(
         r.via === "webhook"

@@ -39,6 +39,7 @@ import { nameSuggestions } from "../../../../supabase/functions/_shared/meetingL
 import type { Member } from "@/lib/types";
 import { WaCompose } from "@/components/LeadContact";
 import "./gcal.css";
+import { HELP, HelpTip } from "@/components/Onboarding";
 
 const VIEWS: { id: CalView; label: string; icon: string }[] = [
   { id: "list", label: "לו״ז", icon: "☰" },
@@ -391,6 +392,7 @@ export default function CalendarPage() {
                 ▾
               </span>
             </button>
+            <HelpTip text={HELP.calendar} />
             <span className="gc-sp" />
             <button className="gc-ic gc-step" onClick={() => step(-1)} aria-label="הקודם">
               ›
@@ -422,6 +424,7 @@ export default function CalendarPage() {
               </button>
             </div>
             <h1 className="gc-title">{title}</h1>
+            <HelpTip text={HELP.calendar} />
             <span className="gc-sp" />
             <GcalSyncButton />
             {viewSwitch}

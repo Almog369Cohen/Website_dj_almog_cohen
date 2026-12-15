@@ -20,7 +20,7 @@ const seed = (LS) => {
   const ctx = await br.newContext({ viewport: { width: 1366, height: 768 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.addInitScript(() => { window.__opened = []; window.open = (u) => (window.__opened.push(String(u)), null); });
-  await p.goto(B + '/'); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+  await p.goto(B + '/'); await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
   for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await p.waitForTimeout(700);
   await p.evaluate(seed, LS);
@@ -88,7 +88,7 @@ const seed = (LS) => {
   {
     const c2 = await br.newContext({ viewport: { width: 1093, height: 560 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
     const q = await c2.newPage(); const e2 = []; q.on('pageerror', (e) => e2.push(e.message));
-    await q.goto(B + '/'); await q.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await q.goto(B + '/'); await q.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await q.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await q.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await q.waitForTimeout(700);
     await q.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('rever-leads-grid')) localStorage.removeItem(k); });

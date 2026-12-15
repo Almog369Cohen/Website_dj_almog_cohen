@@ -11,6 +11,7 @@ import { byMonth, duePays, moneyOf } from "@/lib/money";
 import { pipeline } from "@/lib/leads";
 import { kpiValue, moneyCoverage } from "@/lib/moneyCoverage";
 import { waLink } from "@/lib/whatsapp";
+import { HELP, HelpTip } from "@/components/Onboarding";
 
 /**
  * כספים: תמונה מסכמת של כרטיסי הלקוחות. בלי הנהלת חשבונות, בלי הוצאות של העסק.
@@ -52,7 +53,7 @@ function FinancePageInner() {
       <VaultTabs />
       <div className="top">
         <div>
-          <h1>כספים</h1>
+          <h1>כספים</h1><HelpTip text={HELP.finance} />
           <div className="sub">מחושב מכרטיסי הלקוחות: כמה בכל אירוע, מה שולם ומה מגיע</div>
         </div>
       </div>

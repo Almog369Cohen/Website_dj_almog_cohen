@@ -27,6 +27,7 @@ import { SourceStats } from "@/components/SourceStats";
 import { dupList } from "@/lib/dupes";
 import { BackBar, useDocTitle } from "@/components/BackBar";
 import { useListRestore, useUrlWriter } from "@/lib/nav";
+import { HELP, HelpTip } from "@/components/Onboarding";
 
 export default function LeadsPage() {
   return (
@@ -189,7 +190,7 @@ function Leads() {
       {inArchive && <BackBar parent="/leads" parentLabel="לידים" title="ארכיון" section="לידים" replaceOnly />}
       <div className="top leads-top">
         <div>
-          <h1>לידים</h1>
+          <h1>לידים</h1><HelpTip text={HELP.leads} />
           <div className="sub">
             {active.toLocaleString("he-IL")} לידים פתוחים
             {searching && <b className="lead-hits">{` · נמצאו ${rows.length.toLocaleString("he-IL")}`}</b>}

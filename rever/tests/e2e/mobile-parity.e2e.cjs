@@ -14,7 +14,7 @@ const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(B + '/');
-  await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+  await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
   for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await p.waitForTimeout(700);
 
