@@ -35,6 +35,10 @@ export interface GanttTaskLike {
   row_rev?: number | null;
   sort_order?: number | null;
   assignee?: string | null;
+  /** "לא רלוונטי" שסומן במערכת (מיגרציה 048) */
+  na?: boolean | null;
+  /** שעה ליעד "HH:MM" (מיגרציה 048) */
+  due_time?: string | null;
 }
 
 /** השם לזיהוי: בלי רווחים, פיסוק ומרכאות, אותיות קטנות */
@@ -83,7 +87,8 @@ const FIELDS = {
 } as const;
 
 /** הסטטוס לתצוגה (ולזוג) של שורה מקושרת: מהמשימה. "לא רלוונטי" בשיטס + סגורה במערכת = "לא רלוונטי" */
-export function effectiveStatus(t: Pick<GanttTaskLike, "status" | "stage">, sheet: GanttStatus | undefined): GanttStatus {
+export function effectiveStatus(t: Pick<GanttTaskLike, "status" | "stage" | "na">, sheet: GanttStatus | undefined): GanttStatus {
+  if (t.na === true) return "na";
   if (t.status === "done") return sheet === "na" ? "na" : "done";
   if (t.stage === "doing" || t.stage === "waiting") return "doing";
   return sheet === "none" ? "none" : "todo";
@@ -257,10 +262,10 @@ export function ganttRows(data: GanttData | null | undefined, tasks: GanttTaskLi
 const rowStatus = (r: GanttRow): GanttStatus => (r.task ? effectiveStatus(r.task, r.item?.seen?.status ?? r.item?.status) : (r.item?.status ?? "todo"));
 /** "לא רלוונטי" / גאנט ישן בלי סטטוס (שורה בלי משימה): לא נספרות במוכנות */
 export const rowCounted = (r: GanttRow) => (r.task ? rowStatus(r) !== "na" : ganttCounted(r.item!));
-export const rowDone = (r: GanttRow) => (r.task ? r.task.status === "done" : r.item?.status === "done");
+export const rowDone = (r: GanttRow) => (r.task ? r.task.status === "done" && r.task.na !== true : r.item?.status === "done");
 export const rowDue = (r: GanttRow): string | undefined => (r.task ? day(r.task.due) || undefined : r.item?.due);
 export const rowLate = (r: GanttRow, today: string) =>
-  r.task ? r.task.status !== "done" && !!rowDue(r) && rowDue(r)! < today : ganttLate(r.item!, today);
+  r.task ? r.task.status !== "done" && r.task.na !== true && !!rowDue(r) && rowDue(r)! < today : ganttLate(r.item!, today);
 export { rowStatus };
 
 export function rowsProgress(rows: GanttRow[], today: string) {

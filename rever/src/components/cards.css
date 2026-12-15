@@ -296,3 +296,7 @@ button.ev-side-row:hover b{text-decoration:underline}
 /* 375: צ'יפ הפולואפ בראש כרטיס הליד (טקסט + הערה ארוכה) לא רחב מהמסך — נשבר לשורות */
 .lead-hero .lh-row{min-width:0;max-width:100%}
 .lead-hero .chip.fu{display:inline-flex;align-items:center;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;height:auto;min-height:var(--ctl-h);padding-block:6px;text-align:start;border-bottom-width:1px}
+/* ת1 (15.12): הסטטוס הוא כפתור שפותח 4 אפשרויות */
+.gantt-stb{border:0;cursor:pointer;font-family:inherit;min-height:32px}
+.gantt-stb:hover{filter:brightness(.96)}
+.rowm-i.on{font-weight:700}

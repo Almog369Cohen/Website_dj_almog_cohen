@@ -82,10 +82,20 @@ function useRowOps(l: Lead) {
     toggle: async (r: GanttRow) => {
       const done = r.task ? r.task.status !== "done" : rowStatus(r) !== "done";
       const prev = r.task as TeamTask | undefined;
-      const t = await put(r, { status: done ? "done" : "open" });
+      const t = await put(r, { status: done ? "done" : "open", na: false });
       if (done) markStep("task");
       note(done ? `סימן/ה בוצע: "${title(r)}"` : `החזיר/ה לפתוח: "${title(r)}"`);
       if (done) toast(`✓ בוצע: ${cut(title(r))}`, { undo: () => void save("tasks", { ...t, status: prev?.status ?? "open" } as TeamTask, t as TeamTask) });
+    },
+    /** לחיצה על הסטטוס (ת1, 15.12): 4 אפשרויות. "לא רלוונטי" = na + סגורה (בכל שאר המערכת נחשבת סגורה, ולא נספרת במוכנות); השאר מנקות את na */
+    setStatus: async (r: GanttRow, s: "done" | "doing" | "todo" | "na") => {
+      const prev = r.task as TeamTask | undefined;
+      const patch: Partial<TeamTask> =
+        s === "na" ? { na: true, status: "done" } : s === "done" ? { status: "done", na: false } : { status: "open", stage: s === "doing" ? "doing" : undefined, na: false };
+      const t = await put(r, patch);
+      if (s === "done") markStep("task");
+      note(`סטטוס "${GANTT_STATUS[s].label}": "${title(r)}"`);
+      if (prev) toast(`${GANTT_STATUS[s].label}: ${cut(title(r))}`, { undo: () => void save("tasks", { ...prev }, t as TeamTask) });
     },
     archive: async (r: GanttRow) => {
       const t = (await put(r, { archived_at: new Date().toISOString() })) as TeamTask;
@@ -185,15 +195,20 @@ export function GanttCard({ l, plan }: { l: Lead; plan?: EventPlan }) {
           <div className="gantt-meta">
             {fromSheet && <span className="tag t-gray gantt-src" title="שורה מהגאנט בשיטס. מה שנערך כאן גובר על השיטס">📊 גאנט</span>}
             {couple && <span className="tag t-gray gantt-couple" title='מסומן "ע"י הזוג": הזוג רואה את השורה (שם, סטטוס ותאריך)'>זוג</span>}
-            {!t && r.item && st !== "todo" && (
-              <span className={"gantt-st " + GANTT_STATUS[st].cls} {...(st === "none" ? { "aria-label": "בלי סטטוס", title: "בלי עמודת סטטוס בקובץ" } : {})}>
-                {GANTT_STATUS[st].label}
-              </span>
-            )}
-            {t && st === "na" && <span className="gantt-st gs-na">לא רלוונטי</span>}
-            {stage && <span className={"gantt-st " + (stage === "doing" ? "gs-doing" : "gs-todo")}>{STAGE[stage]}</span>}
-            <button type="button" className={"gantt-due" + (late ? " late" : "") + (dueText ? " txt" : "")} data-testid={dueText ? "gantt-duetext" : undefined} onClick={() => setEditing(r)} aria-label={`תאריך יעד: ${due ? shortDate(due) : dueText || "אין"}`}>
-              {due ? `${late ? "⏰ " : "📅 "}${shortDate(due)}` : dueText || "📅 —"}
+            <RowMenu
+              label={`סטטוס: ${title}`}
+              testId="gantt-status"
+              btnClass={"gantt-st gantt-stb " + GANTT_STATUS[st === "none" ? "todo" : stage === "waiting" ? "doing" : st].cls}
+              trigger={<>{stage === "waiting" ? STAGE.waiting : GANTT_STATUS[st === "none" ? "todo" : st].label} ▾</>}
+            >
+              {(["done", "doing", "todo", "na"] as const).map((s) => (
+                <button key={s} type="button" role="menuitem" className={"rowm-i" + (s === st ? " on" : "")} data-st={s} aria-current={s === st || undefined} onClick={() => void ops.setStatus(r, s)}>
+                  <span className={"gantt-st " + GANTT_STATUS[s].cls}>{GANTT_STATUS[s].label}</span>
+                </button>
+              ))}
+            </RowMenu>
+            <button type="button" className={"gantt-due" + (late ? " late" : "") + (dueText ? " txt" : "")} data-testid={dueText ? "gantt-duetext" : undefined} onClick={() => setEditing(r)} aria-label={`תאריך יעד: ${due ? shortDate(due) + (t?.due_time ? " " + t.due_time : "") : dueText || "אין"}`}>
+              {due ? `${late ? "⏰ " : "📅 "}${shortDate(due)}${t?.due_time ? ` · ${t.due_time}` : ""}` : dueText || "📅 —"}
             </button>
             <button type="button" className="gantt-who" onClick={() => setEditing(r)} aria-label={`אחראי: ${name(t?.assignee) ?? "ללא"}`}>
               👤 {name(t?.assignee) ?? "ללא"}
@@ -379,6 +394,7 @@ function AddRow({ l }: { l: Lead }) {
   const [title, setTitle] = useState("");
   const [assignee, setAssignee] = useState(me?.id ?? "");
   const [due, setDue] = useState("");
+  const [time, setTime] = useState("");
   const input = useRef<HTMLInputElement>(null);
   return (
     <form
@@ -389,7 +405,7 @@ function AddRow({ l }: { l: Lead }) {
         if (!t) return;
         setTitle("");
         input.current?.focus();
-        await save("tasks", { id: "tk_" + uid(), title: t.slice(0, 200), assignee: assignee || undefined, due: due || undefined, status: "open", lead_id: l.id, created_by: me?.id, created_at: new Date().toISOString() });
+        await save("tasks", { id: "tk_" + uid(), title: t.slice(0, 200), assignee: assignee || undefined, due: due || undefined, due_time: (due && time) || undefined, status: "open", lead_id: l.id, created_by: me?.id, created_at: new Date().toISOString() });
         void log(l.id, "note", `📊 ${me?.name || "מישהו"}: הוסיף/ה משימה: "${t}"`);
       }}
     >
@@ -423,6 +439,7 @@ function AddRow({ l }: { l: Lead }) {
           ))}
       </select>
       <input type="date" lang="he-IL" aria-label="עד מתי" value={due} onChange={(e) => setDue(e.target.value)} />
+      <input type="time" aria-label="שעה" value={time} onChange={(e) => setTime(e.target.value)} />
       <button className="btn pri" disabled={!title.trim()}>
         הוספה
       </button>
@@ -439,6 +456,7 @@ function RowEditor({ r, onClose, ops }: { r: GanttRow; onClose(): void; ops: Ret
     title: t0?.title ?? it?.title ?? "",
     assignee: t0?.assignee ?? "",
     due: (t0 ? t0.due : it?.due)?.slice(0, 10) ?? "",
+    time: t0?.due_time ?? "",
     notes: (t0 ? t0.notes : it?.note) ?? "",
     stage: (t0?.status === "done" ? "done" : (t0?.stage as TaskStage | undefined) ?? (it?.status === "done" ? "done" : it?.status === "doing" ? "doing" : "todo")) as TaskStage | "done",
   });
@@ -450,6 +468,7 @@ function RowEditor({ r, onClose, ops }: { r: GanttRow; onClose(): void; ops: Ret
       title,
       assignee: f.assignee || undefined,
       due: f.due || undefined,
+      due_time: (f.due && f.time) || undefined,
       notes: f.notes.trim() || undefined,
       status: f.stage === "done" ? "done" : "open",
       stage: f.stage === "done" || f.stage === "todo" ? undefined : f.stage,
@@ -459,7 +478,7 @@ function RowEditor({ r, onClose, ops }: { r: GanttRow; onClose(): void; ops: Ret
     if (changed) {
       await ops.put(r, patch);
       const who = db.members.find((m) => m.id === f.assignee)?.name;
-      ops.note(`עדכן/ה "${title}"${f.due ? ` · יעד ${shortDate(f.due)}` : ""}${who ? ` · אחראי: ${who}` : ""}`);
+      ops.note(`עדכן/ה "${title}"${f.due ? ` · יעד ${shortDate(f.due)}${f.time ? ` ${f.time}` : ""}` : ""}${who ? ` · אחראי: ${who}` : ""}`);
     }
     onClose();
   };
@@ -494,6 +513,10 @@ function RowEditor({ r, onClose, ops }: { r: GanttRow; onClose(): void; ops: Ret
           <div className="f">
             <FieldLabel>עד מתי</FieldLabel>
             <input type="date" lang="he-IL" enterKeyHint="done" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />
+          </div>
+          <div className="f">
+            <FieldLabel>שעה</FieldLabel>
+            <input type="time" aria-label="שעה" value={f.time} disabled={!f.due} onChange={(e) => setF({ ...f, time: e.target.value })} />
           </div>
           <div className="f full">
             <FieldLabel>שלב</FieldLabel>

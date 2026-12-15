@@ -230,13 +230,30 @@ const run = (prev: GanttData | null, items: GanttItem[], tasks: GanttTaskLike[],
     assert.equal(t.sort_order, 10);
   });
 
+  await ok("pg (048): שעה ליעד ו'לא רלוונטי' נשמרים; שעה בלי תאריך נמחקת; לא רלוונטי לא נספר במוכנות", async () => {
+    const ch = (await gTasks()).find((x) => x.title === "חוזה חתום")!;
+    let r = await post({ action: "upsert", token: arad, table: "tasks", row: { ...ch, due: "2027-01-02", due_time: "9:5", na: true }, base: ch });
+    assert.ok(r.ok, JSON.stringify(r));
+    let t = (await q(`select due_time, na from tasks where id = $1`, [ch.id]))[0];
+    assert.equal(t.due_time, "09:05");
+    assert.equal(t.na, true);
+    const ch2 = (await gTasks()).find((x) => x.id === ch.id)!;
+    r = await post({ action: "upsert", token: arad, table: "tasks", row: { ...ch2, due: "", due_time: "10:00", na: false }, base: ch2 });
+    assert.ok(r.ok, JSON.stringify(r));
+    t = (await q(`select due_time, na from tasks where id = $1`, [ch.id]))[0];
+    assert.ok(!t.due_time, "שעה בלי תאריך: לא נשמרת");
+    assert.equal(t.na, false);
+  });
+
   await ok("parity: עמודות 047 (archived_at, sort_order) ב-Code.gs וב-code.ts; נעילת משימת זוג רק עם template_id", () => {
     for (const src of [CODE, EDGE]) {
-      assert.match(src, /\["archived_at", "בארכיון"\], \["sort_order", "סדר"\]\]\]/);
+      assert.match(src, /\["archived_at", "בארכיון"\], \["sort_order", "סדר"\], \["due_time", "שעה"\], \["na", "לא רלוונטי"\]\]\]/);
       assert.match(src, /prev\.who === "couple" && prev\.template_id && me\.role !== "admin"/);
     }
-    const sql = readFileSync(new URL("../supabase/migrations/047_task_archive_order.sql", import.meta.url), "utf8");
+    for (const f of ["047_task_archive_order.sql", "048_task_time_na.sql"]) {
+    const sql = readFileSync(new URL("../supabase/migrations/" + f, import.meta.url), "utf8");
     assert.ok(!/\bdrop\b|\bdelete\b|\bupdate\s+\w+\s+set\b/i.test(sql.replace(/--.*$/gm, "")), "מיגרציה: תוספת בלבד (בלי drop / delete / update של נתונים)");
+    }
   });
 
   console.log(`\n✓ ${n} בדיקות גאנט ומשימות`);

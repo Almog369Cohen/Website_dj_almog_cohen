@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
  * החלון במיקום קבוע (fixed) ליד הכפתור: לא נחתך בתוך טבלה / כרטיס עם overflow.
  * children: פריטים עם role="menuitem" (a / button). לחיצה על פריט סוגרת.
  */
-export function RowMenu({ label, children, testId }: { label: string; children: React.ReactNode; testId?: string }) {
+export function RowMenu({ label, children, testId, trigger, btnClass }: { label: string; children: React.ReactNode; testId?: string; /** מה שמוצג על הכפתור (ברירת מחדל: ⋯) */ trigger?: React.ReactNode; btnClass?: string }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -36,8 +36,8 @@ export function RowMenu({ label, children, testId }: { label: string; children: 
   };
   return (
     <span className="rowm">
-      <button ref={btn} type="button" className="btn rowm-b" aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} data-testid={testId} onClick={() => setOpen(!open)}>
-        <span aria-hidden="true">⋯</span>
+      <button ref={btn} type="button" className={btnClass ?? "btn rowm-b"} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label} data-testid={testId} onClick={() => setOpen(!open)}>
+        {trigger ?? <span aria-hidden="true">⋯</span>}
       </button>
       {open && (
         <div ref={menu} className="rowm-menu" role="menu" aria-label={label} onKeyDown={key} onClick={(e) => (e.target as HTMLElement).closest("[role=menuitem]") && setOpen(false)} style={pos ?? { visibility: "hidden", top: 0, left: 0 }}>
