@@ -1,12 +1,13 @@
 :HL["/_next/static/media/d2e3c073bbb3955e-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/ec516af01d950ed6-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
-:HL["/_next/static/css/4d8edaae9ee7d13f.css","style"]
-:HL["/_next/static/css/656e4c2bd973e3ef.css","style"]
+:HL["/_next/static/css/0c0b7b578f6d2bea.css","style"]
+:HL["/_next/static/css/53beb3255c7b7e5e.css","style"]
 :HL["/_next/static/css/8b6ac795788dddc6.css","style"]
+:HL["/_next/static/css/be05633bc35d907b.css","style"]
 :HL["/_next/static/css/ef2ebfa6dc907394.css","style"]
 :HL["/_next/static/css/0059da23f74e7a2f.css","style"]
 4:[["children",{"s":"__PAGE__","h":160}]]
 3:[["children",{"s":"links","h":96,"c":"$Q4"}]]
 2:[["children",{"s":"events","h":96,"c":"$Q3"}]]
 1:[["children",{"s":"(staff)","h":96,"c":"$Q2"}]]
-0:{"b":"KCBeVW-UJHJst_WbZt5Cf","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"uWVHW-svKCt50VS6WL-qY","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

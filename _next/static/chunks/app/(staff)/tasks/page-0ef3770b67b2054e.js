@@ -1,1 +1,0 @@
-(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[41],{725:(e,s,n)=>{"use strict";n.r(s),n.d(s,{default:()=>_});var r=n(5737),u=n(3483),t=n(5546);function _(){return(0,t.C8)("משימות"),(0,r.jsx)(u.Ow,{})}},6965:(e,s,n)=>{Promise.resolve().then(n.bind(n,725))}},e=>{e.O(0,[5450,5052,9385,2184,8015,6954,4380,659,7545,3483,679,6722,7358],()=>e(e.s=6965)),_N_E=e.O()}]);
