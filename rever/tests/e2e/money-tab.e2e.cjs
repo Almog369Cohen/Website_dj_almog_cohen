@@ -40,6 +40,9 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
     }, [LS, NOTE]);
     const openOnly = async (id) => {
       await p.goto(B + '/events/view?id=l3#' + id);
+      // Esc בכרטיס חוזר אחורה (גל UX 1): אם דף קודם החזיר אותנו, טוענים שוב את הכרטיס
+      await p.waitForTimeout(300);
+      if (!p.url().includes('/events/view')) await p.goto(B + '/events/view?id=l3#' + id);
       // אותה כתובת (רק hash): הדפדפן לא טוען מחדש, אז פותחים את החלק בעצמנו אם נסגר
       await p.waitForSelector(`details.fold[data-fold="${id}"]`);
       if (!(await p.locator(`details.fold[data-fold="${id}"]`).evaluate((d) => d.open))) await p.locator(`details.fold[data-fold="${id}"] > summary`).click();
