@@ -1,0 +1,39 @@
+# רבר: העלאת האתר לאוויר. רק בלחיצה (Actions → rever-deploy → Run workflow), ורק אחרי שהשער עבר.
+# בונה מ-claude/rever-launch, ודוחף ל-claude/rever-pages (Cloudflare Pages מעלה משם). privacy.html נשמר.
+# השרת (Supabase) עדיין עולה ידנית: קודם מסד, אחר כך שרת, אחר כך אתר.
+name: rever-deploy
+on:
+  workflow_dispatch:
+    inputs:
+      expected_live:
+        description: "ה-commit שאמור להיות עכשיו ב-claude/rever-pages (מגן מדריסה). ריק = בלי בדיקה"
+        required: false
+concurrency: { group: rever-deploy, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  gate:
+    if: github.ref == 'refs/heads/claude/rever-launch'
+    uses: ./.github/workflows/rever-ci.yml
+  deploy:
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: rever-site, path: site }
+      - uses: actions/checkout@v4
+        with: { ref: claude/rever-pages, path: pages, fetch-depth: 1 }
+      - name: האתר החי לא זז מאז שבדקנו
+        if: inputs.expected_live != ''
+        run: test "$(git -C pages rev-parse HEAD)" = "$(git -C pages rev-parse '${{ inputs.expected_live }}' 2>/dev/null || echo x)" || test "$(git -C pages rev-parse --short=8 HEAD)" = "${{ inputs.expected_live }}"
+      - name: העלאה
+        run: |
+          cp pages/privacy.html /tmp/privacy.html 2>/dev/null || true
+          find pages -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -r site/. pages/
+          [ -f /tmp/privacy.html ] && cp /tmp/privacy.html pages/privacy.html
+          cd pages
+          git config user.name "rever-deploy" && git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && { echo "אין שינוי"; exit 0; }
+          git commit -q -m "Rever site from claude/rever-launch ${GITHUB_SHA::8} (gate passed, run ${GITHUB_RUN_ID})"
+          git push origin HEAD:claude/rever-pages
