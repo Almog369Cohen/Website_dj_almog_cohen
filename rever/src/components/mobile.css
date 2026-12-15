@@ -44,7 +44,26 @@
   /* הודעה קופצת: מעל הסרגל התחתון, לא מסתירה כפתורים */
   .toast{bottom:calc(150px + env(safe-area-inset-bottom));max-width:calc(100% - 32px);text-align:center}
 
-  /* מטרות מגע: לפחות 44px */
+  /* חלון עריכה: כפתור השמירה דביק בתחתית, תמיד בהישג האגודל */
+  .modal .mfoot{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:12px 24px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);z-index:2}
+
+  /* לשוניות כרטיס האירוע: שורה אחת שגוללת לרוחב */
+  .main .ev-tabs{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-padding:0 16px}
+  .main .ev-tabs::-webkit-scrollbar{display:none}
+  .main .ev-tabs .tab{flex:none}
+
+  /* קישור ללקוח: בטלפון טלפון מוקטן דביק למעלה (כ-40% מהגובה), מתעדכן אחרי כל מתג; ההגדרות גוללות מתחתיו */
+  .portalgrid>.phone-wrap{order:-1;position:sticky;top:0;z-index:6;flex-direction:row;align-items:center;justify-content:center;gap:14px;margin:0 -16px;padding:8px 16px;background:var(--bg,#f4f5f7);border-bottom:1px solid var(--line);box-shadow:0 6px 14px -10px rgba(0,0,0,.25)}
+  .portalgrid>.phone-wrap .phone{width:168px;height:min(330px,40vh);border-width:6px;border-radius:24px;flex:none}
+  .portalgrid>.phone-wrap .phone iframe{transform:scale(.402)}
+  .pv-side{display:flex;flex-direction:column;gap:10px;max-width:150px}
+  .pv-open{display:inline-flex}
+  .pv-bar{padding-top:calc(10px + env(safe-area-inset-top))}
+}
+
+/* מטרות מגע: לפחות 44px — בטלפון, וגם באייפד / מסך מגע ברוחב מחשב (pointer:coarse, למשל אייפד לרוחב 1180 / 1366).
+   רק גדלים: הפריסה של המחשב נשארת. ב-mouse (pointer:fine) לא משתנה כלום */
+@media (max-width:900px),(pointer:coarse){
   /* כפתורים / צ'יפים / שדות: הגבהים מהמשתנים (globals.css: --ctl-h 44, --ctl-h-sm 40 + מגע 44, --ctl-h-lg 52) */
   .main .tab,.main .cal-views button,.main [role=tab]{min-height:44px}
   .main select{max-width:100%;text-overflow:ellipsis}
@@ -61,22 +80,6 @@
   .switch{width:46px;height:44px}
   .switch span{inset:9px 0}
   .switch input:checked+span::after{right:27px}
-
-  /* חלון עריכה: כפתור השמירה דביק בתחתית, תמיד בהישג האגודל */
-  .modal .mfoot{position:sticky;bottom:-24px;margin:0 -24px -24px;padding:12px 24px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);z-index:2}
-
-  /* לשוניות כרטיס האירוע: שורה אחת שגוללת לרוחב */
-  .main .ev-tabs{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-padding:0 16px}
-  .main .ev-tabs::-webkit-scrollbar{display:none}
-  .main .ev-tabs .tab{flex:none}
-
-  /* קישור ללקוח: בטלפון טלפון מוקטן דביק למעלה (כ-40% מהגובה), מתעדכן אחרי כל מתג; ההגדרות גוללות מתחתיו */
-  .portalgrid>.phone-wrap{order:-1;position:sticky;top:0;z-index:6;flex-direction:row;align-items:center;justify-content:center;gap:14px;margin:0 -16px;padding:8px 16px;background:var(--bg,#f4f5f7);border-bottom:1px solid var(--line);box-shadow:0 6px 14px -10px rgba(0,0,0,.25)}
-  .portalgrid>.phone-wrap .phone{width:168px;height:min(330px,40vh);border-width:6px;border-radius:24px;flex:none}
-  .portalgrid>.phone-wrap .phone iframe{transform:scale(.402)}
-  .pv-side{display:flex;flex-direction:column;gap:10px;max-width:150px}
-  .pv-open{display:inline-flex}
-  .pv-bar{padding-top:calc(10px + env(safe-area-inset-top))}
 }
 
 /* אקורדיון (Fold.tsx): כותרת + שורת סיכום, נפתח בלחיצה. בכל הרוחבים */
@@ -240,4 +243,22 @@ body.has-lead-bar .fab,body.has-lead-bar .fab-menu{display:none}
 @media (max-width:900px){
   .mact-m .lead-assign{display:block}
   .mact-m .lead-assign select{width:100%;min-height:44px;font-size:16px}
+}
+
+/* ── אייפד / מסך מגע (pointer:coarse), בכל רוחב: מה שבמחשב עם עכבר מספיק לו 24px, באצבע צריך 44 ──
+   (הטלפון מקבל את רוב זה כבר מהבלוק "מטרות מגע" למעלה; כאן מה שמופיע רק בפריסת מחשב / אייפד) */
+@media (pointer:coarse){
+  /* טבלאות (לידים / ספקים): טלפון ווואטסאפ בתוך שורה של 48 */
+  .main .lg-td.num>a,.main .lg-td a[href^="tel:"],.main .lg-td .lg-wa{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+  .lg-pick-hit{min-width:44px;min-height:44px;margin-inline-end:0}
+  .lg-pick-hit .lg-pick{margin:0}
+  /* כותרת עמודה: מיון + מסנן בגובה הכותרת (44), בלי רוחב מינימום של 44 שדוחף את המסנן על העמודה הבאה */
+  .main .lg-th .lg-sort{min-width:0!important}
+  .main .lg-th .lg-filter{min-width:28px!important;min-height:44px}
+  /* "💍 שם האירוע" במשימות: הצ'יפ נשאר באותו גודל, המטרה 44 (מסגרת שקופה, הרקע רק בפנים) */
+  .main .tb-ev{min-height:44px;border-block:10px solid transparent;background-clip:padding-box}
+  .sc-ig{min-height:44px}
+  /* יומן: חיצי החודש בלוח הקטן, ו"היומנים שלי" */
+  .gc .gc-ic.sm,button.gc-ic.sm{width:44px;height:44px}
+  .gc-cals .gc-cal{min-height:44px}
 }

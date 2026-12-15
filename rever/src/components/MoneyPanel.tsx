@@ -184,7 +184,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                       </td>
                     )}
                     {canMark && (
-                      <td>
+                      <td className="m-due">
                         <input className="cell" type="date" lang="he-IL" aria-label={`מועד תשלום ${i.service}`} value={i.due ?? ""} onChange={(e) => e.target.value !== (i.due ?? "") && setItem(i.id, { due: e.target.value || undefined })} />
                       </td>
                     )}

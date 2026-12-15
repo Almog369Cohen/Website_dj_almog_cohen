@@ -11,7 +11,9 @@
 .gc-side-h{font-size:14px;font-weight:700;padding:4px 8px}
 .gc-side .cal-done-toggle,.gc-side .link,.gc-side .gc-gnote{padding:6px 8px;font-size:13px}
 /* שורת כותרת: [היום] [‹ ›] כותרת ........ [סנכרון] [תצוגה] */
-.gc-top{display:flex;align-items:center;gap:8px;margin-bottom:12px;min-height:48px}
+.gc-top{display:flex;align-items:center;gap:8px;margin-bottom:12px;min-height:48px;flex-wrap:wrap;row-gap:8px}
+/* אייפד (721–1279): הכותרת לא נמחצת מתחת לבורר התצוגות — מה שלא נכנס יורד לשורה שנייה */
+.gc-top>h1.gc-title{flex:none;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .gc-top h1{margin:0;font-size:22px;font-weight:500;white-space:nowrap}
 .gc-sp{flex:1}
 .gc-arrows{display:flex}
