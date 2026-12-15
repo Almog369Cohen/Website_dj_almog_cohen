@@ -216,7 +216,8 @@ export function quickTask(input: { title: string; leadId?: string; assignee?: st
 }
 
 /** מי רשאי לערוך את התוכן (כותרת / הערה / תאריך / אירוע): משימה של הזוג = מנהל בלבד (גם בשרת) */
-export const canEditContent = (t: TeamTask, me: Pick<Member, "role"> | undefined) => t.who !== "couple" || me?.role === "admin";
+/** משימת זוג מהתבנית: רק מנהל עורך את התוכן (חייב להתאים ל-COUPLE_LOCKED ב-Code.gs). משימה מהגאנט: כל הצוות */
+export const canEditContent = (t: TeamTask, me: Pick<Member, "role"> | undefined) => t.who !== "couple" || !t.template_id || me?.role === "admin";
 
 /** אירועים שאפשר לשייך אליהם משימה (נסגרו, הקרוב ראשון) */
 export function eventOptions(leads: Lead[], today: string) {

@@ -7,7 +7,7 @@ import { urlParam, useListRestore, useUrlWriter } from "@/lib/nav";
 import { useStore } from "@/lib/store";
 import { DateSuggest } from "@/components/DateSuggest";
 import { shortDate } from "@/lib/format";
-import { checkItems, daysUntil, eventProgress, planOf } from "@/lib/events";
+import { checkItems, daysUntil, eventProgress, leadTasks, planOf } from "@/lib/events";
 import { byMonth, matchEvent, weekendConflicts } from "@/lib/eventList";
 import { nextUp } from "@/lib/cardSummary";
 import { useNarrow } from "@/components/SectionJump";
@@ -42,7 +42,7 @@ export default function EventsPage() {
     .map((l) => {
       const v = planOf(db, l);
       const days = daysUntil(l.event_date)!;
-      return { l, v, r: eventProgress(v, days), days };
+      return { l, v, r: eventProgress(v, days, leadTasks(db, l.id)), days };
     })
     .filter((e) => (past ? e.days < 0 && matchEvent(e.l, q) : e.days >= 0))
     .sort((a, b) => (past ? b.days - a.days : a.days - b.days));

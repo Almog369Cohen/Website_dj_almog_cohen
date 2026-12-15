@@ -1,5 +1,6 @@
-import { ganttProgress, parseGanttData } from "../../supabase/functions/_shared/gantt";
-import type { DB, EventPlan, Lead, Supplier, TimelineItem } from "./types";
+import { parseGanttData } from "../../supabase/functions/_shared/gantt";
+import { ganttRows, rowsProgress } from "../../supabase/functions/_shared/ganttTasks";
+import type { DB, EventPlan, Lead, Supplier, TeamTask, TimelineItem } from "./types";
 import { shortDate, todayYmd, uid } from "./format";
 import { lateTasks, parseTasks } from "./tasks";
 import { duePays, moneyOf, moneyPlan } from "./money";
@@ -255,6 +256,9 @@ export function planView(plan: EventPlan, lead?: Lead, vatRate = 18, exists = Ob
 }
 
 
+/** משימות הצוות של אירוע (לרשימה המאוחדת "גאנט ומשימות") */
+export const leadTasks = (db: Pick<DB, "tasks">, id: string) => (db.tasks ?? []).filter((t) => t.lead_id === id);
+
 /** מה דורש טיפול באירועים (כמו במשרד): לא מוכן בשבועיים, תשלום לפי התוכנית, המלצה אחרי */
 export function eventTodos(db: DB) {
   const out: { lead: Lead; kind: "not_ready" | "review" | "payment" | "couple_task" | "check_late"; text: string; sub: string }[] = [];
@@ -265,7 +269,7 @@ export function eventTodos(db: DB) {
     const d = daysUntil(l.event_date)!;
     const v = planOf(db, l);
     const r = readiness(v);
-    if (d >= 0 && d <= 14 && r.pct < 100) out.push({ lead: l, kind: "not_ready", text: `${l.event_type}: ${l.name}`, sub: `בעוד ${d} ימים · ${v.exists ? eventProgress(v, d).label : "עוד לא התחלנו"}` });
+    if (d >= 0 && d <= 14 && r.pct < 100) out.push({ lead: l, kind: "not_ready", text: `${l.event_type}: ${l.name}`, sub: `בעוד ${d} ימים · ${v.exists ? eventProgress(v, d, leadTasks(db, l.id)).label : "עוד לא התחלנו"}` });
     for (const p of duePayments(db, l)) out.push({ lead: l, kind: "payment", text: `תשלום: ${l.name} · ${p.name}`, sub: p.late ? `באיחור של ${-p.days} ימים · ₪${p.amount.toLocaleString("he-IL")}` : `בעוד ${p.days} ימים · ₪${p.amount.toLocaleString("he-IL")}` });
     // פריט צ'קליסט שיש לו משימה מהתבנית (פריט עם check / chk:<id>) מופיע כמשימה באיחור, לא פעמיים
     const asTask = new Set((db.tasks ?? []).filter((t) => t.lead_id === l.id && t.template_id).map((t) => tplCheck.get(t.template_id!)).filter(Boolean));
@@ -295,13 +299,16 @@ export type Progress =
  * מה מציגים: בלי תיק = "—" (לא 0%). אחרי האירוע = "אחרי האירוע x/y" (פריטי "אחרי"). אחרת: "40% · 4/10".
  * days: ימים עד האירוע (daysUntil), null = אין תאריך
  */
-export function eventProgress(v: PlanView, days: number | null): Progress {
-  // אפיון ג (14.12): יש גאנט מהשיטס = המוכנות לפי הגאנט (הושלמו מתוך הרלוונטיות). צ'קליסט ההכנה ירד מהמסך
+export function eventProgress(v: PlanView, days: number | null, tasks?: TeamTask[]): Progress {
+  // 15.12: גאנט + משימות צוות = רשימה אחת (ganttTasks.ts). המוכנות = הושלמו מתוך הרלוונטיות ברשימה המאוחדת.
+  // tasks: משימות הצוות של האירוע (בלי = לפי הגאנט בלבד, כמו קודם)
   const g = parseGanttData(v.plan?.gantt);
-  if (g?.items.length) {
-    const p = ganttProgress(g.items, todayYmd());
-    // גאנט ישן בלי עמודת סטטוס: אין מה לספור (לא 0%)
-    if (!p.total) return { phase: "empty", label: `גאנט: ${g.items.length} משימות (בלי סטטוס)`, short: "—", pct: null, done: 0, total: 0 };
+  // בלי tasks (קוראים ישנים): השורות כמו שנשמרו בגאנט (כבר ממוזגות עם המשימות בסנכרון האחרון)
+  const rows = tasks ? ganttRows(g, tasks).rows : (g?.items ?? []).map((item, idx) => ({ id: String(idx), item, idx }));
+  if (g?.items.length || (tasks?.length && rows.length)) {
+    const p = rowsProgress(rows, todayYmd());
+    // גאנט ישן בלי עמודת סטטוס ובלי משימות: אין מה לספור (לא 0%)
+    if (!p.total) return { phase: "empty", label: `גאנט: ${rows.length} משימות (בלי סטטוס)`, short: "—", pct: null, done: 0, total: 0 };
     return { phase: "before", label: `מוכנות ${p.pct}% · ${p.done}/${p.total}${p.late ? ` · ${p.late} באיחור` : ""}`, short: `${p.pct}%`, pct: p.pct, done: p.done, total: p.total };
   }
   if (!v.exists) return { phase: "empty", label: "עוד לא התחלנו", short: "—", pct: null, done: 0, total: 0 };
