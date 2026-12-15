@@ -26,6 +26,7 @@ import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
 import { AFTER_STEPS, CHECKS, byTime, checkItems, daysUntil, eventProgress, planOf, planView, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
 import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, producerShown, rawSections, allocatePlan, clientPath, clientView, forStaffPreview, newPortalCode, newPortalToken, PREVIEW_PATH } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
+import { coupleMessage } from "@/lib/coupleLinks";
 import { TASKS_LOG_PREFIX, lateTasks, parseTasks, partnersOf, starterTasks } from "@/lib/tasks";
 import { TaskList } from "@/components/TaskList";
 import { MoneyPanel } from "@/components/MoneyPanel";
@@ -943,12 +944,8 @@ function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView;
     }
     requestAnimationFrame(() => el.scrollIntoView({ block: "start", behavior: "auto" }));
   };
-  // הודעה אחת: קישור + קוד, להעתקה או לשליחה בוואטסאפ (החלטת אלמוג: פשוט לזוג)
-  // ההודעה מתארת רק את מה שבאמת דלוק (מועצה 11.12: לא להבטיח לזוג מה שלא יראה)
-  const SHOWN_WORDS: [keyof typeof sections, string][] = [["timeline", "הלו״ז"], ["tasks", "המשימות שלכם"], ["guests", "רשימת המוזמנים"], ["payments", "התשלומים"], ["suppliers", "הספקים"], ["details", "פרטי האירוע"], ["status", "סטטוס ההכנה"]];
-  const shownWords = SHOWN_WORDS.filter(([k]) => sections[k]).map(([, w]) => w);
-  const shownText = shownWords.length > 1 ? shownWords.slice(0, -1).join(", ") + " ו" + shownWords[shownWords.length - 1] : shownWords[0] ?? "";
-  const msg = `היי ${l.name} 🥂\nזה הדף של האירוע שלכם${shownText ? ", כל מה שחשוב במקום אחד: " + shownText : ""}.\n\n🔗 ${clientUrl}\n🔑 קוד כניסה: ${code}\n\nהקוד אישי לכם, אל תעבירו אותו הלאה.`;
+  // הודעה אחת: קישור + קוד, להעתקה או לשליחה בוואטסאפ (החלטת אלמוג: פשוט לזוג). אותה פונקציה בדף "🔗 לינקים לזוגות"
+  const msg = coupleMessage(l.name, clientUrl, code, sections);
   const raw = rawSections(v.plan.portal_sections); // כולל "producer", כדי ששמירת מתג אחד לא תמחק אחר
   const shownNow = [
     ...PORTAL_SECTIONS.filter((s) => sections[s.id]).map((s) => s.label.replace(/^\S+\s/, "")),

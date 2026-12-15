@@ -13,7 +13,7 @@ import { todayYmd } from "@/lib/format";
 import { NewEventButton } from "@/components/NewEvent";
 
 export default function EventsPage() {
-  const { db, me } = useStore();
+  const { db, me, can } = useStore();
   const router = useRouter();
   const [past, setPast] = useState(false);
   const [q, setQ] = useState("");
@@ -65,6 +65,11 @@ export default function EventsPage() {
             📁 עברו ({pastCount})
           </button>
         </span>
+        {can("portal") && (
+          <Link className="btn" href="/events/links" data-testid="ev-links-btn">
+            🔗 לינקים לזוגות
+          </Link>
+        )}
         <NewEventButton />
       </div>
       {me?.role === "admin" && noPlan > 0 && (

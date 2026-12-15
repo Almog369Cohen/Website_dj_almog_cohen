@@ -42,7 +42,7 @@ const L = (p: Partial<Lead> & Pick<Lead, "id" | "name" | "phone" | "status">): L
 });
 
 export function demoDB(): DB {
-  // 3 לקוחות לדוגמה, מספרים עגולים: ליד חדש · הצעת מחיר · אירוע סגור
+  // לקוחות לדוגמה, מספרים עגולים: ליד חדש · הצעת מחיר · אירוע סגור (ועוד שני אירועים סגורים בלי כסף, ל"לינקים לזוגות")
   const leads: Lead[] = [
     L({ id: "l1", assigned_to: "m-arad", name: "דנה ויובל", phone: "050-0000001", event_type: "חתונה", event_date: day(300), guests: 300, source: "פייסבוק",
       status: "new", next_followup: at(0, 10), followup_note: "ליד חדש: לשלוח הודעת היכרות", created_at: at(-1, 20) }),
@@ -63,6 +63,11 @@ export function demoDB(): DB {
         { id: "mp3", name: "תשלום סופי", amount: 15000, due: day(13) },
       ]),
       contacts: JSON.stringify([{ id: "c1", name: "שירן", role: "כלה", phone: "050-0000003" }, { id: "c2", name: "עומר", role: "חתן", phone: "050-0000015" }, { id: "c3", name: "רונית", role: "אמא של הכלה", phone: "050-0000013" }]) }),
+    // עוד שני אירועים סגורים (בלי כסף), כדי שב"🔗 לינקים לזוגות" יהיה מה לראות: אחד עם דף פעיל ואחד כבוי
+    L({ id: "l4", assigned_to: "m-arad", name: "נועה ואיתי", phone: "050-0000004", event_type: "חתונה", event_date: day(48), guests: 220, source: "המלצה",
+      venue: "חוות הגפן", status: "won", last_contact: at(-9), created_at: at(-80) }),
+    L({ id: "l5", assigned_to: "m-liel", name: "מיכל ודניאל", phone: "050-0000005", event_type: "חתונה", event_date: day(140), guests: 300, source: "פייסבוק",
+      venue: "אחוזת הים", status: "won", last_contact: at(-14), created_at: at(-40) }),
   ];
 
   return {
@@ -196,6 +201,27 @@ export function demoDB(): DB {
           { id: "k9", title: "הודעות תודה לאורחים", owner: "both", category: "after", status: "todo", start: day(23), done: false, section: "after", order: 8 },
           { id: "k10", title: "בחירת תמונות לאלבום", owner: "a", category: "after", status: "todo", start: day(34), done: false, section: "after", order: 9 },
         ]),
+      },
+      {
+        id: "l4",
+        timeline: JSON.stringify([
+          { id: "n1", time: "19:00", title: "קבלת פנים", show_client: true },
+          { id: "n2", time: "20:30", title: "חופה", show_client: true },
+        ]),
+        portal_token: "demo-noa-itay-xxxxxxxxxxxxxxxxxx",
+        portal_enabled: true,
+        portal_code: "315720",
+        portal_code_ver: 0,
+        portal_sections: JSON.stringify({ timeline: true, details: true }),
+        portal_seen_at: at(-3, 21, 15),
+      },
+      {
+        id: "l5",
+        portal_token: "demo-michal-daniel-xxxxxxxxxxxxx",
+        portal_enabled: false,
+        portal_code: "640218",
+        portal_code_ver: 1,
+        portal_sections: "{}",
       },
     ],
   };
