@@ -4,10 +4,13 @@
  *
  * כלל לכל שדה (מיזוג "שלושה כיוונים", כמו הפולואפ מהגיליון):
  *   - בגיליון ריק: לא נוגעים (לא מוחקים במערכת).
- *   - במערכת ריק: ממלאים מהגיליון.
- *   - במערכת עדיין הערך שלקחנו מהגיליון בפעם הקודמת (אף אחד לא שינה במערכת): לוקחים את הערך החדש מהגיליון.
- *   - ליד שאף אחד מהצוות לא ערך במערכת (updated_by = "📥 גיליון"): הגיליון הוא המקור, לוקחים ממנו.
- *   - מישהו שינה במערכת (או שאין עדיין "פעם קודמת"): המערכת נשארת. בהערות: מוסיפים רק שורות שעוד לא כתובות במערכת.
+ *   - יש "פעם קודמת" (sheet_seen) לשדה: היא הקובעת (אות אמין, לא תלוי במי שמר אחרון):
+ *       במערכת עדיין הערך שלקחנו מהגיליון בפעם הקודמת = אף אחד לא שינה במערכת: לוקחים את הערך החדש מהגיליון.
+ *       במערכת ערך אחר, או ריק (= מישהו מהצוות מחק): המערכת נשארת. לא מחזירים ערך שנמחק.
+ *       בהערות: מוסיפים רק שורות שחדשות בגיליון מאז הפעם הקודמת (שורה שהצוות מחק לא חוזרת).
+ *   - אין "פעם קודמת" לשדה: במערכת ריק = ממלאים. ליד שאף אחד מהצוות לא נגע בו (updated_by = "📥 גיליון"
+ *     וגם אין לו היסטוריה מעובד, untouchedOk): הגיליון הוא המקור. אחרת המערכת נשארת, ובהערות מוסיפים רק שורות חסרות.
+ *   - לפני שמחליפים ערך שלא ריק: הערך הקודם נכתב בהיסטוריה (replaced), אפשר לשחזר.
  *   - תאריך חתונה: רק כשריק במערכת (לא משנים תאריך שקבעו).
  * sheet_seen (jsonb, מיגרציה 043): מה שלקחנו מהגיליון בפעם האחרונה, לכל שדה. לא נשלח למסכים.
  */
@@ -53,11 +56,17 @@ export function norm(v: unknown): string {
   return s.replace(/[ \t]+/g, " ");
 }
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-/** הטקסט במערכת + השורות מהגיליון שעוד לא מופיעות בו (שורה שכבר כתובה איפשהו בטקסט = קיימת) */
-export function appendMissing(cur: string, sheet: string): string | null {
+/**
+ * הטקסט במערכת + השורות מהגיליון שעוד לא מופיעות בו (שורה שכבר כתובה איפשהו בטקסט = קיימת).
+ * prev (מה שראינו בגיליון בפעם הקודמת): רק שורות שחדשות בגיליון מאז. שורה שהייתה בגיליון כבר אז ואינה במערכת = הצוות מחק אותה: לא חוזרת
+ */
+export function appendMissing(cur: string, sheet: string, prev?: unknown): string | null {
   const have = norm(cur);
-  const add = lines(norm(sheet)).filter((l) => !have.includes(l));
-  return add.length ? `${String(cur).trim()}\n${add.join("\n")}` : null;
+  const old = prev === undefined || prev === null ? null : new Set(lines(norm(prev)));
+  const add = lines(norm(sheet)).filter((l) => !have.includes(l) && !(old && old.has(l)));
+  if (!add.length) return null;
+  const base = String(cur ?? "").trim();
+  return base ? `${base}\n${add.join("\n")}` : add.join("\n");
 }
 
 export interface SyncUpdate {
@@ -65,13 +74,15 @@ export interface SyncUpdate {
   set: Row;
   seen: Row;
   fields: string[];
+  /** שדות שהוחלפו (לא היו ריקים): הערך הקודם, לפני ההחלפה. נכתב בהיסטוריה */
+  replaced: Row;
 }
 
 /**
  * rowsByLead: ליד במערכת → השורות שלו בגיליון (לפי הסדר). leads: הלידים במערכת (SYNC_FIELDS + sheet_seen + row_rev).
  * מחזיר מה לעדכן, ומה נשאר כמו במערכת כי שינו שם (kept: כמה שדות)
  */
-export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<string, Row>, members: Row[], tabs: Row[] = []) {
+export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<string, Row>, members: Row[], tabs: Row[] = [], staffTouched: Set<string> = new Set()) {
   const updates: SyncUpdate[] = [];
   let kept = 0;
   for (const [id, rows] of rowsByLead) {
@@ -87,10 +98,13 @@ export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<s
     } catch {
       prevSeen = {};
     }
-    const untouched = e.updated_by === INTAKE_BY; // אף אחד מהצוות לא שמר את הליד במערכת
+    // אף אחד מהצוות לא שמר את הליד במערכת: גם updated_by של הקליטה וגם אין היסטוריה מעובד (ליד שערך קודם
+    // נשאר "נגע בו" גם אם כתיבה ישנה של הקליטה החזירה את updated_by). משמש רק לשדות בלי "פעם קודמת"
+    const untouched = e.updated_by === INTAKE_BY && !staffTouched.has(id);
     const set: Row = {};
     const seen: Row = { ...prevSeen };
     const fields: string[] = [];
+    const replaced: Row = {};
     for (const f of SYNC_FIELDS) {
       const sv = toDb(f, l[f]);
       if (blank(sv)) continue; // בגיליון ריק: לא מוחקים במערכת
@@ -99,26 +113,29 @@ export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<s
       const last = f in prevSeen ? norm(prevSeen[f]) : null;
       seen[f] = sv;
       if (S === C) continue;
-      if (!C) {
-        set[f] = sv;
+      // "פעם קודמת" קובעת: במערכת עדיין מה שלקחנו אז = אף אחד לא שינה. אחרת (גם ריק = נמחק במערכת) המערכת קובעת
+      const unchanged = last !== null ? last === C : !C || untouched;
+      if (!C && unchanged) {
+        set[f] = sv; // ריק במערכת ואף פעם לא היה בו ערך מהגיליון: ממלאים
         fields.push(f);
       } else if (FILL_ONLY.has(f)) {
         kept++;
-      } else if (untouched || (last !== null && last === C)) {
+      } else if (unchanged) {
         set[f] = sv; // אף אחד לא שינה במערכת מאז הפעם הקודמת: מה שבגיליון עכשיו
+        replaced[f] = cur; // הערך הקודם נשמר בהיסטוריה
         fields.push(f);
       } else if (TEXT_FIELDS.has(f)) {
-        const merged = appendMissing(String(cur), String(sv));
+        const merged = appendMissing(String(cur ?? ""), String(sv), last !== null ? prevSeen[f] : undefined);
         if (merged) {
           set[f] = merged;
           fields.push(f);
         }
       } else {
-        kept++; // שינו במערכת: המערכת קובעת
+        kept++; // שינו / מחקו במערכת: המערכת קובעת
       }
     }
     const seenChanged = JSON.stringify(seen) !== JSON.stringify(prevSeen);
-    if (fields.length || seenChanged) updates.push({ id, set, seen, fields });
+    if (fields.length || seenChanged) updates.push({ id, set, seen, fields, replaced });
   }
   return { updates, kept };
 }

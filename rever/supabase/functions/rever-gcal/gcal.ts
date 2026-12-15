@@ -1609,6 +1609,12 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           if (action === "rules_undo") return json(await rules.undo(me, String(body.run_id ?? "")));
           return json({ error: "בקשה לא תקינה" }, 400);
         }
+        // "היומן לא סונכרן מאז…" בראש היומן: כל עובד מחובר. רק מתי סונכרן והאם יש תקלה (בלי פרטי התקלה / החיבור)
+        if (action === "gcal_freshness") {
+          const s = await staff(body.token);
+          if ("error" in s) return json(s.error);
+          return json({ ok: true, connected: !!(await secretGet("gcal_refresh")), last_sync: s.cfg.gcal_last_sync ?? null, error: !!s.cfg.gcal_error });
+        }
         // "🔄 רענן" גאנט באירוע: כל עובד מחובר (קריאה בלבד מהשיטס, הכתיבה רק לעותק במערכת)
         if (action === "gantt_refresh") {
           const s = await staff(body.token);

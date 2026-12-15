@@ -217,7 +217,11 @@ export async function runTool(ctx: Ctx, name: string, a: Row): Promise<unknown> 
         const day = dayOf(l.inquiry_at || l.created_at);
         if (a.from && day < String(a.from)) return false;
         if (a.to && day > String(a.to)) return false;
-        if (text && ![l.name, l.phone, l.email, l.notes, l.call_notes, l.venue, l.preferred_date].join(" ").includes(text)) return false;
+        // כמה מילים = כל המילים (בכל סדר), לא רק הביטוי כולו כמו שהוא
+        if (text) {
+          const hay = [l.name, l.phone, l.email, l.notes, l.call_notes, l.venue, l.preferred_date].join(" ").toLowerCase();
+          if (!hay.includes(text.toLowerCase()) && !text.toLowerCase().split(/\s+/).every((w) => hay.includes(w))) return false;
+        }
         return true;
       });
       rows = rows.sort((x, y) => String(y.inquiry_at || y.created_at).localeCompare(String(x.inquiry_at || x.created_at)));

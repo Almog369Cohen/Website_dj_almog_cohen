@@ -21,6 +21,7 @@ import {
   type CalView,
 } from "@/lib/agenda";
 import { GcalSyncButton } from "@/components/Gcal";
+import { CalStaleBanner } from "@/components/CalStale";
 import { DAYS, MONTHS, sameDay, time, ymd } from "@/lib/format";
 import { CalendarModal } from "@/components/forms";
 import { CategoriesModal } from "@/components/CalendarCats";
@@ -354,6 +355,7 @@ export default function CalendarPage() {
         </aside>
       )}
       <div className="gc-main">
+        <CalStaleBanner />
         {narrow ? (
           // סרגל אחד, 56px, דביק. מקומות קבועים: ☰ · שם החודש · ‹ › · 🔍 · היום · אני (החלקה עובדת, והחצים כמו במחשב)
           <div className="gc-bar" role="toolbar" aria-label="יומן">

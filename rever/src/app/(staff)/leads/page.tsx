@@ -164,6 +164,7 @@ function Leads() {
           <h1>לידים</h1>
           <div className="sub">
             {active.toLocaleString("he-IL")} לידים פתוחים
+            {searching && <b className="lead-hits">{` · נמצאו ${rows.length.toLocaleString("he-IL")}`}</b>}
             {wonCount > 0 && (
               <>
                 {" · "}

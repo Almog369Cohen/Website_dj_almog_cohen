@@ -56,6 +56,26 @@ export function nextWorkday10(now: Date): string {
   return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 8)).toISOString();
 }
 
+/** "🔄 עודכן מהגיליון: …" + הערך הקודם של כל שדה שהוחלף (אפשר לשחזר). עד 2,000 תווים כמו כל שורה בהיסטוריה */
+export function syncText(fields: string[], replaced: Row = {}): string {
+  const head = `🔄 עודכן מהגיליון: ${fields.map((f) => SYNC_LABELS[f] ?? f).join(", ")}`;
+  const cut = (v: unknown) => {
+    const t = String(v ?? "").replace(/\s+/g, " ").trim();
+    return t.length > 300 ? t.slice(0, 300) + "…" : t;
+  };
+  const prev = Object.entries(replaced).map(([f, v]) => `${SYNC_LABELS[f] ?? f}: "${cut(v)}"`);
+  return (prev.length ? `${head}. הערך הקודם במערכת: ${prev.join(" · ")}` : head).slice(0, 2000);
+}
+
+function seenOf_(v: unknown): Row {
+  try {
+    const x = typeof v === "string" ? JSON.parse(v || "{}") : v;
+    return x && typeof x === "object" ? (x as Row) : {};
+  } catch {
+    return {};
+  }
+}
+
 export interface IntakeDeps {
   db: any;
   config(): Promise<Record<string, string>>;
@@ -123,6 +143,17 @@ export function makeIntake(d: IntakeDeps) {
     }
     return out;
   }
+  /** לידים שיש להם היסטוריה מעובד (by = מזהה עובד): הצוות נגע בהם, גם אם updated_by חזר להיות של הקליטה */
+  async function staffTouched(ids: string[], members: Row[]) {
+    const staff = new Set(members.map((m) => String(m.id)));
+    const out = new Set<string>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await d.db.from("activities").select("lead_id,by").in("lead_id", ids.slice(i, i + 100));
+      if (error) throw new Error(`activities: ${error.message}`);
+      for (const x of (data ?? []) as Row[]) if (staff.has(String(x.by))) out.add(String(x.lead_id));
+    }
+    return out;
+  }
   /**
    * פולואפ מהגיליון, לכל השורות (גם שנקלטו כבר: ערך שהשתנה בגיליון). lead → הערך בשורה האחרונה שלו.
    * מחזיר את השינויים (עדכון ליד + "📥 פולואפ מהגיליון") וכמה נכתבו / נשמרו ברבר
@@ -143,7 +174,7 @@ export function makeIntake(d: IntakeDeps) {
       } else {
         const prev = changes.find((c) => c.table === "leads" && c.id === id && c.op === "update");
         if (prev) Object.assign(prev.values as Row, v);
-        else changes.push({ table: "leads", op: "update", id, values: { ...v, row_rev: (Number(e.row_rev) || 0) + 1 } });
+        else changes.push({ table: "leads", op: "update", id, expect: { row_rev: e.row_rev ?? null }, values: { ...v, row_rev: (Number(e.row_rev) || 0) + 1 } }); // השווה והחלף: מישהו שמר בינתיים = הריצה הבאה
       }
       if (r.write) {
         written++;
@@ -181,7 +212,7 @@ export function makeIntake(d: IntakeDeps) {
       for (const x of (data ?? []) as Row[]) leads.set(String(x.id), x);
     }
     const members = await d.all("members", "id,name,active,role");
-    const plan = planSheetSync(byLead, leads, members, parsed.tabs);
+    const plan = planSheetSync(byLead, leads, members, parsed.tabs, await staffTouched(ids, members));
     const withFields = plan.updates.filter((u) => u.fields.length);
     const byField: Record<string, number> = {};
     for (const u of withFields) for (const f of u.fields) byField[SYNC_LABELS[f] ?? f] = (byField[SYNC_LABELS[f] ?? f] ?? 0) + 1;
@@ -197,7 +228,7 @@ export function makeIntake(d: IntakeDeps) {
       if (u.fields.length) {
         changes.push({ table: "leads", op: "update", id: u.id, expect: { row_rev: e.row_rev ?? null }, values: { ...u.set, sheet_seen: u.seen, row_rev: (Number(e.row_rev) || 0) + 1 } });
         const aid = "intksync-" + d.sha(u.id + "|" + JSON.stringify(u.set));
-        changes.push({ table: "activities", op: "insert", id: aid, values: { id: aid, lead_id: u.id, kind: "note", text: `🔄 עודכן מהגיליון: ${u.fields.map((f) => SYNC_LABELS[f] ?? f).join(", ")}`, at, by: INTAKE_BY } });
+        changes.push({ table: "activities", op: "insert", id: aid, values: { id: aid, lead_id: u.id, kind: "note", text: syncText(u.fields, u.replaced), at, by: INTAKE_BY } });
       } else {
         changes.push({ table: "leads", op: "update", id: u.id, values: { sheet_seen: u.seen } }); // רק "מה ראינו בגיליון": בלי גרסה חדשה (המסכים לא נטענים מחדש)
       }
@@ -261,7 +292,7 @@ export function makeIntake(d: IntakeDeps) {
       const members = await d.all("members", "id,name,active,role");
       const plan = planLeads({ rows: fresh.map(([, r]) => r), tabs: parsed.tabs, exceptions: [] }, members);
       stats.exceptions = plan.exceptions.slice(0, 20).map((x: Row) => `${x.tab} ${x.row}: ${x.what}`);
-      const existing = (await d.all("leads", ["id", "phone", "name", "dup_suspect", "dup_ok", "row_rev", "deleted_at", ...COLS.filter((c: string) => !["phone", "name"].includes(c))].join(","))).filter((l) => !l.deleted_at);
+      const existing = (await d.all("leads", ["id", "phone", "name", "dup_suspect", "dup_ok", "row_rev", "deleted_at", "sheet_seen", ...COLS.filter((c: string) => !["phone", "name"].includes(c))].join(","))).filter((l) => !l.deleted_at);
       const diff = diffLeads(plan, existing);
       stats.created = diff.inserts.length;
       stats.merged = plan.leads.length - diff.inserts.length;
@@ -290,9 +321,16 @@ export function makeIntake(d: IntakeDeps) {
         values.created_at = createdAt(l.inquiry_at) ?? at;
         changes.push({ table: "leads", op: "insert", id: l.id, values });
       }
+      // פנייה חוזרת: רק מילוי של שדות ריקים. בלי updated_by (הליד לא חוזר להיות "לא נגעו בו", והגיליון לא דורס את הצוות),
+      // ובהשווה והחלף: מישהו מהצוות שמר בינתיים = לא נכתב כלום, הריצה הבאה מחשבת מחדש
       for (const f of diff.fills) {
         const e = byId.get(f.id);
-        changes.push({ table: "leads", op: "update", id: f.id, values: { ...f.set, row_rev: (Number(e?.row_rev) || 0) + 1, updated_by: INTAKE_BY } });
+        // שדה ריק במערכת שכבר לקחנו לו ערך מהגיליון בעבר (sheet_seen) = הצוות מחק אותו: לא מחזירים
+        const seenBefore = seenOf_(e?.sheet_seen);
+        const set = f.set as Row;
+        for (const k of Object.keys(set)) if (String(seenBefore[k] ?? "").trim()) delete set[k];
+        if (!Object.keys(set).length) continue;
+        changes.push({ table: "leads", op: "update", id: f.id, expect: { row_rev: e?.row_rev ?? null }, values: { ...f.set, row_rev: (Number(e?.row_rev) || 0) + 1 } });
       }
       for (const g of diff.flags) {
         const e = byId.get(g.id);
@@ -302,7 +340,7 @@ export function makeIntake(d: IntakeDeps) {
         const prev = changes.find((c) => c.table === "leads" && c.id === g.id && c.op === "update");
         const v = { dup_suspect: JSON.stringify([...cur, ...add]) };
         if (prev) Object.assign(prev.values as Row, v);
-        else changes.push({ table: "leads", op: "update", id: g.id, values: { ...v, row_rev: (Number(e?.row_rev) || 0) + 1 } });
+        else changes.push({ table: "leads", op: "update", id: g.id, expect: { row_rev: e?.row_rev ?? null }, values: { ...v, row_rev: (Number(e?.row_rev) || 0) + 1 } });
       }
       // פולואפ מהגיליון: שורות חדשות (ליד בתוכנית → הליד במערכת) + שורות שכבר נקלטו
       const fuAll = new Map(fuSeen);

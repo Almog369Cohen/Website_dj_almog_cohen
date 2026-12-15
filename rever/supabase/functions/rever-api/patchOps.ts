@@ -8,7 +8,7 @@ export type Op =
   | { op: "add" | "restore"; col: string; item: Item }
   | { op: "set"; col: string; id: string; fields: Row; was?: Row }
   | { op: "del"; col: string; id: string; was_rev?: number }
-  | { op: "replace"; col: string; value: unknown[] }
+  | { op: "replace"; col: string; value: unknown[]; base_ids?: string[] }
   | { op: "order"; col: string; ids: string[] }
   | { op: "padd" | "pdel"; col: string; value: unknown }
   | { op: "pset"; col: string; path: string[]; value: unknown; was?: unknown }
@@ -21,6 +21,8 @@ export interface OpResult {
   id?: string;
   item?: Item;
   error?: string;
+  /** replace: כמה פריטים שמישהו הוסיף בינתיים נשארו ברשימה */
+  kept?: number;
 }
 
 /** עמודות שנשמרות בפעולות. השאר (קוד הזוג, משימות הזוג, גרסאות) ממשיכות בשמירה הרגילה */
@@ -100,8 +102,17 @@ export function applyOp(row: Row, op: Op): { row: Row; result: OpResult } {
     return { row: out, result };
   }
   let list: Item[] = isItems(cur) ? cur.map((x) => ({ ...x })) : [];
-  if (op.op === "replace") list = (op.value as Item[]) ?? [];
-  else if (op.op === "order") {
+  if (op.op === "replace") {
+    // base_ids = מה שהמשתמש ראה. פריט שנוסף בינתיים (לא בבסיס ולא בחדש) נשאר, בסוף (חייב להתאים ל-rever_patch, מיגרציה 046)
+    const next = (op.value as Item[]) ?? [];
+    if (Array.isArray(op.base_ids)) {
+      const base = new Set(op.base_ids), ids = new Set(next.map((x) => x.id));
+      const extras = list.filter((x) => !base.has(x.id) && !ids.has(x.id));
+      const have = new Set(list.map((x) => x.id));
+      if (extras.length || op.base_ids.some((id) => !have.has(id))) result = { status: "overwrote", prev: { [op.col]: list }, kept: extras.length };
+      list = [...next, ...extras];
+    } else list = next;
+  } else if (op.op === "order") {
     const pos = (id: string) => {
       const i = op.ids.indexOf(id);
       return i < 0 ? 1e6 : i;
@@ -147,9 +158,9 @@ export function diffOps(table: string, base: Row, next: Row): { ops: Op[]; rest:
       const B = (b as Item[] | undefined) ?? [], N = (n as Item[] | undefined) ?? [];
       const bm = new Map(B.map((x) => [x.id, x]));
       const nm = new Map(N.map((x) => [x.id, x]));
-      // החלפה מלאה (תבנית): אין אף פריט משותף, והיו פריטים לפני
+      // החלפה מלאה (תבנית): אין אף פריט משותף, והיו פריטים לפני. base_ids: השרת לא מוחק מה שמישהו הוסיף בינתיים
       if (B.length && N.length && !N.some((x) => bm.has(x.id))) {
-        ops.push({ op: "replace", col, value: N.map(strip) });
+        ops.push({ op: "replace", col, value: N.map(strip), base_ids: B.map((x) => x.id) });
         continue;
       }
       for (const x of B) if (!nm.has(x.id)) ops.push({ op: "del", col, id: x.id, was_rev: Number(x._rev) || 0 });

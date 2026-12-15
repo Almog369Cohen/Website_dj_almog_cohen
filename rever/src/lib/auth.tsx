@@ -18,6 +18,7 @@ import type { Member } from "./types";
 import { initials } from "./format";
 import { installErrorReporting } from "./errorReport";
 import { clearStaffDevice, DEVICE_TOKEN_PREFIX, unsentCount, UNSENT_WARNING } from "./logout";
+import { clearAllDrafts, draftCount, setDraftOwner } from "./drafts";
 
 /**
  * כניסה בשני שלבים:
@@ -47,6 +48,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [stage, setStage] = useState<Stage>("loading");
   const [staffId, setStaffId] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  // טיוטות של שדות (drafts.ts) שייכות לעובד המחובר. פקיעת כניסה לא מוחקת אותן: אחרי כניסה מחדש של אותו עובד הן חוזרות
+  useEffect(() => setDraftOwner(staffId), [staffId]);
 
   const checkStaff = useCallback(async () => {
     if (demo) {
@@ -113,6 +116,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * opts.force: בלי לשאול על שינויים שלא נשמרו. מחזיר false אם העובד בחר להישאר
    */
   const doLock = async (opts: { already?: boolean; force?: boolean } = {}): Promise<boolean> => {
+    const out = await doLockInner(opts);
+    if (out) clearAllDrafts(); // התנתקות מכוונת: טיוטות לא נשארות לעובד הבא באותו טאב
+    return out;
+  };
+  const doLockInner = async (opts: { already?: boolean; force?: boolean }): Promise<boolean> => {
     if (demo) {
       try {
         sessionStorage.removeItem(DEMO_KEY);
@@ -122,7 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (staffId && !opts.force) {
         let n = 0;
         try {
-          n = unsentCount(localStorage, staffId);
+          n = unsentCount(localStorage, staffId) + draftCount();
         } catch {}
         if (n && !(await askConfirm({ title: "יש שינויים שעוד לא נשמרו", body: UNSENT_WARNING(n), verb: "התנתקות בכל זאת" }))) return false;
       }

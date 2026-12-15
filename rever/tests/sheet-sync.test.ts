@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeHandler } from "../supabase/functions/rever-api/handler.ts";
 import { makeGcal } from "../supabase/functions/rever-gcal/gcal.ts";
-import { appendMissing, norm } from "../supabase/functions/_shared/sheetSync.ts";
+import { appendMissing, norm, planSheetSync } from "../supabase/functions/_shared/sheetSync.ts";
 import { makeGoogleMock } from "./gcal-mock";
 import { freshPg } from "./pg";
 import { pgSupabase } from "./pg-supabase";
@@ -27,6 +27,26 @@ const row = (o: Partial<Record<"when" | "name" | "status" | "owner" | "notes" | 
     assert.equal(norm('["ב","א"]'), norm('["א","ב"]'));
     assert.equal(appendMissing("דיברנו", "דיברנו"), null);
     assert.equal(appendMissing("דיברנו", "דיברנו\nלחזור ביום א׳"), "דיברנו\nלחזור ביום א׳");
+    // עם "פעם קודמת": רק שורות שחדשות בגיליון מאז. שורה שהצוות מחק לא חוזרת
+    assert.equal(appendMissing("שורה א", "שורה א\nטלפון שגוי 050", "שורה א\nטלפון שגוי 050"), null);
+    assert.equal(appendMissing("שורה א", "שורה א\nטלפון שגוי 050\nחדש", "שורה א\nטלפון שגוי 050"), "שורה א\nחדש");
+    assert.equal(appendMissing("", "א\nב", "א"), "ב");
+  });
+
+  await ok("הצוות מחק במערכת (ריק, והגיליון עוד עם הערך שלקחנו): לא מחזירים. הערות: שורה שנמחקה לא חוזרת", () => {
+    const row = (d: Record<string, string>) => ({ tab: "q" as const, tabName: "q", row: 2, data: { name: "דנה ויוסי", phone: "0501234567", ...d } });
+    const seen = { email: "a@b.co", venue: "אולם X", call_notes: "שורה א\nשורה ב\nטלפון שגוי 050" };
+    const lead = { id: "L1", updated_by: "גל", email: "", venue: "", call_notes: "שורה א\nשורה ב", sheet_seen: seen };
+    const sheet = new Map([["L1", [row({ email: "a@b.co", venue: "אולם X", call_notes: seen.call_notes })]]]);
+    const r = planSheetSync(sheet as never, new Map([["L1", lead]]), []);
+    assert.deepEqual(r.updates[0]?.set ?? {}, {}, JSON.stringify(r.updates));
+    // אותו דבר גם כש-updated_by חזר להיות של הקליטה (כתיבה ישנה): "פעם קודמת" קובעת, לא מי שמר אחרון
+    const r2 = planSheetSync(sheet as never, new Map([["L1", { ...lead, updated_by: "📥 גיליון" }]]), []);
+    assert.deepEqual(r2.updates[0]?.set ?? {}, {});
+    // שורה חדשה בגיליון: רק היא נוספת
+    const r3 = planSheetSync(new Map([["L1", [row({ email: "a@b.co", call_notes: seen.call_notes + "\nלחזור ביום ב׳" })]]]) as never, new Map([["L1", lead]]), []);
+    assert.equal(r3.updates[0].set.call_notes, "שורה א\nשורה ב\nלחזור ביום ב׳");
+    assert.equal(r3.updates[0].set.email, undefined);
   });
 
   const pg = await freshPg();
@@ -98,7 +118,7 @@ const row = (o: Partial<Record<"when" | "name" | "status" | "owner" | "notes" | 
     assert.equal((await lead()).handling_status, "נשלח תיק אירוע ללקוח");
   });
 
-  await ok("הצוות שינה במערכת: המערכת קובעת (הגיליון לא דורס). הערות: מתווסף רק מה שחסר", async () => {
+  await ok("הצוות שינה במערכת: המערכת קובעת (הגיליון לא דורס). הערות: מתווסף רק מה שחדש בגיליון", async () => {
     const l = await lead();
     const base = { ...l };
     const r = await post({ action: "upsert", token: gal, table: "leads", row: { ...l, handling_status: "פגישה נקבעה", call_notes: "סיכום מהמערכת" }, base });
@@ -108,7 +128,8 @@ const row = (o: Partial<Record<"when" | "name" | "status" | "owner" | "notes" | 
     await cron();
     const after = await lead();
     assert.equal(after.handling_status, "פגישה נקבעה", "הגיליון דרס שינוי מהמערכת");
-    assert.equal(after.call_notes, "סיכום מהמערכת\nדיברנו, מחכים לאישור אולם\nהתקשרו שוב ב-14.12");
+    // רק השורה שחדשה בגיליון מאז הפעם הקודמת (מה שהצוות החליף במערכת לא חוזר)
+    assert.equal(after.call_notes, "סיכום מהמערכת\nהתקשרו שוב ב-14.12");
     await cron(); // שוב: לא מוסיף פעמיים
     assert.equal((await lead()).call_notes, after.call_notes);
   });

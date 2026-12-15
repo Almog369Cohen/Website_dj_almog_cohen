@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { lockHolder, useLive } from "@/lib/live";
 import { registerConfirmHost, type ConfirmOpts, type PendingConfirm } from "@/lib/confirm";
+import { clearDraft, draftKey, readDraft, saveDraft } from "@/lib/drafts";
 export { askConfirm, type ConfirmOpts } from "@/lib/confirm";
 import type { LeadStatus } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
@@ -255,7 +256,7 @@ function RemoteBar({ el, by, remote, onTake }: { el: HTMLElement | null; by?: st
  * live = איפה זה (למשל "plan:requests", "suppliers:<id>:name"). בכרטיס חי: "✎ גל מקליד", נעילה למי שלא התחיל
  * ראשון, ואם מישהו שינה בזמן שאני כותב: מה שאני כתבתי נשאר + פס "גל שינה ל-…". נשמר רק אם באמת הקלידו.
  */
-function useCommit(value: string, onCommit: (v: string) => void, live?: string) {
+function useCommit(value: string, onCommit: (v: string) => void, live?: string, field?: string) {
   const [draft, setDraft] = useState(value);
   const [focus, setFocus] = useState(false);
   const [remote, setRemote] = useState<string | null>(null);
@@ -263,6 +264,37 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string) 
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const dirty = focus && draft !== atFocus.current;
   const L = useFieldLive(live, dirty);
+  // טיוטה (src/lib/drafts.ts): מה שמקלידים נשמר במכשיר תוך כדי, ונשמר לשרת גם כשהטאב מוסתר / נסגר (בלי blur)
+  const key = () => draftKey(live ?? field);
+  const cur = useRef({ draft, focus, value, onCommit });
+  cur.current = { draft, focus, value, onCommit };
+  useEffect(() => {
+    const flush = () => {
+      const c = cur.current;
+      if (!c.focus || c.draft === atFocus.current) return;
+      atFocus.current = c.draft;
+      c.onCommit(c.draft);
+      clearDraft(key());
+    };
+    const onVis = () => document.visibilityState === "hidden" && flush();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", flush);
+    return () => (document.removeEventListener("visibilitychange", onVis), window.removeEventListener("pagehide", flush));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, field]);
+  // אחרי כניסה מחדש / רענון: טיוטה שלא נשמרה. השדה לא השתנה מאז = נשמרת עכשיו; השתנה = חוזרת לשדה כשנכנסים אליו
+  useEffect(() => {
+    const d = readDraft(key());
+    if (!d || focus) return;
+    if (d.v === value) clearDraft(key());
+    else if (d.base === value) {
+      atFocus.current = d.v;
+      setDraft(d.v);
+      onCommit(d.v);
+      clearDraft(key());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   useEffect(() => {
     if (!focus || !dirty) {
       setDraft(value);
@@ -279,11 +311,13 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string) 
     onFocus: () => {
       setFocus(true);
       atFocus.current = value;
-      setDraft(value);
+      const d = readDraft(key()); // טיוטה שלא נשמרה (השדה השתנה מאז): חוזרת לשדה, נשמרת ביציאה ממנו
+      setDraft(d && d.v !== value ? d.v : value);
     },
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       if (L.locked) return; // שדה נעול: לא מקלידים ולא משדרים "מקליד"
       setDraft(e.target.value);
+      saveDraft(key(), e.target.value, atFocus.current);
       L.typing();
     },
     onBlur: () => {
@@ -294,6 +328,7 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string) 
         if (value !== atFocus.current && draft !== value) L.ctx?.overwrote?.(live ?? "", value);
         onCommit(draft);
       }
+      clearDraft(key());
       setRemote(null);
     },
   };
@@ -320,8 +355,11 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string) 
 type CommitProps<E> = Omit<E, "value" | "defaultValue" | "onChange" | "onBlur" | "onFocus" | "ref"> & { value: string; onCommit(v: string): void; live?: string };
 
 /** display: איך הערך נראה כשלא עורכים (למשל ₪9,000). בעריכה: הערך הגולמי */
+/** מזהה השדה לטיוטה כשאין live: רק name מפורש (לא placeholder: שורות ברשימה חולקות אותו, וטיוטה הייתה עוברת לשורה אחרת) */
+const fieldId = (r: { name?: string }) => r.name || undefined;
+
 export function CommitInput({ value, onCommit, live, className, display, ...rest }: CommitProps<React.InputHTMLAttributes<HTMLInputElement>> & { display?: (v: string) => string }) {
-  const c = useCommit(value, onCommit, live);
+  const c = useCommit(value, onCommit, live, fieldId(rest));
   const shown = display && !c.focus ? { value: display(c.props.value) } : null;
   return (
     <>
@@ -332,7 +370,7 @@ export function CommitInput({ value, onCommit, live, className, display, ...rest
 }
 
 export function CommitArea({ value, onCommit, live, className, ...rest }: CommitProps<React.TextareaHTMLAttributes<HTMLTextAreaElement>>) {
-  const c = useCommit(value, onCommit, live);
+  const c = useCommit(value, onCommit, live, fieldId(rest));
   return (
     <>
       <textarea {...rest} {...c.props} className={(className ?? "") + (c.locked ? " locked" : "")} />

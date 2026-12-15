@@ -109,11 +109,13 @@ const ok = async (name: string, fn: () => Promise<unknown>) => (await fn(), cons
     await patch(T.arad, "event_plans", [{ op: "field", col: "requests", value: "בלי עשן" }]);
     assert.equal(pings.length, 1);
     assert.equal(pings[0].topic, c.rt.topic);
-    assert.deepEqual(Object.keys(pings[0].payload).sort(), ["by", "rev"]); // רק גרסה ושם
+    assert.deepEqual(Object.keys(pings[0].payload).sort(), ["by", "fields", "rev"]); // רק גרסה, שם ושמות השדות (בלי ערכים)
+    assert.deepEqual(pings[0].payload.fields, ["requests"]);
     pings.length = 0;
     const base = (await post({ action: "load", token: T.gal })).db.event_plans[0];
     await post({ action: "upsert", token: T.gal, table: "event_plans", row: { ...base, partner_a: "דנה" }, base });
     assert.deepEqual(pings.map((p) => p.topic), [c.rt.topic]); // גם שמירה רגילה של הכרטיס
+    assert.deepEqual(pings[0].payload.fields, ["partner_a"]);
   });
 
   await ok("ערוץ המשרד: הטעינה של עובד מחזירה אותו; שמירה ברשימה (משימה / ליד) = נקישה עם שמות טבלאות בלבד; כרטיס אירוע לא מקיש לכולם", async () => {
