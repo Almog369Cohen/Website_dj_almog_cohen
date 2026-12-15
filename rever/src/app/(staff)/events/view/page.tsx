@@ -19,6 +19,7 @@ import { ClientControl } from "@/components/ClientControl";
 import { suggestedIds } from "@/lib/catalog";
 import { eventSummaries, lateText, nextUp } from "@/lib/cardSummary";
 import { TaskSheet, useTaskDone } from "@/components/TaskSheet";
+import { eventTeamTasks } from "@/lib/teamTasks";
 import type { TeamTask } from "@/lib/types";
 import { Checklist } from "@/components/Checklist";
 import { TeamTasks } from "@/components/TeamTasks";
@@ -701,7 +702,7 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
 function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: number | null; savePlan: (p: Partial<EventPlan>) => void; fresh: () => PlanView }) {
   const { db, settings } = useStore();
   const contract = v.plan.contract_status ?? "none";
-  const openTasks = db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done").length;
+  const openTasks = eventTeamTasks(db.tasks, l.id).filter((t) => t.status !== "done").length; // כמו בחלק עצמו: בלי שורות הגאנט מהתבנית
   const CONTRACT = { none: "טרם נשלח", sent: "נשלח", signed: "נחתם ✓" } as const;
   // חוק הפריסה: כל החלקים ברוחב מלא, אחד מתחת לשני. הערות פנימיות ו"ביום האירוע" בחלק מקופל בתחתית
   return (

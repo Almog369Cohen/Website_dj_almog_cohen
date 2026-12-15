@@ -8,3 +8,12 @@ export function sortTasks(list: TeamTask[]) {
 export const taskLate = (t: TeamTask, today: string) => t.status !== "done" && !!t.due && t.due < today;
 /** "שלי" = משויכות אליי. "של כולם" = הכל */
 export const scopeTasks = (list: TeamTask[], scope: "mine" | "all", meId?: string) => (scope === "all" ? list : list.filter((t) => t.assignee === meId));
+
+/**
+ * משימה שהיא בעצם שורה בגאנט (ארד, 15.12: "עדיין כתוב שם משימות של הגנט"): נוצרה מתבנית האירוע (template_id)
+ * או מסנכרון גאנט ישן (id "gantt:"). בכרטיס האירוע מוסתרות מ"משימות צוות" כי הן כבר ב"גאנט האירוע".
+ * לא נמחקות: נשארות ביומן, ב"שלי" ובלוח המשימות, ואפשר להציג אותן בכרטיס בלחיצה.
+ */
+export const ganttDup = (t: Pick<TeamTask, "id" | "template_id">) => !!t.template_id || t.id.startsWith("gantt:");
+/** משימות הצוות של אירוע, כפי שמוצגות בכרטיס: בלי כפילויות של הגאנט ובלי ארכיון */
+export const eventTeamTasks = (list: TeamTask[], leadId: string) => list.filter((t) => t.lead_id === leadId && !t.archived_at && !ganttDup(t));

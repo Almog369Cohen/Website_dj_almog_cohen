@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { Modal, FieldLabel } from "./ui";
-import { scopeTasks, sortTasks, taskLate } from "@/lib/teamTasks";
+import { eventTeamTasks, ganttDup, scopeTasks, sortTasks, taskLate } from "@/lib/teamTasks";
 import { shortDate, todayYmd, uid } from "@/lib/format";
 import type { TeamTask } from "@/lib/types";
 
@@ -19,10 +19,13 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
   const [title, setTitle] = useState("");
   const [assignee, setAssignee] = useState(me?.id ?? "");
   const [due, setDue] = useState("");
+  const [showGantt, setShowGantt] = useState(false);
   const [editing, setEditing] = useState<TeamTask | null>(null);
   const [showDone, setShowDone] = useState(false);
   const today = todayYmd();
-  const base = leadId ? db.tasks.filter((t) => t.lead_id === leadId) : scopeTasks(db.tasks, scope, me?.id);
+  // בכרטיס אירוע: בלי משימות שהן שורות בגאנט (מהתבנית). מוסתרות, לא נמחקות; "הצגת N מהגאנט" מחזיר אותן לתצוגה
+  const ganttHidden = leadId ? db.tasks.filter((t) => t.lead_id === leadId && !t.archived_at && ganttDup(t)) : [];
+  const base = leadId ? [...eventTeamTasks(db.tasks, leadId), ...(showGantt ? ganttHidden : [])] : scopeTasks(db.tasks, scope, me?.id);
   const all = sortTasks(base);
   const open = all.filter((t) => t.status !== "done");
   const done = all.filter((t) => t.status === "done");
@@ -106,6 +109,11 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
         </button>
       )}
       {showDone && done.map(row)}
+      {ganttHidden.length > 0 && (
+        <button className="link tt-donebtn" data-testid="tt-gantt-toggle" onClick={() => setShowGantt(!showGantt)}>
+          {showGantt ? "הסתרת" : "הצגת"} {ganttHidden.length} משימות מהגאנט הקבוע (הן כבר ב&quot;גאנט האירוע&quot;)
+        </button>
+      )}
       {editing && <TaskModal t={editing} withLead={!leadId} onClose={() => setEditing(null)} />}
     </div>
   );
