@@ -19,6 +19,12 @@ export interface GanttItem {
   note?: string;
   /** "ע"י הזוג" בהערות */
   couple?: boolean;
+  /** זהות השורה בשיטס (ganttTasks.ts: השם המנורמל + מספר מופע). נקבע בסנכרון */
+  key?: string;
+  /** משימת הצוות שמקושרת לשורה (tasks.id). נקבע בסנכרון */
+  task?: string;
+  /** מה שהשיטס אמר בפעם האחרונה (לפני המיזוג עם המערכת): כך יודעים מה נערך במערכת ומה רק בשיטס */
+  seen?: { title: string; status: GanttStatus; due?: string; dueText?: string; note?: string };
 }
 export interface GanttData {
   /** מתי נקרא מהשיטס (ISO) */
@@ -32,6 +38,10 @@ export interface GanttData {
   url?: string;
   /** לא נקרא (אין לשונית "גאנט" / אין הרשאה / הקובץ לא נמצא): ההודעה למסך, והפריטים הקודמים נשארים */
   error?: string;
+  /** שורות שהמשימה שלהן הועברה לארכיון במערכת: לא מוצגות (גם לא לזוג), אבל הקישור נשמר (שחזור / לא נוצרות מחדש) */
+  archived?: GanttItem[];
+  /** שורות שהמשימה שלהן נמחקה במערכת: לא נוצרות מחדש לעולם */
+  gone?: string[];
 }
 
 export const GANTT_MAX = 300;

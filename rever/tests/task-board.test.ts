@@ -82,8 +82,9 @@ const TODAY = "2026-12-08"; // יום שלישי
     assert.deepEqual(dayFilter([T("a", { lead_id: "x" }), T("b")], "event", "me", TODAY, "general").map((t) => t.id), ["b"]);
   });
 
-  await ok("משימות הזוג מוסתרות בלי המסנן \"זוג\"; תוכן: רק מנהל", () => {
-    const list = [T("p", { who: "production" }), T("c", { who: "couple" }), T("g")];
+  await ok("משימות הזוג מוסתרות בלי המסנן \"זוג\"; תוכן של משימת זוג מהתבנית: רק מנהל; משימת זוג מהגאנט: כל הצוות", () => {
+    const list = [T("p", { who: "production" }), T("c", { who: "couple", template_id: "tp1" }), T("g")];
+    assert.equal(canEditContent(T("gc", { who: "couple" }), { role: "team" }), true);
     assert.deepEqual(withCouple(list, false).map((t) => t.id), ["p", "g"]);
     assert.equal(withCouple(list, true).length, 3);
     assert.equal(canEditContent(list[1], { role: "team" }), false);

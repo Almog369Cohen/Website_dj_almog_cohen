@@ -33,7 +33,7 @@ const LS = 'rever-crm-demo-v13';
 
     // ── 1. סדר ורוחב ──
     const o0 = await order();
-    check(/^gantt,team-tasks,contract,drive-files(,after)?,internal$/.test(o0), `[${dev}] סדר: גאנט, משימות צוות, חוזה, קבצים מהדרייב, (אחרי), הערות בתחתית (${o0})`);
+    check(/^gantt,contract,drive-files(,after)?,internal$/.test(o0), `[${dev}] סדר: גאנט ומשימות (חלק אחד), חוזה, קבצים מהדרייב, (אחרי), הערות בתחתית (${o0})`);
     const widths = await p.locator('[data-board=ev-prep] [data-sec]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     const xs = await p.locator('[data-board=ev-prep] [data-sec]').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
     check(widths.every((w) => Math.abs(w - widths[0]) <= 1) && xs.every((x) => x === xs[0]), `[${dev}] כל החלקים ברוחב מלא, אחד מתחת לשני (${widths.join('/')})`);
@@ -53,22 +53,21 @@ const LS = 'rever-crm-demo-v13';
     await p.waitForTimeout(150);
     check((await opened()) === '', `[${dev}] "סגור הכל" סוגר`);
     await p.locator('[data-sec=gantt] .bsec-tog').click();
-    await p.locator('[data-sec=team-tasks] .bsec-tog').click();
     check((await p.locator('[data-sec=gantt] .bsec-tog').getAttribute('aria-expanded')) === 'true', `[${dev}] כפתור הכותרת: aria-expanded`);
 
     // ── 4. מקלדת: ↓ על הגאנט ──
-    const down = p.getByRole('button', { name: "הזזה למטה: 📋 גאנט האירוע" });
+    const down = p.getByRole('button', { name: "הזזה למטה: 📊 גאנט ומשימות" });
     await down.focus();
     await p.keyboard.press('Enter');
     await p.waitForTimeout(500);
-    check((await order()).startsWith('team-tasks,gantt'), `[${dev}] ↓ במקלדת מזיז למטה (${await order()})`);
+    check((await order()).startsWith('contract,gantt'), `[${dev}] ↓ במקלדת מזיז למטה (${await order()})`);
     check(/הועבר למקום 2 מתוך/.test(await p.locator('[data-board=ev-prep] [role=status]').innerText()), `[${dev}] הודעה לקורא מסך`);
     check(await p.evaluate(() => document.activeElement?.getAttribute('aria-label') || ''), `[${dev}] המיקוד נשאר על הכפתור`);
-    check((await p.getByRole('button', { name: "הזזה למעלה: 📋 משימות צוות" }).isDisabled()), `[${dev}] ↑ בחלק הראשון: מושבת`);
+    check((await p.getByRole('button', { name: "הזזה למעלה: 📝 חוזה" }).isDisabled()), `[${dev}] ↑ בחלק הראשון: מושבת`);
 
     // ── 5. נזכר אחרי טעינה, ואיפוס ──
     await go();
-    check((await order()).startsWith('team-tasks,gantt'), `[${dev}] הסדר נזכר אחרי טעינה`);
+    check((await order()).startsWith('contract,gantt'), `[${dev}] הסדר נזכר אחרי טעינה`);
     await p.locator('[data-board=ev-prep] .board-tools button', { hasText: 'איפוס סידור' }).click();
     await p.waitForTimeout(500);
     check((await order()) === o0 && !(await p.locator('[data-board=ev-prep] .board-tools button', { hasText: 'איפוס סידור' }).count()), `[${dev}] "איפוס סידור" מחזיר לסדר המקורי ונעלם`);
@@ -106,17 +105,17 @@ const LS = 'rever-crm-demo-v13';
     await p.locator('[data-board=ev-prep] .board-tools button', { hasText: 'איפוס סידור' }).click();
     await p.waitForTimeout(400);
 
-    await p.locator('[data-sec=team-tasks] .bsec-tog').click();
-    // ── 7. משימת צוות עם אחראי ותאריך; "רק הצוות רואה" ──
-    check(await p.locator('[data-sec=team-tasks] [data-testid=tt-private]').isVisible(), `[${dev}] "רק הצוות רואה"`);
+    if ((await p.locator('[data-sec=gantt] .bsec-tog').getAttribute('aria-expanded')) !== 'true') await p.locator('[data-sec=gantt] .bsec-tog').click();
+    // ── 7. משימת צוות עם אחראי ותאריך, באותה רשימה של הגאנט (15.12); "הזוג רואה רק ע"י הזוג" ──
+    check(await p.locator('[data-sec=gantt] [data-testid=tt-private]').isVisible(), `[${dev}] "רק הצוות רואה" (חוץ משורות "ע״י הזוג")`);
     const title = 'משימת בדיקה ' + dev;
-    const box = p.locator('[data-sec=team-tasks]');
+    const box = p.locator('[data-sec=gantt]');
     await box.getByLabel('משימת צוות חדשה').fill(title);
-    await box.getByLabel('אחראי').selectOption({ label: 'ליאל' });
+    await box.getByLabel('אחראי', { exact: true }).selectOption({ label: 'ליאל' });
     await box.getByLabel('עד מתי').fill('2030-01-15');
     await box.getByRole('button', { name: 'הוספה' }).click();
     await p.waitForTimeout(500);
-    const row = box.locator('.tt-row', { hasText: title });
+    const row = box.locator('[data-testid=gantt-row]', { hasText: title });
     check((await row.count()) === 1 && /ליאל/.test(await row.innerText()) && /15/.test(await row.innerText()), `[${dev}] משימה נוספה עם אחראי ותאריך`);
     const saved = await p.evaluate(([LS, title]) => JSON.parse(localStorage.getItem(LS)).tasks.find((t) => t.title === title), [LS, title]);
     check(saved && saved.lead_id === 'l3' && saved.due === '2030-01-15' && saved.assignee, `[${dev}] נשמרה לאירוע (lead_id, due, assignee)`);
