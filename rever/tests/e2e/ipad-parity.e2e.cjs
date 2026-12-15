@@ -84,11 +84,18 @@ const COVER = ({ W, H }) => {
     await p.goto(B + '/');
     await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
+    await p.waitForURL(/\/today/, { timeout: 5000 }).catch(() => {});
     await p.waitForTimeout(700);
     const T = `[${label} ${W}×${H}]`;
 
+    // אחרי הכניסה האפליקציה עצמה עוברת ל-/today; goto שמתנגש בניווט הזה (ERR_ABORTED / timeout) — ניסיון חוזר אחד
     const go = async (path) => {
-      await p.goto(B + path);
+      try {
+        await p.goto(B + path, { timeout: 15000 });
+      } catch {
+        await p.waitForTimeout(500);
+        await p.goto(B + path);
+      }
       await p.waitForTimeout(900);
     };
     // פקד נראה, בתוך המסך ובגובה מגע (ברירת מחדל 44). min=0: רק נראה
