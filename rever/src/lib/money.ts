@@ -148,21 +148,115 @@ export function keepPaid(next: unknown, prev: unknown): string | null {
 }
 
 
+/* ───────── הכנסה של רבר (החלטת אלמוג, 15.12) ─────────
+ * התקציב של הזוג (מחיר הליד, שורות הכסף, התשלומים לספקים / לאולם) הוא לא הכנסה של רבר. הכנסה של רבר לאירוע =
+ *   1. שכר הפקה: מה שנסגר (fee_*), ואם לא נסגר, הצפוי שהוזן (exp_fee_*, או אחוז רבר שהוזן). מסומן "צפוי".
+ *      סכום קבוע = הסכום. "% מהעסקה" / "% בנוסף" = אחוז ממחיר העסקה (l.price), כמו feeOf / feeItem.
+ *      בלי שום ערך שהוזן = "חסר שכר הפקה" (לא ₪0 ולא ברירת המחדל 10%: ניחוש הוא לא עובדה).
+ *   2. רווח מספקים: בכל שורת כסף שיש לה גם מחיר ללקוח וגם עלות לרבר: מחיר פחות עלות ("רווח רבר" בתיקי האירוע).
+ *      שורה בלי עלות = כסף של הזוג שעובר לספק, לא נספר. שורה עם עלות בלי מחיר = הרווח לא ידוע (נספר בנפרד).
+ * הכל כולל מע"מ (כמו השורות, החלטה P2), ולצידו "לפני מע"מ". מוצג רק בכספת / במצב מנהל (העלויות והשכר לא מגיעים לאחרים).
+ * מתועד ב-docs/money/MONEY-MODEL.md, נבדק ב-tests/rever-income.test.ts
+ */
+export type FeeSource = "actual" | "expected" | "missing";
+export const FEE_SOURCE_LABEL: Record<FeeSource, string> = { actual: "נסגר", expected: "צפוי", missing: "חסר שכר הפקה" };
+const vatK = (rate: unknown) => 1 + (Number(rate) || 18) / 100;
+/** שכר הפקה בשקלים: כולל מע"מ ולפני מע"מ. בלי "fee_vat" = כולל (כמו בחלון ובשורת השכר). null = אין סכום (אין ערך, או אחוז בלי מחיר עסקה) */
+export function feeAmounts(c: FeeChoice, price: number | undefined, vatRate = 18): { gross: number; net: number } | null {
+  const v = Number(c.fee_value) || 0;
+  if (!c.fee_type || !(v > 0)) return null;
+  const base = c.fee_type === "fixed" ? v : ((Number(price) || 0) * v) / 100;
+  if (!(base > 0)) return null;
+  const k = vatK(vatRate);
+  return c.fee_vat === "excl" ? { gross: Math.round(base * k), net: Math.round(base) } : { gross: Math.round(base), net: Math.round(base / k) };
+}
+/** הצפוי רק אם הוזן בפועל: exp_fee_* , אחרת אחוז רבר שנשמר בליד. בלי אף אחד = אין צפוי */
+export function enteredExpected(l: Pick<Lead, "rever_pct" | "exp_fee_type" | "exp_fee_value" | "exp_fee_vat">): FeeChoice | null {
+  if (l.exp_fee_type && Number(l.exp_fee_value) > 0) return { fee_type: l.exp_fee_type, fee_value: l.exp_fee_value, fee_vat: l.exp_fee_vat ?? "incl" };
+  if (Number(l.rever_pct) > 0) return { fee_type: "pct", fee_value: Number(l.rever_pct), fee_vat: "incl" };
+  return null;
+}
+export interface ReverIncome {
+  feeSource: FeeSource;
+  feeType?: NonNullable<Lead["fee_type"]>;
+  /** שכר הפקה כולל מע"מ / לפני מע"מ (0 כשחסר) */
+  fee: number;
+  feeNet: number;
+  /** רווח מספקים: Σ(מחיר − עלות) בשורות שיש בהן את שניהם */
+  supplierProfit: number;
+  profitLines: number;
+  /** שורות עם עלות ובלי מחיר ללקוח: הרווח מהן לא ידוע */
+  costNoPrice: number;
+  /** הכנסה לרבר = שכר הפקה + רווח מספקים (כולל מע"מ), ולפני מע"מ */
+  income: number;
+  incomeNet: number;
+  /** מחזור האירוע: הכסף של הזוג (הסה"כ בכרטיס). לא הכנסה */
+  turnover: number;
+}
+export function reverIncomeOf(l: Lead, vatRate = 18): ReverIncome {
+  const actual = l.fee_type ? feeAmounts({ fee_type: l.fee_type, fee_value: l.fee_value, fee_vat: l.fee_vat }, l.price, vatRate) : null;
+  const expChoice = actual ? null : enteredExpected(l);
+  const expected = expChoice ? feeAmounts(expChoice, l.price, vatRate) : null;
+  const f = actual ?? expected;
+  const feeSource: FeeSource = actual ? "actual" : expected ? "expected" : "missing";
+  let supplierProfit = 0, profitLines = 0, costNoPrice = 0;
+  for (const i of moneyItems(l)) {
+    if (i.id === FEE_ITEM_ID) continue; // שורת השכר: כבר בשכר ההפקה
+    const price = Number(i.price) || 0, cost = Number(i.cost) || 0;
+    if (!(cost > 0)) continue;
+    if (price > 0) (supplierProfit += price - cost), profitLines++;
+    else costNoPrice++;
+  }
+  const fee = f?.gross ?? 0, feeNet = f?.net ?? 0;
+  return {
+    feeSource,
+    feeType: actual ? l.fee_type : expChoice?.fee_type,
+    fee,
+    feeNet,
+    supplierProfit,
+    profitLines,
+    costNoPrice,
+    income: fee + supplierProfit,
+    incomeNet: feeNet + Math.round(supplierProfit / vatK(vatRate)),
+    turnover: moneyOf(l, undefined, vatRate).total,
+  };
+}
+
+/** סיכום הכנסות רבר לאירועים סגורים (status won): כמה נסגר, כמה צפוי, ובאיזה אירועים חסר שכר הפקה */
+export function reverIncomeSummary(leads: Lead[], vatRate = 18) {
+  const rows = leads.filter((l) => l.status === "won").map((l) => ({ l, r: reverIncomeOf(l, vatRate) }));
+  const sum = (f: (r: ReverIncome) => number) => rows.reduce((s, x) => s + f(x.r), 0);
+  return {
+    rows,
+    events: rows.length,
+    income: sum((r) => r.income),
+    incomeNet: sum((r) => r.incomeNet),
+    feeActual: sum((r) => (r.feeSource === "actual" ? r.fee : 0)),
+    feeExpected: sum((r) => (r.feeSource === "expected" ? r.fee : 0)),
+    supplierProfit: sum((r) => r.supplierProfit),
+    turnover: sum((r) => r.turnover),
+    actual: rows.filter((x) => x.r.feeSource === "actual").length,
+    expected: rows.filter((x) => x.r.feeSource === "expected").length,
+    missingFee: rows.filter((x) => x.r.feeSource === "missing").map((x) => x.l),
+    costNoPrice: sum((r) => r.costNoPrice),
+  };
+}
+
 /* ───────── מאזן (מנהלים בלבד) ───────── */
 
 /**
- * מאזן של אירוע אחד: מה הלקוח משלם, כמה עולים הספקים (cost בכל שורה), ומה נשאר לנו.
- * owedToUs = מה שהלקוח עוד חייב. weOwe = עלויות ספקים שעוד לא סומנו כשולמו.
+ * מאזן של אירוע אחד: הכנסה לרבר (שכר הפקה + רווח מספקים), מחזור האירוע (הכסף של הזוג, לא הכנסה),
+ * owedToUs = מה שהזוג עוד צריך לשלם לפי תוכנית התשלומים. weOwe = עלויות ספקים שעוד לא סומנו כשולמו.
  */
-export function balanceOf(l: Lead, now = today()) {
-  const m = moneyOf(l, now);
+export function balanceOf(l: Lead, now = today(), vatRate = 18) {
+  const m = moneyOf(l, now, vatRate);
+  const r = reverIncomeOf(l, vatRate);
   const cost = m.items.reduce((s, i) => s + (Number(i.cost) || 0), 0);
   const costPaid = m.items.reduce((s, i) => s + (i.cost_paid ? Number(i.cost_paid.amount) || 0 : 0), 0);
   const unpaid = m.items.filter((i) => (Number(i.cost) || 0) > 0 && !i.cost_paid);
   return {
-    total: m.total,
+    ...r,
     cost,
-    profit: m.total - cost,
     paid: m.paid,
     owedToUs: m.remaining,
     costPaid,
@@ -171,36 +265,53 @@ export function balanceOf(l: Lead, now = today()) {
   };
 }
 
-export interface MonthBalance { month: string; events: number; income: number; supplierCost: number; expenses: number; net: number }
+export interface MonthBalance {
+  month: string;
+  events: number;
+  /** הכנסה לרבר (שכר הפקה + רווח מספקים), כולל מע"מ */
+  income: number;
+  /** מתוכה: שכר הפקה צפוי (לא נסגר) */
+  expected: number;
+  /** אירועים בחודש בלי שכר הפקה */
+  missingFee: number;
+  supplierProfit: number;
+  /** מחזור האירועים (כסף של הזוגות). לא הכנסה, לא נכנס לרווח */
+  turnover: number;
+  expenses: number;
+  net: number;
+}
 
 /**
- * סיכום חודשי. הכנסות ועלויות ספקים לפי חודש האירוע; הוצאות העסק לפי התאריך שלהן.
- * net = הכנסות − עלויות ספקים − הוצאות העסק. year: רק חודשי השנה הזו (כולם, גם בלי תנועה).
+ * סיכום חודשי. הכנסות רבר לפי חודש האירוע; הוצאות העסק לפי התאריך שלהן.
+ * net = הכנסות רבר − הוצאות העסק (עלויות הספקים כבר מקוזזות ברווח מספקים). year: רק חודשי השנה הזו (כולם, גם בלי תנועה).
  */
-export function monthlyBalance(leads: Lead[], expenses: Pick<Expense, "date" | "amount">[], year?: number): MonthBalance[] {
+export function monthlyBalance(leads: Lead[], expenses: Pick<Expense, "date" | "amount">[], year?: number, vatRate = 18): MonthBalance[] {
   const m = new Map<string, MonthBalance>();
-  const row = (month: string) => m.get(month) ?? (m.set(month, { month, events: 0, income: 0, supplierCost: 0, expenses: 0, net: 0 }), m.get(month)!);
+  const row = (month: string) => m.get(month) ?? (m.set(month, { month, events: 0, income: 0, expected: 0, missingFee: 0, supplierProfit: 0, turnover: 0, expenses: 0, net: 0 }), m.get(month)!);
   if (year) for (let i = 1; i <= 12; i++) row(`${year}-${String(i).padStart(2, "0")}`);
   for (const l of leads) {
     if (l.status !== "won" || !l.event_date) continue;
     const key = l.event_date.slice(0, 7);
     if (year && !key.startsWith(String(year))) continue;
-    const b = balanceOf(l);
+    const b = reverIncomeOf(l, vatRate);
     const r = row(key);
     r.events++;
-    r.income += b.total;
-    r.supplierCost += b.cost;
+    r.income += b.income;
+    r.supplierProfit += b.supplierProfit;
+    r.turnover += b.turnover;
+    if (b.feeSource === "expected") r.expected += b.fee;
+    if (b.feeSource === "missing") r.missingFee++;
   }
   for (const e of expenses) {
     const key = String(e.date ?? "").slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(key) || (year && !key.startsWith(String(year)))) continue;
     row(key).expenses += Number(e.amount) || 0;
   }
-  for (const r of m.values()) r.net = r.income - r.supplierCost - r.expenses;
+  for (const r of m.values()) r.net = r.income - r.expenses;
   return [...m.values()].sort((a, b) => a.month.localeCompare(b.month));
 }
 
-/** כסף שמגיע לנו (לקוחות עם יתרה) וכסף שאנחנו חייבים (עלויות ספקים שלא שולמו) */
+/** כסף שהזוגות עוד צריכים לשלם (לפי תוכנית התשלומים) ועלויות ספקים שלא סומנו כשולמו */
 export function openBalances(leads: Lead[]) {
   const owedToUs: { lead: Lead; amount: number }[] = [];
   const weOwe: { lead: Lead; item: MoneyItem; amount: number }[] = [];

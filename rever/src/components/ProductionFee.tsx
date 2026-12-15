@@ -1,7 +1,7 @@
 "use client";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
-import { FEE_TYPES, expectedChoice, feeOf, toExpected } from "@/lib/money";
+import { FEE_TYPES, enteredExpected, expectedChoice, feeOf, toExpected } from "@/lib/money";
 import { nis } from "@/lib/format";
 import { AdminModeButton, useAdminMode } from "./AdminMode";
 
@@ -65,6 +65,11 @@ export function ProductionFee({ l }: { l: Lead }) {
           <div style={{ padding: "4px 0 10px" }}>
             <div className="muted" style={{ fontSize: 14, marginBottom: 6 }}>שכר הפקה צפוי {l.price ? "" : "(אין סכום מוערך: % יחושב כשיוזן)"}</div>
             <FeeFields label="שכר ההפקה הצפוי" value={expectedChoice(l)} price={l.price} vat={vat} onChange={(v) => updateLead(l, toExpected(v))} />
+            {!l.fee_type && !enteredExpected(l) && (
+              <div className="muted" data-testid="fee-not-entered" style={{ fontSize: 13, marginTop: 6 }}>
+                ⚠️ עוד לא הוזן (מוצעת ברירת מחדל). עד שבוחרים, במאזן ובכספים האירוע מסומן &quot;חסר שכר הפקה&quot; ולא נספר כהכנסה.
+              </div>
+            )}
           </div>
           {(l.status === "won" || l.fee_type) && (
             <div style={{ padding: "10px 0" }}>

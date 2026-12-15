@@ -203,9 +203,9 @@ function Leads() {
               </>
             )}
             {can("prices") && pipe.count > 0 && (
-              <span title="סכום הצעות המחיר שנשלחו ועוד לא נסגרו">
+              <span title="סכום הצעות המחיר שנשלחו ועוד לא נסגרו: התקציב של הזוגות, לא הכנסה של רבר">
                 {" "}
-                · 📄 בהצעות מחיר: <b>{nis(pipe.total)}</b> ({pipe.count})
+                · 📄 בהצעות מחיר (מחזור הזוגות): <b>{nis(pipe.total)}</b> ({pipe.count})
                 {pipe.nearCount > 0 && <> · מתוכן לאירועים בחודשיים הקרובים: {nis(pipe.near)}</>}
               </span>
             )}
