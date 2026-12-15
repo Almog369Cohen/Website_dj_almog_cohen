@@ -332,6 +332,8 @@ async function staffLogin(p, role) {
 async function coupleSetup(p) {
   // הצוות מדליק לזוג את כל החלקים (כמו couple-portal-ux), ואז הזוג נכנס עם הקוד
   await staffLogin(p, ROLES.admin);
+  await p.waitForLoadState('load').catch(() => {});
+  await p.waitForTimeout(500);
   await p.evaluate((LS) => {
     const db = JSON.parse(localStorage.getItem(LS));
     const plan = db.event_plans.find((x) => x.id === 'l3');
@@ -755,6 +757,7 @@ const EQUIV = [
   { a: /^c:/, via: /עמודות/, b: /^f:מיון$/, page: /^leads$/, why: 'לידים: צפיפות ובחירת עמודות שייכות לטבלה בלבד; כשהמסך צר הלידים מוצגים ככרטיסים (אין עמודות)' },
   { a: /^a:יצירה$/, b: /^a:(הוספה ליומן|הוספה)$/, page: /^cal-/, why: 'יומן: "＋ יצירה" בצד ↔ ＋ "הוספה ליומן" צף (טלפון) / "+ הוספה" בראש היומן (אייפד)' },
   { a: /^a:\S+ \S+ /, via: /^$/, bf: (x, k) => x.startsWith('a:' + k.slice(2).split(' ').slice(0, 2).join(' ') + ' '), page: /^today$/, why: 'היום: שורת פולואפ במחשב (שם · סוג · תאריך) ↔ שורה ב"הבא בתור" בטלפון (שם · מה לעשות), פותחת את אותו ליד' },
+  { a: /^a:ללידים$/, b: /^a:לידים חדשים השבוע$/, page: /^today$/, why: 'היום: "ללידים ←" כשאין למי לחזור (כרטיס "לחזור היום" במחשב) ↔ בטלפון הכרטיס מאוחד ב"הבא בתור" שכולל גם יומן ומשימות, והמעבר ללידים באריח "לידים חדשים השבוע" ובסרגל התחתון' },
   { a: /^a:להתקשר$/, b: /^a:שיחה$/, page: /^lead-view$/, why: 'כרטיס ליד: "📞 להתקשר" בראש הכרטיס ↔ "📞 שיחה" בסרגל הפעולות התחתון' },
 ];
 
@@ -765,7 +768,9 @@ const CLICK = process.env.PARITY_CLICK || 'all';
 const WORKERS = +(process.env.PARITY_WORKERS || 3);
 const pagesFor = (r) => PAGES.filter((pg) => (ROLES[r].couple ? pg.couple : !pg.couple) && (!ONLY_PAGES || ONLY_PAGES.includes(pg.id)));
 let roles = Object.keys(ROLES).filter((r) => (!ONLY_ROLES || ONLY_ROLES.includes(r)) && pagesFor(r).length);
-let devs = Object.keys(DEVICES).filter((d) => d === BASE_DEV || !ONLY_DEV || ONLY_DEV.includes(d));
+const PREV = process.env.PARITY_PREV ? JSON.parse(fs.readFileSync(process.env.PARITY_PREV, 'utf8')).R : null;
+// עם ריצה קודמת (PARITY_PREV) אפשר להריץ מכשיר בלי להריץ שוב את המחשב: הבסיס נלקח מהריצה הקודמת
+let devs = Object.keys(DEVICES).filter((d) => (d === BASE_DEV && !(PREV && ONLY_DEV && !ONLY_DEV.includes(BASE_DEV))) || !ONLY_DEV || ONLY_DEV.includes(d));
 const clickOn = (d) => CLICK === 'all' || (CLICK === 'base' && ['d1366', 'p390', 'i820'].includes(d));
 
 const R = {}; // R[role][page][dev] = { keys, layout, click }
@@ -773,7 +778,7 @@ const R = {}; // R[role][page][dev] = { keys, layout, click }
 const waiters = {};
 const slot = (r, pg) => (waiters[r + '/' + pg] ||= (() => { let res; const pr = new Promise((x) => (res = x)); return { pr, res }; })());
 const baseDone = (r, pg, cell) => slot(r, pg).res(cell);
-const baseCell = (r, pg) => (devs.includes(BASE_DEV) ? slot(r, pg).pr : Promise.resolve(null));
+const baseCell = (r, pg) => (devs.includes(BASE_DEV) ? slot(r, pg).pr : Promise.resolve(PREV?.[r]?.[pg]?.[BASE_DEV] ?? null));
 const log = (...a) => process.env.PARITY_VERBOSE && console.error(...a);
 
 async function job(br, roleId, dev) {
@@ -787,7 +792,12 @@ async function job(br, roleId, dev) {
   p.on('dialog', (dlg) => { p.__dialogs = (p.__dialogs || 0) + 1; dlg.dismiss().catch(() => {}); });
   if (!role.couple) await staffLogin(p, role);
   else await coupleSetupIfNeeded(p);
-  p.__pristine = await p.evaluate(() => ({ l: { ...localStorage }, s: { ...sessionStorage } }));
+  // אחרי הכניסה האפליקציה עוד מנווטת לבד (/today): מחכים שהדף יתייצב לפני שמצלמים את האחסון
+  for (let i = 0; i < 5 && !p.__pristine; i++) {
+    await p.waitForLoadState('load').catch(() => {});
+    p.__pristine = await p.evaluate(() => ({ l: { ...localStorage }, s: { ...sessionStorage } })).catch(() => null);
+    if (!p.__pristine) await p.waitForTimeout(500);
+  }
   for (const pg of pagesFor(roleId)) {
     const t0 = Date.now();
     let cell;
@@ -932,8 +942,8 @@ function report(rows) {
   }));
   await br.close();
   // PARITY_PREV=<json של ריצה קודמת>: הדוח מאחד — תאים שלא רצו עכשיו נלקחים מהריצה הקודמת (ריצה חוזרת של חלק מהמטריצה)
-  if (process.env.PARITY_PREV) {
-    const prev = JSON.parse(fs.readFileSync(process.env.PARITY_PREV, 'utf8')).R;
+  if (PREV) {
+    const prev = PREV;
     for (const r in prev) for (const pg in prev[r]) for (const d in prev[r][pg]) if (!R[r]?.[pg]?.[d]) ((R[r] ||= {})[pg] ||= {})[d] = prev[r][pg][d];
     ONLY_PAGES = null;
     roles = Object.keys(ROLES).filter((r) => R[r]);
