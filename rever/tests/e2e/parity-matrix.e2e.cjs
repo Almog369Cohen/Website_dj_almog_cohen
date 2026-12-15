@@ -279,6 +279,7 @@ const SNAP = () => {
     focus: ae && ae !== document.body ? (ae.id || ae.className || ae.tagName) + '' : '',
     mut: window.__mut || 0,
     calls: window.__calls || 0,
+    pm: window.__pm || 0,
   };
 };
 
@@ -486,6 +487,12 @@ async function explore(p, pg, role, dev) {
     await p.waitForTimeout(400);
     await el.click({ timeout: 1500 }).catch(() => {});
     await p.waitForTimeout(250);
+    // תפריט שנסגר מיד (גלילה שעוד לא נרגעה, למשל עמודת קנבן עם snap): ניסיון נוסף אחרי רגע
+    if (p.url() === url && (await el.getAttribute('aria-expanded', { timeout: 500 }).catch(() => null)) === 'false') {
+      await p.waitForTimeout(600);
+      await el.click({ timeout: 1500 }).catch(() => {});
+      await p.waitForTimeout(300);
+    }
     if (p.url() === url) await openFolds(p);
     const via = '⋯ ' + t.name;
     add(await p.evaluate(COLLECT, { scope: MENU_SCOPE, shell: false, W: d.w, H: d.h, tag: via }), via);
@@ -555,14 +562,19 @@ const EXTERNAL = /^(tel:|mailto:|sms:|https?:\/\/(wa\.me|api\.whatsapp\.com|web\
 const ROUTES = new Set(['/', '/today', '/leads', '/leads/view', '/events', '/events/view', '/events/links', '/events/print', '/calendar', '/tasks', '/suppliers', '/suppliers/view', '/balance', '/finance', '/messages', '/settings', '/e']);
 const SKIP_CLICK = /התנתק|החלפת עובד|החלפה|החזרת נתוני דוגמה|מחיקה סופית|למחוק לצמיתות/;
 
-async function clickAll(p, pg, role, dev, keys) {
+async function clickAll(p, pg, role, dev, keys, allKeys = keys) {
   const d = DEVICES[dev];
   const res = { clicked: 0, verified: 0, skipped: 0, dead: [], errors: [], hrefBad: [], notFound: [] };
   const entries = [...keys.values()];
   // פקדים שחוזרים לכל רשומה (שדות של כל ספק / כל שורה): לוחצים על עד 2 מכל סוג (אותו קוד, אותה תוצאה)
   const seenGrp = new Map();
+  const failedVia = new Set();
   const here = new URL(p.url());
+  // פקד שמופיע גם בלי המצב (למשל כותרת חלק במצב "↕ סידור"): כבר נלחץ במצב הרגיל — אותו כפתור עם שם קצר יותר
+  const f2 = (k) => k.split(' ').slice(0, 2).join(' ');
+  const plain = new Set([...allKeys.values()].filter((x) => !x.via).map((x) => f2(x.k)));
   for (const c of entries) {
+    if (c.via && c.via.startsWith('מצב ') && plain.has(f2(c.k))) { res.verified++; continue; }
     const w = c.k.split(' ');
     const grp = c.k[0] === 'a' ? w.slice(0, 2).join(' ') : w[0];
     const lim = c.k[0] === 'a' ? 2 : 1;
@@ -609,6 +621,7 @@ async function clickAll(p, pg, role, dev, keys) {
       await openFolds(p);
       present = await mark();
     }
+    if (!present && failedVia.has(c.via)) { res.notFound.push(c.name || c.k); continue; }
     if (!present) {
       // לחיצה קודמת שינתה את המסך (מסנן, מיון, פאנל פתוח): מסך נקי ומחפשים שוב
       await loadPage(p, pg, role, dev);
@@ -620,10 +633,12 @@ async function clickAll(p, pg, role, dev, keys) {
       }
       present = await mark();
     }
+    if (!present && c.via) failedVia.add(c.via); // אותו תפריט לא נפתח: לא טוענים שוב לכל פריט שלו
     if (process.env.PARITY_TRACE) console.error('   click?', c.name, present ? '' : 'NOT FOUND', p.url().slice(-40));
     if (process.env.PARITY_TRACE && !present) console.error('     now:', (await p.evaluate(COLLECT, { scope: sc, shell: false, W: d.w, H: d.h, tag: '' })).map((x) => x.k).filter((x) => x.includes(c.k.split(' ')[0].slice(2))).slice(0, 5).join(' | '), ' want', c.k);
     if (!present) { res.notFound.push(c.name || c.k); continue; }
     const url0 = p.url();
+    await p.evaluate(() => (window.__pm = Math.random())).catch(() => {}); // טעינה מחדש של הדף (location.reload) מאפסת את זה
     const before = await p.evaluate(SNAP);
     const errN = p.__errs.length;
     const loc = p.locator('[data-pmc="1"]').first();
@@ -641,6 +656,10 @@ async function clickAll(p, pg, role, dev, keys) {
     let download = false;
     const dl = (x) => { download = true; x.cancel().catch(() => {}); };
     p.on('download', dl);
+    // בחירת קובץ (ייבוא) / חלון של הדפדפן (prompt / confirm): גם זו תוצאה נראית
+    const fc = () => { download = true; };
+    p.on('filechooser', fc);
+    const dlgN = p.__dialogs || 0;
     if (meta.tag === 'SELECT') await loc.focus().catch(() => {});
     else {
       const tgt = meta.zero ? loc.locator('xpath=ancestor::label[1]') : loc;
@@ -652,8 +671,10 @@ async function clickAll(p, pg, role, dev, keys) {
       await p.waitForTimeout(100);
       const a = await p.evaluate(SNAP).catch(() => null);
       if (!a) { effect = 'ניווט'; break; }
+      if (a.pm !== before.pm) { effect = 'טעינה מחדש'; break; }
       const v = meta.tag === 'INPUT' ? await loc.evaluate((e) => [!!e.checked, e.value ?? ''], null, { timeout: 300 }).catch(() => null) : null;
-      if (download) effect = 'הורדה';
+      if (download) effect = 'הורדה / בחירת קובץ';
+      else if ((p.__dialogs || 0) > dlgN) effect = 'חלון של הדפדפן';
       else if (v && (v[0] !== meta.checked || v[1] !== meta.value)) effect = 'ערך';
       else if (a.url !== before.url) {
         // קישור לאותו דף עם # (התקלה של "לחיבור"): רק שינוי כתובת בלי שינוי בדף = לא נחשב
@@ -669,6 +690,7 @@ async function clickAll(p, pg, role, dev, keys) {
       else if ((meta.tag === 'INPUT' || meta.tag === 'TEXTAREA' || meta.tag === 'SELECT') && a.focus) effect = 'פוקוס';
     }
     p.off('download', dl);
+    p.off('filechooser', fc);
     if (!effect) res.dead.push(`${c.name || c.k}${c.via ? ' [' + c.via + ']' : ''}`);
     if (p.__errs.length > errN) res.errors.push(`${c.name}: ${p.__errs.slice(errN).join(' | ').slice(0, 160)}`);
     // שחזור: אישור הרסני → ביטול; toast עם "ביטול" → ביטול; תיבת סימון → חזרה; חלון → Esc; ניווט → חזרה למסך
@@ -736,14 +758,14 @@ const EQUIV = [
   { a: /^a:להתקשר$/, b: /^a:שיחה$/, page: /^lead-view$/, why: 'כרטיס ליד: "📞 להתקשר" בראש הכרטיס ↔ "📞 שיחה" בסרגל הפעולות התחתון' },
 ];
 
-const ONLY_PAGES = list(process.env.PARITY_PAGES);
+let ONLY_PAGES = list(process.env.PARITY_PAGES);
 const ONLY_ROLES = list(process.env.PARITY_ROLES);
 const ONLY_DEV = list(process.env.PARITY_DEVICES);
 const CLICK = process.env.PARITY_CLICK || 'all';
 const WORKERS = +(process.env.PARITY_WORKERS || 3);
 const pagesFor = (r) => PAGES.filter((pg) => (ROLES[r].couple ? pg.couple : !pg.couple) && (!ONLY_PAGES || ONLY_PAGES.includes(pg.id)));
-const roles = Object.keys(ROLES).filter((r) => (!ONLY_ROLES || ONLY_ROLES.includes(r)) && pagesFor(r).length);
-const devs = Object.keys(DEVICES).filter((d) => d === BASE_DEV || !ONLY_DEV || ONLY_DEV.includes(d));
+let roles = Object.keys(ROLES).filter((r) => (!ONLY_ROLES || ONLY_ROLES.includes(r)) && pagesFor(r).length);
+let devs = Object.keys(DEVICES).filter((d) => d === BASE_DEV || !ONLY_DEV || ONLY_DEV.includes(d));
 const clickOn = (d) => CLICK === 'all' || (CLICK === 'base' && ['d1366', 'p390', 'i820'].includes(d));
 
 const R = {}; // R[role][page][dev] = { keys, layout, click }
@@ -761,8 +783,8 @@ async function job(br, roleId, dev) {
   p.setDefaultTimeout(3000); // פקד שנעלם אחרי לחיצה: לא מחכים 30 שניות
   p.__errs = [];
   p.on('pageerror', (e) => p.__errs.push(e.message));
-  p.on('console', (m) => m.type() === 'error' && !/Failed to load resource|favicon|ERR_ABORTED|net::/.test(m.text()) && p.__errs.push('console: ' + m.text().slice(0, 200)));
-  p.on('dialog', (dlg) => dlg.dismiss().catch(() => {}));
+  p.on('console', (m) => m.type() === 'error' && !/Failed to load resource|favicon|ERR_ABORTED|net::|Failed to fetch RSC payload/.test(m.text()) && p.__errs.push('console: ' + m.text().slice(0, 200)));
+  p.on('dialog', (dlg) => { p.__dialogs = (p.__dialogs || 0) + 1; dlg.dismiss().catch(() => {}); });
   if (!role.couple) await staffLogin(p, role);
   else await coupleSetupIfNeeded(p);
   p.__pristine = await p.evaluate(() => ({ l: { ...localStorage }, s: { ...sessionStorage } }));
@@ -787,7 +809,7 @@ async function job(br, roleId, dev) {
           if (base) keys = new Map([...ex.keys].filter(([k, v]) => !(base.keys[k] && (base.keys[k].via || '') === (v.via || ''))));
         }
         await loadPage(p, pg, role, dev);
-        cell.click = await clickAll(p, pg, role, dev, keys);
+        cell.click = await clickAll(p, pg, role, dev, keys, ex.keys);
       }
     } catch (e) {
       cell.fatal = String(e && e.message || e).slice(0, 300);
@@ -798,6 +820,8 @@ async function job(br, roleId, dev) {
     }
     ((R[roleId] ||= {})[pg.id] ||= {})[dev] = cell;
     if (dev === BASE_DEV) baseDone(roleId, pg.id, cell);
+    if (process.env.PARITY_VERBOSE && cell.click && (cell.click.dead.length || cell.click.errors.length)) log(`  ✗ ${roleId} ${dev} ${pg.id}: ${[...cell.click.dead.map((x) => 'פקד מת: ' + x), ...cell.click.errors.map((x) => 'שגיאה: ' + x)].join(' | ')}`);
+    if (process.env.PARITY_VERBOSE && cell.errs.length) log(`  ✗ ${roleId} ${dev} ${pg.id}: שגיאות: ${cell.errs.join(' | ').slice(0, 300)}`);
     log(`${roleId} ${dev} ${pg.id}: ${Object.keys(cell.keys).length} פקדים, ${Math.round((Date.now() - t0) / 1000)}s${cell.click ? `, נלחצו ${cell.click.clicked}, אומתו ${cell.click.verified}, דולגו ${cell.click.skipped}, לא נמצאו ${cell.click.notFound.length}${cell.click.notFound.length ? ' (' + cell.click.notFound.slice(0, 6).join(' | ') + ')' : ''}` : ''}`);
   }
   await ctx.close();
@@ -907,6 +931,14 @@ function report(rows) {
     }
   }));
   await br.close();
+  // PARITY_PREV=<json של ריצה קודמת>: הדוח מאחד — תאים שלא רצו עכשיו נלקחים מהריצה הקודמת (ריצה חוזרת של חלק מהמטריצה)
+  if (process.env.PARITY_PREV) {
+    const prev = JSON.parse(fs.readFileSync(process.env.PARITY_PREV, 'utf8')).R;
+    for (const r in prev) for (const pg in prev[r]) for (const d in prev[r][pg]) if (!R[r]?.[pg]?.[d]) ((R[r] ||= {})[pg] ||= {})[d] = prev[r][pg][d];
+    ONLY_PAGES = null;
+    roles = Object.keys(ROLES).filter((r) => R[r]);
+    devs = Object.keys(DEVICES);
+  }
   const rows = compare();
   if (process.env.PARITY_JSON) fs.writeFileSync(process.env.PARITY_JSON, JSON.stringify({ rows, R }, null, 1));
   const md = report(rows);

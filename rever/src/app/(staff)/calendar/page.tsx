@@ -266,6 +266,8 @@ export default function CalendarPage() {
           : `יום ${DAYS[cursor.getDay()]}, ${cursor.getDate()} ב${MONTHS[cursor.getMonth()]}`;
   const step = (n: number) => (view === "list" ? setListFrom(stepCursor("list", listFrom, n)) : setCursor(stepCursor(view, cursor, n)));
   const goToday = () => (view === "list" ? setListFrom(today0()) : setCursor(today0()));
+  // "היום" כשהיום כבר מוצג: כבוי (לא כפתור שלא עושה כלום)
+  const atToday = view === "list" ? sameDay(listFrom, today0()) : view === "month" ? cursor.getMonth() === now.getMonth() && cursor.getFullYear() === now.getFullYear() : viewDays(view, cursor).some((d) => sameDay(d, now));
 
   // החלקה הצידה (כמו בגוגל). RTL: אצבע ימינה = הבא
   // התוכן זז עם האצבע; עוברים תקופה ב-30% מהרוחב או בהחלקה מהירה (0.3px/ms), אחרת חוזר למקום
@@ -409,7 +411,7 @@ export default function CalendarPage() {
             <button className="gc-ic" aria-label="חיפוש" onClick={() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }))}>
               🔍
             </button>
-            <button className="gc-ic gc-today" onClick={goToday} aria-label="היום" title="היום">
+            <button className="gc-ic gc-today" onClick={goToday} aria-label="היום" title={atToday ? "היום כבר מוצג" : "היום"} disabled={atToday}>
               <span className="tnum">{now.getDate()}</span>
             </button>
             <span className="gc-me" aria-hidden="true">
@@ -418,7 +420,7 @@ export default function CalendarPage() {
           </div>
         ) : (
           <div className="gc-top">
-            <button className="btn gc-todaybtn" onClick={goToday} aria-label="היום">
+            <button className="btn gc-todaybtn" onClick={goToday} aria-label="היום" title={atToday ? "היום כבר מוצג" : undefined} disabled={atToday}>
               היום
             </button>
             <div className="gc-arrows">

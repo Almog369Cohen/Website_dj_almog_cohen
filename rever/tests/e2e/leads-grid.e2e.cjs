@@ -185,7 +185,7 @@ const seed = (p) => p.evaluate((LS) => {
   await q.locator('.top .mact-t').click(); // בטלפון המיון מתחת ל-⋯
   await q.locator('select[aria-label=מיון]').selectOption('name:1'); await q.waitForTimeout(300);
   await q.keyboard.press('Escape');
-  const mc1 = await q.locator('.lg-cards .lead-card b').first().innerText();
+  const mc1 = await q.locator('.lg-cards .lead-card .lc2-name').first().innerText();
   check(mc1.length > 0, `טלפון: מיון לפי שם ("${mc1.trim()}")`);
   await q.locator('.fb-adv').click();
   const panel = await q.locator('.fb-panel').boundingBox();

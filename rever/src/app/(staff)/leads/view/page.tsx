@@ -328,7 +328,7 @@ function LeadView({ l }: { l: Lead }) {
             }}
           >
             <input className="search" style={{ minWidth: 0, flex: 1 }} enterKeyHint="send" placeholder="הוספת הערה…" value={note} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn">הוספה</button>
+            <button className="btn" disabled={!note.trim()}>הוספה</button>
           </form>
           {acts.map((a) => (
             <div key={a.id} className="tli">

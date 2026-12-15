@@ -58,7 +58,8 @@ const EIGHT = [
 
     // ── יום עם 8 חופפים ──
     await pick('יום');
-    await p.getByRole('button', { name: 'היום', exact: true }).click();
+    // "היום" כבוי כשהיום כבר מוצג
+    if (await p.getByRole('button', { name: 'היום', exact: true }).isEnabled()) await p.getByRole('button', { name: 'היום', exact: true }).click();
     await nextBtn(); await p.waitForTimeout(300);
     let allOk = true;
     for (const [, , title] of EIGHT) {
@@ -109,7 +110,8 @@ const EIGHT = [
     check(n1 > n0, `${tag} רשימה: גלילה טוענת עוד (${n0} → ${n1})`);
     check(!(await p.locator('main').innerText()).includes('הקודם (30'), `${tag} לו״ז: בלי "הקודם (30 יום)"`);
     // ── סינון קטגוריה ──
-    await p.getByRole('button', { name: 'היום', exact: true }).click(); await p.waitForTimeout(200);
+    if (await p.getByRole('button', { name: 'היום', exact: true }).isEnabled()) await p.getByRole('button', { name: 'היום', exact: true }).click();
+    await p.waitForTimeout(200);
     const itemCls = (await p.locator('.sch-card', { hasText: 'פגישת היכרות עם זוג חדש' }).first().getAttribute('class')).match(/c-\w+/)[0];
     await menu();
     const chipName = (await p.locator('.gc-cal.' + itemCls).first().innerText()).trim();
