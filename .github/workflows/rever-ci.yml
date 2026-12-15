@@ -1,0 +1,38 @@
+# רבר: שער בדיקה. רץ על כל שמירה של קוד רבר (ענפי claude/rever-*) ועל כל בקשת מיזוג.
+# אדום = משהו נשבר: לא מעלים לאתר. ההעלאה עצמה: rever-deploy.yml (מריץ את אותו שער לפני).
+name: rever-ci
+on:
+  push:
+    branches: ["claude/rever-*", "!claude/rever-pages", "!claude/rever-pages-preview"]
+    paths: ["rever/**", ".github/workflows/rever-*.yml"]
+  pull_request:
+    paths: ["rever/**"]
+  workflow_call:
+concurrency: { group: "rever-ci-${{ github.ref }}", cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: rever } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: rever/package-lock.json }
+      - run: npm ci
+      - name: בדיקת טיפוסים
+        run: npx tsc --noEmit
+      - name: Code.gs ו-code.ts תואמים
+        run: npm run -s edge && git diff --exit-code -- supabase/functions/rever-api/code.ts
+      - name: חבילת השרת תואמת לקוד
+        run: scripts/build-api-bundle.sh --check
+      - name: כל הבדיקות
+        run: TZ=UTC npm test
+      - name: בניית האתר (כמו באתר החי)
+        run: |
+          rm -rf src/app/api
+          NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_ANON_KEY= NEXT_PUBLIC_SHEETS_URL="https://brsdetyakvlaillqdttv.supabase.co/functions/v1/rever-api" REVER_STATIC=1 REVER_BASE_PATH="" npx next build --webpack
+          node scripts/csp-headers.mjs out "" "https://brsdetyakvlaillqdttv.supabase.co/functions/v1/rever-api"
+          test -f out/index.html && test -f out/leads.html && test -f out/events.html
+      - uses: actions/upload-artifact@v4
+        with: { name: rever-site, path: rever/out, retention-days: 7 }
