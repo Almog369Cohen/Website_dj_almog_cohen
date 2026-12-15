@@ -110,8 +110,27 @@ export function GcalSettings() {
     <>
     <div className="card" style={{ marginBottom: 20 }} id="gcal-card">
       <h2>🔗 חיבור יומן גוגל</h2>
-      {!st ? (
-        <p className="muted">{err || "טוען…"}</p>
+      {!st && !err ? (
+        <p className="muted">טוען…</p>
+      ) : !st ? (
+        // 15.12: כשהחיבור פג, בדיקת המצב עצמה נכשלת. בדיוק אז צריך את כפתור החיבור, לא רק את השגיאה
+        <>
+          <div className="banner err" role="alert" style={{ marginTop: 8 }}>{err}</div>
+          <div className="row" style={{ marginTop: 10, gap: 8, flexWrap: "wrap" }}>
+            <button
+              className="btn pri"
+              disabled={!!busy}
+              onClick={() =>
+                run("connect", async () => {
+                  const r = await gcalCall<{ url: string }>("gcal_connect");
+                  window.location.href = r.url; // לגוגל, ובחזרה להגדרות
+                })
+              }
+            >
+              {busy === "connect" ? "פותח את גוגל…" : "חיבור יומן גוגל מחדש"}
+            </button>
+          </div>
+        </>
       ) : (
         <>
           <p className="muted" style={{ fontSize: 13.5 }}>
