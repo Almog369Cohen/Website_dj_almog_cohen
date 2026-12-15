@@ -76,7 +76,7 @@ export function ClientControl({
   const off = (on: boolean, s: string) => (on ? s : `מוסתר · ${s}`);
 
   // סיכומים
-  const gtasks = clientGantt(v.plan.gantt); // בדיוק מה שהזוג רואה (אותה פונקציה כמו clientView)
+  const gtasks = clientGantt(v.plan.gantt, v.plan.gantt_rows, l.event_date); // בדיוק מה שהזוג רואה (אותה פונקציה כמו clientView)
   const guests = (db.guests ?? []).filter((g) => g.lead_id === l.id);
   const heads = guests.reduce((s, g) => s + (Number(g.count) || 1), 0);
   const yes = guests.filter((g) => g.rsvp === "yes").reduce((s, g) => s + (Number(g.count) || 1), 0);
@@ -101,7 +101,7 @@ export function ClientControl({
         >
           {/* ב23 / ג7 (14.12): הזוג רואה רק את שורות הגאנט "ע"י הזוג" (שם, סטטוס, תאריך יעד). עורכים בשיטס בלבד */}
           <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>
-            מתוך &quot;📊 גאנט ומשימות&quot; (מה שעודכן ברבר גובר על השיטס; מתעדכן אצל הזוג עד חצי שעה, או מיד ב&quot;🔄 קריאה מהשיטס&quot;). הזוג רואה רק שורות &quot;ע״י הזוג&quot;: שם, סטטוס ותאריך יעד. בלי ההערות ובלי שאר הגאנט.
+            מתוך &quot;📊 גאנט האירוע&quot;: הזוג רואה רק שורות שמסומנות &quot;👥 לזוג&quot; (או &quot;ע״י הזוג&quot; בשיטס): שם, סטטוס ותאריך יעד, מיד כשמשנים. בלי ההערות ובלי שאר הגאנט.
           </p>
           {gtasks.length === 0 ? (
             <p className="muted" data-testid="cc-gantt-empty">אין כרגע משימות &quot;ע״י הזוג&quot; בגאנט של האירוע.</p>

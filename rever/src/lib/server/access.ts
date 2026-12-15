@@ -22,7 +22,7 @@ const COLUMNS: Record<Table, string[]> = {
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at", "row_rev"],
   suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev", "includes", "contact_name", "region", "price_min", "price_max", "social_url"],
-  event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by", "supplier_layout", "gantt", "gantt_at", "drive_files"],
+  event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by", "supplier_layout", "gantt", "gantt_at", "drive_files", "gantt_rows"],
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
 /** נכתבים רק דרך מסלולים ייעודיים (צפייה של הלקוח, כניסה, שמירת משימות), לא בשמירה רגילה */
@@ -414,6 +414,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   if (table === "settings" && "lead_views" in row) row.lead_views = JSON.stringify((await import("../leadFilters")).sanitizeLeadViews(row.lead_views));
   if (table === "settings" && "supplier_layout" in row) row.supplier_layout = isSupplierLayout(row.supplier_layout) ? row.supplier_layout : null;
   if (table === "event_plans") for (const k of GUARDED) delete row[k]; // נשמר הערך הקיים
+  if (table === "event_plans" && "gantt_rows" in row) row.gantt_rows = (await import("../../../supabase/functions/_shared/ganttRows")).rowsJson(row.gantt_rows) || null; // "📊 גאנט האירוע": רשימה סגורה של שדות (חייב להתאים ל-Code.gs)
   if (resetLock) Object.assign(row, { portal_fails: 0, portal_locked_until: null });
   if (resetLock && only) only.add("portal_fails").add("portal_locked_until");
   if (table === "members") {
@@ -528,7 +529,7 @@ export const seenLogDue = (prev: unknown, now: string) => !prev || +new Date(now
  * payments / docs לא בשימוש ב-clientView: לא נטענים. עמודה ש-clientView יתחיל לקרוא צריכה להיכנס כאן (אחרת: לא מוצגת)
  */
 export const VIEW_LEAD_COLS = ["id", "name", "event_type", "event_date", "venue", "guests", "assigned_to", "status", "archived_at", "deleted_at", "price", "money_items", "money_plan", "fee_type", "fee_value", "fee_vat", "fee_show_client"];
-export const VIEW_PLAN_COLS = ["id", "gantt", "portal_enabled", "portal_token", "portal_code_ver", "portal_sections", "client_steps", "client_tasks", "client_tasks_rev", "dismissed_suggestions", "contact_name", "requests", "supplier_layout", "suppliers", "suggested_suppliers", "timeline", "checklist", "extra_checks", "after", "check_meta", "contract_status", "partner_a", "partner_b", "updated_at"];
+export const VIEW_PLAN_COLS = ["id", "gantt", "gantt_rows", "portal_enabled", "portal_token", "portal_code_ver", "portal_sections", "client_steps", "client_tasks", "client_tasks_rev", "dismissed_suggestions", "contact_name", "requests", "supplier_layout", "suppliers", "suggested_suppliers", "timeline", "checklist", "extra_checks", "after", "check_meta", "contract_status", "partner_a", "partner_b", "updated_at"];
 export const VIEW_SETTINGS_COLS = ["id", "business_name", "contact_phone", "labels", "supplier_layout", "vat_rate", "client_task_template"];
 async function buildView(plan: Record<string, unknown>) {
   const { clientView } = await import("../portal");
