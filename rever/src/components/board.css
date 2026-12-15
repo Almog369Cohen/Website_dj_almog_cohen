@@ -38,3 +38,14 @@
 .prep-h3{font-size:15px;font-weight:800;margin:0 0 8px}
 .prep-h3 .muted{font-weight:500;font-size:13px}
 .bsec-start{display:flex;align-items:center;flex:0 0 auto}
+/* "סידור" (Board arrange): הכפתור רק בטלפון / מגע; בלעדיו ההזזה מוסתרת והכותרת מקבלת את כל השורה */
+.board-arr{display:none}
+@media (max-width:900px),(pointer:coarse){
+  .board.arr .board-arr{display:inline-flex}
+  .board.arr:not(.arranging) .bsec-move{display:none}
+  .board.arr.arranging .bsec-move{opacity:1}
+  .board.arr.arranging .bsec-move button{width:44px;height:44px}
+  .board.arr.arranging .bsec-start,.board.arr.arranging .bsec-acts,.board.arr.arranging .fold-sum{display:none}
+  .board.arr.arranging .bsec{outline:1px dashed var(--line);outline-offset:-1px}
+  .board.arr .bsec-tog .fold-t{white-space:normal;overflow-wrap:anywhere}
+}

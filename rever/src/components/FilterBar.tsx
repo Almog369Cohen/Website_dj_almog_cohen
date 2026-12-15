@@ -1,4 +1,5 @@
 "use client";
+import { heCount } from "@/lib/heCount";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { activeCount, applyFilters, countBy, isActive, toggleValue, type DateRange, type FilterDef, type FilterOption, type FilterState } from "@/lib/filters";
 import "./filterBar.css";
@@ -149,7 +150,7 @@ function Advanced<T>({ defs, base, state, setState, total, noun, onClose, focusK
         </div>
         <div className="fb-foot">
           <button className="btn pri" onClick={onClose}>
-            הצג {total.toLocaleString("he-IL")} {noun}
+            הצג {heCount(total, noun)}
           </button>
           <button className="btn" onClick={onClear}>
             נקה הכל

@@ -1,4 +1,5 @@
 "use client";
+import { UNDO_MS, UNDO_MSG, removeWithUndo, restoreAt } from "@/lib/undo";
 import { DateSuggest } from "@/components/DateSuggest";
 import { askConfirm } from "@/lib/confirm";
 import { MoreActions } from "@/components/MoreActions";
@@ -599,6 +600,13 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
   const rows = [...v.timeline].sort(byTime);
   // כל שינוי נבנה מהגרסה האחרונה של הכרטיס (fresh), לא ממה שהיה ברינדור: שתי פעולות מהירות לא מוחקות זו את זו
   const set = (id: string, patch: Partial<TimelineItem>) => onChange(fresh().timeline.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  // 🗑: נמחקת מיד, "ביטול" בטוסט מחזיר את השורה בדיוק
+  const delRow = (t: TimelineItem) => {
+    const r = removeWithUndo(fresh().timeline, (x) => x.id === t.id);
+    if (!r.item) return;
+    onChange(r.next);
+    toast(`${UNDO_MSG}${t.title ? ": " + t.title : ""}`, { ms: UNDO_MS, undo: () => onChange(restoreAt(fresh().timeline, r.item!, r.index, (a, b) => a.id === b.id)) });
+  };
   return (
     <div className="card">
       <h2>
@@ -661,7 +669,7 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
             <input type="checkbox" aria-label={`להציג ללקוח: ${t.title || t.time || "שורה"}`} checked={t.show_client === true} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
             <span />
           </label>
-          <IconButton size="sm" tone="danger" label={`הסרת השורה${t.title ? ": " + t.title : ""}`} onClick={() => onChange(fresh().timeline.filter((x) => x.id !== t.id))} />
+          <IconButton size="sm" tone="danger" label={`הסרת השורה${t.title ? ": " + t.title : ""}`} onClick={() => delRow(t)} />
         </div>
         );
       })}
@@ -959,6 +967,10 @@ function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView;
   const refresh = () => setFrame((x) => x + 1);
   const saveAndShow = (p: Partial<EventPlan>) => Promise.resolve(savePlan(p)); // התצוגה מתעדכנת מעצמה (postMessage), בלי לטעון מחדש
   const [pv, setPv] = useState(false); // התצוגה המקדימה במסך מלא (בטלפון: גם נגיעה בטלפון המוקטן)
+  // טלפון: התצוגה המקדימה המוקטנת מקופלת כברירת מחדל ("הצג תצוגה מקדימה"), כדי שההגדרות יקבלו את המסך
+  const phoneNarrow = useNarrow(900);
+  const [pvShown, setPvShown] = useState<boolean | null>(null);
+  const pvVisible = pvShown ?? phoneNarrow === false;
 
   if (l.status !== "won") return <div className="card empty">הקישור ללקוח זמין לאירוע שנסגר.</div>;
 
@@ -1091,8 +1103,18 @@ function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView;
         </div>
       )}
       {/* תצוגה מקדימה אחת: במחשב דביקה ליד ההגדרות; בטלפון מוקטנת ודביקה למעלה (נגיעה = מסך מלא). מתעדכנת כשהשמירה מסתיימת */}
-      <div className="phone-wrap">
+      <div className={"phone-wrap" + (pvVisible ? "" : " pv-collapsed")} data-testid="pv-wrap">
+        {phoneNarrow && !pvVisible && (
+          <button type="button" className="btn sm pv-toggle" aria-expanded={false} data-testid="pv-toggle" onClick={() => setPvShown(true)}>
+            👁 הצג תצוגה מקדימה
+          </button>
+        )}
         <div className="pv-side">
+          {phoneNarrow && pvVisible && (
+            <button type="button" className="btn sm pv-toggle" aria-expanded data-testid="pv-toggle" onClick={() => setPvShown(false)}>
+              הסתרת התצוגה
+            </button>
+          )}
           <div className="muted" style={{ fontSize: 14, fontWeight: 600 }}>תצוגה מקדימה · כך זה נראה אצל הלקוח</div>
           {enabled && base && (
             <button type="button" className="btn pv-open" onClick={() => setPv(true)}>
@@ -1100,7 +1122,7 @@ function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView;
             </button>
           )}
         </div>
-        {enabled ? (
+        {!pvVisible ? null : enabled ? (
           <div className="phone" onClick={() => window.matchMedia("(max-width: 900px)").matches && base && setPv(true)}>
             {/* רק אחרי שידוע הנתיב של האתר: בלי זה הרינדור הראשון טוען /e משורש הדומיין (404) */}
             {base && <iframe key={frame} src={url} title="תצוגה מקדימה" />}

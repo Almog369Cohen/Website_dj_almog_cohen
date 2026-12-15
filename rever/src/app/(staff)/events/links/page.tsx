@@ -6,6 +6,7 @@ import { copyText, relDay, shortDate, todayYmd } from "@/lib/format";
 import { waLink } from "@/lib/whatsapp";
 import { coupleLinkRows, filterLinkRows, type CoupleLinkRow, type LinkFilter } from "@/lib/coupleLinks";
 import { useNarrow } from "@/components/SectionJump";
+import { RowMenu } from "@/components/RowMenu";
 import "./links.css";
 
 /**
@@ -39,23 +40,26 @@ export default function CoupleLinksPage() {
   const copy = (r: CoupleLinkRow) => copyText(r.message).then((ok) => toast(ok ? `ההודעה ל${r.lead.name} הועתקה. אפשר להדביק לזוג` : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"));
   const cardHref = (r: CoupleLinkRow) => `/events/view?id=${encodeURIComponent(r.lead.id)}#portal`;
 
+  // פעולה ראשית אחת (📋 העתקה) + "⋯" עם וואטסאפ / פתיחת הכרטיס: שורה נמוכה במקום שלושה כפתורים בטור
   const actions = (r: CoupleLinkRow) => (
     <div className="cl-acts">
-      <button type="button" className="btn" data-testid="cl-copy" disabled={!!r.blocked} title={r.blocked} onClick={() => copy(r)}>
+      <button type="button" className="btn pri cl-copy" data-testid="cl-copy" disabled={!!r.blocked} title={r.blocked} onClick={() => copy(r)}>
         📋 העתקה
       </button>
-      {r.blocked ? (
-        <button type="button" className="btn wa-ic" disabled title={r.blocked}>
-          💬 וואטסאפ
-        </button>
-      ) : (
-        <a className="btn wa-ic" data-testid="cl-wa" href={waLink(r.lead.phone, r.message)} target="_blank" rel="noreferrer">
-          💬 וואטסאפ
-        </a>
-      )}
-      <Link className="btn" href={cardHref(r)} data-testid="cl-open">
-        פתיחת הכרטיס
-      </Link>
+      <RowMenu label={`עוד פעולות: ${r.lead.name}`} testId="cl-more">
+        {r.blocked ? (
+          <span role="menuitem" aria-disabled="true" tabIndex={-1} className="rowm-i off" title={r.blocked}>
+            💬 וואטסאפ
+          </span>
+        ) : (
+          <a role="menuitem" className="rowm-i" data-testid="cl-wa" href={waLink(r.lead.phone, r.message)} target="_blank" rel="noreferrer">
+            💬 וואטסאפ
+          </a>
+        )}
+        <Link role="menuitem" className="rowm-i" href={cardHref(r)} data-testid="cl-open">
+          פתיחת הכרטיס
+        </Link>
+      </RowMenu>
     </div>
   );
   const status = (r: CoupleLinkRow) => (r.enabled ? <span className="tag t-green">פעיל</span> : <span className="tag t-gray">כבוי</span>);
@@ -173,23 +177,13 @@ export default function CoupleLinksPage() {
                   {r.lead.event_date ? shortDate(r.lead.event_date) : "אין תאריך"}
                   {r.lead.venue ? ` · ${r.lead.venue}` : ""}
                   {r.lead.guests ? ` · ${r.lead.guests} אורחים` : ""}
+                  {` · ביקור אחרון: ${seen(r)}`}
                 </div>
-                <div className="cl-kv">
-                  <span className="muted">קישור</span>
+                <div className="cl-kv cl-kv-link">
+                  {code(r)}
                   {url(r)}
                 </div>
-                <div className="cl-kv">
-                  <span className="muted">קוד</span>
-                  {code(r)}
-                </div>
-                <div className="cl-kv">
-                  <span className="muted">רואים</span>
-                  {chips(r)}
-                </div>
-                <div className="cl-kv">
-                  <span className="muted">ביקור אחרון</span>
-                  <span>{seen(r)}</span>
-                </div>
+                <div className="cl-kv">{chips(r)}</div>
                 {actions(r)}
               </div>
             ))}

@@ -4,6 +4,7 @@ import { useAdminMode } from "./AdminMode";
 import { CommitInput, IconButton, Seg } from "./ui";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
+import { UNDO_MS, UNDO_MSG, removeWithUndo, restoreAt } from "@/lib/undo";
 import { catalogByName, catalogFromEvent, eventSupplierRow, fillFromCatalog, findInCatalog } from "@/lib/catalog";
 import { migrateSupplierCosts, moneyItems } from "@/lib/money";
 import type { PlanView } from "@/lib/events";
@@ -44,6 +45,12 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
     }
   };
   const setAll = (list: Supplier[]) => savePlan({ suppliers: JSON.stringify(list) });
+  const delSup = (s: Supplier) => {
+    const r = removeWithUndo(fresh().suppliers, (x) => x.id === s.id);
+    if (!r.item) return;
+    setAll(r.next);
+    toast(`${UNDO_MSG}${s.name ? ": " + s.name : ""}`, { ms: UNDO_MS, undo: () => setAll(restoreAt(fresh().suppliers, r.item!, r.index, (a, b) => a.id === b.id)) });
+  };
   const set = (id: string, patch: Partial<Supplier>) => setAll(fresh().suppliers.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const confirmed = v.suppliers.filter((s) => s.confirmed).length;
   const catalog = db.suppliers.filter((c) => c.active !== false && !c.merged_into);
@@ -183,7 +190,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
               </span>
             </button>
             {isOpen && (
-              <IconButton size="sm" tone="danger" className="evs-x" label={`הסרה מהאירוע: ${s.name || "ספק"}`} onClick={() => setAll(fresh().suppliers.filter((x) => x.id !== s.id))} />
+              <IconButton size="sm" tone="danger" className="evs-x" label={`הסרה מהאירוע: ${s.name || "ספק"}`} onClick={() => delSup(s)} />
             )}
             </div>
             {isOpen && (

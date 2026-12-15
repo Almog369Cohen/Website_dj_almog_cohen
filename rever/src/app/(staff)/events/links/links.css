@@ -12,7 +12,7 @@
 .cl-chip{font-size:13px;line-height:1.3;padding:2px 8px;border-radius:999px;background:#eef1f5;color:var(--text);white-space:nowrap}
 .cl-none{color:var(--muted)}
 .cl-none.warn{color:#a32020;font-weight:600}
-.cl-acts{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.cl-acts{display:flex;flex-direction:row;gap:6px;align-items:center;flex-wrap:nowrap}
 .cl-acts .btn{min-height:44px;height:auto}
 .cl-list{display:flex;flex-direction:column;gap:12px}
 .cl-card{display:flex;flex-direction:column;gap:8px}
@@ -22,7 +22,15 @@
 .cl-kv{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .cl-kv > .muted:first-child{flex:none;min-width:84px;font-size:14px}
 .cl-kv .cl-url{max-width:100%}
-.cl-card .cl-acts{flex-direction:row;flex-wrap:wrap;margin-top:4px}
-.cl-card .cl-acts .btn{flex:1 1 auto}
+.cl-card .cl-acts{margin-top:2px}
+.cl-card .cl-acts .cl-copy{flex:1 1 auto}
 .ev-links-btn{min-height:44px}
 .cl-tbl .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* העתקה: הפעולה הראשית, בניגודיות מלאה (לא נראית מושבתת); מושבתת באמת רק כשהדף כבוי */
+.cl-acts .cl-copy{white-space:nowrap}
+.cl-acts .cl-copy:disabled{background:#f0f1f3;color:#5c6370;border-color:var(--line)}
+.cl-tbl td:last-child{white-space:nowrap}
+/* כרטיס בטלפון: קומפקטי. קוד + קישור בשורה אחת */
+.cl-card{gap:6px;padding:12px 14px}
+.cl-kv-link{align-items:center;gap:6px 12px}
+.cl-kv-link .cl-url{font-size:12.5px;color:var(--muted)}

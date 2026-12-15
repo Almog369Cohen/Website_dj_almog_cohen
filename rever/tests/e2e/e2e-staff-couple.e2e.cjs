@@ -206,7 +206,10 @@ const NEW_TITLE = 'קבלת פנים בגן (E2E)';
   check(!!listMsg && listMsg === cardMsg2, '6. "📋 העתקה" ברשימה = אותה הודעה כמו בכרטיס');
   await go(s, B + '/events/links');
   await s.waitForSelector('[data-testid=cl-row]');
-  const wa = await s.locator('[data-testid=cl-row][data-id=l3] [data-testid=cl-wa]').getAttribute('href');
+  // וואטסאפ ופתיחת הכרטיס בתפריט "⋯" (פעולה ראשית אחת בשורה: 📋 העתקה)
+  await s.locator('[data-testid=cl-row][data-id=l3] [data-testid=cl-more]').click();
+  const wa = await s.locator('.rowm-menu [data-testid=cl-wa]').getAttribute('href');
+  await s.keyboard.press('Escape');
   check(/^https:\/\/wa\.me\/\d+\?text=/.test(wa) && decodeURIComponent(wa.split('text=')[1]) === listMsg, '6. "💬 וואטסאפ": קישור wa.me עם אותה הודעה (לא נשלח לבד)');
   const l5 = s.locator('[data-testid=cl-row][data-id=l5]');
   check((await l5.getByTestId('cl-copy').isDisabled()) && (await l5.innerText()).includes('כבוי'), '6. דף כבוי (l5): בלי העתקה');
@@ -220,7 +223,8 @@ const NEW_TITLE = 'קבלת פנים בגן (E2E)';
   check((await s.locator('[data-testid=cl-row]').evaluateAll((els) => els.map((e) => e.dataset.id))).join(',') === 'l4', '6. חיפוש לפי מקום');
   await s.locator('.cl-search').fill('');
   // חי: שינוי בנתונים מופיע ברשימה בלי לרענן (אותו store)
-  await row.getByTestId('cl-open').click();
+  await row.getByTestId('cl-more').click();
+  await s.locator('.rowm-menu [data-testid=cl-open]').click();
   await s.waitForSelector('.codebox');
   await s.locator('label.switch:has(input[aria-label="הדף פעיל"])').click();
   await s.waitForTimeout(700);

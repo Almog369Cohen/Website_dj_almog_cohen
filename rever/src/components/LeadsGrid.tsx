@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
 import { H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFromHandling, type SheetField } from "@/lib/leadSheet";
-import { HandlingSelect, OwnerSelect } from "./LeadSheet";
+import { HandlingSelect, OwnerSelect, useHandlingChange } from "./LeadSheet";
 import { FollowupPicker } from "./FollowupPicker";
 import { fuChip } from "@/lib/followChip";
 import { WaCompose } from "./LeadContact";
@@ -655,6 +655,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
 /** גיליון בחירה מלמטה (טלפון): סטאטוס טיפול / מטפל */
 function PickSheet({ sheet, onClose, onWon, onLost }: { sheet: { kind: "status" | "owner"; l: Lead }; onClose(): void; onWon(l: Lead): void; onLost(l: Lead): void }) {
   const { db, settings, updateLead, log } = useStore();
+  const changeHandling = useHandlingChange();
   const l = sheet.l;
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -677,8 +678,7 @@ function PickSheet({ sheet, onClose, onWon, onLost }: { sheet: { kind: "status" 
     if (v === H_WON && l.status !== "won") return onWon(l);
     if (v === H_LOST && l.status !== "lost") return onLost(l);
     if (v === cur) return;
-    await updateLead(l, { handling_status: v || undefined, status: statusFromHandling(v) });
-    await log(l.id, "status", v ? `מצב טיפול: "${v}"` : "מצב הטיפול נוקה");
+    await changeHandling(l, v);
   };
   return (
     <div className="pick-back" onClick={onClose}>

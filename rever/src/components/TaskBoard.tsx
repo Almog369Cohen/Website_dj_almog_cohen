@@ -2,7 +2,7 @@
 import "./taskboard.css";
 import { askConfirm } from "@/lib/confirm";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { TaskSheet, useTaskDone } from "./TaskSheet";
 import { assigneeHint, calTodos, ilDay, todoToTask } from "@/lib/calTodos";
@@ -491,10 +491,81 @@ function useDrag(onDrop: (taskId: string, col: string) => void) {
   return { start, ghost, dragging: drag?.id ?? null, over: drag?.over ?? null, clickOk: () => !suppress.current };
 }
 
-function Card({ t, today, open, start, dragging, clickOk, hideWho }: { t: TeamTask; start(t: TeamTask): (e: React.PointerEvent) => void; dragging: string | null; clickOk(): boolean; hideWho?: boolean } & Omit<ViewCtx, "tasks">) {
-  const markDone = useTaskDone();
+/** חלופה לגרירה: "⋯" בכרטיס (או לחיצה ארוכה במגע) → "העבר ל: …". מקלדת: Enter פותח, חצים בין האפשרויות, Esc סוגר */
+type MoveTo = { title: string; opts: { id: string; label: string }[]; onPick(t: TeamTask, id: string): void };
+function MoveMenu({ t, move, open, setOpen }: { t: TeamTask; move: MoveTo; open: boolean; setOpen(o: boolean): void }) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return setPos(null);
+    // מיקום קבוע ליד ה-⋯ (לא נחתך בתוך עמודה שגוללת לרוחב), בתוך המסך
+    const r = btn.current!.getBoundingClientRect();
+    const w = 190, h = 52 + move.opts.length * 46;
+    setPos({ left: Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)), top: r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4 });
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, { capture: true, passive: true, once: true });
+
+    const out = (e: PointerEvent) => !menu.current?.contains(e.target as Node) && e.target !== btn.current && setOpen(false);
+    document.addEventListener("pointerdown", out);
+    return () => (document.removeEventListener("pointerdown", out), window.removeEventListener("scroll", close, { capture: true }));
+  }, [open, setOpen, move.opts.length]);
+  // אחרי שהחלון קיבל מקום (גלוי): פוקוס לאפשרות הראשונה
+  useEffect(() => {
+    if (open && pos) menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+  }, [open, pos]);
+  const key = (e: React.KeyboardEvent) => {
+    const items = [...(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), setOpen(false), btn.current?.focus());
+    else if (e.key === "ArrowDown") (e.preventDefault(), items[(i + 1) % items.length]?.focus());
+    else if (e.key === "ArrowUp") (e.preventDefault(), items[(i - 1 + items.length) % items.length]?.focus());
+    else if (e.key === "Tab") setOpen(false);
+  };
   return (
-    <div className={"tb-card" + (dragging === t.id ? " dragging" : "") + (t.status === "done" ? " done" : "") + (isLate(t, today) ? " late" : "")} data-task={t.id} onPointerDown={start(t)}>
+    <span className="tb-mv" onPointerDown={(e) => e.stopPropagation()}>
+      <button ref={btn} type="button" className="tb-mv-b" aria-haspopup="menu" aria-expanded={open} aria-label={`${move.title}: ${t.title}`} title={move.title} onClick={() => setOpen(!open)}>
+        ⋯
+      </button>
+      {open && (
+        <div ref={menu} className="tb-mv-menu" role="menu" aria-label={move.title} onKeyDown={key} style={pos ?? { visibility: "hidden" }}>
+          <b className="tb-mv-h" aria-hidden="true">{move.title}:</b>
+          {move.opts.map((o) => (
+            <button key={o.id} type="button" role="menuitem" className="tb-mv-i" data-to={o.id} onClick={() => (setOpen(false), move.onPick(t, o.id), btn.current?.focus())}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+function Card({ t, today, open, start, dragging, clickOk, hideWho, move }: { t: TeamTask; start(t: TeamTask): (e: React.PointerEvent) => void; dragging: string | null; clickOk(): boolean; hideWho?: boolean; move?: MoveTo } & Omit<ViewCtx, "tasks">) {
+  const markDone = useTaskDone();
+  const [menu, setMenu] = useState(false);
+  // לחיצה ארוכה (מגע, לא על הידית): פותחת את "העבר ל"
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
+  const down = (e: React.PointerEvent) => {
+    start(t)(e);
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+    if (!move || e.pointerType === "mouse" || (e.target as HTMLElement).closest(".tb-handle,input,label,.tb-mv")) return;
+    const p = { x: e.clientX, y: e.clientY, fired: false, timer: setTimeout(() => ((p.fired = true), setMenu(true)), 550) };
+    press.current = p;
+  };
+  const cancelPress = () => press.current && clearTimeout(press.current.timer);
+  const movePress = (e: React.PointerEvent) => press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > 10 && cancelPress();
+  return (
+    <div
+      className={"tb-card" + (dragging === t.id ? " dragging" : "") + (t.status === "done" ? " done" : "") + (isLate(t, today) ? " late" : "") + (menu ? " menu-open" : "")}
+      data-task={t.id}
+      onPointerDown={down}
+      onPointerMove={movePress}
+      onPointerUp={cancelPress}
+      onPointerCancel={cancelPress}
+      onContextMenu={(e) => move && press.current?.fired && e.preventDefault()}
+    >
       <div className="tb-card-top">
         <span className="tb-handle" aria-label="גרירה" title="גררו לעמודה אחרת">
           ⠿
@@ -502,9 +573,10 @@ function Card({ t, today, open, start, dragging, clickOk, hideWho }: { t: TeamTa
         <label className="chk-hit">
           <input type="checkbox" checked={t.status === "done"} onChange={() => void markDone(t)} aria-label={"בוצע: " + t.title} />
         </label>
-        <button className="tb-title" onClick={() => clickOk() && open(t)}>
+        <button className="tb-title" onClick={() => clickOk() && !press.current?.fired && open(t)}>
           {t.title}
         </button>
+        {move && <MoveMenu t={t} move={move} open={menu} setOpen={setMenu} />}
       </div>
       <div className="tb-meta">
         {t.who === "couple" && <span className="tag t-gray">זוג</span>}
@@ -528,6 +600,7 @@ function KanbanView(c: ViewCtx) {
     [byId, put],
   );
   const d = useDrag(onDrop);
+  const moveCols = (t: TeamTask): MoveTo => ({ title: "העבר ל", opts: COLUMNS.filter((x) => x.id !== columnOf(t)).map((x) => ({ id: x.id, label: x.label })), onPick: (x, id) => onDrop(x.id, id) });
   const cols = COLUMNS.map((col) => {
     const list = c.tasks.filter((t) => columnOf(t) === col.id);
     return { ...col, list: col.id === "done" ? [...list].sort((a, b) => (b.done_at ?? b.due ?? "").localeCompare(a.done_at ?? a.due ?? "")) : sortByDue(list) };
@@ -539,7 +612,7 @@ function KanbanView(c: ViewCtx) {
           <h3>
             {col.label} <span className="tb-cnt">{col.list.length}</span>
           </h3>
-          {(col.id !== "done" || c.showDone) && <More list={col.list} page={col.id === "done" ? 6 : 12} render={(t) => <Card key={t.id} t={t} {...c} start={d.start} dragging={d.dragging} clickOk={d.clickOk} />} />}
+          {(col.id !== "done" || c.showDone) && <More list={col.list} page={col.id === "done" ? 6 : 12} render={(t) => <Card key={t.id} t={t} {...c} start={d.start} dragging={d.dragging} clickOk={d.clickOk} move={moveCols(t)} />} />}
           {col.id === "done" && !c.showDone && col.list.length > 0 && <div className="tb-drop-hint">🗄️ הארכיון מוסתר</div>}
           {!col.list.length && <div className="tb-drop-hint">גררו לכאן</div>}
         </div>
@@ -630,6 +703,7 @@ function PersonView(c: ViewCtx) {
   );
   const d = useDrag(onDrop);
   const cols = personColumns(c.tasks, db.members);
+  const movePeople = (t: TeamTask): MoveTo => ({ title: "שיוך ל", opts: cols.filter((x) => (x.id ?? "none") !== (t.assignee ?? "none")).map((x) => ({ id: x.id ?? "none", label: x.name })), onPick: (x, id) => onDrop(x.id, id) });
   return (
     <div className="tb-cols people">
       {cols.map((col) => (
@@ -637,7 +711,7 @@ function PersonView(c: ViewCtx) {
           <h3>
             {col.id ? <Av id={col.id} /> : <span className="tb-av none">?</span>} {col.name} <span className="tb-cnt">{col.tasks.length}</span>
           </h3>
-          <More list={col.tasks} page={12} render={(t) => <Card key={t.id} t={t} {...c} start={d.start} dragging={d.dragging} clickOk={d.clickOk} hideWho />} />
+          <More list={col.tasks} page={12} render={(t) => <Card key={t.id} t={t} {...c} start={d.start} dragging={d.dragging} clickOk={d.clickOk} hideWho move={movePeople(t)} />} />
           {!col.tasks.length && <div className="tb-drop-hint">גררו לכאן כדי לשייך</div>}
         </div>
       ))}

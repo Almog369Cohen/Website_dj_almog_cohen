@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import { useStore } from "@/lib/store";
+import { UNDO_MS, removeWithUndo, restoreAt } from "@/lib/undo";
 import { IconButton } from "@/components/ui";
 import { DRIVE_FILES_MAX, DRIVE_KINDS, DRIVE_KIND_LABEL, driveUrlOk, parseDriveFiles, type DriveFile, type DriveKind } from "../../supabase/functions/_shared/driveFiles";
 import type { EventPlan, Lead } from "@/lib/types";
@@ -44,9 +45,11 @@ export function DriveFilesCard({ l, plan, onSave, fresh }: { l: Lead; plan?: Eve
     setTitle("");
     toast(`נוסף: ${DRIVE_KIND_LABEL[kind]}`);
   };
+  const same = (a: DriveFile, b: DriveFile) => a.url === b.url && a.kind === b.kind;
   const remove = (f: DriveFile) => {
-    onSave(parseDriveFiles(fresh()?.drive_files).filter((x) => !(x.url === f.url && x.kind === f.kind)));
-    toast("הקישור הוסר (הקובץ עצמו לא נמחק)");
+    const r = removeWithUndo(parseDriveFiles(fresh()?.drive_files), (x) => same(x, f));
+    onSave(r.next);
+    toast("הקישור הוסר (הקובץ עצמו לא נמחק)", { ms: UNDO_MS, undo: () => r.item && onSave(restoreAt(parseDriveFiles(fresh()?.drive_files), r.item, r.index, same)) });
   };
 
   return (

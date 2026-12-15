@@ -36,6 +36,8 @@ export function Avatar({ text, s, late }: { text: string; s: LeadStatus; late?: 
 const layers: HTMLElement[] = [];
 const FIELDS = "[autofocus],input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled])";
 const FOCUSABLE = "a[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
+const TEXT_ENTRY = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=color]),textarea,select,[contenteditable=true]";
+const touchScreen = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer:coarse)").matches;
 export function Layer({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
   // השכבה נוצרת מיד ומחוברת לדף לפני הציור (useLayoutEffect): החלון מופיע באותו רינדור שבו נפתח
   const [host] = useState<HTMLElement | null>(() => (typeof document === "undefined" ? null : Object.assign(document.createElement("div"), { className: "layer-host" })));
@@ -72,9 +74,20 @@ export function Layer({ onClose, children }: { onClose: () => void; children: Re
       if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
     };
   }, [host]);
-  // פוקוס לשדה הראשון: אחרי שהתוכן כבר בתוך השכבה (הרינדור הראשון שלה)
+  // פוקוס לשדה הראשון: אחרי שהתוכן כבר בתוך השכבה (הרינדור הראשון שלה).
+  // מסך מגע (pointer:coarse): לא לשדה (המקלדת קופצת ומסתירה את הבחירות המהירות), אלא לכותרת החלון (tabIndex=-1).
+  // חלון בלי כותרת (החיפוש ⌘K): כרגיל, השדה הוא כל העניין
   useEffect(() => {
-    if (!host || host.contains(document.activeElement)) return; // autoFocus כבר עשה את שלו
+    if (!host) return;
+    const heading = touchScreen() ? host.querySelector<HTMLElement>("[role=dialog] h1, [role=dialog] h2, [role=dialog] h3") : null;
+    if (heading) {
+      const a = document.activeElement as HTMLElement | null;
+      if (a && host.contains(a) && !a.matches(TEXT_ENTRY)) return; // autoFocus על כפתור (למשל "מחר"): לא פותח מקלדת
+      if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      return;
+    }
+    if (host.contains(document.activeElement)) return; // autoFocus כבר עשה את שלו
     (host.querySelector<HTMLElement>(FIELDS) ?? host.querySelector<HTMLElement>(FOCUSABLE))?.focus();
   }, [host]);
   return host ? createPortal(children, host) : null;
@@ -127,7 +140,9 @@ export function Modal({ title, onClose, children, sheet }: { title: string; onCl
       <div className={"overlay" + (sheet ? " sheet-ov" : "")} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby={tid}>
           <div className="row">
-            <h3 id={tid}>{title}</h3>
+            <h3 id={tid} tabIndex={-1}>
+              {title}
+            </h3>
             <button className="ib ml" onClick={onClose} aria-label="סגירה">
               ✕
             </button>

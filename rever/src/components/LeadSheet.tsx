@@ -7,13 +7,36 @@ import { DEFAULT_LEAD_STATUSES, FB_FIELDS, H_LOST, H_WON, SHEET_FIELDS, handling
 import { ageDays } from "@/lib/followPlan";
 import { CommitArea, CommitInput } from "@/components/ui";
 import { STATUSES } from "@/lib/types";
+import { WATCH_DAYS, isWatchHandling } from "@/lib/leads";
+
+/**
+ * שינוי מצב טיפול במקום (רשת הלידים / גיליון הבחירה בטלפון): שומר, רושם ביומן, ומציג טוסט
+ * "הסטטוס עודכן ל-X · ביטול". כשהשינוי מסמן ⭐ חשוב אוטומטית (פולואפ / לא זמין), הטוסט אומר למה.
+ * "ביטול" מחזיר רק את מצב הטיפול והשלב (על גבי הגרסה העדכנית של הליד).
+ */
+export function useHandlingChange() {
+  const { save, log, toast } = useStore();
+  return async (l: Lead, h: string) => {
+    const patch = { handling_status: h || undefined, status: statusFromHandling(h) };
+    const prev = { handling_status: l.handling_status, status: l.status };
+    await save("leads", { ...l, ...patch });
+    await log(l.id, "status", h ? `מצב טיפול: "${h}"` : "מצב הטיפול נוקה");
+    const star = isWatchHandling(h) && !isWatchHandling(l.handling_status);
+    toast(`הסטטוס עודכן ל-${h || "ללא סטטוס"}${star ? ` · ⭐ סומן חשוב אוטומטית (${h} = מעקב ${WATCH_DAYS} יום)` : ""}`, {
+      ms: star ? 8000 : 6000,
+      undo: () =>
+        void save("leads", { ...l, ...prev }, { ...l, ...patch }).then(() => log(l.id, "status", prev.handling_status ? `מצב טיפול: "${prev.handling_status}" (ביטול)` : "מצב הטיפול נוקה (ביטול)")),
+    });
+  };
+}
 
 /**
  * מצב טיפול (כמו בגיליון). "אירוע נסגר" / "לא רלוונטי" פותחים את החלון הקיים (תאריך + מטפל / סיבה);
  * השאר נשמרים מיד, יחד עם הסטאטוס הפנימי (statusFromHandling)
  */
 export function HandlingSelect({ l, onWon, onLost, className, style, emptyLabel }: { l: Lead; onWon(): void; onLost(): void; className?: string; style?: React.CSSProperties; /** מה רואים כשאין מצב טיפול (ברירת מחדל: שם השלב הראשון) */ emptyLabel?: string }) {
-  const { settings, updateLead, log } = useStore();
+  const { settings } = useStore();
+  const change = useHandlingChange();
   const cur = handlingOf(l);
   const list = leadStatuses(settings);
   return (
@@ -28,8 +51,7 @@ export function HandlingSelect({ l, onWon, onLost, className, style, emptyLabel 
         const h = normHandling(e.target.value);
         if (h === H_WON && l.status !== "won") return onWon();
         if (h === H_LOST && l.status !== "lost") return onLost();
-        await updateLead(l, { handling_status: h || undefined, status: statusFromHandling(h) });
-        await log(l.id, "status", h ? `מצב טיפול: "${h}"` : "מצב הטיפול נוקה");
+        await change(l, h);
       }}
     >
       {/* ריק: "חדש" רק בחודש הראשון, אחר כך "ללא סטטוס" (תצוגה בלבד) */}

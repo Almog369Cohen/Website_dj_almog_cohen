@@ -178,3 +178,29 @@
 .tb-arch>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;font-weight:700}
 .tb-arch>summary::-webkit-details-marker{display:none}
 .tb-arch>summary h3{margin:0;color:var(--muted)}
+/* "לפי שלב" (קנבן): מ-860 ומעלה ארבע העמודות נכנסות לרוחב (בלי עמודה חתוכה); מתחת: גלילה לרוחב עם הצמדה לעמודה */
+@media screen and (min-width:860px){
+  .tb-cols.kanban{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(4,minmax(min(190px,calc((100% - 36px) / 4)),1fr));overflow-x:visible;scroll-snap-type:none}
+}
+@media screen and (max-width:859.98px){
+  .tb-cols.kanban{grid-auto-columns:calc((100% - 12px) / 2);scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+  .tb-cols.kanban>.tb-col{scroll-snap-align:start;scroll-snap-stop:always}
+}
+@media screen and (max-width:720px){
+  .tb-cols.kanban{grid-auto-columns:86%}
+}
+/* בזמן גרירה הלוח נגלל מהקצה: בלי הצמדה (אחרת הגלילה "קופצת" חזרה) */
+.tb-cols.kanban.snapless{scroll-snap-type:none}
+/* ידית הגרירה ⠿: נראית קטנה, אזור מגע 44×44 */
+.tb-handle{position:relative}
+.tb-handle::after{content:"";position:absolute;top:50%;left:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+/* "⋯" בכרטיס: העבר ל (חלופה לגרירה) */
+.tb-card{position:relative}
+.tb-card.menu-open{z-index:5}
+.tb-mv{position:relative;flex:none;margin-inline-start:auto}
+.tb-mv-b{min-width:44px;min-height:44px;margin:-12px -8px -12px -10px;border:0;background:none;border-radius:10px;color:var(--muted);font-size:18px;line-height:1;display:grid;place-items:center}
+.tb-mv-b:hover,.tb-mv-b[aria-expanded=true]{background:#f0f1f3;color:var(--text)}
+.tb-mv-menu{position:fixed;z-index:60;width:190px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(20,23,31,.18);padding:6px;display:flex;flex-direction:column;gap:2px}
+.tb-mv-h{font-size:12.5px;color:var(--muted);padding:4px 8px}
+.tb-mv-i{min-height:44px;text-align:right;border:0;background:none;border-radius:8px;padding:0 10px;font-size:14.5px;color:var(--text)}
+.tb-mv-i:hover,.tb-mv-i:focus-visible{background:var(--bluebg)}

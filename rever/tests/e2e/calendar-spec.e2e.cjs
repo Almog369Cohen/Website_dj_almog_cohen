@@ -99,7 +99,7 @@ const seed = ({ LS }) => {
   await p.locator('.tg-ev', { hasText: 'חד״כ' }).first().click();
   await p.waitForSelector('.gc-esheet');
   const sh = await p.locator('.gc-esheet').evaluate((e) => ({ h: Math.round(e.getBoundingClientRect().height), t: e.innerText }));
-  check(sh.h >= 800 && sh.t.includes('יום שלישי, 8 בדצמבר') && sh.t.includes('09:30–10:00') && sh.t.includes('נוצר ע״י ליאל') && sh.t.includes('פתח בגוגל') && !/@|מופעים|משימה ביומן/.test(sh.t), `11. חלון מלא (${sh.h}px): תאריך, שעות, "נוצר ע״י ליאל", "פתח בגוגל", בלי @ / מופעים`, sh.t.slice(0, 200));
+  check(sh.h <= 844 * 0.6 && sh.h >= 200 && sh.t.includes('יום שלישי, 8 בדצמבר') && sh.t.includes('09:30–10:00') && sh.t.includes('נוצר ע״י ליאל') && sh.t.includes('פתח בגוגל') && !/@|מופעים|משימה ביומן/.test(sh.t), `11. גיליון מלמטה בגובה חלקי (${sh.h}px): תאריך, שעות, "נוצר ע״י ליאל", "פתח בגוגל", בלי @ / מופעים`, sh.t.slice(0, 200));
   check(sh.t.includes('🔁 כל יום'), '11. חזרה: "🔁 כל יום"');
   await p.locator('.gc-esheet [aria-label=סגירה]').click();
 

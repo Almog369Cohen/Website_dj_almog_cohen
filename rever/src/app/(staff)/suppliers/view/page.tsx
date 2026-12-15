@@ -111,7 +111,8 @@ function SupplierView() {
       </div>
       )}
 
-      <div className="bal-grid">
+      {/* בלי היסטוריה: עמודה אחת ממורכזת (עד 880), לא עמודה שמאלית ריקה של ~430px. הכרטיסים זה לצד זה כשיש מקום */}
+      <div className={"bal-grid" + (h.rows.length ? "" : " vs-one")} data-testid="vs-grid">
         {/* היסטוריה: רק כשיש מה להראות */}
         {h.rows.length > 0 && (
         <div className="card" data-testid="vs-history">
@@ -162,7 +163,7 @@ function SupplierView() {
         </div>
         )}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        <div className="vs-side" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <FilesPanel supplierId={s.id} title="📎 חוזים וקבצים" zipName={`מסמכים - ${s.name}`} formOnDemand />
           <div className="card vs-meet">
             <h2>📅 פגישות ביומן</h2>

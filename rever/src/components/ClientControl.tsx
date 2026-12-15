@@ -90,7 +90,7 @@ export function ClientControl({
 
   return (
     <div className="cc" id="portal-sections" data-testid="client-control">
-      <Board id="client-control" scope={l.id}>
+      <Board id="client-control" scope={l.id} arrange>
         <Section
           id="tasks"
           title={label("tasks")}

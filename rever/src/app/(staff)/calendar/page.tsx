@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import {
   addDays,
@@ -33,6 +33,7 @@ import { legendItems } from "@/lib/meetingKinds";
 import { creatorName, googleOpenLink, linkParts, recurrenceText } from "@/lib/gcalDetails";
 import { nameSuggestions } from "../../../../supabase/functions/_shared/meetingLink";
 import type { Member } from "@/lib/types";
+import { WaCompose } from "@/components/LeadContact";
 import "./gcal.css";
 
 const VIEWS: { id: CalView; label: string; icon: string }[] = [
@@ -81,6 +82,7 @@ export default function CalendarPage() {
   const [catsOpen, setCatsOpen] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [sheet, setSheet] = useState<AgendaItem | null>(null);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null); // הפריט שנלחץ: במחשב / אייפד החלון נפתח לידו
   const [showDone, setShowDone] = useState(true);
   const [tasksPref, setTasksPref] = useState<Record<string, boolean>>({});
   const narrow = useMedia("(max-width: 720px)");
@@ -203,6 +205,7 @@ export default function CalendarPage() {
   const onItem = (e: React.MouseEvent, a: AgendaItem) => {
     e.stopPropagation();
     setSlot(null);
+    setAnchor((e.currentTarget as HTMLElement | null)?.getBoundingClientRect?.() ?? null);
     setSheet(a);
   };
   const editing = modal?.itemId ? db.calendar_items.find((c) => c.id === modal.itemId) : undefined;
@@ -518,7 +521,7 @@ export default function CalendarPage() {
         const it = sheet.item_id ? db.calendar_items.find((x) => x.id === sheet.item_id) : undefined;
         // משימה ביומן בלי משימת צוות (קטגוריית משימות / "משימה:"): חלון קטן עם "✓ הושלם" (נשמר אצלנו בלבד) וקישור, בלי לצאת מהיומן
         if (it && isTaskLike({ cat: it.cat || it.kind, kind: it.kind, title: it.title })) return <TaskSheet item={it} onClose={() => setSheet(null)} onEditItem={() => (setSheet(null), setModal({ itemId: it.id }))} />;
-        return <EventSheet a={sheet} item={it} cats={cats} onClose={() => setSheet(null)} onEdit={it ? () => (setSheet(null), setModal({ itemId: it.id })) : undefined} />;
+        return <EventSheet a={sheet} item={it} cats={cats} anchor={anchor} onClose={() => setSheet(null)} onEdit={it ? () => (setSheet(null), setModal({ itemId: it.id })) : undefined} />;
       })()}
       {modal && <CalendarModal item={editing} date={modal.date} hour={modal.hour} onClose={() => setModal(null)} />}
       {catsOpen && <CategoriesModal onClose={() => setCatsOpen(false)} />}
@@ -526,18 +529,49 @@ export default function CalendarPage() {
   );
 }
 
-/** מסגרת חלון: בטלפון מסך מלא שעולה מלמטה; במחשב חלון במרכז. ✕ בהתחלה, פעולה (למשל "פתח בגוגל") בסוף */
-function EventSheetFrame({ title, end, onClose, children }: { title?: string; end?: React.ReactNode; onClose(): void; children: React.ReactNode }) {
+/**
+ * מסגרת חלון. טלפון: גיליון מלמטה בגובה חלקי (~55%, "⌃" מגדיל למסך מלא), עם שורת פעולות קבועה בתחתית.
+ * מחשב / אייפד (1024 ומעלה) עם anchor: חלון קטן צמוד לפריט שנלחץ (לא באמצע המסך). אחרת: כרטיס קטן במרכז.
+ * ✕ בהתחלה, פעולה (למשל "פתח בגוגל") בסוף
+ */
+function EventSheetFrame({ title, end, acts, anchor, onClose, children }: { title?: string; end?: React.ReactNode; acts?: React.ReactNode; anchor?: DOMRect | null; onClose(): void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", k);
-    box.current?.focus();
+    box.current?.focus({ preventScroll: true });
     return () => document.removeEventListener("keydown", k);
   }, [onClose]);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!anchor || !el || window.innerWidth < 1024) return setPos(null);
+    const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    // ב-RTL: קודם משמאל לפריט, אחר כך מימין, ואם אין מקום: מתחת / מעל, ממורכז עליו. תמיד בתוך המסך
+    let left: number, top: number;
+    if (anchor.left - w - 10 >= 8) left = anchor.left - w - 10;
+    else if (anchor.right + 10 + w <= vw - 8) left = anchor.right + 10;
+    else left = anchor.left + anchor.width / 2 - w / 2;
+    left = Math.max(8, Math.min(left, vw - w - 8));
+    top = Math.max(8, Math.min(anchor.top - 12, vh - h - 8));
+    setPos({ top, left });
+  }, [anchor]);
   return (
-    <div className="gc-sheet-bg" onClick={onClose}>
-      <div className="gc-esheet" role="dialog" aria-modal="true" aria-label={title || "פרטים"} tabIndex={-1} ref={box} onClick={(e) => e.stopPropagation()}>
+    <div className={"gc-sheet-bg" + (pos ? " pop" : "")} onClick={onClose}>
+      <div
+        className={"gc-esheet" + (acts ? " has-acts" : "") + (full ? " full" : "") + (pos ? " pop" : "")}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title || "פרטים"}
+        tabIndex={-1}
+        ref={box}
+        style={pos ? { top: pos.top, left: pos.left } : undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button type="button" className="gc-grab" aria-label={full ? "הקטנת החלון" : "הגדלת החלון למסך מלא"} aria-expanded={full} onClick={() => setFull(!full)}>
+          <i aria-hidden="true" />
+        </button>
         <div className="gc-esheet-h">
           <button className="gc-ic" aria-label="סגירה" onClick={onClose}>
             ✕
@@ -547,13 +581,18 @@ function EventSheetFrame({ title, end, onClose, children }: { title?: string; en
           {end}
         </div>
         <div className="gc-esheet-b">{children}</div>
+        {acts && (
+          <div className="gc-esheet-acts" data-testid="sheet-acts">
+            {acts}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 /** חלון אירוע (כמו בגוגל): ריבוע צבע + כותרת, תאריך ושעות, חזרה, יומן, מי יצר, תיאור; "✓ סמן כבוצע" למשימות */
-function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: import("@/lib/types").CalendarItem; cats: CalendarCat[]; onClose(): void; onEdit?(): void }) {
+function EventSheet({ a, item, cats, anchor, onClose, onEdit }: { a: AgendaItem; item?: import("@/lib/types").CalendarItem; cats: CalendarCat[]; anchor?: DOMRect | null; onClose(): void; onEdit?(): void }) {
   const { db, lead, calLink, toast } = useStore();
   const toggleDone = useToggleDone();
   const cat = catOf(cats, a.cat, a.kind);
@@ -572,9 +611,52 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
   const canGEdit = !!(gw && ro && item?.gcal_id && item.kind !== "event");
   const done = a.status === "done";
   const desc = item?.description;
+  const [wa, setWa] = useState(false);
+  const tel = l ? String(l.phone ?? "").replace(/[^\d+]/g, "") : "";
+  const cardHref = l ? (l.status === "won" ? `/events/view?id=${l.id}` : `/leads/view?id=${l.id}`) : "";
+  // שורת הפעולות (קבועה בתחתית הגיליון): ✓ הושלם · 📞 / 💬 לזוג · פתיחת הכרטיס · עריכה
+  const acts =
+    a.checkable || l || (!ro && onEdit) ? (
+      <>
+        {a.checkable && (
+          <button
+            className={"btn " + (done ? "" : "pri")}
+            data-testid="sheet-done"
+            onClick={async () => {
+              await toggleDone(a);
+              onClose();
+            }}
+          >
+            {done ? "↺ בטל סימון" : "✓ הושלם"}
+          </button>
+        )}
+        {l && tel && (
+          <a className="btn gc-act-ic" href={`tel:${tel}`} aria-label={`חיוג ל${l.name}`} title="חיוג" data-testid="sheet-call">
+            📞
+          </a>
+        )}
+        {l && tel && (
+          <button type="button" className="btn gc-act-ic" aria-label={`וואטסאפ ל${l.name}`} title="וואטסאפ" data-testid="sheet-wa" onClick={() => setWa(true)}>
+            💬
+          </button>
+        )}
+        {l && (
+          <Link className="btn" href={cardHref} data-testid="sheet-card">
+            פתיחת הכרטיס
+          </Link>
+        )}
+        {!ro && onEdit && (
+          <button className="btn" onClick={onEdit}>
+            ✏️ עריכה
+          </button>
+        )}
+      </>
+    ) : undefined;
   return (
     <EventSheetFrame
       onClose={onClose}
+      anchor={anchor}
+      acts={acts}
       end={
         item && googleOpenLink(item, cat.gcal_calendar_id) ? (
           <a className="btn sm" href={googleOpenLink(item, cat.gcal_calendar_id)} target="_blank" rel="noopener noreferrer" data-testid="open-in-google">
@@ -607,14 +689,7 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
         <div className="gc-ev-line">📅 {calName(cat, db.members)}</div>
         {item?.location && <div className="gc-ev-line">📍 {item.location}</div>}
         {who && <div className="gc-ev-line" data-testid="tsheet-creator">✍️ נוצר ע״י {who}</div>}
-        {l && (
-          <div className="gc-ev-line">
-            👥{" "}
-            <Link className="link" href={l.status === "won" ? `/events/view?id=${l.id}` : `/leads/view?id=${l.id}`}>
-              {l.name}
-            </Link>
-          </div>
-        )}
+        {l && <div className="gc-ev-line">👥 {l.name}</div>}
         {sugg.map((s) => (
           <div className="gc-ev-line" key={s.id}>
             <button
@@ -645,28 +720,13 @@ function EventSheet({ a, item, cats, onClose, onEdit }: { a: AgendaItem; item?: 
           </div>
         )}
         <div className="gc-ev-acts">
-          {a.checkable && (
-            <button
-              className={"btn " + (done ? "" : "pri")}
-              onClick={async () => {
-                await toggleDone(a);
-                onClose();
-              }}
-            >
-              {done ? "↺ בטל סימון" : "✓ סמן כבוצע"}
-            </button>
-          )}
-          {!ro && onEdit && (
-            <button className="btn" onClick={onEdit}>
-              ✏️ עריכה
-            </button>
-          )}
           {canGEdit && (
             <button className="btn" data-testid="gcal-edit" onClick={() => setGEdit(true)}>
               ✏️ עריכה ביומן Google{gw === "dry" ? " (ניסיון)" : ""}
             </button>
           )}
         </div>
+        {wa && l && <WaCompose l={l} onClose={() => setWa(false)} />}
         {gEdit && item && gw && <EditGoogleItem item={item} mode={gw} onClose={() => (setGEdit(false), onClose())} />}
         {fromG && ro && !canGEdit && <p className="muted gc-gnote">העריכה של אירועים מגוגל נעשית ביומן גוגל{a.checkable ? ". הסימון ✓ נשמר רק במערכת" : ""}</p>}
       </div>
@@ -1055,7 +1115,7 @@ function MonthGrid(p: {
         return (
           <div
             key={ymd(d)}
-            className={"d" + (out ? " out" : "") + (sameDay(d, p.now) ? " today" : "")}
+            className={"d" + (out ? " out" : "") + (sameDay(d, p.now) ? " today" : "") + (list.length * 2 <= cap && !(tasks.length > 1) ? " wrap2" : "")}
             data-day={ymd(d)}
             onClick={() => (p.narrow ? p.onDay(d) : p.onCreate(d))}
           >

@@ -60,7 +60,9 @@ function withTransition(fn: () => void) {
   else fn();
 }
 
-export function Board({ id, scope, tools = true, children }: { id: string; scope?: string; tools?: boolean; children: React.ReactNode }) {
+/** arrange: בטלפון / מגע ההזזה (⋮⋮ ↑↓) מוסתרת עד שלוחצים "סידור" (כמו "עריכה" באייפון), כדי שהכותרת תקבל את כל השורה */
+export function Board({ id, scope, tools = true, arrange = false, children }: { id: string; scope?: string; tools?: boolean; arrange?: boolean; children: React.ReactNode }) {
+  const [arranging, setArranging] = useState(false);
   const path = usePathname();
   const { staffId } = useAuth();
   const items = Children.toArray(children).filter((c): c is React.ReactElement<SectionProps> => isValidElement(c) && typeof (c.props as SectionProps).id === "string");
@@ -141,9 +143,14 @@ export function Board({ id, scope, tools = true, children }: { id: string; scope
 
   const byId = new Map(items.map((c) => [c.props.id, c]));
   return (
-    <div className="board" data-board={id}>
+    <div className={"board" + (arrange ? " arr" : "") + (arranging ? " arranging" : "")} data-board={id}>
       {tools && ids.length > 1 && (
         <div className="board-tools">
+          {arrange && (
+            <button type="button" className={"btn sm " + (arranging ? "pri" : "ghost") + " board-arr"} aria-pressed={arranging} data-testid="board-arrange" onClick={() => setArranging(!arranging)}>
+              {arranging ? "✓ סיום סידור" : "↕ סידור"}
+            </button>
+          )}
           <button type="button" className="btn sm ghost" onClick={toggleAll} aria-label={allOpen ? "סגירת כל החלקים" : "פתיחת כל החלקים"}>
             {allOpen ? "סגור הכל" : "פתח הכל"}
           </button>

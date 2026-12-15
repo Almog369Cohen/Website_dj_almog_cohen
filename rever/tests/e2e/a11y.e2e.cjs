@@ -43,7 +43,8 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
     await opener.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
     const dlg = p.locator('[role=dialog][aria-modal=true]');
     check(await dlg.count() === 1, `[${dev}] חלון משימה: role=dialog + aria-modal`);
-    check(await p.evaluate(() => !!document.activeElement?.closest('[role=dialog]') && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)), `[${dev}] חלון: הפוקוס בשדה הראשון בתוך החלון`);
+    // מסך מגע (pointer:coarse): הפוקוס על כותרת החלון (tabIndex=-1), כדי שהמקלדת לא תקפוץ ותסתיר את הבחירות
+    check(await p.evaluate(() => !!document.activeElement?.closest('[role=dialog]') && (matchMedia('(pointer:coarse)').matches ? /^H[1-3]$/.test(document.activeElement.tagName) : /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))), `[${dev}] חלון: הפוקוס בתוך החלון (שדה ראשון; במגע: הכותרת)`);
     check(await p.evaluate(() => [...document.body.children].filter((e) => !e.classList.contains('layer-host')).every((e) => e.hasAttribute('inert') || e.tagName === 'SCRIPT' || e.tagName === 'NEXT-ROUTE-ANNOUNCER')), `[${dev}] חלון: כל השאר inert`);
     let out = false;
     for (let i = 0; i < 25; i++) { await p.keyboard.press('Tab'); if (!(await p.evaluate(() => !!document.activeElement?.closest('[role=dialog]')))) out = true; }

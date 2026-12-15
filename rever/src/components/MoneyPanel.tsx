@@ -4,12 +4,13 @@ import { Fold } from "./Fold";
 import { askConfirm } from "@/lib/confirm";
 import { CommitArea, CommitInput, FieldLabel, IconButton } from "./ui";
 import { useCardLabels } from "./cardTable";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import { UNDO_MS, UNDO_MSG, restoreAt } from "@/lib/undo";
 import { useAdminMode } from "./AdminMode";
 import { useStore } from "@/lib/store";
 import { Modal } from "@/components/ui";
 import { SupplierMoneyHint } from "./SupplierMoneyHint";
-import { FEE_ITEM_LABEL, VAT_NOTE, feeItem, moneyItems, moneyOf, planRevealsHidden, todayIL } from "@/lib/money";
+import { FEE_ITEM_LABEL, VAT_NOTE, feeItem, moneyItems, moneyOf, moneyPlan, planRevealsHidden, todayIL } from "@/lib/money";
 import { nis, shortDate, uid } from "@/lib/format";
 import { PAY_METHODS, type Lead, type MoneyItem, type MoneyPaid, type MoneyPay, type PayMethod } from "@/lib/types";
 
@@ -46,11 +47,38 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
   const head = (price: number) => (price ? nis(Math.round(price / guests)) : "—");
   const cols = 7 + (perHead ? 1 : 0) + (canMark ? 4 : 0); // כל העמודות בטבלה (לשורת "פרטי מנהל")
 
-  const saveItems = (items: MoneyItem[]) => {
+  const lRef = useRef(l);
+  lRef.current = l;
+  const saveItemsOf = (lead: Lead, items: MoneyItem[]) => {
     const total = items.reduce((s, i) => s + (Number(i.price) || 0), 0);
-    return updateLead(l, { money_items: items.length ? JSON.stringify(items) : undefined, price: items.length ? total : l.price });
+    return updateLead(lead, { money_items: items.length ? JSON.stringify(items) : undefined, price: items.length ? total : lead.price });
+  };
+  const saveItems = (items: MoneyItem[]) => saveItemsOf(l, items);
+  // 🗑 בשורה: נמחקת מיד, ובטוסט "ביטול" (8 שניות) מחזיר אותה בדיוק למקומה, והסכום חוזר
+  const delItem = (i: MoneyItem) => {
+    const index = own.findIndex((x) => x.id === i.id);
+    void saveItems(own.filter((x) => x.id !== i.id));
+    toast(`${UNDO_MSG}${i.service ? ": " + i.service : ""}`, {
+      ms: UNDO_MS,
+      undo: () => {
+        const cur = lRef.current;
+        void saveItemsOf(cur, restoreAt(moneyItems(cur), i, index, (a, b) => a.id === b.id));
+      },
+    });
   };
   const savePlan = (plan: MoneyPay[]) => updateLead(l, { money_plan: plan.length ? JSON.stringify(plan) : undefined });
+  const delPay = (p: MoneyPay) => {
+    const index = m.plan.findIndex((x) => x.id === p.id);
+    void savePlan(m.plan.filter((x) => x.id !== p.id));
+    toast(`${UNDO_MSG}${p.name ? ": " + p.name : ""}`, {
+      ms: UNDO_MS,
+      undo: () => {
+        const cur = lRef.current;
+        const plan = restoreAt(moneyPlan(cur), p, index, (a, b) => a.id === b.id);
+        void updateLead(cur, { money_plan: JSON.stringify(plan) });
+      },
+    });
+  };
   const setItem = (id: string, p: Partial<MoneyItem>) => saveItems(own.map((i) => (i.id === id ? { ...i, ...p } : i)));
   const setPay = (id: string, p: Partial<MoneyPay>) => savePlan(m.plan.map((x) => (x.id === id ? { ...x, ...p } : x)));
   const suppliers = [...new Set(own.map((i) => i.supplier).filter(Boolean))] as string[];
@@ -213,7 +241,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                           🔒 <span className="m-adm-t">פרטי מנהל</span>
                         </button>
                       )}
-                      <IconButton size="sm" tone="danger" label={`הסרת ${i.service}`} onClick={() => saveItems(own.filter((x) => x.id !== i.id))} />
+                      <IconButton size="sm" tone="danger" label={`הסרת ${i.service}`} onClick={() => delItem(i)} />
                     </td>
                   </tr>
                   {showCost && adm && (
@@ -406,7 +434,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                           עריכה
                         </button>
                       )}
-                      <IconButton size="sm" tone="danger" label={`הסרת ${p.name}`} onClick={async () => (!p.paid || (await askConfirm({ title: `למחוק את "${p.name}"?`, body: "השורה מסומנת כשולמה. היא תימחק מתוכנית התשלומים.", verb: "מחיקה" }))) && savePlan(m.plan.filter((x) => x.id !== p.id))} />
+                      <IconButton size="sm" tone="danger" label={`הסרת ${p.name}`} onClick={async () => (!p.paid || (await askConfirm({ title: `למחוק את "${p.name}"?`, body: "השורה מסומנת כשולמה. היא תימחק מתוכנית התשלומים.", verb: "מחיקה" }))) && delPay(p)} />
                     </div>
                   </td>
                 </tr>

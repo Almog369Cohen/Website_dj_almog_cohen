@@ -10,6 +10,7 @@ import { matches, searchIndex } from "@/lib/leadsGrid";
 import { CalendarModal } from "./forms";
 import { NewLeadForm } from "./NewLeadForm";
 import { NewEventFlow } from "./NewEvent";
+import { useHideOnScroll } from "@/lib/useHideOnScroll";
 
 /**
  * כפתור ＋ צף (טלפון, מעל הסרגל התחתון, בצד של האגודל): ליד / אירוע / משימה / פגישה / הערה.
@@ -27,6 +28,7 @@ const ITEMS: { id: Kind; e: string; label: string }[] = [
 export function QuickAddFab({ hidden }: { hidden?: boolean }) {
   const [menu, setMenu] = useState(false);
   const [kind, setKind] = useState<Kind | null>(null);
+  const away = useHideOnScroll() && !menu; // גלילה למטה: ה-＋ יורד מהמסך ולא מכסה תוכן; למעלה: חוזר
   useEffect(() => {
     if (!menu) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
@@ -36,7 +38,7 @@ export function QuickAddFab({ hidden }: { hidden?: boolean }) {
   return (
     <>
       {!hidden && (
-        <button type="button" className={"fab" + (menu ? " open" : "")} aria-label="הוספה מהירה" aria-expanded={menu} onClick={() => setMenu((x) => !x)}>
+        <button type="button" className={"fab" + (menu ? " open" : "") + (away ? " fab-away" : "")} data-away={away ? "1" : undefined} aria-label="הוספה מהירה" aria-expanded={menu} onClick={() => setMenu((x) => !x)}>
           ＋
         </button>
       )}

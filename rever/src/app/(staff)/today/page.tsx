@@ -315,8 +315,8 @@ export default function TodayPage() {
                 <button className="nu-b" onClick={() => router.push(x.href)}>
                   <span className="e" aria-hidden="true">{x.icon}</span>
                   <span className="nu-t">
-                    <b>{x.title}</b>
-                    <small>{x.sub}</small>
+                    <b title={x.title}>{x.title}</b>
+                    <small title={x.sub}>{x.sub}</small>
                   </span>
                 </button>
                 {/* פולואפ: אותן פעולות כמו במחשב (📞 💬 ו"⋯": מחר / 3 ימים / שבוע / תאריך / לא רלוונטי / מטפל) */}
