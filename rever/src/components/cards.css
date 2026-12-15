@@ -68,9 +68,8 @@
   .nextup .nx-t{flex:1 1 0}
   .nextup .nx-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
   .nextup .nx-t small{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* "לכל המשימות": גם בטלפון, בשורה משלו מתחת (השורה הראשית נשארת שורה אחת) */
-  .nextup{flex-wrap:wrap}
-  .nextup .nx-all.link{flex:1 0 100%;min-height:44px;text-align:start;padding:0 30px}
+  /* "לכל המשימות": גם בטלפון, באותה שורה (קצר: "כל המשימות"), כדי ששורת "הבא" תישאר שורה אחת */
+  .nextup .nx-all.link{flex:none;min-height:44px;min-width:44px;padding:0 4px;font-size:13px;line-height:1.15;max-width:64px;text-align:center}
   .nextup .nx-done{padding-inline:12px}
 }
 /* יום האירוע */
