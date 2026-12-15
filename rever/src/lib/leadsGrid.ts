@@ -87,12 +87,15 @@ import { looseDate } from "../../supabase/functions/_shared/leadWatch";
  * מתי נכנס הליד, בשעון ישראל "מקודד" ב-UTC (כמו looseDate: קוראים עם getUTC*). קודם מהגיליון ("2026-12-14 10:32"),
  * ולליד שנוצר במערכת: created_at (UTC אמיתי) מומר לשעון ישראל. time=false = יש רק תאריך. NaN = לא ידוע
  */
-export function inquiryMs(l: Pick<Lead, "inquiry_at" | "created_at">): { ms: number; time: boolean } {
+/** לידים שנוצרו מייבוא (תיק אירוע / גיליון אירועים סגורים): created_at = שעת הייבוא, לא שעת הפנייה (ליאל וארד 15.12: "הלידים קפצו") */
+export const IMPORT_SOURCES = new Set(["תיק אירוע", "גיליון אירועים סגורים"]);
+export function inquiryMs(l: Pick<Lead, "inquiry_at" | "created_at"> & { source?: string }): { ms: number; time: boolean } {
   const raw = String(l.inquiry_at ?? "").trim();
   const m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
   if (m) return { ms: Date.UTC(+m[1], +m[2] - 1, +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0), time: !!m[4] };
   const loose = looseDate(raw);
   if (Number.isFinite(loose)) return { ms: loose, time: false };
+  if (l.source && IMPORT_SOURCES.has(l.source)) return { ms: NaN, time: false }; // לא ידוע: במיון יורד לסוף
   const c = Date.parse(String(l.created_at ?? ""));
   if (!Number.isFinite(c)) return { ms: NaN, time: false };
   return { ms: israelWall(c), time: true };
@@ -105,7 +108,7 @@ function israelWall(ms: number): number {
 }
 const two = (n: number) => String(n).padStart(2, "0");
 /** "14.12.26 10:32" (עמודת "תאריך פניה") */
-export function inquiryText(l: Pick<Lead, "inquiry_at" | "created_at">): string {
+export function inquiryText(l: Pick<Lead, "inquiry_at" | "created_at"> & { source?: string }): string {
   const { ms, time } = inquiryMs(l);
   if (!Number.isFinite(ms)) return String(l.inquiry_at ?? "");
   const d = new Date(ms);
@@ -115,7 +118,7 @@ export function inquiryText(l: Pick<Lead, "inquiry_at" | "created_at">): string 
  * מתחת לשם: מתי נכנס. "היום 10:32" / "אתמול 18:05" / "12.12 09:14 · לפני 2 ימים" (שנה אחרת: "12.12.25").
  * full = לחלון "עוד" (title): "נכנס: 12.12.2026 בשעה 09:14"
  */
-export function inquiryLabel(l: Pick<Lead, "inquiry_at" | "created_at">, now = Date.now()): { short: string; full: string; days: number } | null {
+export function inquiryLabel(l: Pick<Lead, "inquiry_at" | "created_at"> & { source?: string }, now = Date.now()): { short: string; full: string; days: number } | null {
   const { ms, time } = inquiryMs(l);
   if (!Number.isFinite(ms)) return null;
   const d = new Date(ms);

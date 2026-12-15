@@ -24,4 +24,9 @@ ok("כרטיס אירוע (ארד 15.12): בלי משימות מהתבנית / �
   assert.deepEqual(eventTeamTasks(list, "L").map((t) => t.id), ["tk_1"]);
   assert.deepEqual(list.filter(ganttDup).map((t) => t.id), ["tpl:L:g01", "gantt:L:x"]);
 });
+ok("שורות גאנט מייבוא תיקי האירוע (gt_) מוסתרות בכרטיס; משימה ידנית נשארת", () => {
+  const list = [T("gt_abc123", { lead_id: "L" }), T("tpl:L:g02", { lead_id: "L", template_id: "g02" }), T("b6f1c2d0-1111-4222-8333-944455556666", { lead_id: "L" }), T("tk_free")];
+  assert.deepEqual(eventTeamTasks(list, "L").map((t) => t.id), ["b6f1c2d0-1111-4222-8333-944455556666"]);
+  assert.deepEqual(list.filter(ganttDup).map((t) => t.id), ["gt_abc123", "tpl:L:g02"]);
+});
 console.log(`כל ${n} בדיקות משימות הצוות עברו`);

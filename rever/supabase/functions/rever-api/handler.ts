@@ -691,8 +691,10 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       if (lead && !store.tables.leads.some((l) => l.id === lead)) return { error: "האירוע לא נמצא" };
       if (sup && !store.tables.suppliers.some((x) => x.id === sup)) return { error: "הספק לא נמצא" };
       if (Number(body.size) > MAX_BYTES) return { error: `קובץ גדול מדי (עד ${MAX_BYTES / 1024 / 1024}MB)` };
-      const owner = lead ? `events/${lead}` : `suppliers/${sup}`;
-      if (!/^[A-Za-z0-9_-]{1,64}$/.test(lead || sup)) return { error: "מזהה לא תקין" };
+      // מזהה עם ":" (כל אירוע מיובא) מקודד לשם תיקייה תקין; אותו כלל בבדיקת השורה (fileOwnerKey_ ב-Code.gs)
+      const key = String(rt.invoke(store, "fileOwnerKey_", [lead || sup]).result ?? "");
+      if (!/^(?:[A-Za-z0-9_-]{1,64}|x\.[0-9a-f]{2,256})$/.test(key)) return { error: "מזהה לא תקין" };
+      const owner = lead ? `events/${key}` : `suppliers/${key}`;
       const path = `${owner}/${deps.uuid()}-${safeName(String(body.name ?? ""))}`;
       const up = await signedUpload(path);
       return { upload_url: up.signedUrl, path };

@@ -477,6 +477,18 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.equal(fake.tables.files[0].uploaded_by, "arad"); // לא ניתן לזייף מי העלה
     const dl = await post({ action: "file_download_url", token: arad, file_id: "F1" });
     assert.match(dl.url, /storage\.test\/sign\/rever-files\/events\/L1\/.*download=/);
+    // אירוע מיובא (מזהה עם ":"): ההעלאה עובדת, לתיקייה מקודדת; נתיב של אירוע אחר עדיין נדחה (ארד 15.12)
+    await post({ action: "upsert", token: gal, table: "leads", row: { id: "sheet:77", name: "צבי ושיראל", phone: "051", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
+    await post({ action: "upsert", token: gal, table: "leads", row: { id: "file:1AbC-x_9", name: "עמר ובראל", phone: "052", status: "won", event_type: "חתונה", source: "x", created_at: "2026-01-01" } });
+    const upS = await post({ action: "file_upload_url", token: arad, lead_id: "sheet:77", name: "contract.pdf", size: 10 });
+    assert.ok(upS.upload_url && /^events\/x\.73686565743a3737\/[0-9a-f-]{36}-contract\.pdf$/.test(upS.path), JSON.stringify(upS));
+    const savedS = await post({ action: "upsert", token: arad, table: "files", row: { id: "FS", lead_id: "sheet:77", kind: "contract", name: "חוזה חתום.pdf", path: upS.path, size: 10 } });
+    assert.ok(savedS.ok, JSON.stringify(savedS));
+    const upF = await post({ action: "file_upload_url", token: arad, lead_id: "file:1AbC-x_9", name: "a.pdf", size: 10 });
+    assert.ok(upF.path?.startsWith("events/x."), JSON.stringify(upF));
+    const cross = await post({ action: "upsert", token: arad, table: "files", row: { id: "FX", lead_id: "file:1AbC-x_9", kind: "other", name: "x", path: upS.path, size: 10 } });
+    assert.match(String(cross.error), /נתיב קובץ לא תקין/);
+    assert.ok((await post({ action: "remove", token: gal, table: "files", id: "FS" })).ok);
     // בלי אסימון, אסימון של זוג, אסימון מזויף: נדחה
     assert.equal((await post({ action: "file_download_url", file_id: "F1" })).code, "auth");
     const couple = (await post({ action: "portal_login", portal_token: "tok_fffffffffffffffffffffffffffffff", code: "482913" })).session;

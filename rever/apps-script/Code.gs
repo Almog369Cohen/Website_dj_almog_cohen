@@ -294,7 +294,19 @@ function verifyDevice_(t, m) {
 }
 
 /** כללי שורת מסמך (חייב להתאים ל-checkFileRow ב-src/lib/files.ts) */
-var FILE_PATH = /^(events|suppliers)\/[A-Za-z0-9_-]{1,64}\/[A-Za-z0-9._-]{1,200}$/;
+var FILE_PATH = /^(events|suppliers)\/(?:[A-Za-z0-9_-]{1,64}|x\.[0-9a-f]{2,256})\/[A-Za-z0-9._-]{1,200}$/;
+/**
+ * שם התיקייה של אירוע / ספק בדלי הקבצים. מזהה "נקי" נשאר כמו שהוא.
+ * מזהה עם תווים אחרים (למשל "sheet:12", "file:…" מהייבוא) נכתב כ-"x." + הקסה של UTF-8,
+ * כי בלי זה כל אירוע מיובא נחסם בהעלאה (15.12). חייב להתאים ל-fileOwnerKey ב-src/lib/files.ts
+ */
+function fileOwnerKey_(id) {
+  id = String(id || "");
+  if (/^[A-Za-z0-9_-]{1,64}$/.test(id)) return id;
+  var b = unescape(encodeURIComponent(id)), h = "";
+  for (var i = 0; i < b.length; i++) h += ("0" + b.charCodeAt(i).toString(16)).slice(-2);
+  return "x." + h;
+}
 /** חוזה / הצעת מחיר / קבלה: רק עם הרשאת מחירים (או מנהל). חיבור ה-AI: אף פעם לא קבצים (חייב להתאים ל-access.ts) */
 var SENSITIVE_FILE = { contract: 1, quote: 1, receipt: 1 };
 function fileAllowed_(me, kind) {
@@ -312,7 +324,7 @@ function checkFileRow_(r, prev) {
   if (!path && !url) return "חסר קובץ או קישור";
   if (path && !FILE_PATH.test(path)) return "נתיב קובץ לא תקין";
   // הקובץ חייב להיות תחת התיקייה של אותו אירוע / ספק (לא קובץ של מישהו אחר)
-  if (path && path.indexOf(r.lead_id ? "events/" + r.lead_id + "/" : "suppliers/" + r.supplier_id + "/") !== 0) return "נתיב קובץ לא תקין";
+  if (path && path.indexOf(r.lead_id ? "events/" + fileOwnerKey_(r.lead_id) + "/" : "suppliers/" + fileOwnerKey_(r.supplier_id) + "/") !== 0) return "נתיב קובץ לא תקין";
   if (url && !HTTPS_URL.test(url) && !(prev && String(prev.url || "") === url)) return BAD_URL_MSG; // קישור ישן שלא השתנה: נשאר
   return null;
 }

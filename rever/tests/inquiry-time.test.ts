@@ -1,6 +1,7 @@
 /** "מתי נכנס הליד" (תאריך ושעה) בטבלת הלידים: מהגיליון, ולליד שנוצר במערכת: created_at בשעון ישראל. נתונים סינתטיים */
 import assert from "node:assert/strict";
 import { inquiryLabel, inquiryMs, inquiryText, sortRows } from "../src/lib/leadsGrid";
+import { sortLeads } from "../src/lib/leadList";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
@@ -44,3 +45,28 @@ ok("מיון לפי 'תאריך פניה': לידים מאותו יום לפי �
   assert.deepEqual(desc, ["b", "c", "a"]);
 });
 console.log(`\n✓ ${n} בדיקות "מתי נכנס הליד"`);
+
+// ליאל וארד 15.12: ליד מייבוא בלי תאריך פנייה לא קופץ לראש המיון (שעת הייבוא היא לא שעת הפנייה)
+{
+  const imp = inquiryMs({ created_at: "2026-12-14T20:57:27Z", source: "תיק אירוע" } as never);
+  if (!Number.isNaN(imp.ms)) throw new Error("ייבוא תיק אירוע בלי תאריך פנייה צריך להיות לא ידוע");
+  const own = inquiryMs({ created_at: "2026-12-14T20:57:27Z", source: "טלפון" } as never);
+  if (!Number.isFinite(own.ms)) throw new Error("ליד שנפתח במערכת ממשיך לפי created_at");
+  const withInq = inquiryMs({ inquiry_at: "2026-11-02 10:00", created_at: "2026-12-14T20:57:27Z", source: "תיק אירוע" } as never);
+  if (!Number.isFinite(withInq.ms)) throw new Error("עם תאריך פנייה: לפיו");
+  console.log("✓ ייבוא בלי תאריך פנייה: לסוף המיון");
+}
+
+// 15.12: פולואפ קודם (כמו שהיה), ואז הפנייה החדשה למעלה; מיובא בלי תאריך בסוף
+{
+
+  const rows = [
+    { id: "old-fu", status: "talk", inquiry_at: "2026-11-01 09:00", next_followup: "2026-12-15T08:00:00Z", created_at: "2026-11-01T07:00:00Z" },
+    { id: "imp", status: "meeting", source: "תיק אירוע", created_at: "2026-12-14T20:57:27Z" },
+    { id: "new", status: "new", inquiry_at: "2026-12-15 18:40", created_at: "2026-12-15T16:40:00Z" },
+    { id: "mid", status: "new", created_at: "2026-12-10T10:00:00Z" },
+  ];
+  const got = sortLeads(rows as never).map((r: { id: string }) => r.id);
+  if (got.join() !== "old-fu,new,mid,imp") throw new Error("סדר ברירת מחדל: " + got.join());
+  console.log("✓ ברירת מחדל: פולואפ, ואז הפנייה החדשה; מיובא בלי תאריך בסוף");
+}
