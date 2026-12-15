@@ -94,7 +94,9 @@ const leadOf = (p, name) => p.evaluate(({ LS, name }) => JSON.parse(localStorage
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await login(p); await p.evaluate(seed, LS);
     await p.goto(B + '/today'); await p.waitForSelector('.today-stack');
-    check(await p.locator('.next-up').isVisible() && await p.locator('.today-side').count() === 0, `${tag} "הבא בתור" ראשון, בלי עמודת יומן`);
+    // 14.12 (כל מה שבמחשב גם בטלפון): "ביומן" מוצג גם בטלפון, אבל מתחת לכרטיסים. "הבא בתור" ראשון
+    const nu = await p.locator('.next-up').boundingBox(), side = await p.locator('.today-side').boundingBox();
+    check(await p.locator('.next-up').isVisible() && (!side || side.y > nu.y), `${tag} "הבא בתור" ראשון, "ביומן" מתחת`);
     const sw = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check(sw <= 0, `${tag} בלי גלילה לרוחב (${sw})`);
     const row = p.locator('.ag.stuck').first();
