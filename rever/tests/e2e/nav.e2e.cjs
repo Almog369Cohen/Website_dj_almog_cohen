@@ -3,13 +3,13 @@
 // וחיפוש בכל המערכת (Ctrl+K) עם תוצאות לפי סוג וניווט במקלדת. נתוני הדמו.
 // הרצה: scripts/build-demo.sh /demo/rever && node <serve out-demo on :4555 under /demo/rever> && node tests/e2e/nav.e2e.cjs
 const { chromium } = require('playwright');
-const B = process.env.BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const OUT = process.env.OUT;
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 const login = async (p) => {
   await p.goto(B + '/');
-  await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+  await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
   for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await p.waitForTimeout(700);
 };
@@ -53,9 +53,10 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   if (OUT) await p.screenshot({ path: `${OUT}/fab-390.png` });
   // ליד חדש
   await p.locator('.fab-item', { hasText: 'ליד' }).click();
-  check((await focused(p)).includes('דנה'), 'ליד: פוקוס על השם');
+  // מסך מגע: החלון מתמקד בכותרת ולא בשדה (Layer ב-ui.tsx: המקלדת לא קופצת ומסתירה את הבחירות). נוגעים בשם ומקלידים
+  check(['H3', 'H2'].includes(await focused(p)) || (await focused(p)).includes('דנה'), 'ליד: נפתח, בלי מקלדת שקופצת לבד (פוקוס על הכותרת)');
   check((await p.locator('.nlf input[type=tel]').getAttribute('inputmode')) === 'tel', 'ליד: טלפון עם מקלדת מספרים');
-  await p.keyboard.type('זוג בדיקה מהירה'); await p.locator('.nlf input[type=tel]').fill('050-7778888');
+  await p.locator('.nlf input[autocomplete=name]').click(); await p.keyboard.type('זוג בדיקה מהירה'); await p.locator('.nlf input[type=tel]').fill('050-7778888');
   await p.locator('.nlf .chip', { hasText: 'אינסטגרם' }).click(); // מקור: חובה, בלי ברירת מחדל
   await p.locator('.nlf .btn.pri').click();
   await p.waitForURL(/leads\/view/);
@@ -64,8 +65,9 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   check(!(await p.locator('.fab').count()), 'בכרטיס ליד אין ＋ צף');
   await p.goto(B + '/today'); await p.waitForSelector('.fab');
   await p.locator('.fab').click(); await p.locator('.fab-item', { hasText: 'משימה' }).click();
-  check((await focused(p)).includes('הצעת מחיר'), 'משימה: פוקוס על הכותרת');
-  await p.keyboard.type('משימה מהכפתור הצף'); await p.locator('.qa .btn.pri').click(); await p.waitForTimeout(400);
+  // מסך מגע: בלי פוקוס אוטומטי לשדה (המקלדת לא קופצת לבד): הפוקוס על כותרת הגיליון. נוגעים בשדה ומקלידים
+  check((await focused(p)) === 'H3', 'משימה: נפתח בלי מקלדת שקופצת לבד (פוקוס על הכותרת)');
+  await p.locator('.qa input').first().click(); await p.keyboard.type('משימה מהכפתור הצף'); await p.locator('.qa .btn.pri').click(); await p.waitForTimeout(400);
   const toast = await p.locator('.toast').innerText().catch(() => '');
   check(/נשמר/.test(toast), `הודעה קצרה: "${toast}"`);
   if (toast) {
@@ -75,8 +77,8 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   check(await p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)).tasks.some((t) => t.title === 'משימה מהכפתור הצף'), LS), 'משימה נשמרה');
   // הערה
   await p.locator('.fab').click(); await p.locator('.fab-item', { hasText: 'הערה' }).click();
-  check((await focused(p)).includes('שם או טלפון'), 'הערה: פוקוס על חיפוש הליד');
-  await p.keyboard.type('שירן'); await p.locator('.qa-opt').first().click();
+  check((await focused(p)) === 'H3', 'הערה: נפתח בלי מקלדת שקופצת לבד (פוקוס על הכותרת)');
+  await p.locator('.qa input').first().click(); await p.keyboard.type('שירן'); await p.locator('.qa-opt').first().click();
   await p.locator('.qa textarea').fill('הערה מהכפתור הצף'); await p.locator('.qa .btn.pri').click(); await p.waitForTimeout(400);
   check(await p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)).activities.some((a) => a.text === 'הערה מהכפתור הצף'), LS), 'הערה נשמרה בהיסטוריה של הליד');
   // פגישה = חלון היומן

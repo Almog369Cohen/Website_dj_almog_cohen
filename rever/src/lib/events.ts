@@ -1,4 +1,4 @@
-import { ganttProgress, parseGanttData } from "../../supabase/functions/_shared/gantt";
+import { addDays, eventRows, rowsProgress } from "../../supabase/functions/_shared/ganttRows";
 import type { DB, EventPlan, Lead, Supplier, TimelineItem } from "./types";
 import { shortDate, todayYmd, uid } from "./format";
 import { lateTasks, parseTasks } from "./tasks";
@@ -255,6 +255,7 @@ export function planView(plan: EventPlan, lead?: Lead, vatRate = 18, exists = Ob
 }
 
 
+
 /** מה דורש טיפול באירועים (כמו במשרד): לא מוכן בשבועיים, תשלום לפי התוכנית, המלצה אחרי */
 export function eventTodos(db: DB) {
   const out: { lead: Lead; kind: "not_ready" | "review" | "payment" | "couple_task" | "check_late"; text: string; sub: string }[] = [];
@@ -296,12 +297,15 @@ export type Progress =
  * days: ימים עד האירוע (daysUntil), null = אין תאריך
  */
 export function eventProgress(v: PlanView, days: number | null): Progress {
-  // אפיון ג (14.12): יש גאנט מהשיטס = המוכנות לפי הגאנט (הושלמו מתוך הרלוונטיות). צ'קליסט ההכנה ירד מהמסך
-  const g = parseGanttData(v.plan?.gantt);
-  if (g?.items.length) {
-    const p = ganttProgress(g.items, todayYmd());
+  // "📊 גאנט האירוע" (ganttRows.ts): המוכנות = "הושלמה" מתוך השורות הרלוונטיות (בלי "לא רלוונטי", בלי כותרות, בלי שנמחקו).
+  // תאריך יעד יחסי (offset) נגזר מתאריך האירוע (today + days)
+  const { rows } = eventRows(v.plan, v.plan?.id ?? "");
+  const live = rows.filter((r) => !r.deleted_at && r.kind !== "section");
+  if (live.length) {
+    const today = todayYmd();
+    const p = rowsProgress(live, days === null ? null : addDays(today, days), today);
     // גאנט ישן בלי עמודת סטטוס: אין מה לספור (לא 0%)
-    if (!p.total) return { phase: "empty", label: `גאנט: ${g.items.length} משימות (בלי סטטוס)`, short: "—", pct: null, done: 0, total: 0 };
+    if (!p.total) return { phase: "empty", label: `גאנט: ${live.length} משימות (בלי סטטוס)`, short: "—", pct: null, done: 0, total: 0 };
     return { phase: "before", label: `מוכנות ${p.pct}% · ${p.done}/${p.total}${p.late ? ` · ${p.late} באיחור` : ""}`, short: `${p.pct}%`, pct: p.pct, done: p.done, total: p.total };
   }
   if (!v.exists) return { phase: "empty", label: "עוד לא התחלנו", short: "—", pct: null, done: 0, total: 0 };

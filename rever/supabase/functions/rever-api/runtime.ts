@@ -74,6 +74,7 @@ export function createRuntime(source: string, deps: Deps) {
       getScriptProperties: () => ({
         getProperty: (k: string) => cur().config[k] ?? null,
         setProperty: (k: string, v: string) => void (cur().config[k] = String(v)),
+        deleteProperty: (k: string) => void delete cur().config[k],
       }),
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, // handle_ רץ סינכרוני: אין שתי בקשות על אותו Store
@@ -186,7 +187,14 @@ return { doPost: doPost, doGet: doGet, TABLES: TABLES, toCell_: toCell_, fromCel
     try {
       const result = fn();
       const after = store;
-      return { result, changes: diff(before, after.tables), configChanged: Object.keys(after.config).filter((k) => after.config[k] !== cfgBefore[k]), config: after.config };
+      return {
+        result,
+        changes: diff(before, after.tables),
+        configChanged: Object.keys(after.config).filter((k) => after.config[k] !== cfgBefore[k]),
+        /** מפתחות שנמחקו (deleteProperty), למשל קוד ההקמה החד-פעמי owner_setup_code */
+        configDeleted: Object.keys(cfgBefore).filter((k) => !(k in after.config)),
+        config: after.config,
+      };
     } finally {
       store = null;
     }
@@ -199,9 +207,9 @@ return { doPost: doPost, doGet: doGet, TABLES: TABLES, toCell_: toCell_, fromCel
     columns,
     normalize,
     /** בקשת POST אחת: מחזיר את התשובה (כמו doPost) ואת השינויים לשמירה. גם כשיש שגיאה: Code.gs כותב לפני שהוא זורק (למשל מונה ניסיונות כניסה) */
-    post(loaded: Store, body: string): { body: string; changes: Change[]; configChanged: string[]; config: Record<string, string> } {
+    post(loaded: Store, body: string): { body: string; changes: Change[]; configChanged: string[]; configDeleted: string[]; config: Record<string, string> } {
       const r = run(loaded, () => sb.doPost({ postData: { contents: body } }).s);
-      return { body: r.result, changes: r.changes, configChanged: r.configChanged, config: r.config };
+      return { body: r.result, changes: r.changes, configChanged: r.configChanged, configDeleted: r.configDeleted, config: r.config };
     },
     /** קריאה ישירה לפונקציה ב-Code.gs (לבדיקות ולזריעה), עם אותו חישוב שינויים */
     invoke(loaded: Store, name: string, args: unknown[] = []) {

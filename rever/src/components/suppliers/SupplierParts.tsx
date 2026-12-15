@@ -1,4 +1,5 @@
 "use client";
+import { onEnter } from "@/lib/enterSubmit";
 import { friendlyError } from "@/lib/errors";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -451,7 +452,17 @@ export function AddToEvent({ s, onClose }: { s: CatalogSupplier; onClose(): void
   };
   return (
     <Modal title={`הוספה לאירוע: ${s.name}`} onClose={onClose}>
-      <input className="search" type="search" aria-label="חיפוש אירוע" placeholder="חיפוש: שם הזוג, תאריך, מקום" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      <input
+        className="search"
+        type="search"
+        aria-label="חיפוש אירוע"
+        placeholder="חיפוש: שם הזוג, תאריך, מקום"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        autoFocus
+        // Enter כשנשאר אירוע אחד = בחירה בו (כמו לחיצה על השורה)
+        onKeyDown={onEnter(() => shown.length === 1 && !busy && pick(shown[0]))}
+      />
       <div className="ae-list" role="list">
         {shown.map((l) => {
           const has = inEvent(l);

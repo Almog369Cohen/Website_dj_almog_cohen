@@ -1,4 +1,5 @@
 "use client";
+import { DateChips } from "./DateChips";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -7,6 +8,7 @@ import { shortDate, time } from "@/lib/format";
 import { createdBy, googleOpenLink, linkParts, recurrenceText } from "@/lib/gcalDetails";
 import type { CalendarItem, TeamTask } from "@/lib/types";
 import { Modal, FieldLabel } from "./ui";
+import { markStep } from "@/lib/onboarding";
 
 /**
  * חלון משימה / פריט ביומן, במקום (בלי לעבור דף). לשימוש חוזר: יומן, רשימות משימות.
@@ -79,6 +81,7 @@ export function TaskSheet({ task, item, info, onClose, onEditItem }: { task?: Te
                 className={"btn " + (done ? "" : "pri big")}
                 onClick={async () => {
                   await calDone(item.id, !done);
+                  if (!done) markStep("task");
                   if (done) toast("הוחזר לפתוח");
                   else toast(`✓ בוצע: ${cut(item.title)}`, { undo: () => void calDone(item.id, false) });
                   onClose();
@@ -150,6 +153,7 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
           <div className="f">
             <FieldLabel>עד מתי</FieldLabel>
             <input type="date" lang="he-IL" value={f.due?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
+            <DateChips value={f.due?.slice(0, 10) ?? ""} onChange={(v) => setF({ ...f, due: v })} label="עד מתי: מהיר" />
           </div>
           <div className="f">
             <FieldLabel>אחראי</FieldLabel>
@@ -180,6 +184,7 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
             className={"btn " + (done ? "" : "pri big")}
             onClick={async () => {
               await commit({ status: done ? "open" : "done" });
+              if (!done) markStep("task");
               if (done) toast("הוחזר לפתוח");
               else toast(`✓ בוצע: ${cut(f.title || t.title)}`, { undo: () => void save("tasks", { ...t, ...f, status: t.status }) });
               onClose();
@@ -203,6 +208,7 @@ export function useTaskDone() {
   return async (t: TeamTask, done = t.status !== "done") => {
     const n: TeamTask = { ...t, status: done ? "done" : "open" };
     await save("tasks", n, t);
+    if (done) markStep("task"); // היכרות: "סימון משימה הושלם"
     if (done) toast(`✓ בוצע: ${cut(t.title)}`, { undo: () => void save("tasks", { ...n, status: t.status }, n) });
   };
 }
@@ -219,6 +225,7 @@ export function useToggleDone() {
     } else if (a.item_id && calDone) {
       const id = a.item_id;
       await calDone(id, !done);
+      if (!done) markStep("task");
       if (!done) toast(`✓ בוצע: ${cut(a.title.replace(/^(משימה|תזכורת): /, ""))}`, { undo: () => void calDone(id, false) });
     }
   };

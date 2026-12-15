@@ -4,7 +4,7 @@
 //        והגשה על :4555   ·   node tests/e2e/pilot-multiuser.e2e.cjs [outdir]
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const SITE = 'http://localhost:4555';
+const SITE = process.env.SITE || 'http://localhost:4555';
 const API = 'http://localhost:4600';
 const FN = API + '/functions/v1/rever-api';
 const OUT = process.argv[2] || '/tmp';

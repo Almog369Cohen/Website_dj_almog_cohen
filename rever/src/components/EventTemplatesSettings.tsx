@@ -1,4 +1,6 @@
 "use client";
+import { escapeTo } from "@/lib/enterSubmit";
+import { touchScreen } from "./ui";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { CHECKS } from "@/lib/events";
@@ -77,7 +79,7 @@ function CheckTemplateEditor() {
   const out = sanitizeCheckTemplate({ items: list });
   const dirty = out !== (s.check_template ?? "");
   return (
-    <div data-testid="tpl-check">
+    <div data-testid="tpl-check" data-enter-scope>
       <p className="muted" style={{ fontSize: 13 }}>הפריטים הקבועים: שם אחר, הסתרה (לא מוצג ולא נספר במוכנות) וסדר. פריטים נוספים: כל אירוע חדש מקבל אותם. בלי שינוי = כמו היום.</p>
       <ol className="tpl-list">
         {list.map((it, i) => {
@@ -117,18 +119,18 @@ function CheckTemplateEditor() {
           );
         })}
       </ol>
-      <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+      <div className="row" style={{ gap: 6, flexWrap: "wrap" }} data-enter-scope>
         <input aria-label="פריט נוסף לצ'קליסט" placeholder="פריט נוסף (למשל: הזמנת גנרטור)" maxLength={TPL_LIMITS.label} value={nw} onChange={(e) => setNw(e.target.value)} style={{ flex: "1 1 220px" }} />
         <select aria-label="מתי" value={sec} onChange={(e) => setSec(e.target.value as "before" | "after")}>
           <option value="before">לפני האירוע</option>
           <option value="after">אחרי האירוע</option>
         </select>
-        <button className="btn" disabled={!nw.trim() || list.length >= TPL_LIMITS.checkItems} onClick={() => (setList((l) => [...l, { id: newTplId("t"), label: nw.trim(), ...(sec === "after" ? { section: "after" as const } : {}) }]), setNw(""))}>
+        <button className="btn" data-enter-primary disabled={!nw.trim() || list.length >= TPL_LIMITS.checkItems} onClick={() => (setList((l) => [...l, { id: newTplId("t"), label: nw.trim(), ...(sec === "after" ? { section: "after" as const } : {}) }]), setNw(""))}>
           + הוספה
         </button>
       </div>
       <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-        <button className="btn pri" disabled={!dirty} onClick={async () => (await save("settings", { ...s, check_template: out }, s), toast("תבנית הצ'קליסט נשמרה"))}>
+        <button className="btn pri" data-enter-primary disabled={!dirty} onClick={async () => (await save("settings", { ...s, check_template: out }, s), toast("תבנית הצ'קליסט נשמרה"))}>
           שמירה
         </button>
         <button className="btn" disabled={!s.check_template} onClick={async () => (await save("settings", { ...s, check_template: "" }, s), setList(BUILTIN_CHECK_IDS.map((id) => ({ id }))), toast("חזרה לברירת המחדל"))}>
@@ -184,15 +186,16 @@ function BundlesEditor({ kind }: { kind: BundleKind }) {
         </button>
       )}
       {edit && (
-        <div className="tpl-bedit" data-testid="bundle-edit" style={{ marginTop: 8 }}>
-          <input aria-label="שם המקבץ" placeholder="שם המקבץ (למשל: חתונת חוץ)" maxLength={TPL_LIMITS.name} value={edit.name} onChange={(e) => setEditRaw({ ...edit, name: e.target.value })} />
-          <textarea aria-label="פריטים במקבץ, אחד בכל שורה" rows={5} placeholder="פריט אחד בכל שורה" value={lines} onChange={(e) => setLines(e.target.value)} style={{ width: "100%", marginTop: 6 }} />
+        <div className="tpl-bedit" data-testid="bundle-edit" style={{ marginTop: 8 }} data-enter-scope onKeyDown={escapeTo(() => setEdit(null))}>
+          <input autoFocus={!touchScreen()} aria-label="שם המקבץ" placeholder="שם המקבץ (למשל: חתונת חוץ)" maxLength={TPL_LIMITS.name} value={edit.name} onChange={(e) => setEditRaw({ ...edit, name: e.target.value })} />
+          <textarea aria-label="פריטים במקבץ, אחד בכל שורה" data-enter="newline" title="Ctrl/⌘+Enter לשמירה" rows={5} placeholder="פריט אחד בכל שורה" value={lines} onChange={(e) => setLines(e.target.value)} style={{ width: "100%", marginTop: 6 }} />
           <label className="row" style={{ gap: 6, marginTop: 6 }}>
             <input type="checkbox" checked={!!edit.default} onChange={(e) => setEditRaw({ ...edit, default: e.target.checked || undefined })} /> ברירת מחדל לכל אירוע חדש
           </label>
           <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: "wrap" }}>
             <button
               className="btn pri sm"
+              data-enter-primary
               disabled={!edit.name.trim() || !lines.trim()}
               onClick={async () => {
                 const titles = lines.split("\n").map((x) => x.trim()).filter(Boolean);

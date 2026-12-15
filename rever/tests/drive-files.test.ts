@@ -280,7 +280,7 @@ const GUEST_HEAD = ["שם מלא", "צד", "טלפון", "כמות", "סוג ק�
     assert.ok(!VIEW_PLAN_COLS.includes("drive_files"));
     assert.ok(!/const GUARDED = \[[^\]]*drive_files/.test(access) && !/var GUARDED = \[[^\]]*drive_files/.test(CODE));
     assert.ok(/\["drive_files", "קבצים נוספים מהדרייב"\]/.test(CODE));
-    assert.ok(/"drive_files"\]/.test(access.match(/event_plans: \[[^\]]*\]/)![0]));
+    assert.ok(/"drive_files"(, "gantt_rows")?\]/.test(access.match(/event_plans: \[[^\]]*\]/)![0]));
     const edge = readFileSync(new URL("../supabase/functions/rever-api/code.ts", import.meta.url), "utf8");
     assert.ok(edge.includes("קבצים נוספים מהדרייב"), "npm run edge");
   });

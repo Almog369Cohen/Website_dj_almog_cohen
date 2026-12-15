@@ -61,7 +61,7 @@ export function ClosedDates({ status, demo }: { status: ClosedDatesStatus; demo?
       <p className="muted" style={{ fontSize: 13.5 }}>
         קוראים את הגיליון של האירועים הסגורים (רק קריאה, לא כותבים אליו ולא שומרים ממנו כלום) ומציעים תאריך אירוע לכרטיסים של זוגות שנסגרו. התאמה לפי טלפון, ואם אין, לפי השם המלא. מתעדכן רק מה שמסמנים.
       </p>
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }} data-enter-scope>
         <input dir="ltr" className="cd-link" aria-label="קישור לגיליון האירועים הסגורים" value={link} onChange={(e) => setLink(e.target.value)} style={{ flex: "1 1 320px", minWidth: 0 }} />
         <button className="btn pri" disabled={!!busy || !parseSheetLink(link)} onClick={check}>
           {busy === "check" ? "בודק…" : "בדיקה"}

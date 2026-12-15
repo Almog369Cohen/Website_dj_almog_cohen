@@ -1,6 +1,9 @@
 "use client";
+import { confirmLeave } from "@/lib/unsaved";
+import { touchScreen } from "./ui";
+import { DateChips } from "./DateChips";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { uid } from "@/lib/format";
 import type { Lead, TeamTask } from "@/lib/types";
@@ -11,6 +14,7 @@ import { CalendarModal } from "./forms";
 import { NewLeadForm } from "./NewLeadForm";
 import { NewEventFlow } from "./NewEvent";
 import { useHideOnScroll } from "@/lib/useHideOnScroll";
+import { enterIntent, useEnterBlocked } from "@/lib/enterSubmit";
 
 /**
  * כפתור ＋ צף (טלפון, מעל הסרגל התחתון, בצד של האגודל): ליד / אירוע / משימה / פגישה / הערה.
@@ -63,15 +67,27 @@ export function QuickAddFab({ hidden }: { hidden?: boolean }) {
   );
 }
 
-function Sheet({ title, onClose, onSubmit, busy, ok, children, cta }: { title: string; onClose(): void; onSubmit(): void; busy: boolean; ok: boolean; children: React.ReactNode; cta: string }) {
+function Sheet({ title, onClose, onSubmit, busy, ok, why, children, cta }: { title: string; onClose(): void; onSubmit(): void; busy: boolean; ok: boolean; why?: string; children: React.ReactNode; cta: string }) {
+  // Enter כשחסר משהו: מה חסר (הכפתור מושבת). Enter עם הכל = כמו לחיצה על הכפתור (src/lib/enterSubmit.ts)
+  const [tried, setTried] = useState(false);
+  const ref = useEnterBlocked<HTMLFormElement>(() => setTried(true));
+  // Esc / רקע באמצע הקלדה: "יש שינויים שלא נשמרו" (src/lib/unsaved.ts). "ביטול" = יציאה בלי שאלה
+  const leave = () => void confirmLeave(ref.current).then((ok) => ok && onClose());
+  const leaveR = useRef(leave);
+  leaveR.current = leave;
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".layer-host") && leaveR.current();
     document.addEventListener("keydown", k);
     return () => document.removeEventListener("keydown", k);
-  }, [onClose]);
+  }, []);
+  // מסך מגע: בלי פוקוס אוטומטי לשדה (המקלדת לא קופצת לבד). הפוקוס לכותרת, כמו בחלונות (Layer)
+  useEffect(() => {
+    if (touchScreen()) ref.current?.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
+  }, [ref]);
   return (
-    <div className="overlay qa-back" onClick={onClose}>
+    <div className="overlay qa-back" onClick={leave}>
       <form
+        ref={ref}
         noValidate
         className="modal qa"
         role="dialog"
@@ -82,7 +98,7 @@ function Sheet({ title, onClose, onSubmit, busy, ok, children, cta }: { title: s
           if (ok && !busy) onSubmit();
         }}
       >
-        <h3>{title}</h3>
+        <h3 tabIndex={-1}>{title}</h3>
         {children}
         <div className="mfoot">
           <button className="btn pri" disabled={!ok || busy}>
@@ -91,6 +107,11 @@ function Sheet({ title, onClose, onSubmit, busy, ok, children, cta }: { title: s
           <button type="button" className="btn" onClick={onClose}>
             ביטול
           </button>
+          {tried && !ok && why && (
+            <small className="muted" role="status" data-testid="qa-why">
+              {why}
+            </small>
+          )}
         </div>
       </form>
     </div>
@@ -120,7 +141,21 @@ function LeadPicker({ value, onChange }: { value: string; onChange(id: string): 
     );
   return (
     <div className="qa-picker">
-      <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 שם או טלפון" aria-label="חיפוש ליד" />
+      <input
+        autoFocus={!touchScreen()}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="🔍 שם או טלפון"
+        aria-label="חיפוש ליד"
+        data-unsaved="off"
+        enterKeyHint="search"
+        onKeyDown={(e) => {
+          // Enter בחיפוש = בחירת התוצאה הראשונה (לא שליחת הטופס בלי ליד)
+          if (enterIntent(e.nativeEvent, e.currentTarget) !== "submit" || !list.length) return;
+          e.preventDefault();
+          onChange(list[0].id);
+        }}
+      />
       {list.map((l) => (
         <button type="button" key={l.id} className="qa-opt" onClick={() => onChange(l.id)}>
           <b>{l.name}</b> <small className="muted" dir="ltr">{l.phone}</small>
@@ -144,6 +179,7 @@ export function QuickTask({ onClose }: { onClose(): void }) {
       title="✅ משימה חדשה"
       cta="הוספה"
       ok={!!title.trim()}
+      why="צריך לכתוב מה לעשות"
       busy={busy}
       onClose={onClose}
       onSubmit={async () => {
@@ -158,7 +194,7 @@ export function QuickTask({ onClose }: { onClose(): void }) {
     >
       <label className="qa-f">
         מה צריך לעשות
-        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="למשל: לשלוח הצעת מחיר" maxLength={200} />
+        <input autoFocus={!touchScreen()} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="למשל: לשלוח הצעת מחיר" maxLength={200} enterKeyHint="done" />
       </label>
       <div className="qa-two">
         <label className="qa-f">
@@ -179,6 +215,7 @@ export function QuickTask({ onClose }: { onClose(): void }) {
           </select>
         </label>
       </div>
+      <DateChips value={due} onChange={setDue} label="עד מתי: מהיר" />
       {withLead ? (
         <div className="qa-f">
           ליד / אירוע
@@ -203,6 +240,7 @@ function QuickNote({ onClose }: { onClose(): void }) {
       title="📝 הערה לליד"
       cta="שמירה"
       ok={!!leadId && !!text.trim()}
+      why={!leadId ? "צריך לבחור ליד" : "צריך לכתוב הערה"}
       busy={busy}
       onClose={onClose}
       onSubmit={async () => {
@@ -221,7 +259,7 @@ function QuickNote({ onClose }: { onClose(): void }) {
       {leadId && (
         <label className="qa-f">
           ההערה
-          <textarea autoFocus rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="מה קרה, מה סיכמנו" />
+          <textarea autoFocus={!touchScreen()} rows={3} maxLength={2000} enterKeyHint="send" value={text} onChange={(e) => setText(e.target.value)} placeholder="מה קרה, מה סיכמנו (Enter לשמירה · Shift+Enter לשורה חדשה)" />
         </label>
       )}
     </Sheet>

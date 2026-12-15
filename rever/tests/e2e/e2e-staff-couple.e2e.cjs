@@ -39,6 +39,7 @@ const NEW_TITLE = 'קבלת פנים בגן (E2E)';
   s.on('pageerror', (e) => errs.push('staff: ' + e.message));
   s.on('dialog', (d) => d.accept());
   await go(s, B + '/');
+  await s.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); // מסך הפתיחה נבדק ב-onboarding.e2e
   await s.locator('.staffbtn', { hasText: 'גל' }).first().click();
   for (const d of '1111') await s.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await s.waitForTimeout(700);
@@ -244,6 +245,7 @@ const NEW_TITLE = 'קבלת פנים בגן (E2E)';
     const p = await ctx.newPage();
     p.on('pageerror', (e) => errs.push(dev + ': ' + e.message));
     await go(p, B + '/');
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} });
     await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const k of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + k + '$') }).first().click();
     await p.waitForTimeout(700);

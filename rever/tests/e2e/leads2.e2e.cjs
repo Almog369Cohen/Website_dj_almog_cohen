@@ -2,7 +2,7 @@
 // לידים סבב 2: חיפוש מוצא לא רלוונטי (+ להחזיר לטיפול), בחירה ופעולה על כמה לידים + ביטול, תקציר בכרטיס, וואטסאפ כגיליון בטלפון,
 // "🗓 לתכנן פולואפים" (תצוגה מקדימה). 1,100 לידים סינתטיים בפרופיל של הנתונים האמיתיים (מספרים בלבד)
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 function synth() {
@@ -33,7 +33,7 @@ function synth() {
     p.on('dialog', (d) => d.type() === 'prompt' ? d.accept('') : d.accept());
     await p.addInitScript(() => { new MutationObserver(() => document.querySelector('[data-testid=confirm-yes]')?.click()).observe(document, { childList: true, subtree: true }); }); // חלון האישור של המערכת (askConfirm): מאשרים
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     const leads = synth();

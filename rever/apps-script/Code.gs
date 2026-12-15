@@ -39,12 +39,12 @@ var TABLES = {
   members: ["צוות", [["id", "מזהה"], ["name", "שם"], ["title", "תפקיד"], ["phone", "טלפון"], ["role", "הרשאה"], ["can_prices", "מחירים"], ["can_finance", "כספים"], ["can_delete", "מחיקה"], ["can_templates", "תבניות"], ["can_portal", "קישור ללקוח"], ["can_admin_mode", "מצב מנהל"], ["can_vault", "כספת"], ["can_rules", "חוקים אוטומטיים"], ["active", "פעיל"], ["created_at", "נוצר"], ["pin_hash", "קוד מוצפן"], ["failed_attempts", "ניסיונות שגויים"], ["locked_until", "נעול עד"], ["last_login", "כניסה אחרונה"], ["login_seq", "מספר ניסיון"], ["pin_ver", "גרסת קוד אישי"], ["tok_ver", "גרסת התחברות"], ["task_view", "תצוגת משימות"], ["google_email", "מייל Google"]]],
   guests: ["מוזמנים", [["id", "מזהה"], ["lead_id", "אירוע"], ["name", "שם"], ["phone", "טלפון"], ["side", "צד"], ["group_name", "קבוצה"], ["count", "כמות"], ["rsvp", "אישור הגעה"], ["table_no", "שולחן"], ["arrived", "הגיעו בפועל"], ["kids", "ילדים"], ["notes", "הערות"], ["added_by", "נוסף על ידי"], ["created_at", "נוצר"], ["rev", "גרסה"]]],
   files: ["קבצים", [["id", "מזהה"], ["lead_id", "אירוע"], ["supplier_id", "ספק"], ["kind", "סוג"], ["name", "שם"], ["path", "נתיב בקבצים"], ["url", "קישור"], ["size", "גודל"], ["uploaded_by", "הועלה על ידי"], ["created_at", "נוצר"]]],
-  tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"], ["cal_item_id", "מפריט ביומן"]]],
+  tasks: ["משימות צוות", [["id", "מזהה"], ["title", "משימה"], ["assignee", "אחראי"], ["due", "עד מתי"], ["status", "סטטוס"], ["lead_id", "ליד / אירוע"], ["notes", "הערות"], ["created_by", "נוצר על ידי"], ["created_at", "נוצר"], ["row_rev", "גרסת שורה"], ["template_id", "מתבנית"], ["due_manual", "יעד נערך ביד"], ["who", "מי עושה (זוג / הפקה)"], ["stage", "שלב"], ["done_at", "בוצע ב"], ["cal_item_id", "מפריט ביומן"], ["archived_at", "בארכיון"], ["sort_order", "סדר"]]],
   suppliers: ["קטלוג ספקים", [["id", "מזהה"], ["category", "קטגוריה"], ["name", "שם"], ["instagram", "אינסטגרם"], ["phone", "טלפון (פנימי)"], ["notes", "הערות (פנימי)"], ["active", "פעיל"], ["contract_url", "חוזה (קישור)"], ["contract_note", "הערת חוזה"], ["contract_until", "חוזה בתוקף עד"], ["row_rev", "גרסת שורה"], ["includes", "מה השירות כולל"], ["contact_name", "איש קשר"], ["region", "אזור"], ["price_min", "מחיר מ (פנימי)"], ["price_max", "מחיר עד (פנימי)"], ["created_at", "נוסף"], ["merged_into", "אוחד לתוך"], ["merge_moved", "הועבר באיחוד"], ["social_url", "עמוד לרשתות"]]],
-  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["supplier_layout", "תצוגת ספקים לזוג"], ["gantt", "גאנט (מהשיטס)"], ["gantt_at", "גאנט נקרא"], ["drive_files", "קבצים נוספים מהדרייב"]]],
+  event_plans: ["אירועים", [["id", "ליד"], ["timeline", "לוז"], ["suppliers", "ספקים"], ["checklist", "צקליסט"], ["extra_checks", "פריטים נוספים"], ["check_meta", "פרטי צקליסט"], ["contact_name", "איש קשר"], ["contact_phone", "טלפון איש קשר"], ["requests", "בקשות מיוחדות"], ["notes", "הערות"], ["after", "אחרי האירוע"], ["portal_token", "קוד קישור ללקוח"], ["portal_enabled", "קישור פעיל"], ["portal_sections", "מה הלקוח רואה"], ["portal_seen_at", "הלקוח צפה"], ["client_steps", "שלבים ללקוח"], ["payment_plan", "תוכנית תשלומים"], ["contract_status", "חוזה"], ["internal_notes", "הערות פנימיות"], ["portal_code", "קוד כניסה ללקוח"], ["portal_code_ver", "גרסת קוד"], ["portal_fails", "ניסיונות שגויים"], ["portal_locked_until", "נעול עד"], ["client_tasks", "משימות הזוג"], ["client_tasks_rev", "גרסת משימות"], ["partner_a", "בן/בת זוג א"], ["partner_b", "בן/בת זוג ב"], ["dismissed_suggestions", "הצעות שנסגרו"], ["suggested_suppliers", "ספקים מוצעים"], ["updated_at", "עודכן"], ["portal_seq", "מספר ניסיון כניסה"], ["row_rev", "גרסת שורה"], ["updated_by", "עודכן על ידי"], ["supplier_layout", "תצוגת ספקים לזוג"], ["gantt", "גאנט (מהשיטס)"], ["gantt_at", "גאנט נקרא"], ["drive_files", "קבצים נוספים מהדרייב"], ["gantt_rows", "גאנט האירוע (ברבר)"]]],
   tombstones: ["נמחקו", [["id", "מזהה"], ["tbl", "טבלה"], ["row_id", "שורה"], ["at", "מתי"], ["by", "מי"]]]
 };
-var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, tok_ver: 1, row_rev: 1, price_min: 1, price_max: 1 };
+var NUMBERS = { arrived: 1, kids: 1, count: 1, size: 1, guests: 1, price: 1, rever_pct: 1, fee_value: 1, exp_fee_value: 1, amount: 1, vat_rate: 1, sort: 1, failed_attempts: 1, portal_code_ver: 1, portal_fails: 1, client_tasks_rev: 1, rev: 1, login_seq: 1, portal_seq: 1, pin_ver: 1, tok_ver: 1, row_rev: 1, price_min: 1, price_max: 1, sort_order: 1 };
 var BOOLS = { can_prices: 1, can_finance: 1, can_delete: 1, can_templates: 1, can_portal: 1, can_admin_mode: 1, can_vault: 1, can_rules: 1, active: 1, sheet_auto: 1, portal_enabled: 1, show_client: 1, all_day: 1, fee_show_client: 1, due_manual: 1 };
 // טבלאות עם גרסת שורה: שמירה במקביל = התנגשות שנשלחת שוב וממוזגת, לא דריסה (חייב להתאים ל-CAS_FIELDS ב-runtime.ts ול-access.ts)
 var VERSIONED = { leads: 1, event_plans: 1, tasks: 1, calendar_items: 1, suppliers: 1, payments: 1 };
@@ -155,6 +155,7 @@ function handle_(req) {
   if (a === "staff") return { staff: publicStaff_(), setup: readTable_("members").length === 0 };
   if (a === "setup_first") return setupFirst_(req.name, req.pin, !!req.remember);
   if (a === "login") { throttle_("staff_login", 60); return login_(req.staff_id, req.pin, !!req.remember, req); }
+  if (a === "owner_setup") { throttle_("staff_login", 60); return ownerSetup_(req.staff_id, req.setup, req.pin, !!req.remember, req); }
   // ---- הזוג (בלי קוד עובד): כניסה, צפייה, שמירת המשימות שלהם בלבד ----
   // מסך הכניסה של הזוג (לפני הקוד): רק שם העסק וטלפון העסק (clientPublic_), בלי שום פרט על אירוע
   if (a === "portal_public") return portalGuard_(function () { throttle_("public", 300); return clientPublic_(readTable_("settings")[0]); });
@@ -226,6 +227,47 @@ function login_(staffId, pin, remember, req) {
     writeRow_("members", m);
     // קוד ישן בן 4-5 ספרות: נכנסים, אבל המסך מחייב להחליף לקוד של 6-8 ספרות לפני שהמערכת נפתחת
     return { ok: true, id: m.id, token: makeToken_(m.id, m.pin_ver, remember), device: remember ? makeDevice_(m) : undefined, pin_change: String(pin).length < 6 || undefined };
+  });
+}
+/**
+ * קוד הקמה חד-פעמי (owner_setup): מנהל פעיל שאין לו קוד אישי (pin_hash ריק) קובע קוד בעצמו, בלי מנהל אחר.
+ * הבעלים כותב את קוד ההקמה ישירות במסד (app_config.owner_setup_code, לפחות 8 תווים). הקוד לא נרשם, לא מוחזר
+ * ולא נכנס לגיבוי (NEVER_BACKED_UP ב-backupFormat.ts). השוואה בזמן קבוע (HMAC של שני הצדדים). טעות: הודעה כללית אחת
+ * (לא מגלה אם יש קוד, אם העובד קיים או אם יש לו כבר קוד). 3 טעויות ברצף = נעילה לשעה. הצלחה = נכנסים ישר, והקוד נמחק.
+ * חייב להתאים ל-src/lib/server/ownerSetup.ts (OWNER_SETUP_*)
+ */
+var OWNER_SETUP_KEY = "owner_setup_code", OWNER_SETUP_MIN = 8, OWNER_SETUP_MAX_FAILS = 3, OWNER_SETUP_LOCK_MIN = 60;
+var OWNER_SETUP_ERROR = "קוד ההקמה לא נכון או שפג";
+var OWNER_SETUP_LOG = "קוד הוגדר בקוד הקמה";
+function ownerSetup_(staffId, setup, pin, remember, req) {
+  if (!validNewPin_(pin)) throw err_("קוד חדש: 6-8 ספרות");
+  req = req || {};
+  return withLock_(function () {
+    var m = memberByHandle_(staffId);
+    if (!m || !m.active || m.role !== "admin" || m.pin_hash) throw err_(OWNER_SETUP_ERROR);
+    if (req.ip_blocked === true) throw err_("יותר מדי ניסיונות מהרשת הזו. נסו שוב בעוד כמה דקות");
+    if (m.locked_until && new Date(m.locked_until) > new Date()) throw err_("יותר מדי ניסיונות. נסו שוב בעוד " + waitText_((new Date(m.locked_until) - new Date()) / 1000));
+    m.login_seq = (Number(m.login_seq) || 0) + 1; // "השווה והחלף": בקשות במקביל מאותו מצב, רק אחת נשמרת
+    var props = PropertiesService.getScriptProperties();
+    var stored = String(props.getProperty(OWNER_SETUP_KEY) || "");
+    var given = typeof setup === "string" ? setup : "";
+    // תמיד מחשבים את שתי החתימות (גם כשאין קוד): אותו זמן ואותה תשובה בכל המקרים
+    var same = safeEq_(sign_("owner_setup:" + given), sign_("owner_setup:" + stored));
+    if (!(same && stored.length >= OWNER_SETUP_MIN && given.length >= OWNER_SETUP_MIN && given.length <= 200)) {
+      var tries = (Number(m.failed_attempts) || 0) + 1;
+      m.failed_attempts = tries;
+      if (tries >= OWNER_SETUP_MAX_FAILS) m.locked_until = new Date(Date.now() + OWNER_SETUP_LOCK_MIN * 60000).toISOString();
+      writeRow_("members", m);
+      throw err_(OWNER_SETUP_ERROR);
+    }
+    var now = new Date().toISOString();
+    m.pin_hash = hashPin_(pin); m.failed_attempts = 0; m.locked_until = ""; m.last_login = now;
+    m.pin_ver = (Number(m.pin_ver) || 0) + 1; // כמו set_pin
+    m.tok_ver = (Number(m.tok_ver) || 0) + 1; // וגם מנתק כל אסימון / מכשיר מוכר קודם
+    writeRow_("members", m);
+    props.deleteProperty(OWNER_SETUP_KEY); // חד-פעמי
+    props.setProperty("owner_setup_log", JSON.stringify({ at: now, id: m.id, text: OWNER_SETUP_LOG })); // יומן: מי ומתי (בלי הקוד)
+    return { ok: true, id: m.id, token: makeToken_(m.id, m.pin_ver, remember), device: remember ? makeDevice_(m) : undefined };
   });
 }
 /** מזהה עובד במסך הכניסה: לא המזהה האמיתי (שלא יהיה אפשר לכוון לחשבון מסוים בלי לדעת מי זה) */
@@ -667,6 +709,7 @@ function upsert_(me, table, input, base) {
   if (table === "settings") row.task_bundles = prev && !("task_bundles" in input) ? prev.task_bundles : sanitizeBundles_(row.task_bundles);
   if (table === "settings" || table === "members") row.task_view = taskView_(row.task_view); // תצוגת "משימות שוטפות" (ברירת מחדל לצוות / של העובד)
   if (table === "event_plans" && !me.am) row.suppliers = keepCosts_(row.suppliers, prev && prev.suppliers);
+  if (table === "event_plans") row.gantt_rows = sanitizeGanttRows_(row.gantt_rows); // "📊 גאנט האירוע": רשימה סגורה של שדות (גם הזוג קורא ממנה)
   if (table === "guests") {
     var g = sanitizeGuest_(row); // אחרי המיזוג עם הגיליון (שמירה חלקית)
     var lead = prev ? prev.lead_id : String(row.lead_id || "");
@@ -710,7 +753,8 @@ function upsert_(me, table, input, base) {
     if (TASK_STAGES.indexOf(row.stage) < 0) row.stage = "";
     row.done_at = row.status !== "done" ? "" : prev && prev.status === "done" && prev.done_at ? prev.done_at : new Date().toISOString();
     // משימה של הזוג (מהתבנית): את התוכן עורך רק מנהל. סימון, שלב ואחראי: כל הצוות
-    if (prev && prev.who === "couple" && me.role !== "admin" && COUPLE_LOCKED.some(function (k) { return normVal_(row[k]) !== normVal_(prev[k]); })) throw err_("משימה של הזוג: רק מנהל עורך את התוכן שלה");
+    // (משימה מהגאנט "ע"י הזוג" נערכת בחופשיות: רבר היא המקום הראשי לעבודה. רק משימת זוג מהתבנית נעולה)
+    if (prev && prev.who === "couple" && prev.template_id && me.role !== "admin" && COUPLE_LOCKED.some(function (k) { return normVal_(row[k]) !== normVal_(prev[k]); })) throw err_("משימה של הזוג: רק מנהל עורך את התוכן שלה");
   }
   if (table === "suppliers" && !can_(me, "prices")) CATALOG_PRIVATE.forEach(function (k) { row[k] = prev && prev[k] !== undefined ? prev[k] : ""; }); // מחיר: רק מי שרואה מחירים
   if (table === "suppliers") {
@@ -2005,21 +2049,90 @@ function readiness_(lead, plan, vatRate, checkTpl) {
 }
 
 /**
- * משימות הזוג מהגאנט (ג7 / ב23): רק פריט עם couple === true, בלי "לא רלוונטי", ורק שם / סטטוס / תאריך יעד (או מועד כטקסט).
- * הערות, שאר השורות, קישור לשיטס ושעת הסנכרון לא יוצאים לזוג. חייב להתאים ל-clientGantt ב-src/lib/portal.ts
+ * "📊 גאנט האירוע" ברבר (event_plans.gantt_rows, מיגרציה 048): ניקוי בכל שמירה. רשימה סגורה של שדות, אורך וכמות מוגבלים.
+ * חייב להתאים ל-cleanRows ב-supabase/functions/_shared/ganttRows.ts (הבדיקות משוות)
  */
-function clientGantt_(raw) {
+var GROW_STATUS = ["todo", "doing", "done", "na", "none"], GROW_MAX = 400;
+function gTxt_(v, max) { return String(v == null ? "" : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[ \t]+/g, " ").trim().slice(0, max); }
+function gLine_(v, max) { return gTxt_(v, max).replace(/\s+/g, " "); }
+function gObj_(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
+function gStatus_(v) { return GROW_STATUS.indexOf(v) >= 0 ? v : "todo"; }
+function gSeen_(s) {
+  if (!gObj_(s)) return undefined;
+  var o = { title: gLine_(s.title, 200), status: gStatus_(s.status) };
+  if (typeof s.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.due)) o.due = s.due;
+  var dt = gLine_(s.dueText, 60); if (dt) o.dueText = dt;
+  var note = gTxt_(s.note, 1000); if (note) o.note = note;
+  var who = gLine_(s.who, 60); if (who) o.who = who;
+  if (s.couple === true) o.couple = true;
+  return o;
+}
+function gRow_(x) {
+  if (!gObj_(x) || typeof x.id !== "string" || !/^[A-Za-z0-9_:.-]{1,64}$/.test(x.id)) return null;
+  var r = { id: x.id, title: gLine_(x.title, 200), status: gStatus_(x.status) };
+  if (x.kind === "section") r.kind = "section";
+  if (typeof x.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.due)) r.due = x.due;
+  else if (typeof x.offset === "number" && Math.floor(x.offset) === x.offset && Math.abs(x.offset) <= 1100) r.offset = x.offset;
+  var dt = gLine_(x.dueText, 60); if (dt && !r.due) r.dueText = dt;
+  var who = gLine_(x.who, 60); if (who) r.who = who;
+  if (x.couple === true) r.couple = true;
+  var note = gTxt_(x.note, 1000); if (note) r.note = note;
+  var key = typeof x.key === "string" ? x.key.slice(0, 220) : ""; if (key) r.key = key;
+  if (typeof x.si === "number" && Math.floor(x.si) === x.si && x.si >= 0 && x.si < 10000) r.si = x.si;
+  var seen = gSeen_(x.seen); if (seen) r.seen = seen;
+  if (typeof x.deleted_at === "string" && x.deleted_at && x.deleted_at.length <= 40) r.deleted_at = x.deleted_at;
+  return r;
+}
+function cleanGanttRows_(raw) {
+  var arr = raw;
+  if (typeof raw === "string") { if (!raw.trim()) return null; arr = parse_(raw, null); }
+  if (!Array.isArray(arr)) return null;
+  var seen = {}, out = [];
+  for (var i = 0; i < arr.length && out.length < GROW_MAX; i++) {
+    var r = gRow_(arr[i]);
+    if (!r || seen[r.id]) continue;
+    seen[r.id] = 1;
+    out.push(r);
+  }
+  return out;
+}
+function sanitizeGanttRows_(raw) { var r = cleanGanttRows_(raw); return r ? JSON.stringify(r) : ""; }
+function gAddDays_(ymd, n) { return new Date(Date.parse(ymd + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10); }
+function gDue_(r, eventDate) {
+  if (r.due) return r.due;
+  var ev = typeof eventDate === "string" ? eventDate.slice(0, 10) : "";
+  return typeof r.offset === "number" && /^\d{4}-\d{2}-\d{2}$/.test(ev) ? gAddDays_(ev, -r.offset) : "";
+}
+
+/**
+ * משימות הזוג ("✅ המשימות שלנו"): יש "📊 גאנט האירוע" ברבר (gantt_rows) = שורות "לזוג" (couple === true), בלי שנמחקו / כותרות /
+ * "לא רלוונטי". אין עדיין = שורות "ע"י הזוג" מהעותק של השיטס. רק שם / סטטוס / תאריך יעד (או מועד כטקסט).
+ * הערות, ע״י, שאר השורות, קישור לשיטס ושעת הסנכרון לא יוצאים לזוג. חייב להתאים ל-coupleRows ב-_shared/ganttRows.ts
+ */
+function clientGantt_(raw, rowsRaw, eventDate) {
+  var out = [], i;
+  var rows = typeof rowsRaw === "string" ? cleanGanttRows_(rowsRaw) : null;
+  if (rows) {
+    for (i = 0; i < rows.length && out.length < 300; i++) {
+      var r = rows[i];
+      if (r.deleted_at || r.kind === "section" || r.couple !== true || ["done", "doing", "todo", "none"].indexOf(r.status) < 0 || !r.title) continue;
+      var o = { title: r.title, status: r.status }, d = gDue_(r, eventDate);
+      if (d) o.due = d; else if (r.dueText) o.dueText = r.dueText;
+      out.push(o);
+    }
+    return out;
+  }
   var g = typeof raw === "string" ? parse_(raw, null) : null;
-  var items = g && typeof g === "object" && Array.isArray(g.items) ? g.items : [], out = [];
-  for (var i = 0; i < items.length && out.length < 300; i++) {
+  var items = g && typeof g === "object" && Array.isArray(g.items) ? g.items : [];
+  for (i = 0; i < items.length && out.length < 300; i++) {
     var it = items[i];
     if (!it || typeof it !== "object" || it.couple !== true || ["done", "doing", "todo", "none"].indexOf(String(it.status)) < 0) continue; // none = גאנט בלי סטטוס
     var title = String(it.title == null ? "" : it.title).replace(/\s+/g, " ").trim().slice(0, 200);
     if (!title) continue;
-    var o = { title: title, status: String(it.status) };
-    if (typeof it.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.due)) o.due = it.due;
-    else if (typeof it.dueText === "string") { var dt = it.dueText.replace(/\s+/g, " ").trim().slice(0, 60); if (dt) o.dueText = dt; } // מועד כטקסט ("שבוע לפני")
-    out.push(o);
+    var x = { title: title, status: String(it.status) };
+    if (typeof it.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.due)) x.due = it.due;
+    else if (typeof it.dueText === "string") { var dt = it.dueText.replace(/\s+/g, " ").trim().slice(0, 60); if (dt) x.dueText = dt; } // מועד כטקסט ("שבוע לפני")
+    out.push(x);
   }
   return out;
 }
@@ -2047,7 +2160,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
   }
   // ג3 (14.12): צ'קליסט ההכנה ירד מדף הזוג: בלי steps / readiness (חייב להתאים ל-portal.ts)
   if (sections.tasks) {
-    view.tasks = { gantt: clientGantt_(plan.gantt) }; // משימות הזוג = שורות הגאנט "ע"י הזוג" בלבד, לקריאה (חייב להתאים ל-clientGantt ב-portal.ts)
+    view.tasks = { gantt: clientGantt_(plan.gantt, plan.gantt_rows, lead.event_date) }; // "📊 גאנט האירוע" ברבר (או העותק מהשיטס), לקריאה (חייב להתאים ל-clientGantt ב-portal.ts)
     var open = view.tasks.gantt.filter(function (t) { return t.status !== "done"; });
     var nxt = open.filter(function (t) { return t.due; }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; })[0] || open[0];
     if (nxt) { view.next_step = { title: nxt.title }; if (nxt.due) view.next_step.start = nxt.due; }

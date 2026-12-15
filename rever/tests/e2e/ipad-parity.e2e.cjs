@@ -5,7 +5,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo under /demo/rever> && E2E_BASE=http://localhost:4555/demo/rever node tests/e2e/ipad-parity.e2e.cjs
 //   VP=mini,land: רק חלק מהגדלים
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const ALL = {
   mini: [744, 1133, 'iPad mini לאורך'],
   port: [820, 1180, 'iPad לאורך'],
@@ -82,6 +82,7 @@ const COVER = ({ W, H }) => {
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(B + '/');
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); // מסך הפתיחה לעובד חדש (Onboarding) נבדק ב-onboarding.e2e
     await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForURL(/\/today/, { timeout: 5000 }).catch(() => {});

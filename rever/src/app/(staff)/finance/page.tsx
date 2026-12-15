@@ -7,14 +7,16 @@ import { useStore } from "@/lib/store";
 import { VaultTabs } from "@/components/VaultTabs";
 import { VaultGate } from "@/components/AdminMode";
 import { MONTHS, nis, shortDate } from "@/lib/format";
-import { byMonth, duePays, moneyOf } from "@/lib/money";
+import { FEE_SOURCE_LABEL, byMonth, duePays, moneyOf, reverIncomeOf, reverIncomeSummary } from "@/lib/money";
 import { pipeline } from "@/lib/leads";
-import { kpiValue, moneyCoverage } from "@/lib/moneyCoverage";
+import { incomeKpi, kpiValue, moneyCoverage } from "@/lib/moneyCoverage";
 import { waLink } from "@/lib/whatsapp";
+import { HELP, HelpTip } from "@/components/Onboarding";
 
 /**
  * כספים: תמונה מסכמת של כרטיסי הלקוחות. בלי הנהלת חשבונות, בלי הוצאות של העסק.
- * כל מספר כאן מחושב מהסכומים ומתוכנית התשלומים שבכרטיס של כל לקוח.
+ * "הכנסות רבר" = שכר הפקה + רווח מספקים (reverIncomeSummary). כל השאר (סה"כ / שולם / נותר) הוא מחזור האירועים:
+ * הכסף של הזוגות לפי הסכומים ותוכנית התשלומים שבכרטיס, לא הכנסה של רבר.
  */
 export default function FinancePage() {
   return (
@@ -30,9 +32,13 @@ export default function FinancePage() {
 function FinancePageInner() {
   const { db } = useStore();
   const router = useRouter();
+  const vat = Number(db.settings[0]?.vat_rate) || 18;
   const won = db.leads.filter((l) => l.status === "won");
+  const inc = reverIncomeSummary(won, vat);
+  // "—" ולא ₪0 / סכום חלקי קטן כשרוב האירועים בלי שכר הפקה
+  const ik = incomeKpi({ events: inc.events, missing: inc.missingFee.length, counted: inc.rows.filter((x) => x.r.feeSource !== "missing" || x.r.profitLines > 0).length }, nis(inc.income));
   const rows = won
-    .map((l) => ({ l, m: moneyOf(l) }))
+    .map((l) => ({ l, m: moneyOf(l), r: reverIncomeOf(l, vat) }))
     .sort((a, b) => (a.l.event_date ?? "9").localeCompare(b.l.event_date ?? "9"));
   const total = rows.reduce((s, r) => s + r.m.total, 0);
   const paid = rows.reduce((s, r) => s + r.m.paid, 0);
@@ -52,8 +58,8 @@ function FinancePageInner() {
       <VaultTabs />
       <div className="top">
         <div>
-          <h1>כספים</h1>
-          <div className="sub">מחושב מכרטיסי הלקוחות: כמה בכל אירוע, מה שולם ומה מגיע</div>
+          <h1>כספים</h1><HelpTip text={HELP.finance} />
+          <div className="sub">הכנסות רבר (שכר הפקה + רווח מספקים), ומחזור האירועים: כמה הזוגות משלמים, מה שולם ומה מגיע</div>
         </div>
       </div>
 
@@ -86,20 +92,28 @@ function FinancePageInner() {
         </div>
       )}
       <div className="kpis">
+        <div className="kpi" data-testid="kpi-rever-income">
+          <div className="l">הכנסות רבר</div>
+          <div className="v">{ik.v}</div>
+          <small>
+            {ik.v !== "—" && inc.feeExpected ? `מזה ${nis(inc.feeExpected)} צפוי · ` : ""}
+            {ik.note ?? `${inc.events} אירועים`}
+          </small>
+        </div>
         <div className="kpi">
-          <div className="l">סה״כ באירועים סגורים</div>
+          <div className="l">מחזור האירועים (כסף של הזוג)</div>
           <div className="v">{k(total).v}</div>
           <small>
             {won.length} אירועים{k(total).note ? ` · ${k(total).note}` : ""}
           </small>
         </div>
         <div className="kpi">
-          <div className="l">שולם</div>
+          <div className="l">הזוגות שילמו</div>
           <div className="v" style={{ color: k(paid).v === "—" ? undefined : "var(--green)" }}>{k(paid).v}</div>
           <small>{k(paid).v === "—" ? k(paid).note : `${total ? Math.round((paid / total) * 100) : 0}% מהסכום`}</small>
         </div>
         <div className="kpi">
-          <div className="l">נותר לגבייה</div>
+          <div className="l">נותר לזוגות לשלם</div>
           <div className="v">{k(Math.max(0, total - paid)).v}</div>
           <small>{k(total).v === "—" ? k(total).note : `${rows.filter((r) => r.m.remaining > 0).length} לקוחות עם יתרה`}</small>
         </div>
@@ -119,7 +133,8 @@ function FinancePageInner() {
                 <tr>
                   <th>לקוח</th>
                   <th>אירוע</th>
-                  <th>סה״כ</th>
+                  <th>לרבר</th>
+                  <th>מחזור (הזוג)</th>
                   <th>שולם</th>
                   <th>נותר</th>
                   <th></th>
@@ -128,18 +143,28 @@ function FinancePageInner() {
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="muted">
+                    <td colSpan={7} className="muted">
                       עוד אין אירועים סגורים.
                     </td>
                   </tr>
                 )}
-                {rows.map(({ l, m }) => (
+                {rows.map(({ l, m, r }) => (
                   <tr key={l.id} className="click" onClick={() => router.push(`/events/view?id=${l.id}#payments`)}>
                     <td>
                       <b>{l.name}</b>
                       <div className="muted" style={{ fontSize: 13 }}>{l.event_type}</div>
                     </td>
                     <td className="num">{shortDate(l.event_date)}</td>
+                    <td className="num">
+                      {r.feeSource === "missing" && !r.profitLines ? (
+                        <span className="tag t-red" title="לא הוזן שכר הפקה">{FEE_SOURCE_LABEL.missing}</span>
+                      ) : (
+                        <>
+                          {nis(r.income)}
+                          {r.feeSource === "expected" && <div className="muted" style={{ fontSize: 12 }}>{FEE_SOURCE_LABEL.expected}</div>}
+                        </>
+                      )}
+                    </td>
                     <td className="num">{m.total > 0 ? nis(m.total) : <span className="muted" title="עוד לא הוזן סכום">— + סכום</span>}</td>
                     <td className="num" style={{ color: "var(--green)" }}>{m.total > 0 || m.paid > 0 ? nis(m.paid) : "—"}</td>
                     <td className="num">
@@ -198,9 +223,10 @@ function FinancePageInner() {
           </div>
           </Fold>
 
-          <Fold id="fin-months" title="📅 לפי חודש האירוע">
+          <Fold id="fin-months" title="📅 מחזור לפי חודש האירוע">
           <div className="card">
-            <h2>📅 לפי חודש האירוע</h2>
+            <h2>📅 מחזור לפי חודש האירוע</h2>
+            <p className="muted" style={{ fontSize: 12.5, margin: "0 0 6px" }}>כסף של הזוגות (לא הכנסה של רבר). ההכנסות לפי חודש: במאזן.</p>
             {months.length === 0 && <div className="muted" style={{ fontSize: 14 }}>אין אירועים עם תאריך.</div>}
             {months.map((m) => (
               <div key={m.month} className="month-row">
@@ -226,7 +252,7 @@ function FinancePageInner() {
             <h2>
               📄 הצעות מחיר פתוחות
               <span className="r muted" style={{ fontSize: 13, fontWeight: 500 }}>
-                {nis(pipe.total)} · {pipe.count}
+                מחזור {nis(pipe.total)} · {pipe.count}
               </span>
             </h2>
             {quotes.length === 0 && (

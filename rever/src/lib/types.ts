@@ -282,8 +282,10 @@ export function memberCan(m: Member | undefined, perm: Perm): boolean {
 /** כרטיס אירוע (לליד שנסגר). id = מזהה הליד. רשימות נשמרות כ-JSON כדי שיעבדו גם בגוגל שיטס */
 export interface EventPlan {
   id: string;
-  /** גאנט מתיק האירוע בשיטס (JSON, _shared/gantt.ts): רק השרת כותב, קריאה בלבד מהשיטס */
+  /** העותק של הגאנט מהשיטס (JSON, _shared/gantt.ts): רק השרת כותב (מה נקרא, מתי, שגיאה) */
   gantt?: string;
+  /** "📊 גאנט האירוע" ברבר (מיגרציה 048, JSON, _shared/ganttRows.ts): נערך כאן; השיטס רק מוסיף ומשלים */
+  gantt_rows?: string;
   /** מתי הגאנט נקרא מהשיטס */
   gantt_at?: string;
   /** קבצים נוספים מהדרייב (JSON: DriveFile[], _shared/driveFiles.ts): גיליון נפרד לגאנט / הוצאות / מוזמנים / ספקים / אולמות. הצוות עורך; לא יוצא לזוג */
@@ -347,7 +349,7 @@ export interface PlanPayment { id: string; name: string; amount: number; due?: s
 export type PortalSection = "status" | "tasks" | "guests" | "timeline" | "payments" | "suppliers" | "details";
 export const PORTAL_SECTIONS: { id: PortalSection; label: string; hint?: string }[] = [
   // "status" (סטטוס הכנה) ירד מדף הזוג (ג3, 14.12): המפתח נשאר ב-PortalSection כדי שערך שמור לא יישבר, אבל לא מוצג ולא נשלח
-  { id: "tasks", label: "✅ המשימות שלנו", hint: "מתעדכן מתיק האירוע: רק משימות \"ע״י הזוג\" מהגאנט" },
+  { id: "tasks", label: "✅ המשימות שלנו", hint: "רק שורות \"לזוג\" / \"ע״י הזוג\" מ\"📊 גאנט האירוע\" (שם, סטטוס ותאריך)" },
   { id: "guests", label: "👥 המוזמנים שלנו", hint: "הזוג עורך, מייבא ומייצא" },
   { id: "timeline", label: "🕒 לו״ז הערב", hint: "בלי \"מי אחראי\"" },
   { id: "payments", label: "💳 התשלומים", hint: "שורות \"ללקוח\", תוכנית התשלומים, כמה שולם וכמה נותר. בלי עלויות ורווח" },
@@ -403,7 +405,7 @@ export interface CatalogSupplier {
 /** משימת צוות (לא המשימות של הזוג). כולם רואים ויוצרים. created_by נקבע בשרת */
 export type TeamTaskStatus = "open" | "done";
 /** template_id / due_manual / who: משימה שנוצרה מתבנית האירוע (src/lib/taskTemplate.ts). נקבעים רק בשרת */
-export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string; template_id?: string; due_manual?: boolean; who?: "couple" | "production"; /** שלב בקנבן כשפתוחה (ריק = לעשות). "הושלם" = status done */ stage?: TaskStage; /** מתי סומנה "בוצע" (השרת קובע) */ done_at?: string; /** נוצרה מפריט-משימה ביומן Google (הפריט לא מוצג שוב ברשימות) */ cal_item_id?: string }
+export interface TeamTask { id: string; title: string; assignee?: string; due?: string; status: TeamTaskStatus; lead_id?: string; notes?: string; created_by?: string; created_at?: string; template_id?: string; due_manual?: boolean; who?: "couple" | "production"; /** שלב בקנבן כשפתוחה (ריק = לעשות). "הושלם" = status done */ stage?: TaskStage; /** מתי סומנה "בוצע" (השרת קובע) */ done_at?: string; /** נוצרה מפריט-משימה ביומן Google (הפריט לא מוצג שוב ברשימות) */ cal_item_id?: string; /** בארכיון (מיגרציה 047): מוסתרת מכל הרשימות, אפשר לשחזר */ archived_at?: string; /** סדר ידני (מיגרציה 047) */ sort_order?: number }
 /** לוח "משימות שוטפות" (src/lib/taskBoard.ts). חייב להתאים ל-TASK_STAGES / TASK_VIEWS ב-Code.gs ולמיגרציה 025 */
 export type TaskStage = "todo" | "doing" | "waiting";
 export type TaskView = "list" | "kanban" | "event" | "person" | "day";

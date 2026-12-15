@@ -1,7 +1,7 @@
 // פעולה על כמה לידים בבת אחת: "לבחור את כל N המסוננים" (עד 1,000), שליחה בקבוצות עם התקדמות, וביטול אחד. 600 לידים סינתטיים, 1440
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const bad = [];
 const check = (c, m) => (console.log((c ? '✓ ' : '✗ ') + m), c || bad.push(m));
@@ -21,7 +21,7 @@ const st = (p) => p.evaluate((LS) => {
   const br = await chromium.launch();
   const ctx = await br.newContext({ viewport: { width: 1440, height: 900 }, locale: 'he-IL', timezoneId: 'Asia/Jerusalem' });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(B + '/'); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+  await p.goto(B + '/'); await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
   for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await p.waitForTimeout(700);
   await p.evaluate(seed, LS);

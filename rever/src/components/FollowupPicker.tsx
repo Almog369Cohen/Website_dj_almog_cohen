@@ -160,7 +160,7 @@ function PickerBody({ lead, onClose }: { lead: Lead; onClose: () => void }) {
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="למשל: לבדוק אם ראו את ההצעה" />
       </label>
       <div className="mfoot">
-        <button type="button" className="btn pri" data-testid="fu-save" onClick={() => void commit(chosen)}>
+        <button type="button" className="btn pri" data-testid="fu-save" data-enter-primary onClick={() => void commit(chosen)}>
           שמירה · {fuFull(chosen)}
         </button>
         {lead.next_followup && (

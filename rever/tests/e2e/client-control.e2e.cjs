@@ -4,7 +4,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/client-control.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = process.env.BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
 
@@ -19,7 +19,7 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
     p.on('pageerror', (e) => errs.push(e.message));
     p.on('dialog', (d) => d.accept());
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     // נתונים סינתטיים: כל החלקים כבויים (ברירת המחדל), שורת לו"ז / כסף / ספק ראשונים מוצגים ברמת השורה

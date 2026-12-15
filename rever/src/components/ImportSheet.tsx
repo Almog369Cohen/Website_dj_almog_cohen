@@ -78,6 +78,7 @@ export default function ImportSheet({ onClose }: { onClose: () => void }) {
           <div className="mfoot">
             <button
               className="btn pri"
+              data-enter-primary
               disabled={!url.trim() || busy}
               onClick={async () => {
                 setBusy(true);

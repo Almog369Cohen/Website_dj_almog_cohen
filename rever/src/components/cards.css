@@ -235,36 +235,119 @@ button.ev-side-row:hover b{text-decoration:underline}
   .ev-one .pv-open{display:inline-flex}
 }
 
-/* ───── גאנט האירוע (אפיון ג): קריאה בלבד מהשיטס ───── */
-.gantt-bar{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+/* ───── גאנט ומשימות (15.12): רשימה אחת, כל שורה ניתנת לעריכה. שורה = flex (בלי עמודות fr שונות), יעדי מגע 44px ───── */
+.gantt-bar{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;min-width:0}
+.gantt-bar>span{min-width:0;max-width:100%}
+.gantt-bar>.row{flex-wrap:wrap;justify-content:flex-end}
 .gantt-late-n{color:var(--red,#c0392b)}
 .gantt-err{background:#fff6e5;border:1px solid #f1d7a4;color:#7a5a1f;border-radius:10px;padding:8px 12px;margin:0 0 8px;font-size:14px}
-.gantt-list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
-.gantt-row{display:grid;grid-template-columns:minmax(0,1fr) 104px 92px minmax(120px,30%);gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);font-size:14.5px}
-.gantt-head{font-size:12.5px;font-weight:700;color:var(--muted);padding-block:6px}
-.gantt-title{font-weight:600;min-width:0;overflow-wrap:anywhere}
-.gantt-couple{margin-inline-start:6px;font-size:11.5px}
+.gantt-add{margin-bottom:10px}
+.gantt-add .search,.gantt-add select,.gantt-add input,.gantt-add .btn{min-height:44px}
+.gantt-list{display:flex;flex-direction:column;gap:6px;min-width:0}
+.gantt-grp{display:flex;flex-direction:column;border-top:1px solid var(--line);min-width:0}
+.gantt-gh{font-size:13.5px;font-weight:800;color:var(--dim);margin:8px 0 2px;display:flex;align-items:center;gap:6px;min-height:32px}
+.gantt-gtog{font:inherit;color:inherit;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.gantt-row{display:flex;align-items:flex-start;gap:6px;padding:4px 2px;border-bottom:1px solid var(--line2,var(--line));font-size:14.5px;min-width:0}
+.gantt-chk{min-width:44px;min-height:44px}
+.gantt-chk input{width:20px;height:20px;accent-color:var(--green)}
+.gantt-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;padding-top:2px}
+.gantt-title{font-weight:600;min-width:0;overflow-wrap:anywhere;text-align:start;background:none;border:0;padding:6px 2px;min-height:40px;color:inherit;font-size:15px;cursor:text;font-family:inherit}
+.gantt-title:hover{text-decoration:underline dotted}
+.gantt-title-in{width:100%;min-height:44px;font-size:15px;font-weight:600;padding:6px 10px;border:1px solid var(--gold,#c9a227);border-radius:8px;font-family:inherit;box-sizing:border-box}
+.gantt-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.gantt-meta .tag{font-size:11.5px}
 .gantt-st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700;white-space:nowrap}
 .gs-done{background:#dcf5e3;color:#11643a}
 .gs-doing{background:#fff1cc;color:#7a4f00}
 .gs-todo{background:#eef0f3;color:#3a3f4b}
-.gs-na{background:#f4f4f5;color:#5b616b}
+.gs-na{background:#fde3e0;color:#8f1d14}
 .gs-none{background:transparent;color:#5b616b;padding-inline:4px}
-.gantt-row.na .gantt-title{color:var(--muted);text-decoration:line-through}
+.gantt-due,.gantt-who,.gantt-note{background:none;border:0;font-family:inherit;color:var(--dim);font-size:13.5px;padding:0 4px;min-height:44px;cursor:pointer;text-align:start;min-width:0}
+.gantt-due,.gantt-who{min-width:44px}
 .gantt-due{font-variant-numeric:tabular-nums;white-space:nowrap}
-.gantt-due.txt{white-space:normal;font-size:13.5px;color:var(--dim)}
+.gantt-due.txt{white-space:normal}
 .gantt-due.late{color:var(--red,#c0392b);font-weight:700}
+.gantt-note{overflow-wrap:anywhere;min-height:32px}
 .gantt-row.late{background:#fff5f4}
-.gantt-note{color:var(--dim);font-size:13.5px;min-width:0;overflow-wrap:anywhere}
-.gantt-ro{font-size:12.5px;margin-top:8px}
+.gantt-row.na .gantt-title,.gantt-row.done .gantt-title{color:var(--muted);text-decoration:line-through}
+.gantt-row .rowm{align-self:flex-start}
+.gantt-row.arch{align-items:center;color:var(--muted)}
+.gantt-arch{margin-top:10px}
+.gantt-arch>.link{min-height:44px}
+.gantt-empty{margin-top:10px}
+.gantt-empty summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 .gantt-empty p{margin:0 0 10px;line-height:1.6}
-@media (max-width:700px){
-  .gantt-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t s" "d n"}
-  .gantt-head{display:none}
-  .gantt-row>:nth-child(1){grid-area:t}
-  .gantt-row>:nth-child(2){grid-area:s}
-  .gantt-row>:nth-child(3){grid-area:d}
-  .gantt-row>:nth-child(4){grid-area:n}
+.gantt-empty .search{flex:1;min-width:0}
+/* ───── 📊 גאנט האירוע (15.12): כמו הגיליון בשיטס, כל תא נערך במקום. טלפון = כרטיס לכל שורה, מ-900px = טבלה (flex, בלי יחס fr) ───── */
+.gantt-err p{margin:0 0 8px;line-height:1.6}
+.gantt-err .gantt-err-msg{font-size:15px}
+.gantt-err .btn{min-height:44px}
+.gantt-link{flex-wrap:wrap;align-items:center;margin:0 0 8px;min-width:0}
+.gantt-link .search{flex:1 1 220px;min-width:0;min-height:44px}
+.gantt-link .btn{min-height:44px}
+.gantt-old{font-size:13px;margin:8px 0 0}
+.gantt-old .link{min-height:44px;display:inline-flex;align-items:center}
+.gantt-start{border:1px dashed var(--line);border-radius:12px;padding:14px;margin:0 0 10px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.gantt-start p{margin:0}
+.gantt-start .btn{min-height:44px}
+.gt{display:flex;flex-direction:column;min-width:0;margin-bottom:10px;border-top:1px solid var(--line)}
+.gt-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding:6px 2px;border-bottom:1px solid var(--line2,var(--line));min-width:0;position:relative}
+.gt-row.late{background:#fff5f4}
+.gt-row.late{color:inherit;font-weight:inherit}
+.gt-row.s-done .gt-tt,.gt-row.s-na .gt-tt{color:var(--muted);text-decoration:line-through}
+.gt-cell .muted{color:var(--muted)}
+.gt-head{display:none}
+.gt-c{min-width:0;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.gt-title{flex:1 1 calc(100% - 56px);order:0}
+.gt-menu{flex:none;order:1;margin-inline-start:auto}
+.gt-status,.gt-due,.gt-who,.gt-couple{flex:0 1 auto;order:2}
+.gt-note{flex:1 1 100%;order:3}
+.gt-cell{background:none;border:1px solid transparent;border-radius:8px;font-family:inherit;color:inherit;font-size:14px;padding:4px 8px;min-height:44px;min-width:44px;cursor:pointer;text-align:start;overflow-wrap:anywhere;max-width:100%}
+.gt-cell:hover{border-color:var(--line)}
+.gt-cell:focus-visible{outline:2px solid var(--gold,#c9a227);outline-offset:1px}
+.gt-tt{font-weight:600;font-size:15px;flex:1 1 auto}
+.gt-nt{color:var(--dim);font-size:13.5px;white-space:pre-wrap}
+.gt-due .gt-cell,.gt-who .gt-cell{color:var(--dim);font-size:13.5px;font-variant-numeric:tabular-nums}
+.gt-due .gt-cell.late{color:var(--red,#c0392b);font-weight:700}
+.gt-off{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.gt-src{font-size:12px;color:var(--muted);white-space:nowrap}
+.gantt-pill{border-radius:999px;font-weight:700;font-size:13px;white-space:nowrap;padding:4px 12px}
+/* 4 הצבעים של הרשימה הנפתחת בשיטס (גם על .gt-cell שהרקע שלו שקוף) */
+.gt-cell.gantt-pill.gs-todo,.gt-stopt.gs-todo{background:#eef0f3;color:#3a3f4b}
+.gt-cell.gantt-pill.gs-doing,.gt-stopt.gs-doing{background:#fff1cc;color:#7a4f00}
+.gt-cell.gantt-pill.gs-done,.gt-stopt.gs-done{background:#dcf5e3;color:#11643a}
+.gt-cell.gantt-pill.gs-na,.gt-stopt.gs-na{background:#fde3e0;color:#8f1d14}
+.gantt-pill.gs-none{border:1px dashed var(--line)}
+.gantt-tocpl{font-size:13px;color:var(--dim);white-space:nowrap}
+.gantt-tocpl.on{background:#e8f1ff;color:#1d4f91;font-weight:700}
+.gt-status{position:relative}
+.gt-stmenu{position:absolute;top:100%;inset-inline-start:0;z-index:30;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:150px}
+.gt-stopt{border:0;border-radius:999px;font:inherit;font-weight:700;font-size:14px;min-height:44px;padding:0 14px;text-align:start;cursor:pointer}
+.gt-stopt:focus-visible{outline:2px solid #1d4f91;outline-offset:1px}
+.gt-in{width:100%;min-height:44px;font-size:15px;padding:6px 10px;border:1px solid var(--gold,#c9a227);border-radius:8px;font-family:inherit;box-sizing:border-box;min-width:0}
+textarea.gt-in{resize:vertical}
+.gt-sec{background:var(--bg2,#f6f4ef)}
+.gt-sec .gt-title b{font-size:15px}
+.gm-opts{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+.gm-opts legend{font-weight:700;margin-bottom:6px}
+.gm-opt{display:flex;gap:10px;align-items:flex-start;min-height:44px;cursor:pointer}
+.gm-opt input{width:20px;height:20px;margin-top:3px;flex:none}
+.gm-opt small{display:block;color:var(--dim);font-size:12.5px;line-height:1.5}
+.gm-src{min-height:44px;width:100%;max-width:100%}
+.gm-couple{margin-top:10px}
+@media (min-width:900px){
+  .gt-head{display:flex;font-size:12.5px;font-weight:800;color:var(--dim);background:var(--bg2,#f6f4ef)}
+  .gt-head .gt-c{padding:0 8px;min-height:32px}
+  .gt-row{flex-wrap:nowrap;align-items:flex-start}
+  .gt-c{order:0}
+  .gt-title{flex:2.5 1 0}
+  .gt-status{flex:0 0 120px}
+  .gt-due{flex:0 0 118px}
+  .gt-who{flex:0 0 104px}
+  .gt-couple{flex:0 0 86px}
+  .gt-note{flex:1 1 0}
+  .gt-menu{flex:0 0 48px;order:0;margin:0}
+  .gt-sec .gt-title{flex:1 1 auto}
 }
 /* לו״ז: שליחה / העתקה / הדפסה נשברים לשורה נוספת במסך צר (320) במקום לגלול את הדף */
 .tl-acts{flex-wrap:wrap;justify-content:flex-end;min-width:0;max-width:100%}

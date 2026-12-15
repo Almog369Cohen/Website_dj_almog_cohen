@@ -1,4 +1,5 @@
 "use client";
+import { CopyButton } from "@/components/CopyButton";
 import { AdminModeButton, useAdminMode, useAdminModeScope } from "@/components/AdminMode";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -74,6 +75,7 @@ function SupplierView() {
               💬
             </a>
           )}
+          {s.phone && <CopyButton text={s.phone} what={`הטלפון של ${s.name}`} big />}
           {s.instagram && (
             <a className="ib" href={instagramUrl(s.instagram)} target="_blank" rel="noopener noreferrer" aria-label={`אינסטגרם: ${s.instagram}`} title={`@${s.instagram}`}>
               📷
@@ -101,8 +103,8 @@ function SupplierView() {
             </div>
             <div className="kpi">
               <div className="l">רווח מעבודה איתו</div>
-              <div className="v" style={{ color: h.price - h.cost >= 0 ? "var(--green)" : "var(--red)" }}>{h.price || h.cost ? nis(h.price - h.cost) : "—"}</div>
-              <small>&nbsp;</small>
+              <div className="v" style={{ color: h.margin >= 0 ? "var(--green)" : "var(--red)" }}>{h.cost ? nis(h.margin) : "—"}</div>
+              <small>מחיר פחות עלות, רק בשורות עם עלות</small>
             </div>
           </>
       </div>

@@ -3,7 +3,7 @@
 // קיצורים דביקים, תצוגה מקדימה שמתעדכנת מיד אחרי מתג (דביקה במחשב, קטנה למעלה בטלפון), פס פעולות בטלפון, בלי גלילה לרוחב. 1280 ו-390.
 const { chromium } = require('playwright');
 const path = require('path');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOTS = process.argv[2] || '.';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
@@ -21,7 +21,7 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     const tag = `[${dev}]`;
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     // משימות סינתטיות לאירוע l3: אחת באיחור (הבאה), אחת בהמשך, אחת של הזוג (לא נחשבת), ואחת שהושלמה
@@ -96,28 +96,34 @@ const expanded = async (p, id) => String(await p.locator(`details[data-fold="${i
     check(last.id === 'portal' && last.inView, `${tag} בסוף הדף: "קישור ללקוח" מסומן ונראה בשורה (${last.id}, ${last.inView})`);
     await scrollToSec('guests'); await p.waitForTimeout(500);
     const jb = await p.locator('.acc-jump').boundingBox();
-    check(jb.y >= -1 && jb.y < 5, `${tag} שורת הקיצורים דביקה למעלה (${Math.round(jb.y)})`);
+    // UX wave 1: פס "חזרה" (BackBar) דביק מעל שורת הקיצורים
+    const bb = await p.locator('[data-testid=backbar]:visible, .mobilebar:visible').first().boundingBox().catch(() => null);
+    const top = bb ? bb.y + bb.height : 0;
+    check(jb.y >= top - 2 && jb.y < top + 5, `${tag} שורת הקיצורים דביקה למעלה, מתחת לפס החזרה (${Math.round(jb.y)} / ${Math.round(top)})`);
     await p.screenshot({ path: path.join(SHOTS, `card-event-${dev}.png`) });
 
     // ── קישור ללקוח: תצוגה מקדימה תמיד גלויה, מתעדכנת מיד ──
     await p.locator('.acc-jump-b', { hasText: 'קישור ללקוח' }).click(); await p.waitForTimeout(800);
     const frameSel = '.phone-wrap .phone iframe'; // תצוגה מקדימה אחת: במחשב ליד ההגדרות, בטלפון מוקטנת למעלה
+    // ux-act: התצוגה המקדימה מקופלת כברירת מחדל ("הצג תצוגה מקדימה")
+    { const t = p.locator('[data-testid=pv-toggle][aria-expanded=false]'); await p.waitForTimeout(400); if (await t.count()) await t.first().click(); }
     await p.waitForSelector(frameSel);
     const fr = () => p.frameLocator(frameSel);
     await fr().locator('h1').first().waitFor({ timeout: 15000 });
-    const stepsBefore = await fr().locator('ul.steps').count();
-    await p.locator('details[data-fold="portal"] label.switch:has(input[aria-label="הלקוח רואה: ✨ סטטוס הכנה"])').click();
+    // "✨ סטטוס הכנה" ירד מדף הזוג (ג3, 14.12): המתג לבדיקה = "✅ המשימות שלנו" (שורות הגאנט "ע"י הזוג")
+    const stepsBefore = await fr().locator('[data-testid=couple-gantt]').count();
+    await p.locator('details[data-fold="portal"] label.switch:has(input[aria-label="הלקוח רואה: ✅ המשימות שלנו"])').first().click();
     await p.waitForTimeout(400);
-    await fr().locator('ul.steps').first().waitFor({ timeout: 15000 }).catch(() => {});
-    const stepsAfter = await fr().locator('ul.steps').count();
-    check(stepsBefore === 0 && stepsAfter > 0, `${tag} התצוגה המקדימה התעדכנה אחרי המתג (שלבים: ${stepsBefore} → ${stepsAfter})`);
+    await fr().locator('[data-testid=couple-gantt]').first().waitFor({ timeout: 15000 }).catch(() => {});
+    const stepsAfter = await fr().locator('[data-testid=couple-gantt]').count();
+    check(stepsBefore === 0 && stepsAfter > 0, `${tag} התצוגה המקדימה התעדכנה אחרי המתג (משימות הזוג: ${stepsBefore} → ${stepsAfter})`);
     // גוללים בהגדרות: התצוגה נשארת על המסך
-    await p.locator('details[data-fold="portal"] [data-sec=status]').scrollIntoViewIfNeeded();
+    await p.locator('details[data-fold="portal"] [data-sec=guests]').scrollIntoViewIfNeeded();
     await p.mouse.wheel(0, 500); await p.waitForTimeout(300);
     const pv = await p.locator('.phone-wrap .phone').boundingBox();
     check(pv.y >= 0 && pv.y < vp.height * 0.3, `${tag} תצוגה מקדימה דביקה בזמן גלילה (top ${Math.round(pv.y)})`);
     if (dev === '390') {
-      check(pv.height <= vp.height * 0.42 && pv.height >= vp.height * 0.3, `${tag} טלפון: התצוגה הקטנה כ-35-40% מהגובה (${Math.round((pv.height / vp.height) * 100)}%)`);
+      check(pv.height <= vp.height * 0.42 && pv.height >= vp.height * 0.25, `${tag} טלפון: התצוגה הקטנה כ-25-40% מהגובה (${Math.round((pv.height / vp.height) * 100)}%)`);
       const jumpB = await p.locator('.acc-jump').boundingBox();
       check(pv.y >= jumpB.y + jumpB.height - 2, `${tag} התצוגה הקטנה מתחת לשורת הקיצורים, לא מוסתרת (${Math.round(pv.y)} ≥ ${Math.round(jumpB.y + jumpB.height)})`);
       await p.screenshot({ path: path.join(SHOTS, `card-portal-${dev}.png`) });

@@ -3,7 +3,7 @@
 // חד״כ יומי 09:30 (מגוגל, חוזר), 5–13 משימות חופפות של 15–30 דק׳ ביום (חלקן בוצעו), יומנים אישיים p_*, פגישות.
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || extra === undefined ? '' : '\n    ' + JSON.stringify(extra)));
 const NOW = new Date('2026-12-08T11:20:00+02:00');
@@ -43,7 +43,7 @@ const seed = ({ LS }) => {
   const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: true, hasTouch: true });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.clock.install({ time: NOW });
-  await p.goto(B + '/'); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+  await p.goto(B + '/'); await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
   for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await p.waitForTimeout(700);
   await p.evaluate(seed, { LS });

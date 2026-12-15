@@ -2,7 +2,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/events-p0.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const lsDb = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS);
 const ymd = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(d);
@@ -21,7 +21,7 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     p.on('dialog', (d) => d.accept());
     await p.addInitScript(() => { new MutationObserver(() => document.querySelector('[data-testid=confirm-yes]')?.click()).observe(document, { childList: true, subtree: true }); }); // חלון האישור של המערכת (askConfirm): מאשרים
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     // נתונים סינתטיים: אירוע בלי תיק (עם תיק בדרייב), אירוע בלי תאריך עם "תאריך מועדף", אירוע שעבר לפני 20 יום עם משימה פתוחה, משימה בעוד 60 יום, משימות מיומן Google
@@ -55,12 +55,12 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     check((await p.locator('[data-sec=gantt] .fold-body h2').count()) === 0, `[${dev}] גאנט: בלי כותרת כפולה בתוך החלק`);
     check(gHead.includes(head.split(' · ')[1]) && gHead.includes(head.split(' · ')[0]), `[${dev}] הגאנט: "${gHead}"`);
     check((await p.locator('.ck-row').count()) === 0, `[${dev}] צ'קליסט ההכנה ירד מהמסך`);
-    // ── 2. גאנט: קריאה בלבד, סטטוסים בצבע, באיחור, "זוג", "פתח בשיטס" ──
-    check((await p.locator('.gantt-st.gs-done').count()) >= 1 && (await p.locator('.gantt-st.gs-todo').count()) >= 1, `[${dev}] גאנט: סטטוסים בצבע`);
-    check((await p.locator('.gantt-row.late').count()) === 1, `[${dev}] גאנט: משימה אחת באיחור`);
-    check((await p.locator('.gantt-couple').count()) === 2, `[${dev}] גאנט: 2 משימות "ע\"י הזוג" מסומנות "זוג"`);
+    // ── 2. "📊 גאנט האירוע" (15.12): כמו השיטס, נערך ברבר: סטטוס בצבע (4 ערכים), באיחור, "לזוג", "פתח בשיטס" ──
+    check((await p.locator('.gantt-pill.gs-done').count()) >= 1 && (await p.locator('.gantt-pill.gs-todo').count()) >= 1 && (await p.locator('.gantt-pill.gs-na').count()) === 1, `[${dev}] גאנט: סטטוסים בצבע (הושלמה / לא התחילה / לא רלוונטי)`);
+    check((await p.locator('[data-sec=gantt] .gt-row.late').count()) === 1, `[${dev}] גאנט: משימה אחת באיחור`);
+    check((await p.locator('.gantt-couple').count()) === 2, `[${dev}] גאנט: 2 שורות "ע\"י הזוג" מסומנות "לזוג"`);
     check(await p.locator('[data-testid=gantt] a', { hasText: 'פתח בשיטס' }).isVisible(), `[${dev}] גאנט: "פתח בשיטס"`);
-    check((await p.locator('[data-testid=gantt] input[type=checkbox]').count()) === 0, `[${dev}] גאנט: קריאה בלבד (בלי סימון במערכת)`);
+    check((await p.locator('[data-sec=team-tasks]').count()) === 1, `[${dev}] משימות צוות: חלק נפרד מהגאנט`);
 
     // ── 3. דף לקוח ריק: פעיל בלי חלקים → אזהרה, "העתקה" / וואטסאפ כבויים, סיכום אדום ──
     await p.locator('details[data-fold="portal"]').evaluate((d) => (d.open = true));

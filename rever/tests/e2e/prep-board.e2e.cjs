@@ -1,10 +1,10 @@
 // טאב "הכנה" על Board (חוק הפריסה): חלקים ברוחב מלא אחד מתחת לשני, הערות פנימיות מקופלות בתחתית,
 // פתח / סגור הכל, הזזה במקלדת (↑↓ + הודעה), גרירה בעכבר, סדר נזכר ואיפוס, משימת צוות עם אחראי ותאריך, "רק הצוות רואה",
-// גאנט (אפיון ג, במקום צ'קליסט ההכנה): שם המשימה ברוחב סביר, בלי גלילה הצידה.
+// "📊 גאנט האירוע" (נערך ברבר, נפרד ממשימות הצוות): שם המשימה ברוחב סביר, בלי גלילה הצידה.
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/prep-board.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 
 (async () => {
@@ -19,7 +19,7 @@ const LS = 'rever-crm-demo-v13';
     p.on('pageerror', (e) => errs.push(e.message));
     p.on('dialog', (d) => d.accept());
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     const go = async () => {
@@ -41,9 +41,9 @@ const LS = 'rever-crm-demo-v13';
     check((await p.locator('[data-sec=gantt] .fold-body h2').count()) === 0, `[${dev}] גאנט: בלי כותרת כפולה`);
 
     // ── 2. גאנט: שם המשימה לפחות 200px (במחשב), תאריך יעד ובאיחור באדום ──
-    const titles = await p.locator('[data-sec=gantt] .gantt-row:not(.gantt-head) .gantt-title').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+    const titles = await p.locator('[data-sec=gantt] [data-testid=gantt-row] .gt-tt').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     check(titles.length >= 10 && (dev === '390' || titles.every((w) => w >= 200)), `[${dev}] גאנט: ${titles.length} משימות, שם ברוחב ${Math.min(...titles)}px לפחות`);
-    check((await p.locator('[data-sec=gantt] .gantt-row.late').count()) >= 1, `[${dev}] גאנט: משימה באיחור מסומנת`);
+    check((await p.locator('[data-sec=gantt] .gt-row.late').count()) >= 1, `[${dev}] גאנט: משימה באיחור מסומנת`);
 
     // ── 3. פתח / סגור הכל ──
     await p.locator('[data-board=ev-prep] .board-tools button', { hasText: 'פתח הכל' }).click();
@@ -57,7 +57,7 @@ const LS = 'rever-crm-demo-v13';
     check((await p.locator('[data-sec=gantt] .bsec-tog').getAttribute('aria-expanded')) === 'true', `[${dev}] כפתור הכותרת: aria-expanded`);
 
     // ── 4. מקלדת: ↓ על הגאנט ──
-    const down = p.getByRole('button', { name: "הזזה למטה: 📋 גאנט האירוע" });
+    const down = p.getByRole('button', { name: "הזזה למטה: 📊 גאנט האירוע" });
     await down.focus();
     await p.keyboard.press('Enter');
     await p.waitForTimeout(500);

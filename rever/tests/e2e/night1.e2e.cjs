@@ -2,12 +2,12 @@
 // משימה ביומן = חלון קטן עם "✓ הושלם" · "X פגישות" רק לקוח חדש / קיים עם פירוט · תפריט צד נגלל, שורת המשתמש בתחתית. סינתטי, דמו
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const bad = [];
 const check = (c, m) => (console.log((c ? '✓ ' : '✗ ') + m), c || bad.push(m));
 const login = async (p, who = 'גל', pin = '1111') => {
-  await p.goto(B + '/'); await p.locator('.staffbtn', { hasText: who }).first().click();
+  await p.goto(B + '/'); await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: who }).first().click();
   for (const d of pin) await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await p.waitForTimeout(700);
 };

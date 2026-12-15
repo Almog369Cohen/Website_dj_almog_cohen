@@ -2,7 +2,7 @@
 // יומן חדש: יום עם 8 פריטים חופפים (כל הכותרות נראות), רשימה, חודש עם "+N עוד", סינון קטגוריות. 1280 ו-390. נתונים סינתטיים.
 process.env.TZ = 'Asia/Jerusalem'; // "היום" / "מחר" כמו בדף (timezoneId), גם סביב חצות כשהמכונה ב-UTC
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 const pad = (n) => String(n).padStart(2, '0');
@@ -25,7 +25,7 @@ const EIGHT = [
     const ctx = await br.newContext({ viewport: vp, deviceScaleFactor: 2, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: dev === '390', hasTouch: dev === '390' });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     // נתונים: 8 חופפים מחר + 5 חופפים בעוד 3 ימים (+N) + ~1,000 פריטים לאורך השנה

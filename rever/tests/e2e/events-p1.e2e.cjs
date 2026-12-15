@@ -2,7 +2,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/events-p1.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const lsDb = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS);
 const ymd = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(d);
@@ -24,7 +24,7 @@ const satAfter = (fri) => ymd(new Date(new Date(fri + 'T12:00:00Z').getTime() + 
     p.on('pageerror', (e) => errs.push(e.message));
     p.on('dialog', (d) => d.accept());
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     // נתונים סינתטיים: אירוע היום עם לו"ז וספקים, אירוע בעוד 10 / 100 ימים, אירוע שעבר, אירוע בלי משימות בכלל
@@ -218,13 +218,13 @@ const satAfter = (fri) => ymd(new Date(new Date(fri + 'T12:00:00Z').getTime() + 
       check(await row.locator('input.cell').first().isVisible(), `[${dev}] נגיעה פותחת את השדות`);
     }
 
-    // ── 8. גאנט (אפיון 14.12): קריאה בלבד, בלי ידיות ובלי "סידור"; בטלפון התאריך מתחת למשימה ──
+    // ── 8. "📊 גאנט האירוע" (15.12): בלי ידיות ובלי "סידור" (↑ / ↓ בתפריט השורה); בטלפון התאריך מתחת למשימה ──
     await p.goto(B + '/events/view?id=l3#prep');
-    await p.waitForSelector('[data-testid=gantt] .gantt-row:not(.gantt-head)');
+    await p.waitForSelector('[data-testid=gantt] [data-testid=gantt-row]');
     check(!(await p.locator('.ck-grip').count()) && !(await p.getByRole('button', { name: '↕ סידור' }).count()), `[${dev}] גאנט: בלי ידיות ובלי "סידור"`);
     if (phone) {
-      const r = p.locator('.gantt-row:not(.gantt-head)').first();
-      const tb = await r.locator('.gantt-title').boundingBox(), db2 = await r.locator('.gantt-due').boundingBox();
+      const r = p.locator('[data-testid=gantt-row]').first();
+      const tb = await r.locator('.gt-title').boundingBox(), db2 = await r.locator('.gt-due').boundingBox();
       check(db2.y >= tb.y + tb.height - 4, `[${dev}] טלפון: התאריך בשורה שנייה`);
     }
 

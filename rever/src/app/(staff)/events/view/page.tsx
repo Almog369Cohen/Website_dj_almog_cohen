@@ -1,4 +1,5 @@
 "use client";
+import { CopyButton } from "@/components/CopyButton";
 import { UNDO_MS, UNDO_MSG, removeWithUndo, restoreAt } from "@/lib/undo";
 import { DateSuggest } from "@/components/DateSuggest";
 import { askConfirm } from "@/lib/confirm";
@@ -46,6 +47,7 @@ import { MAX_GUESTS } from "@/lib/guests";
 import { eventStage, runOfShow, stageFolds } from "@/lib/eventStage";
 import { parseTaskTemplate } from "@/lib/taskTemplate";
 import { addDays } from "@/lib/taskBoard";
+import { markStep } from "@/lib/onboarding";
 
 type Tab = "timeline" | "suppliers" | "prep" | "tasks" | "guests" | "docs" | "payments" | "portal";
 
@@ -62,6 +64,10 @@ function EventById() {
   const { lead, watch } = useStore();
   useEffect(() => watch(), [watch]); // עובדים יחד על הכרטיס: רענון כל 15 שניות
   const l = lead(id);
+  const found = !!l;
+  useEffect(() => {
+    if (found) markStep("event"); // היכרות: "פתיחת דף אירוע"
+  }, [found]);
   if (!l)
     return (
       <>
@@ -347,11 +353,11 @@ function EventCard({ l }: { l: Lead }) {
             {t.id === "suppliers" && (
               <div className="acc-stack">
                 {/* בתוך החלק: ספקי האירוע פתוחים, הקטלוג והעלויות סגורים (נזכר לכל דפדפן) */}
-                <Fold id="ev-catalog" title="📚 קטלוג ספקים" summary={`${suggestedIds(v.plan).length} הוצעו לזוג`}>
-                  <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
-                </Fold>
                 <Fold id="ev-suppliers" title="🤝 ספקי האירוע" summary={`${v.suppliers.length} · ${v.suppliers.filter((x) => x.confirmed).length} סגורים`} defaultOpen>
                   <EventSuppliers v={v} fresh={fresh} savePlan={savePlan} />
+                </Fold>
+                <Fold id="ev-catalog" title="📚 קטלוג ספקים" summary={`${suggestedIds(v.plan).length} הוצעו לזוג`}>
+                  <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
                 </Fold>
                 {can("prices") && (
                   <Fold id="ev-costs" title="💸 עלויות ספקים" summary="מתוך טבלת הכספים">
@@ -395,6 +401,7 @@ function EventCard({ l }: { l: Lead }) {
                   <a className="ib sm" href={waLink(v.plan.contact_phone || l.phone, "")} target="_blank" rel="noreferrer" aria-label="וואטסאפ">
                     💬
                   </a>
+                  <CopyButton text={v.plan.contact_phone || l.phone || ""} what="הטלפון" />
                 </span>
               </div>
             )}
@@ -699,9 +706,9 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
   // חוק הפריסה: כל החלקים ברוחב מלא, אחד מתחת לשני. הערות פנימיות ו"ביום האירוע" בחלק מקופל בתחתית
   return (
     <Board id="ev-prep" scope={l.id}>
-      {/* אפיון ג (14.12): הגאנט מהשיטס במקום צ'קליסט ההכנה. קריאה בלבד, עורכים בשיטס */}
-      <Section id="gantt" title="📋 גאנט האירוע" width="full" summary={ganttSummary(v.plan, l)} defaultOpen>
-        <GanttCard l={l} plan={v.plan} />
+      {/* 15.12 (אלמוג): "📊 גאנט האירוע" נערך ברבר כמו הגיליון בשיטס (השיטס רק מוסיף ומשלים). משימות הצוות: חלק נפרד */}
+      <Section id="gantt" title="📊 גאנט האירוע" width="full" summary={ganttSummary(v.plan, l)} defaultOpen>
+        <GanttCard l={l} plan={v.plan} savePlan={savePlan} fresh={fresh} />
       </Section>
       <Section id="team-tasks" title="📋 משימות צוות" width="full" summary={openTasks ? `${openTasks} פתוחות` : "אין פתוחות"} defaultOpen>
         <TeamTasks leadId={l.id} />
@@ -1000,6 +1007,7 @@ function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView;
               <div>
                 <small>קישור אישי</small>
                 <b dir="ltr">{clientUrl.replace(/^https?:\/\//, "")}</b>
+                <CopyButton text={clientUrl} what="הקישור לזוג" />
               </div>
               <div>
                 <small>קוד כניסה</small>

@@ -130,11 +130,14 @@ const SECRET_NAMES = ["שירה ועידו", "נועה וגיא", "מאיה ור
   });
 
   let batch = "";
+  let g14Before: R | undefined;
   await ok("ייבוא אמיתי (confirm): כסף + עלות (מצב מנהל בלבד), ספקי האירוע, גאנט → משימות התבנית בלי כפילויות, מוזמנים, אנשי קשר; הכל מוסתר מהזוג", async () => {
     const noConfirm = await run({ dry: false, restart: true }); // בלי confirm = עדיין בדיקה
     assert.equal(noConfirm.mode, "dry");
     await run({ cancel: true });
     assert.equal(await count("select count(*) c from import_files"), 0);
+    // לפני הייבוא (סנכרון הגאנט מתיק האירוע, 15.12, יכול כבר לקדם משימת תבנית לפי השיטס): לזה הביטול מחזיר
+    g14Before = (await db("select status, created_by from tasks where id = 'tpl:L1:g14'"))[0];
     const r = await runAll({ dry: false, confirm: true, restart: true });
     assert.equal(r.done, true, JSON.stringify(r));
     batch = r.batch;
@@ -213,7 +216,7 @@ const SECRET_NAMES = ["שירה ועידו", "נועה וגיא", "מאיה ור
     assert.equal(l1.contacts, null);
     assert.equal((await db("select suppliers from event_plans where id = 'L1'"))[0].suppliers, null);
     const g14 = (await db("select status, created_by from tasks where id = 'tpl:L1:g14'"))[0];
-    assert.deepEqual([g14.status, g14.created_by], ["open", "🔁 תבנית"]); // חזרה למה שהטריגר יצר
+    assert.deepEqual([g14.status, g14.created_by], [g14Before?.status ?? "open", "🔁 תבנית"]); // חזרה למה שהיה לפני הייבוא
     assert.equal(await count("select count(*) c from tasks where created_by = $1", [IMPORT_BY]), 0);
     assert.equal((await db("select dup_suspect from leads where id = 'L5'"))[0].dup_suspect, null);
     // אחרי ביטול אפשר לייבא שוב (והפעם הכרטיס החדש נוצר מחדש)

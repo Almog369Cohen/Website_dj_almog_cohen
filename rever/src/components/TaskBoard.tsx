@@ -13,6 +13,8 @@ import {
   type Column, type DayFilter, type When,
 } from "@/lib/taskBoard";
 import type { CalendarItem, Lead, TaskView, TeamTask } from "@/lib/types";
+import { HELP, HelpTip } from "./Onboarding";
+import { markStep } from "@/lib/onboarding";
 
 /**
  * "✅ משימות שוטפות": כל משימות הצוות בחמש תצוגות. כל עובד בוחר תצוגה, והיא נשמרת אצלו בשרת (עוברת בין מכשירים).
@@ -67,7 +69,15 @@ export function TaskBoard() {
   // משימות פתוחות של אירועים שעברו לפני יותר מ-14 יום: לא בתצוגות, אלא בקבוצה סגורה למטה
   const { active: tasks, stale } = useMemo(() => splitStale(withCouple(db.tasks, couple), db.leads, today), [db.tasks, db.leads, couple, today]);
   const coupleCount = db.tasks.filter((t) => t.who === "couple" && t.status !== "done").length;
-  const put = useCallback((t: TeamTask) => save("tasks", t), [save]);
+  const tasksNow = useRef(db.tasks);
+  tasksNow.current = db.tasks;
+  const put = useCallback(
+    (t: TeamTask) => {
+      if (t.status === "done" && tasksNow.current.find((x) => x.id === t.id)?.status !== "done") markStep("task"); // היכרות: "סימון משימה הושלם"
+      return save("tasks", t);
+    },
+    [save],
+  );
   const views = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // בטלפון שורת התצוגות נגללת לרוחב: התצוגה שנבחרה תמיד גלויה
@@ -82,7 +92,7 @@ export function TaskBoard() {
     <div className="tb">
       <div className="top">
         <div>
-          <h1>✅ משימות</h1>
+          <h1>✅ משימות</h1><HelpTip text={HELP.tasks} />
           <div className="sub">כל המשימות של הצוות: לאירועים ומשימות כלליות</div>
         </div>
         <button
@@ -224,6 +234,7 @@ function StaleGroup({ list, open }: { list: TeamTask[]; open(t: TeamTask): void 
           setBusy(true);
           const prev = list.map((t) => ({ ...t }));
           for (const t of list) await save("tasks", { ...t, status: "done" }, t);
+          if (list.length) markStep("task");
           setBusy(false);
           toast(`נסגרו ${prev.length} משימות`, { undo: () => void Promise.all(prev.map((t) => save("tasks", t, { ...t, status: "done" }))) });
         }}
@@ -272,6 +283,7 @@ function CalTodos({ today }: { today: string }) {
                 aria-label={"בוצע: " + c.title}
                 onChange={async () => {
                   await calDone(c.id, true);
+                  markStep("task");
                   toast(`✓ בוצע: ${c.title.length > 28 ? c.title.slice(0, 27) + "…" : c.title}`, { undo: () => void calDone(c.id, false) });
                 }}
               />

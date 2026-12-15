@@ -3,7 +3,7 @@
 // בלי צ'קליסט ההכנה (ג3). ו-🖨 הדפסת הלו״ז (דף A4 נקי). 1366×768, 1366×657, 1093×560 ו-390
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = process.env.BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || !extra ? '' : ' ' + JSON.stringify(extra)));
 (async () => {
@@ -12,7 +12,7 @@ const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + 
     const tag = `[${dev}]`;
     const ctx = await br.newContext({ viewport: vp, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: dev === '390', hasTouch: dev === '390' });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-    await p.goto(B + '/'); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.goto(B + '/'); await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700); await p.waitForLoadState('networkidle');
     await p.evaluate((LS) => {

@@ -1,4 +1,5 @@
 "use client";
+import { DateChips } from "./DateChips";
 import { closingChoice } from "@/lib/money";
 import { wonPatch } from "@/lib/leads";
 import { askConfirm } from "@/lib/confirm";
@@ -16,6 +17,7 @@ import type { CalendarItem, CalendarKind, Lead } from "@/lib/types";
 import { EVENT_TYPES, LOST_REASONS, SOURCES, STATUSES, statusLabel } from "@/lib/types";
 import { calendarCats, isManualWedding } from "@/lib/agenda";
 import { fromLocalInput, nis, toLocalInput, todayYmd, uid } from "@/lib/format";
+import { markStep } from "@/lib/onboarding";
 
 const num = (v: string) => (v === "" ? undefined : Number(v));
 
@@ -137,6 +139,7 @@ function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void;
         )}
         <Field label="פולואפ הבא">
           <input type="datetime-local" value={toLocalInput(f.next_followup)} onChange={(e) => set({ next_followup: fromLocalInput(e.target.value) })} />
+          <DateChips kind="datetime" value={toLocalInput(f.next_followup)} onChange={(v) => set({ next_followup: fromLocalInput(v) })} label="פולואפ מהיר" />
         </Field>
         <Field label="מה לעשות בפולואפ" full>
           <LiveText {...lt("followup_note")} value={f.followup_note ?? ""} onChange={(v) => set({ followup_note: v || undefined })} />
@@ -329,6 +332,7 @@ export function CalendarModal({
           const ok = await save("calendar_items", { ...f, ends_at: f.ends_at && +new Date(f.ends_at) > +new Date(f.start) ? f.ends_at : undefined }, item);
           setBusy(false);
           if (ok === false) return setErr("לא נשמר. בדקו את החיבור ונסו שוב");
+          if (!item && f.kind === "meeting") markStep("meeting"); // היכרות: "הוספת פגישה ביומן"
           const l = lead(f.lead_id);
           if (!item && l && f.kind === "meeting") {
             await log(l.id, "meeting", `נקבעה פגישה${f.location ? " (" + f.location + ")" : ""}`);
@@ -356,6 +360,7 @@ export function CalendarModal({
         </Field>
         <Field label="מתי">
           <input type="datetime-local" required value={toLocalInput(f.start)} onChange={(e) => set({ start: fromLocalInput(e.target.value)! })} />
+          <DateChips kind="datetime" value={toLocalInput(f.start)} onChange={(v) => set({ start: fromLocalInput(v)!, ...(f.ends_at ? { ends_at: fromLocalInput(v.slice(0, 11) + toLocalInput(f.ends_at).slice(11, 16)) } : {}) })} label="תאריך מהיר" />
         </Field>
         <Field label="עד שעה (לא חובה)">
           <input

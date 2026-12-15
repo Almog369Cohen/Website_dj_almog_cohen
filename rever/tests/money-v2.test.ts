@@ -45,7 +45,8 @@ ok("צוות (moneyOf): הסה\"כ, הנותר והרווח כוללים את ה
   const m = moneyOf(l);
   assert.deepEqual([m.total, m.paid, m.remaining], [55900, 10000, 45900]);
   assert.equal(m.items.at(-1)!.id, "fee");
-  assert.equal(balanceOf(l).profit, 55900 - 25000);
+  // הכנסה לרבר: שכר "% בנוסף" (5000 לפני מע"מ = 5900) + רווח מהספק (30000−25000). לא הסה"כ של הזוג פחות עלויות
+  assert.deepEqual([balanceOf(l).fee, balanceOf(l).supplierProfit, balanceOf(l).income, balanceOf(l).turnover], [5900, 5000, 10900, 55900]);
   for (const fee_type of ["pct", "fixed"] as const) assert.equal(moneyOf(L({ price: 50000, fee_type, fee_value: 10 })).total, 50000);
   // בלי שורות: מחיר הליד + השכר
   assert.equal(moneyOf(L({ price: 40000, fee_type: "pct_plus", fee_value: 10 })).total, 44000);

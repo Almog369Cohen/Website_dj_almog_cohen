@@ -83,7 +83,7 @@ export function DriveFilesCard({ l, plan, onSave, fresh }: { l: Lead; plan?: Eve
           </li>
         )}
       </ul>
-      <div className="dfiles-add" role="group" aria-label="הוספת קובץ מהדרייב">
+      <div className="dfiles-add" role="group" aria-label="הוספת קובץ מהדרייב" data-enter-scope>
         <select aria-label="סוג הקובץ" value={kind} onChange={(e) => setKind(e.target.value as DriveKind)} data-testid="drive-file-kind">
           {DRIVE_KINDS.map((k) => (
             <option key={k} value={k}>
@@ -91,9 +91,9 @@ export function DriveFilesCard({ l, plan, onSave, fresh }: { l: Lead; plan?: Eve
             </option>
           ))}
         </select>
-        <input className="search dfiles-url" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/…" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="קישור לקובץ" data-testid="drive-file-url" onKeyDown={(e) => e.key === "Enter" && ok && add()} />
+        <input className="search dfiles-url" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/…" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="קישור לקובץ" data-testid="drive-file-url" />
         <input className="search dfiles-title" placeholder="שם (לא חובה)" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} aria-label="שם הקובץ (לא חובה)" />
-        <button type="button" className="btn pri" disabled={!ok} onClick={add} data-testid="drive-file-add">
+        <button type="button" className="btn pri" data-enter-primary disabled={!ok} onClick={add} data-testid="drive-file-add">
           הוספה
         </button>
       </div>

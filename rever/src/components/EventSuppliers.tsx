@@ -1,4 +1,5 @@
 "use client";
+import { composing } from "@/lib/enterSubmit";
 import { useEffect, useState } from "react";
 import { useAdminMode } from "./AdminMode";
 import { CommitInput, IconButton, Seg } from "./ui";
@@ -305,7 +306,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") (e.preventDefault(), commitDraft(draft));
+              if (e.key === "Enter" && !composing(e.nativeEvent)) (e.preventDefault(), !e.repeat && commitDraft(draft));
               if (e.key === "Escape") setDraft(null);
             }}
           />
@@ -314,8 +315,8 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
           </IconButton>
         </div>
       ) : (
-        <button className="link" style={{ marginTop: 8 }} onClick={() => setDraft("")}>
-          + ספק ידני
+        <button className="btn sm" style={{ marginTop: 8 }} title="ספק שלא נמצא בקטלוג: מקלידים שם, טלפון ופירוט. אחר כך אפשר להוסיף אותו לקטלוג" onClick={() => setDraft("")}>
+          + ספק שלא ברשימה
         </button>
       )}
     </div>

@@ -124,14 +124,14 @@ ok("שרשרת מלאה: לשונית 'גאנט' מהשיטס → parseGantt →
 });
 
 ok("Next: VIEW_PLAN_COLS קורא את gantt (אחרת הזוג לא רואה), ולא את gantt_at", () => {
-  assert.ok(VIEW_PLAN_COLS.includes("gantt"));
+  assert.ok(VIEW_PLAN_COLS.includes("gantt") && VIEW_PLAN_COLS.includes("gantt_rows"));
   assert.ok(!VIEW_PLAN_COLS.includes("gantt_at"));
 });
 
 ok("edge (code.ts) נבנה מ-Code.gs העדכני: אותה פונקציה clientGantt_", () => {
   const code = readFileSync(new URL("../supabase/functions/rever-api/code.ts", import.meta.url), "utf8");
-  assert.ok(code.includes("function clientGantt_(raw)"));
-  assert.ok(code.includes('view.tasks = { gantt: clientGantt_(plan.gantt) }'));
+  assert.ok(code.includes("function clientGantt_(raw, rowsRaw, eventDate)"));
+  assert.ok(code.includes('view.tasks = { gantt: clientGantt_(plan.gantt, plan.gantt_rows, lead.event_date) }'));
 });
 
 console.log(`\n${n} בדיקות עברו (משימות הזוג מהגאנט)`);

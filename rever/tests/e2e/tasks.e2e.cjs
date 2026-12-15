@@ -4,7 +4,7 @@
 process.env.TZ = 'Asia/Jerusalem'; // תאריכים כמו בדף (timezoneId), גם סביב חצות
 const { chromium } = require('playwright');
 const path = require('path');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOTS = process.argv[2] || '.';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
@@ -88,7 +88,7 @@ async function drag(p, cardSel, colSel, touch) {
     await p.addInitScript(() => { new MutationObserver(() => document.querySelector('[data-testid=confirm-yes]')?.click()).observe(document, { childList: true, subtree: true }); }); // חלון האישור של המערכת (askConfirm): מאשרים
     const tag = `[${dev}]`;
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     await p.evaluate(seed, { LS, D });

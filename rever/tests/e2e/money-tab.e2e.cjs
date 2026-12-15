@@ -5,7 +5,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/money-tab.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
 const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשברת לשורות ולא נחתכת או דוחפת את הטבלה הצידה בשום רוחב מסך';
@@ -22,7 +22,7 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
     p.on('pageerror', (e) => errs.push(e.message));
     p.on('dialog', (d) => d.accept());
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     // נתונים סינתטיים: הערה ארוכה בשורה הראשונה, חלק התשלומים פתוח בדף הלקוח
@@ -40,6 +40,9 @@ const NOTE = 'הערה ארוכה במיוחד כדי לבדוק שהיא נשב
     }, [LS, NOTE]);
     const openOnly = async (id) => {
       await p.goto(B + '/events/view?id=l3#' + id);
+      // Esc בכרטיס חוזר אחורה (גל UX 1): אם דף קודם החזיר אותנו, טוענים שוב את הכרטיס
+      await p.waitForTimeout(300);
+      if (!p.url().includes('/events/view')) await p.goto(B + '/events/view?id=l3#' + id);
       // אותה כתובת (רק hash): הדפדפן לא טוען מחדש, אז פותחים את החלק בעצמנו אם נסגר
       await p.waitForSelector(`details.fold[data-fold="${id}"]`);
       if (!(await p.locator(`details.fold[data-fold="${id}"]`).evaluate((d) => d.open))) await p.locator(`details.fold[data-fold="${id}"] > summary`).click();

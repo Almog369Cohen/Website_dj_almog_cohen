@@ -6,9 +6,10 @@
  * (kind "gantt", מיגרציה 045): הלשונית שנקראת גאנט / גנט / צ'ק ליסט / משימות, ואם אין, הראשונה.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { GANTT_DRIVE_TAB, GANTT_TAB, parseGantt, parseGanttData, type GanttData } from "../_shared/gantt.ts";
+import { GANTT_DRIVE_ERRORS, GANTT_DRIVE_TAB, GANTT_ERRORS, GANTT_TAB, parseGantt, parseGanttData, type GanttData } from "../_shared/gantt.ts";
 import { driveId } from "../_shared/eventFiles.ts";
 import { parseDriveFiles } from "../_shared/driveFiles.ts";
+import { cleanRows, mergeSheet, rowsFromSheetItems } from "../_shared/ganttRows.ts";
 
 type Row = Record<string, unknown>;
 export const GANTT_PER_RUN = 8;
@@ -22,19 +23,8 @@ export interface GanttDeps {
   ping(cfg: Record<string, string>, tables: string[]): void;
 }
 
-export const GANTT_ERRORS = {
-  no_link: "אין גאנט מקושר: חסר קישור לתיק האירוע או לקובץ גנט מהדרייב",
-  no_access: "אין הרשאה לקרוא את תיק האירוע (צריך שיהיה בחשבון של רבר או משותף איתו)",
-  not_found: "תיק האירוע לא נמצא (הקישור שגוי או שהקובץ נמחק)",
-  no_tab: 'בתיק האירוע אין לשונית "גאנט"',
-  no_columns: 'בלשונית הגאנט לא נמצאו הכותרות "משימה" (או "פירוט") ו"סטטוס" (או "תאריך יעד" / "תאריך ביצוע")',
-  other: "לא הצלחנו לקרוא את הגאנט כרגע. ננסה שוב בעוד כמה דקות",
-} as const;
-/** שגיאה בקובץ הגנט הנפרד (drive_files): אותן שגיאות, בשם של הקובץ הנכון */
-export const GANTT_DRIVE_ERRORS: Partial<Record<keyof typeof GANTT_ERRORS, string>> = {
-  no_access: "אין הרשאה לקרוא את קובץ הגנט מהדרייב (צריך שיהיה בחשבון של רבר או משותף איתו)",
-  not_found: "קובץ הגנט מהדרייב לא נמצא (הקישור שגוי או שהקובץ נמחק)",
-};
+// ההודעות עברו ל-_shared/gantt.ts (גם המסך מזהה את סוג השגיאה). מיוצאות מכאן כמו קודם
+export { GANTT_ERRORS, GANTT_DRIVE_ERRORS };
 
 export function makeGanttSync(d: GanttDeps) {
   /** קריאת הגאנט מקובץ אחד. שגיאה = { error } */
@@ -57,16 +47,30 @@ export function makeGanttSync(d: GanttDeps) {
     return { items, tab };
   }
 
-  /** אירוע אחד: קורא ושומר. מחזיר את מה שנשמר */
-  async function syncOne(cfg: Record<string, string>, lead: Row, plan: Row | undefined): Promise<GanttData> {
+  /** כרטיס האירוע. בלי מיגרציה 048 (gantt_rows) / 045 (drive_files): בלעדיהן. rows = null: אין עמודה, לא כותבים גאנט ברבר */
+  let rowsCol = true;
+  async function planRow(leadId: string) {
+    let { data, error } = await d.db.from("event_plans").select("id,gantt,gantt_at,row_rev,drive_files,gantt_rows").eq("id", leadId).maybeSingle();
+    rowsCol = !error;
+    if (error) ({ data, error } = await d.db.from("event_plans").select("id,gantt,gantt_at,row_rev,drive_files").eq("id", leadId).maybeSingle());
+    if (error) ({ data, error } = await d.db.from("event_plans").select("id,gantt,gantt_at,row_rev").eq("id", leadId).maybeSingle());
+    if (error) throw new Error(`event_plans: ${error.message}`);
+    return (data as Row | null) ?? undefined;
+  }
+
+  /**
+   * אירוע אחד: קורא מהשיטס ושומר בפעולה אחת (rever_apply, השווה והחלף לפי גרסת הכרטיס):
+   * העותק של השיטס ב-event_plans.gantt (מה נקרא, מתי, שגיאה) + המיזוג לגאנט ברבר (event_plans.gantt_rows, ganttRows.ts):
+   * שורות חדשות נוספות, שדות שאף אחד לא ערך ברבר מתעדכנים, מה שנערך / נמחק ברבר לא נדרס ולא חוזר.
+   * לא יוצרים משימות צוות (הגאנט הוא גאנט). מחזיר את מה שנשמר
+   */
+  async function syncOne(cfg: Record<string, string>, lead: Row, plan0: Row | undefined): Promise<GanttData> {
     const at = d.now().toISOString();
-    const prev = parseGanttData(plan?.gantt);
-    const sources = ganttSources(lead, plan);
-    let data: GanttData;
-    if (!sources.length) data = { at, items: [], error: GANTT_ERRORS.no_link };
-    else {
-      let res: Awaited<ReturnType<typeof read>> = { error: "other" };
-      let used = sources[0];
+    const sources = ganttSources(lead, plan0);
+    let res: Awaited<ReturnType<typeof read>> = { error: "no_columns" };
+    let used = sources[0];
+    if (sources.length) {
+      res = { error: "other" };
       for (const src of sources) {
         used = src;
         try {
@@ -77,35 +81,44 @@ export function makeGanttSync(d: GanttDeps) {
         }
         if (!res.error) break; // אין לשונית גאנט בתיק (או שלא נקרא): עוברים לקובץ הגנט מהדרייב, אם יש
       }
-      data = res.error
-        ? { at, items: prev?.items ?? [], ...(prev?.tab ? { tab: prev.tab } : {}), ...(prev?.src ? { src: prev.src, url: prev.url } : {}), error: (used.src === "drive" && GANTT_DRIVE_ERRORS[res.error]) || GANTT_ERRORS[res.error] }
-        : { at, items: res.items!, tab: res.tab, src: used.src, url: used.url };
     }
-    const json = JSON.stringify(data);
-    const changed = JSON.stringify({ ...prev, at: "" }) !== JSON.stringify({ ...data, at: "" });
-    if (plan) {
-      const values: Row = { gantt: json, gantt_at: at };
-      if (!changed) {
-        const { error } = await d.db.from("event_plans").update(values).eq("id", lead.id); // בלי גרסה חדשה (המסכים לא נטענים מחדש)
-        if (error) throw new Error(`event_plans: ${error.message}`);
-      } else {
-        // גרסה חדשה בהשווה והחלף (rever_apply): שמירה של הצוות בדיוק עכשיו לא מקבלת אותה גרסה. התנגשות = קוראים שוב את הגרסה ומנסים
-        let rev: unknown = plan.row_rev ?? null;
-        for (let attempt = 1; ; attempt++) {
-          const { error } = await d.db.rpc("rever_apply", { p_changes: [{ table: "event_plans", op: "update", id: lead.id, values: { ...values, row_rev: (Number(rev) || 0) + 1, updated_at: at }, expect: { row_rev: rev } }], p_order: ["event_plans"] });
-          if (!error) break;
-          if (error.code !== "RV409" || attempt >= 3) throw new Error(`event_plans: ${error.message}`);
-          const { data, error: e2 } = await d.db.from("event_plans").select("row_rev").eq("id", lead.id).maybeSingle();
-          if (e2) throw new Error(`event_plans: ${e2.message}`);
-          rev = (data as Row | null)?.row_rev ?? null;
-        }
+    let plan = plan0 && "gantt_rows" in plan0 ? plan0 : await planRow(String(lead.id));
+    for (let attempt = 1; ; attempt++) {
+      const prev = parseGanttData(plan?.gantt);
+      let data: GanttData;
+      let rowsJson: string | null = null;
+      if (!sources.length) data = { at, items: [], error: GANTT_ERRORS.no_link, code: "no_link" };
+      else if (res.error)
+        data = { at, items: prev?.items ?? [], ...(prev?.tab ? { tab: prev.tab } : {}), ...(prev?.src ? { src: prev.src, url: prev.url } : {}), error: (used.src === "drive" && GANTT_DRIVE_ERRORS[res.error]) || GANTT_ERRORS[res.error], code: res.error };
+      else {
+        data = { at, items: res.items!, tab: res.tab, src: used.src, url: used.url };
+        if (plan && "gantt_rows" in plan) {
+          // הגאנט ברבר: מה שיש, ואם עוד אין, מהעותק הקודם של השיטס (כולל מה שנערך בגרסה הקודמת)
+          const cur = cleanRows(plan.gantt_rows) ?? rowsFromSheetItems(prev?.items, String(lead.id));
+          const m = mergeSheet(cur, res.items!, String(lead.id));
+          if (m.changed || cleanRows(plan.gantt_rows) === null) rowsJson = JSON.stringify(m.rows);
+        } else if (!plan && rowsCol) rowsJson = JSON.stringify(mergeSheet([], res.items!, String(lead.id)).rows);
       }
-    } else {
-      const { error } = await d.db.from("event_plans").insert({ id: lead.id, gantt: json, gantt_at: at, row_rev: 1, updated_at: at });
-      if (error && error.code !== "23505") throw new Error(`event_plans: ${error.message}`);
+      const json = JSON.stringify(data);
+      const changed = JSON.stringify({ ...prev, at: "" }) !== JSON.stringify({ ...data, at: "" }) || rowsJson !== null;
+      if (plan && !changed) {
+        const { error } = await d.db.from("event_plans").update({ gantt: json, gantt_at: at }).eq("id", lead.id); // בלי גרסה חדשה (המסכים לא נטענים מחדש)
+        if (error) throw new Error(`event_plans: ${error.message}`);
+        return data;
+      }
+      const values: Row = { gantt: json, gantt_at: at, ...(rowsJson !== null ? { gantt_rows: rowsJson } : {}) };
+      const planChange = plan
+        ? { table: "event_plans", op: "update", id: lead.id, values: { ...values, row_rev: (Number(plan.row_rev) || 0) + 1, updated_at: at }, expect: { row_rev: plan.row_rev ?? null } }
+        : { table: "event_plans", op: "insert", id: lead.id, values: { id: lead.id, ...values, row_rev: 1, updated_at: at } };
+      const { error } = await d.db.rpc("rever_apply", { p_changes: [planChange], p_order: ["event_plans"] });
+      if (!error) {
+        d.ping(cfg, ["event_plans"]);
+        return data;
+      }
+      // התנגשות (מישהו שמר את הכרטיס בדיוק עכשיו, או סנכרון אחר): קוראים שוב ומנסים
+      if (error.code !== "RV409" || attempt >= 4) throw new Error(`gantt: ${error.message}`);
+      plan = await planRow(String(lead.id));
     }
-    if (changed) d.ping(cfg, ["event_plans"]);
-    return data;
   }
 
   /** המקורות לפי הסדר: תיק האירוע, ואז קובץ הגנט מהדרייב */
@@ -121,7 +134,7 @@ export function makeGanttSync(d: GanttDeps) {
   }
 
   async function wonLeads(ids?: string[]) {
-    let q = d.db.from("leads").select("id,event_file_url,status,deleted_at").eq("status", "won").is("deleted_at", null);
+    let q = d.db.from("leads").select("id,event_file_url,event_date,status,deleted_at").eq("status", "won").is("deleted_at", null);
     if (ids) q = q.in("id", ids);
     const { data, error } = await q;
     if (error) throw new Error(`leads: ${error.message}`);

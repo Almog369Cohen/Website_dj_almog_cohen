@@ -4,12 +4,12 @@
 // 1366×768 ו-1093×560 (מחשב נייד במשרד) + ＋ בטלפון. נתונים סינתטיים.
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOTS = process.env.SHOTS || '.';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || !extra ? '' : '\n    ' + JSON.stringify(extra)));
 const login = async (p, name, pin) => {
-  await p.goto(B + '/'); await p.locator('.staffbtn', { hasText: name }).first().click();
+  await p.goto(B + '/'); await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: name }).first().click();
   for (const d of pin) await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
   await p.waitForTimeout(700);
 };

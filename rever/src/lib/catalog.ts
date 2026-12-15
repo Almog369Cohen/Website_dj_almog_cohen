@@ -163,7 +163,8 @@ export function fillFromCatalog(s: Supplier, c: CatalogSupplier, prices: boolean
 }
 
 export type HistoryStatus = "הוצע" | "נסגר" | "בוטל";
-export interface HistoryRow { lead: Lead; status: HistoryStatus; date?: string; price: number; cost: number; contract_url?: string }
+/** margin: רווח רבר מהספק = מחיר פחות עלות, רק בשורות שיש בהן גם מחיר וגם עלות (שורה בלי עלות = כסף של הזוג לספק, לא רווח) */
+export interface HistoryRow { lead: Lead; status: HistoryStatus; date?: string; price: number; cost: number; margin: number; contract_url?: string }
 
 const parseList = <X>(s: string | undefined): X[] => {
   try {
@@ -193,12 +194,13 @@ export function supplierHistory(db: Pick<DB, "leads" | "event_plans">, s: Catalo
       date: lead.event_date,
       price: items.reduce((t, i) => t + (Number(i.price) || 0), 0),
       cost: items.reduce((t, i) => t + (Number(i.cost) || 0), 0),
+      margin: items.reduce((t, i) => (Number(i.cost) > 0 && Number(i.price) > 0 ? t + Number(i.price) - Number(i.cost) : t), 0),
       contract_url: ev?.contract_url,
     });
   }
   rows.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
   const closed = rows.filter((r) => r.status === "נסגר");
-  return { rows, closed: closed.length, suggested: rows.filter((r) => r.status === "הוצע").length, price: closed.reduce((t, r) => t + r.price, 0), cost: closed.reduce((t, r) => t + r.cost, 0) };
+  return { rows, closed: closed.length, suggested: rows.filter((r) => r.status === "הוצע").length, price: closed.reduce((t, r) => t + r.price, 0), cost: closed.reduce((t, r) => t + r.cost, 0), margin: closed.reduce((t, r) => t + r.margin, 0) };
 }
 
 /** חוזה שתוקפו עבר (או עומד לפוג תוך 30 יום) */

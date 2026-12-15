@@ -21,6 +21,8 @@ import { initials, isDueToday } from "@/lib/format";
 import type { Perm } from "@/lib/types";
 import type { LabelKey } from "@/lib/labels";
 import { LabelsProvider, T, useLabelEdit } from "./Labels";
+import { WelcomeModal } from "./Onboarding";
+import { setOnboardingStaff } from "@/lib/onboarding";
 
 /**
  * הניווט: "בית" הוא מרכז העבודה של כל הצוות. "כספת" (כספים + מאזן) רק לגל וליאל: אצל התפעול היא לא מופיעה בכלל.
@@ -207,6 +209,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </div>
     );
 
+  setOnboardingStaff(me.id); // היכרות: הצעדים הראשונים נרשמים לעובד המחובר
   const health = healthRed;
   const due = db.leads.filter((l) => !["won", "lost"].includes(l.status) && isDueToday(l.next_followup)).length;
   const navItem = NAV.find((n) => isOn(path, n));
@@ -372,6 +375,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       )}
       <SaveStatus />
       <ConfirmHost />
+      <WelcomeModal />
       {toastMsg && (
         <div className={"toast" + (toastUndo ? " has-undo" : "")} role="status">
           <span>{toastMsg}</span>

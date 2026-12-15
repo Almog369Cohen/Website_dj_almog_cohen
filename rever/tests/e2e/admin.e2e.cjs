@@ -2,7 +2,7 @@
 // הגדרות / ניהול: מצב המערכת (+ נקודה אדומה), חלקים מקופלים עם קיצורים, חלון אישור של המערכת (במקום confirm),
 // מחיקת תבנית עם ביטול, השבתת עובד, כספים בלי "₪0" כעובדה, אווטאר בטלפון. 390 / 1440 / 1920
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 (async () => {
@@ -13,7 +13,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     let native = 0; p.on('dialog', (d) => (native++, d.dismiss()));
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     // 25 אירועים סגורים, רק לאחד סכום; 2 עובדים בלי מייל Google; זוג "אולי כפול"

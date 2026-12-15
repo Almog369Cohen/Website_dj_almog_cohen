@@ -1,7 +1,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo ב-:4555 תחת /demo/rever, ואז node tests/e2e/event-suppliers.e2e.cjs after
 // ספקי האירוע: 8 ספקים, כמה נכנסים במסך (1280 / 390). TAG=before|after. אחרי: פתיחה (אקורדיון) ועריכה שנשמרת
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const TAG = process.argv[2] || 'after';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
@@ -12,7 +12,7 @@ const SUP = [['venue', 'אולם וקייטרינג', 'אולם הגן'], ['phot
     const ctx = await br.newContext({ viewport: vp, deviceScaleFactor: 2, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: dev === '390', hasTouch: dev === '390' });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     await p.evaluate(({ LS, SUP }) => {

@@ -667,7 +667,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   // ארכיון: ליד שהועבר לארכיון לא מופיע באף רשימה (לידים, אירועים, יומן, היום, כספים, ספקים)
-  const visible = useMemo(() => (db.leads.some((l) => l.archived_at) ? { ...db, leads: db.leads.filter((l) => !l.archived_at) } : db), [db]);
+  // משימת צוות בארכיון (מיגרציה 047): מוסתרת מכל הרשימות (לוח, יומן, היום, חיפוש). (allDb שומר אותה)
+  const visible = useMemo(() => {
+    const lArch = db.leads.some((l) => l.archived_at), tArch = db.tasks.some((t) => t.archived_at);
+    return lArch || tArch ? { ...db, ...(lArch ? { leads: db.leads.filter((l) => !l.archived_at) } : {}), ...(tArch ? { tasks: db.tasks.filter((t) => !t.archived_at) } : {}) } : db;
+  }, [db]);
   const archived = useMemo(() => db.leads.filter((l) => l.archived_at), [db]);
   // תבנית הצ'קליסט של העסק: לפני כל חישוב של צ'קליסט / מוכנות במסכים (src/lib/eventTemplates.ts)
   setCheckTemplate(db.settings[0]?.check_template);

@@ -1,4 +1,5 @@
 "use client";
+import { touchScreen } from "@/components/ui";
 import { IconButton } from "@/components/ui";
 import { BackBar } from "@/components/BackBar";
 import { askConfirm } from "@/lib/confirm";
@@ -26,6 +27,7 @@ import { useNarrow } from "@/components/SectionJump";
 import { moneyLine } from "@/lib/cardSummary";
 import { handlingOf, stageOf } from "@/lib/leadSheet";
 import { ScheduleMeeting, useGcalWrite } from "@/components/GcalMeetingForms";
+import { markStep } from "@/lib/onboarding";
 
 const DOT: Record<ActivityKind, string> = {
   created: "var(--blue)",
@@ -49,6 +51,10 @@ function LeadById() {
   const id = useSearchParams().get("id") ?? "";
   const { lead } = useStore();
   const l = lead(id);
+  const found = !!l;
+  useEffect(() => {
+    if (found) markStep("lead"); // היכרות: "פתיחת ליד"
+  }, [found]);
   if (!l)
     return (
       <>
@@ -179,6 +185,7 @@ function LeadView({ l }: { l: Lead }) {
         ...(isOpen ? { next_followup: followup.toISOString(), followup_note: "לבדוק אם ענו להודעה" } : { next_followup: undefined, followup_note: undefined }),
       });
       await log(l.id, "message", text);
+      markStep("wa"); // היכרות: "שליחת וואטסאפ מליד"
       if (l.status === "new") await log(l.id, "status", `שלב שונה ל"${statusLabel("talk")}"`);
       toast(
         r.via === "webhook"
@@ -363,7 +370,7 @@ function LeadView({ l }: { l: Lead }) {
               {settings.whatsapp_mode === "webhook" && settings.make_webhook_url ? "נשלח אוטומטית" : "נפתח בוואטסאפ לשליחה"}
             </span>
           </h2>
-          <div className="chat">
+          <div className="chat" data-enter-scope>
             {messages.length === 0 && <div className="muted" style={{ textAlign: "center", fontSize: 14 }}>עוד לא נשלחו הודעות</div>}
             {messages.map((m) => (
               <div key={m.id} className="bubble">
@@ -374,7 +381,7 @@ function LeadView({ l }: { l: Lead }) {
               </div>
             ))}
             {l.pending_message && <div className="banner">יש הודעה מתוזמנת ל{relDay(l.next_followup)}. היא מוכנה למטה, רק לשלוח.</div>}
-            <textarea maxLength={5000} className="compose" value={text} onChange={(e) => setText(e.target.value)} placeholder="כתבו הודעה או בחרו תבנית…" />
+            <textarea maxLength={5000} className="compose" data-enter="newline" title="Ctrl/⌘+Enter לשליחה" value={text} onChange={(e) => setText(e.target.value)} placeholder="כתבו הודעה או בחרו תבנית…" />
             <div className="row" style={{ flexWrap: "wrap", gap: 14 }}>
               <label className="radio">
                 <input type="radio" checked={when === "now"} onChange={() => setWhen("now")} />
@@ -385,12 +392,13 @@ function LeadView({ l }: { l: Lead }) {
                 לתזמן:
                 <input
                   type="datetime-local"
+                  data-enter="off"
                   value={laterAt}
                   onChange={(e) => (setLaterAt(e.target.value), setWhen("later"))}
                   style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px", background: "#fff", minWidth: 224, height: 34 }}
                 />
               </label>
-              <button className="btn wa ml" disabled={sending || !text.trim()} onClick={send}>
+              <button className="btn wa ml" data-enter-primary data-enter-hint="send" disabled={sending || !text.trim()} onClick={send}>
                 {when === "later" ? "תזמון ⏰" : "שליחה ➤"}
               </button>
             </div>
@@ -489,7 +497,7 @@ function Contacts({ l }: { l: Lead }) {
             setAdding(false);
           }}
         >
-          <input className="search" required autoFocus placeholder="שם" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <input className="search" required autoFocus={!touchScreen()} placeholder="שם" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <input className="search" placeholder="תפקיד (חתן, אמא של הכלה…)" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} />
           <input className="search" dir="ltr" type="tel" inputMode="tel" autoComplete="tel" placeholder="טלפון" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
           <div className="row">

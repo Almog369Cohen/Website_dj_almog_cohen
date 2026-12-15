@@ -1,4 +1,5 @@
 "use client";
+import { CopyButton } from "@/components/CopyButton";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
@@ -184,6 +185,7 @@ function SheetInput({ l, f, onWon, onLost }: { l: Lead; f: SheetField; onWon(): 
               📞
             </a>
           )}
+          {(f.kind === "phone" || f.kind === "email") && val && <CopyButton text={val} what={f.kind === "phone" ? "הטלפון" : "המייל"} big />}
         </span>
       );
   }
@@ -219,16 +221,17 @@ export function LeadStatusesSettings() {
   const list = [...new Set(text.split("\n").map((s) => s.trim()).filter(Boolean))];
   const missing = [H_WON, H_LOST].filter((x) => !list.includes(x));
   return (
-    <div className="card" style={{ marginBottom: 20 }}>
+    <div className="card" style={{ marginBottom: 20 }} data-enter-scope>
       <h2>מצב טיפול (לידים)</h2>
       <p className="muted" style={{ fontSize: 13.5 }}>
         שורה לכל מצב, כמו בגיליון. &quot;{H_WON}&quot; פותח כרטיס אירוע, ו&quot;{H_LOST}&quot; מוריד את הליד מהרשימה.
       </p>
-      <textarea rows={Math.min(14, list.length + 2)} value={text} onChange={(e) => setText(e.target.value)} aria-label="מצבי טיפול" style={{ width: "100%" }} />
+      <textarea rows={Math.min(14, list.length + 2)} data-enter="newline" title="Ctrl/⌘+Enter לשמירה" value={text} onChange={(e) => setText(e.target.value)} aria-label="מצבי טיפול" style={{ width: "100%" }} />
       {missing.length > 0 && <div className="banner err" role="alert">חסר ברשימה: {missing.join(", ")}</div>}
       <div className="row" style={{ marginTop: 8 }}>
         <button
           className="btn pri"
+          data-enter-primary
           disabled={missing.length > 0 || list.join("\n") === cur.join("\n")}
           onClick={async () => {
             const row = db.settings[0] ?? settings;

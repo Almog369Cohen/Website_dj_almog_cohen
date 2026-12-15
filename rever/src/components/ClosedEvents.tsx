@@ -118,7 +118,7 @@ export function ClosedEvents({ status, dates, demo }: { status: ClosedEventsStat
       <p className="muted" style={{ fontSize: 13.5 }}>
         קוראים את גיליון האירועים הסגורים (רק קריאה: לא כותבים אליו ולא שומרים ממנו עותק) ומכניסים למערכת את מה שחסר: שמות, טלפונים, תאריך, מקום, מוזמנים, מטפל ועוד. אירוע שכבר קיים מקבל רק את מה שריק אצלו. שום דבר לא נכתב עד שמסמנים ומאשרים. דף הזוג לא נפתח.
       </p>
-      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }} data-enter-scope>
         <input dir="ltr" className="cd-link" aria-label="קישור לגיליון האירועים הסגורים" value={link} onChange={(e) => setLink(e.target.value)} style={{ flex: "1 1 320px", minWidth: 0 }} />
         <button className="btn pri" disabled={!!busy || !parseSheetLink(link)} onClick={check} data-testid="ce-check">
           {busy === "check" ? "בודק…" : "בדיקה"}

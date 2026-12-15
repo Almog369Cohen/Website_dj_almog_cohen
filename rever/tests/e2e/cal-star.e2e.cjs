@@ -2,7 +2,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo תחת /demo/rever, ואז E2E_BASE=http://localhost:<port>/demo/rever node tests/e2e/cal-star.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const bad = [];
 const check = (c, m) => (console.log((c ? '✓ ' : '✗ ') + m), c || bad.push(m));
@@ -19,7 +19,7 @@ const lsDb = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS)
     const ctx = await br.newContext({ viewport: vp, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', ...(mob ? { isMobile: true, hasTouch: true } : {}) });
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     await p.evaluate(({ LS, D }) => {

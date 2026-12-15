@@ -25,7 +25,7 @@ export const DEFAULT_LABELS = {
   // לשוניות כרטיס האירוע
   "tab.timeline": "🕒 לו״ז",
   "tab.suppliers": "🤝 ספקים",
-  "tab.prep": "✅ הכנה",
+  "tab.prep": "📊 גאנט",
   "tab.tasks": "📝 משימות הזוג",
   "tab.guests": "👥 מוזמנים",
   "tab.docs": "📎 מסמכים",

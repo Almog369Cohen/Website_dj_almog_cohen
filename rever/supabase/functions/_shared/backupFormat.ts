@@ -55,8 +55,8 @@ export interface Backup {
   counts: Record<string, number>;
 }
 
-/** מפתחות ב-app_config שלא נכנסים לגיבוי: מפתח החתימה של כל האסימונים */
-export const NEVER_BACKED_UP = ["SECRET"];
+/** מפתחות ב-app_config שלא נכנסים לגיבוי: מפתח החתימה של כל האסימונים, וקוד ההקמה החד-פעמי של הבעלים (owner_setup) */
+export const NEVER_BACKED_UP = ["SECRET", "owner_setup_code"];
 export function stripSecrets(tables: Record<string, Row[]>): Record<string, Row[]> {
   if (!tables.app_config) return tables;
   return { ...tables, app_config: tables.app_config.filter((r) => !NEVER_BACKED_UP.includes(String(r.key))) };

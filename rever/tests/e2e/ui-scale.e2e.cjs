@@ -5,7 +5,7 @@
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
 const path = require('path');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const REPORT = process.argv.includes('--report');
 const SHOTS = (process.argv.find((a) => a.startsWith('--shots=')) || '').slice(8);
 const SCREENS = ['/today', '/tasks', '/leads', '/leads/view?id=l3', '/calendar', '/events', '/events/view?id=l3', '/suppliers', '/messages', '/finance', '/balance', '/settings'];
@@ -67,7 +67,7 @@ async function audit(p, dev) {
     const ctx = await br.newContext({ viewport: vp, locale: 'he-IL', timezoneId: 'Asia/Jerusalem', isMobile: dev === '390', hasTouch: dev === '390' });
     const p = await ctx.newPage();
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     const scan = async (label) => {

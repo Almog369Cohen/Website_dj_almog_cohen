@@ -2,7 +2,7 @@
 // ספקים בדף הזוג: מנהל בוחר תצוגה בכרטיס האירוע (קישור ללקוח), ו-4 התצוגות בדף הזוג ב-390 וב-1280 + חלונית פרטים.
 // בדמו (נתונים סינתטיים): האירוע של שירן ועומר. הספק "תאורה והגברה" מוסתר מהזוג ולא אמור להופיע באף תצוגה.
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const OUT = process.env.OUT || '/tmp';
 const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
 const LAYOUTS = [['cards', 'כרטיסים'], ['list', 'רשימה'], ['timeline', 'ציר זמן'], ['domains', 'לפי תחומים']];
@@ -16,7 +16,7 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
     const tag = `[${dev}]`;
     // מנהל (גל) נכנס, פותח את האירוע ← קישור ללקוח
     await p.goto(B + '/');
-    await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
+    await p.evaluate(() => { try { localStorage.setItem('rever-onboarding-off', '1'); } catch {} }); await p.locator('.staffbtn', { hasText: 'גל' }).first().click();
     for (const d of '1111') await p.locator('.pinpad button', { hasText: new RegExp('^' + d + '$') }).first().click();
     await p.waitForTimeout(700);
     // מאז שדף הלקוח כבוי כברירת מחדל: מדליקים את חלק הספקים (ולו"ז) באירוע של הדמו
