@@ -89,7 +89,7 @@ const seed = async (db: R) => {
     assert.deepEqual(p.money.map((m: R) => [m.service, m.supplier, m.price, m.deposit, m.method, m.due, m.cost, m.note, m.show_client]), [
       ["צילום", "סטודיו אור", 12000, 3000, "transfer", "2026-05-15", 10000, "כולל מגנטים", false],
       ["DJ", "די ג'יי רון", 8000, undefined, "bit", undefined, 6500, undefined, false],
-      ["קייטרינג", undefined, 0, undefined, undefined, undefined, undefined, "מחיר למנה: 320", false],
+      ["קייטרינג", undefined, 0, undefined, undefined, undefined, undefined, "מחיר לראש: 320", false],
     ]);
     const ex = p.ex.map((e: R) => e.what).join("\n");
     assert.match(ex, /"נותר" בקובץ \(7000\) לא תואם מחיר פחות שולם \(8000\)/);

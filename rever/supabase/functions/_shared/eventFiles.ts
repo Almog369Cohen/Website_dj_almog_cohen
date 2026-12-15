@@ -47,9 +47,9 @@ const CONTACT_COLS = { name: ["שם", "שםמלא", "איששקשר"], role: ["�
 const EXP_COLS = {
   service: ["שירות", "סוגשירות", "שירותים"],
   details: ["פרטים", "פירוט", "תיאור", "ספקופירוט"], // "ספק ופירוט" (טבלת הוצאות נפרדת): טקסט חופשי, נשמר בהערה
-  supplier: ["ספק", "שםהספק", "ספקים"],
+  supplier: ["ספק", "שםהספק", "ספקים", "שםספק"], // "שם ספק": 17 תיקים עם עמודה נפרדת (16.12)
   price: ["מחיר", "מחירללקוח", "סכום", "עלותללקוח"],
-  per_head: ["מחירלמנה", "מחירלאורח", "למנה"],
+  per_head: ["מחירלמנה", "מחירלאורח", "למנה", "מחירלראש", "לראש"], // "מחיר לראש": עמודה בתבנית (16.12)
   paid: ["שולם", "שולםמקדמה", "מקדמה"],
   remaining: ["נותר", "נותרלתשלום", "יתרה"],
   method: ["אמצעיתשלום", "שיטתתשלום", "אופןתשלום"],
@@ -119,6 +119,14 @@ export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: Driv
   const template = opts.kind || tabs.expenses || tabs.gantt ? "A" : "B";
   const out: any = { fileId, template, money: [], gantt: [], guestsRows: null, options: [], supplierList: [], ex, tabs: sheets.map((s: any) => s.name) };
   const X = (tab: any, row: any, what: any) => ex.push({ file: fileId, tab, row, what });
+  // 16.12: כותרת שלא מוכרת לייבוא = עמודה שלא נקלטת. מדווח (כמו בייבוא הלידים) ולא נבלע בשקט
+  const unknownCols = (tab: any, h: any, cols: any) => {
+    const known = new Set(Object.values(cols as Record<string, string[]>).flat());
+    for (const c of tab.rows[h.at] ?? []) {
+      const k = hkey(c);
+      if (k && !known.has(k) && !/^(Column\d+|עמודה\d+|\d+)$/i.test(k)) X(tab.name, h.at + 1, `עמודה לא מוכרת: "${String(c).trim().slice(0, 40)}" (לא יובאה)`);
+    }
+  };
   if (template === "A") {
     if (!opts.kind) for (const k of ["expenses", "gantt", "guests"]) if (!tabs[k]) X(k, 0, `חסרה לשונית "${{ expenses: "הוצאות ותשלומים", gantt: "גאנט", guests: "מוזמנים" }[k]}"`);
     // הוצאות ותשלומים
@@ -126,6 +134,7 @@ export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: Driv
       const h = headerOf(tabs.expenses.rows, EXP_COLS, 3);
       if (!h || h.map.service === undefined) X(tabs.expenses.name, 1, "לא נמצאו כותרות (שירות / ספק / מחיר)");
       else {
+        unknownCols(tabs.expenses, h, EXP_COLS);
         const m = h.map, cell = (r: any, k: any) => (m[k] === undefined ? "" : String(r[m[k]] ?? "").trim());
         tabs.expenses.rows.slice(h.at + 1).forEach((r: any, i: any) => {
           const row = h.at + 2 + i;
@@ -139,7 +148,7 @@ export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: Driv
           const meth = cell(r, "method");
           if (meth) {
             it.method = methodOf(meth);
-            if (it.method === "other") X(tabs.expenses.name, row, `אמצעי תשלום לא מוכר (נשמר "אחר")`);
+            if (it.method === "other") X(tabs.expenses.name, row, `אמצעי תשלום לא מוכר (נשמר "אחר", המילים בהערה)`);
           }
           const due = cell(r, "due");
           if (due) {
@@ -147,7 +156,7 @@ export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: Driv
             if (d) it.due = d;
             else X(tabs.expenses.name, row, "תאריך תשלום לא מזוהה (לא נשמר)");
           }
-          const notes = [cell(r, "details"), perHead !== undefined ? `מחיר למנה: ${perHead}` : ""].filter(Boolean);
+          const notes = [cell(r, "details"), perHead !== undefined ? `מחיר לראש: ${perHead}` : "", it.method === "other" ? `שיטת תשלום: ${meth}` : ""].filter(Boolean);
           if (notes.length) it.note = notes.join(" · ").slice(0, 500);
           if (price === undefined) X(tabs.expenses.name, row, perHead !== undefined ? "רק מחיר למנה, בלי מחיר כולל (המחיר 0; מחיר למנה בהערה)" : "בלי מחיר (נשמר 0)");
           if (rem !== undefined && price !== undefined && Math.abs(price - (paid ?? 0) - rem) > 1) X(tabs.expenses.name, row, `"נותר" בקובץ (${rem}) לא תואם מחיר פחות שולם (${price - (paid ?? 0)}). חושב מחדש`);
@@ -163,6 +172,7 @@ export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: Driv
       const h = headerOf(tabs.gantt.rows, GANTT_COLS, 2);
       if (!h || h.map.title === undefined) X(tabs.gantt.name, 1, "לא נמצאו כותרות (משימה / סטטוס)");
       else {
+        unknownCols(tabs.gantt, h, GANTT_COLS);
         const m = h.map, cell = (r: any, k: any) => (m[k] === undefined ? "" : String(r[m[k]] ?? "").trim());
         tabs.gantt.rows.slice(h.at + 1).forEach((r: any, i: any) => {
           const row = h.at + 2 + i;
@@ -207,6 +217,7 @@ export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: Driv
     const h = headerOf(tabs.supplierList.rows, SUPLIST_COLS, 2);
     if (!h || h.map.name === undefined) X(tabs.supplierList.name, 1, "רשימת ספקים: לא נמצאו כותרות (שם ספק / סוג שירות)");
     else {
+      unknownCols(tabs.supplierList, h, SUPLIST_COLS);
       const m = h.map, cell = (r: any, k: any) => (m[k] === undefined ? "" : String(r[m[k]] ?? "").trim());
       tabs.supplierList.rows.slice(h.at + 1).forEach((r: any, i: any) => {
         const name = cell(r, "name"), service = cell(r, "service");
