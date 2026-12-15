@@ -72,7 +72,18 @@ export function SystemHealthCard() {
               <b className="sh-l">{r.label}</b>
               <span className="sh-t">{r.text}</span>
               {r.action && (
-                <Link className="link sh-a" href={r.action.href}>
+                <Link
+                  className="link sh-a"
+                  href={r.action.href}
+                  onClick={(e) => {
+                    // אותו דף עם # (למשל /settings#connections): Next לא מפעיל hashchange, אז פותחים את החלק בעצמנו
+                    const [path, hash] = r.action!.href.split("#");
+                    if (hash && typeof window !== "undefined" && window.location.pathname.replace(/\/$/, "").endsWith(path.replace(/\/$/, ""))) {
+                      e.preventDefault();
+                      window.location.hash = hash;
+                    }
+                  }}
+                >
                   {r.action.label}
                 </Link>
               )}
