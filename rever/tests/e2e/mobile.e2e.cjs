@@ -20,6 +20,7 @@ const login = async (p) => {
   const nav = p.locator('.tabbar');
   // קישור ללקוח: טלפון מוקטן דביק למעלה (תמיד על המסך בזמן העריכה) + "מסך מלא"
   await p.goto(B + '/events/view?id=l3#portal');
+  { const t = p.locator('[data-testid=pv-toggle][aria-expanded=false]'); await p.waitForTimeout(600); if (await t.count()) await t.first().click(); }
   const pv = p.locator('.pv-open');
   await pv.waitFor();
   // הכרטיס בנוי מחלקים מקופלים עם שורת קיצורים דביקה (במקום לשוניות): הקיצור של החלק שנפתח נראה בשורה
@@ -30,7 +31,8 @@ const login = async (p) => {
   const jump = await p.locator('.acc-jump').boundingBox(); // דביקה מתחת לשורת הקיצורים (שגם היא דביקה למעלה)
   check(mini && mini.y >= jump.y + jump.height - 2 && mini.y < jump.y + jump.height + 40 && mini.height <= 844 * 0.42 && mini.height > 200, `תצוגה מקדימה מוקטנת דביקה למעלה גם אחרי גלילה (y=${Math.round(mini?.y)}, גובה ${Math.round(mini?.height)})`);
   // מתג → התצוגה מתעדכנת מהכרטיס (postMessage), בלי לטעון את ה-iframe מחדש
-  const secs = () => p.locator('.phone-wrap iframe').evaluate((f) => f.contentDocument.querySelectorAll('section').length);
+  // couple-ux: כשהכל כבוי יש חלק "הדף יתמלא…", ולכן משווים את כותרות החלקים ולא רק את מספרם
+  const secs = () => p.locator('.phone-wrap iframe').evaluate((f) => [...f.contentDocument.querySelectorAll('section h2')].map((h) => h.textContent.trim()).join('|'));
   const before = await secs(), origin = await p.locator('.phone-wrap iframe').evaluate((f) => f.contentWindow.performance.timeOrigin);
   const sw = p.locator('label.switch:has(input[aria-label="הלקוח רואה: 🤝 ספקים"])').first(); // מתג החלק ב"מה הלקוח רואה"
   await sw.scrollIntoViewIfNeeded(); await sw.click(); await p.waitForTimeout(1500);
@@ -69,7 +71,7 @@ const login = async (p) => {
   await p.reload(); await fold.waitFor(); await p.waitForTimeout(500);
   check(!(await fold.evaluate((d) => d.open)), 'מצב האקורדיון נזכר אחרי רענון');
   await fold.locator('summary').click();
-  await p.goto(B + '/events/view?id=l3#portal'); await p.locator('.pv-open').waitFor();
+  await p.goto(B + '/events/view?id=l3#portal'); { const t = p.locator('[data-testid=pv-toggle][aria-expanded=false]'); await p.waitForTimeout(600); if (await t.count()) await t.first().click(); } await p.locator('.pv-open').waitFor();
 
   // הודעה קופצת לא מסתירה את הסרגל התחתון
   await p.evaluate(() => { try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } }); } catch {} });

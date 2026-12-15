@@ -230,6 +230,8 @@ const satAfter = (fri) => ymd(new Date(new Date(fri + 'T12:00:00Z').getTime() + 
 
     // ── 9. דף הלקוח: תצוגה מקדימה מהכרטיס (בלי טוקן), מפיק + "עודכן לאחרונה" ──
     await p.goto(B + '/events/view?id=l3#portal');
+    // ux-act: בטלפון התצוגה המקדימה מקופלת כברירת מחדל ("הצג תצוגה מקדימה")
+    { const t = p.locator('[data-testid=pv-toggle][aria-expanded=false]'); await p.waitForTimeout(400); if (await t.count()) await t.first().click(); }
     await p.waitForSelector('iframe[title="תצוגה מקדימה"]');
     const src = await p.locator('iframe[title="תצוגה מקדימה"]').first().getAttribute('src');
     check(/\/e\?preview=1$/.test(src), `[${dev}] התצוגה המקדימה בלי טוקן (${src.replace(B, '')})`);
