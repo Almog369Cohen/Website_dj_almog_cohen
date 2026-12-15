@@ -101,6 +101,8 @@
   .sd{width:100%;height:auto;max-height:88vh;border-radius:20px 20px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
   .sd-form{grid-template-columns:1fr}
   .sc-grid{grid-template-columns:1fr}
+  /* אייפד לאורך (641–900): שני כרטיסים בשורה, לא כרטיס אחד של 700px */
+  @media (min-width:641px){.sc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .main .sc-ig{display:inline-flex;align-items:center;min-height:44px}
   /* שורת הכותרת: הכותרת, "⋯" ו"＋ ספק" באותה שורה */
   .sp-page>.top{flex-wrap:nowrap;align-items:flex-start}

@@ -110,8 +110,9 @@
   .tb-kpi b{font-size:22px}
   .tb-list{padding:10px 12px}
   .tb-row{flex-wrap:wrap;gap:6px 10px}
-  .tb-row .tb-title{flex-basis:calc(100% - 40px)}
-  .tb-row .tb-meta{width:100%;padding-inline-start:30px;justify-content:flex-start}
+  /* הכותרת ליד תיבת הסימון (מטרת מגע 44 + רווח 10), הפרטים בשורה שנייה מתחת לכותרת */
+  .tb-row .tb-title{flex:1 1 0;min-width:0}
+  .tb-row .tb-meta{width:100%;padding-inline-start:54px;justify-content:flex-start}
   .tb-pbar{width:60px}
   .tb-acc-h{padding:12px;gap:8px}
   .tb-prog small{display:none}

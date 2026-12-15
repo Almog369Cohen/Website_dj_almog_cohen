@@ -386,7 +386,7 @@ function LeadView({ l }: { l: Lead }) {
                   type="datetime-local"
                   value={laterAt}
                   onChange={(e) => (setLaterAt(e.target.value), setWhen("later"))}
-                  style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px", background: "#fff", minWidth: 190, height: 34 }}
+                  style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px", background: "#fff", minWidth: 224, height: 34 }}
                 />
               </label>
               <button className="btn wa ml" disabled={sending || !text.trim()} onClick={send}>

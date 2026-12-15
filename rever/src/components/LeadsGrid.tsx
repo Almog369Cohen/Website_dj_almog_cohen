@@ -434,17 +434,20 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
     return (
       <div className="lg-td pin" role="gridcell">
         {toggle && (
-          <input
-            type="checkbox"
-            className="lg-pick"
-            checked={!!picked}
-            aria-label={`בחירה: ${l.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggle(l.id, e.shiftKey);
-            }}
-            onChange={() => {}}
-          />
+          // מטרה של 24 (במגע 44) סביב תיבת הסימון; לחיצה על המסגרת לא פותחת את הליד
+          <label className="chk-hit lg-pick-hit" onClick={stop}>
+            <input
+              type="checkbox"
+              className="lg-pick"
+              checked={!!picked}
+              aria-label={`בחירה: ${l.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggle(l.id, e.shiftKey);
+              }}
+              onChange={() => {}}
+            />
+          </label>
         )}
         {/* שתי שורות קבועות (גובה שורה אחד): שם + ⭐ / כפול / פולואפ בלי לשבור, ומתחת גיל הליד / מייל / "לא רלוונטי" */}
         <div className="lg-nm">
