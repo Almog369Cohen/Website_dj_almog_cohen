@@ -278,7 +278,7 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_token: TOK, portal_enabled: false, portal_code: "482913", portal_code_ver: 1, portal_sections: JSON.stringify(OLD_ON), client_steps: JSON.stringify(["contract", "deposit", "meeting", "suppliers", "timeline"]), payment_plan: JSON.stringify([{ id: "a", name: "מקדמה", amount: 5000 }]), internal_notes: "סודי" } });
   assert.match(call({ action: "portal_login", portal_token: TOK, code: "482913" }).error, /הקישור לא פעיל/);
   call({ action: "upsert", token: gal, table: "event_plans", row: { ...ctx.readTable_("event_plans")[0], portal_enabled: true, portal_code_ver: 2 } });
-  assert.match(call({ action: "portal_login", portal_token: TOK, code: "111111" }).error, /הקוד שגוי/);
+  assert.match(call({ action: "portal_login", portal_token: TOK, code: "111111" }).error, /הקוד לא נכון/);
   assert.match(call({ action: "portal_login", phone: "0500000001", code: "482913" }).error, /הקישור לא פעיל/); // טלפון לא מספיק
   assert.match(call({ action: "portal_login", portal_token: "tok_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", code: "482913" }).error, /הקישור לא פעיל/);
   session = call({ action: "portal_login", portal_token: TOK, code: "482913" }).session;
@@ -329,17 +329,29 @@ ok("כניסת הזוג: רק כשהליד נסגר והדף פעיל, עם קי
   assert.equal(call({ action: "portal_view", session: gal }).code, "auth"); // אסימון עובד לא נכנס כלקוח
   assert.equal(call({ action: "load", token: session }).code, "auth"); // אסימון לקוח לא נכנס כעובד
 });
-ok("5 טעויות קוד לאותו קישור נועלות ל-15 דקות", () => {
-  for (let i = 0; i < 5; i++) call({ action: "portal_login", portal_token: TOK, code: "000000" });
+ok("5 טעויות קוד לאותו קישור נועלות ל-15 דקות; כל טעות מחזירה remaining, בלי אזהרת נעילה בראשונה", () => {
+  const errs = [];
+  for (let i = 0; i < 5; i++) errs.push(call({ action: "portal_login", portal_token: TOK, code: "000000" }));
+  assert.deepEqual(errs.map((e) => e.remaining), [4, 3, 2, 1, 0]);
+  assert.equal(errs[0].error, "הקוד לא נכון. נשארו 4 ניסיונות");
+  assert.ok(!/נעיל|ננעל/.test(errs[0].error));
+  assert.match(errs[4].error, /יותר מדי ניסיונות/);
   assert.match(call({ action: "portal_login", portal_token: TOK, code: "482913" }).error, /יותר מדי ניסיונות/); // נעול, גם עם הקוד הנכון
   const p = ctx.readTable_("event_plans")[0];
   p.portal_locked_until = ""; ctx.writeRow_("event_plans", p);
+});
+ok("מסך הכניסה של הזוג (portal_public, בלי קוד): רק שם העסק וטלפון העסק", () => {
+  const r = call({ action: "portal_public" });
+  assert.equal(typeof r.business, "string");
+  assert.deepEqual(Object.keys(r).filter((k) => !["business", "phone"].includes(k)), []);
+  const flat = JSON.stringify(r);
+  for (const leak of ["דנה ויובל", TOK, "482913", "hook", "pin"]) assert.ok(!flat.includes(leak), "דלף: " + leak);
 });
 ok("שני אירועים: קוד של אירוע אחד לא פותח את השני, והנעילה היא לכל אירוע בנפרד", () => {
   const T2 = "tok_cccccccccccccccccccccccccccccc";
   ctx.writeRow_("leads", { ...ctx.readTable_("leads")[0], id: "L9", name: "אירוע שני" });
   ctx.writeRow_("event_plans", { id: "L9", portal_token: T2, portal_enabled: true, portal_code: "121212", portal_code_ver: 0 });
-  assert.match(call({ action: "portal_login", portal_token: TOK, code: "121212" }).error, /הקוד שגוי/);
+  assert.match(call({ action: "portal_login", portal_token: TOK, code: "121212" }).error, /הקוד לא נכון/);
   for (let i = 0; i < 5; i++) call({ action: "portal_login", portal_token: T2, code: "000000" });
   assert.match(call({ action: "portal_login", portal_token: T2, code: "121212" }).error, /יותר מדי ניסיונות/);
   assert.ok(call({ action: "portal_login", portal_token: TOK, code: "482913" }).session); // הראשון לא ננעל
@@ -810,7 +822,7 @@ ok("תוכנית שחושפת שורה מוסתרת: לזוג רק שמות ות
   const lead = { ...ctx.readTable_("leads")[0], money_items: JSON.stringify([{ id: "a", service: "אולם", price: 20000, show_client: true }, { id: "h", service: "עמלה", price: 2000, show_client: false }]), money_plan: JSON.stringify([{ id: "p", name: "הכל", amount: 22000, due: "2027-01-01", paid: { date: "2026-12-01", amount: 22000 } }]) };
   const v = JSON.parse(JSON.stringify(ctx.clientView_(lead, { id: lead.id, portal_enabled: true, portal_sections: JSON.stringify({ ...OLD_ON, payments: true, payment_plan: true }) }, [], [], ctx.readTable_("settings"), [], [])));
   assert.equal(v.payments.pending, true);
-  assert.deepEqual(v.payments.plan, [{ name: "הכל", due: "2027-01-01" }]);
+  assert.deepEqual(v.payments.plan, [{ name: "הכל", due: "2027-01-01", paid: true }]); // "שולם" כ-true/false בלבד (UX 15.12), בלי סכום
   assert.equal(v.payments.paid, undefined); assert.equal(v.payments.balance, undefined);
   for (const leak of ["22000", "2000,", "עמלה"]) assert.ok(!JSON.stringify(v).includes(leak), leak);
 });

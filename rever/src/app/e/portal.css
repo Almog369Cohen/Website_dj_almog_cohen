@@ -1,11 +1,11 @@
-.portal{--ink:#1d1a16;--muted:#7b7266;--dim:#a99f91;--cream:#faf6ef;--paper:#fffdf9;--line:#ece4d6;--gold:#b8893a;--gold2:#d9b46a;--goldbg:#f6ecd8;--green:#2e9e6a;--greenbg:#e6f5ed;--wa:#1fae55}
+.portal{--ink:#1d1a16;--muted:#675e52;--dim:#6f665a;--cream:#faf6ef;--paper:#fffdf9;--line:#ece4d6;--gold:#b8893a;--gold2:#d9b46a;--goldbg:#f6ecd8;--green:#2e9e6a;--greenbg:#e6f5ed;--wa:#1fae55}
 .portal{font-family:var(--font-rubik),Rubik,var(--font-heebo),Heebo,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh}
 .portal a{color:inherit;text-decoration:none}
 .portal .serif{font-family:var(--font-frank),"Frank Ruhl Libre",serif}
 .portal .wrap{max-width:560px;margin:0 auto;padding:0 18px 40px}
  .portal .hero{position:relative;padding:26px 22px 28px;margin:0 -18px 18px;background:radial-gradient(120% 90% at 85% 0%,#f3e2bd 0%,rgba(243,226,189,0) 60%),linear-gradient(180deg,#fbf3e3,#faf6ef);overflow:hidden}
 .portal .hero::after{content:none}
-.portal .brandline{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);letter-spacing:.3px}
+.portal .brandline{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--muted);letter-spacing:.3px}
 .portal .mono{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#e2bd72,#a07425);display:grid;place-items:center;color:#1a1408;font-weight:800;font-size:15px}
 .portal .kicker{margin-top:22px;font-size:14px;color:var(--gold);font-weight:600}
 .portal .title{font-size:36px;line-height:1.15;margin-top:4px}
@@ -89,8 +89,8 @@
 .portal .det div{background:#fbf7f0;border-radius:14px;padding:12px}
 .portal .det small{display:block;color:var(--muted);font-size:12.5px}
 .portal .det b{font-size:16px}
-.portal .navbtns{display:flex;gap:8px;margin-top:12px}
-.portal .navbtns a{flex:1;text-align:center;border:1px solid var(--line);border-radius:12px;padding:11px;font-weight:600;font-size:14.5px;background:#fff;text-decoration:none;color:var(--ink)}
+.portal .navbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.portal .navbtns a{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line);border-radius:12px;padding:11px;font-weight:600;font-size:14.5px;background:#fff;text-decoration:none;color:var(--ink)}
 .portal .req{margin-top:12px;background:#fbf7f0;border-radius:14px;padding:12px 14px;font-size:14.5px;line-height:1.6;color:#4b443b}
  .portal .contact{background:linear-gradient(135deg,#1d1a16,#3a3127);color:#fff;border:none}
 .portal .contact h2{color:#fff}
@@ -133,7 +133,7 @@
 .portal .p-err{background:#fbe9ed;color:#b0435a;border-radius:12px;padding:10px 12px;font-size:14px;text-align:center}
 .portal .p-btn{margin-top:4px;background:var(--ink);color:#fff;border:none;border-radius:14px;padding:14px;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
 .portal .p-btn:disabled{opacity:.5;cursor:default}
-.portal .p-out{display:block;min-height:44px;padding:0 14px;margin:4px auto 0;background:none;border:none;color:var(--muted);text-decoration:underline;font:inherit;font-size:12.5px;cursor:pointer}
+.portal .p-out{flex:none;margin-inline-start:auto;min-height:44px;min-width:44px;padding:0 14px;background:var(--paper);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .portal .exp{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
 .portal .exp th{font-weight:500;color:var(--muted);font-size:12.5px;text-align:right;padding:6px 0;border-bottom:1px solid var(--line)}
 .portal .exp td{padding:9px 0;border-bottom:1px solid var(--line)}
@@ -154,8 +154,8 @@
 .portal .trust small{display:block;color:var(--dim);font-size:12.5px}
 .portal .trust b{display:block;font-size:16px}
 .portal .trust span{color:var(--dim);font-size:13px}
-.portal .trust-p{display:flex;align-items:center;gap:12px}
-.portal .trust-p>div:not(.av){flex:1;min-width:0}
+.portal .trust-p{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.portal .trust-p>div:not(.av){flex:1 1 9em;min-width:min(9em,100%)}
 .portal .trust-p .av{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#e2bd72,#a07425);display:grid;place-items:center;font-weight:800;font-size:18px;color:#1a1408;flex:none}
 .portal .trust-btns{display:flex;gap:8px;flex:none}
 .portal .trust-btns a{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;font-size:18px;border:1px solid var(--line)}
@@ -163,8 +163,8 @@
 .portal .trust-n{border-inline-start:4px solid #c9a15a !important}
 /* משימות הזוג מהגאנט (ב23 / ג7): לקריאה בלבד */
 .portal .gtasks{list-style:none;margin-top:6px}
-.portal .gtasks li{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:15.5px}
-.portal .gtasks li>div{flex:1;min-width:0}
+.portal .gtasks li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:11px 0;border-top:1px solid var(--line);font-size:15.5px}
+.portal .gtasks li>div{flex:1 1 9em;min-width:min(9em,100%)}
 .portal .gtasks b{display:block;font-weight:600;overflow-wrap:anywhere}
 .portal .gtasks li>div span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .portal .gtasks li>div span.late{color:#a3261b}
@@ -173,3 +173,29 @@
 .portal .gtasks .g-done .gi,.portal .gtasks .g-done .gs{background:var(--greenbg);color:#1d6b47}
 .portal .gtasks .g-doing .gi,.portal .gtasks .g-doing .gs{background:var(--goldbg);color:#7a5517}
 .portal .gtasks .g-done b{color:var(--muted)}
+/* UX זוג (15.12): יציאה למעלה, שכחתי קוד, מכשיר משותף, מע"מ, וואטסאפ למשימה, 200% טקסט */
+.portal .brandline .bl-t{flex:1 1 8em;min-width:0}
+.portal .p-brand{margin-top:8px;font-weight:700;font-size:15px;color:var(--ink);text-align:center}
+.portal .p-shared{flex-direction:row !important;align-items:center;gap:10px !important;min-height:44px;cursor:pointer;color:var(--ink) !important;font-size:14.5px !important}
+.portal .p-shared input{width:22px;height:22px;flex:none;accent-color:var(--gold);margin:0}
+.portal .p-wa{display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border-radius:14px;background:#127a3c;color:#fff;font-weight:700;font-size:15px;text-align:center}
+.portal .pay3 .vat{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+.portal .g-note{color:var(--muted);font-size:13.5px;line-height:1.5;margin:-6px 0 6px}
+.portal .gtasks .g-wa{flex:none;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:#1d6b47}
+.portal .office{margin-top:12px;font-size:13.5px;color:#d6cbb8}
+.portal .office a{color:#fff;text-decoration:underline;text-underline-offset:3px;display:inline-block;min-height:24px}
+/* 200% טקסט / 195px: שום רשת לא כופה 2-3 עמודות צרות (מספר לא נשבר באמצע, אין גלילה לרוחב) */
+.portal .count{flex-wrap:wrap}
+.portal .pay3{grid-template-columns:repeat(auto-fit,minmax(min(100%,6em),1fr))}
+.portal .det{grid-template-columns:repeat(auto-fit,minmax(min(100%,9em),1fr))}
+.portal .cbtns{grid-template-columns:repeat(auto-fit,minmax(min(100%,8em),1fr))}
+.portal .plan li{flex-wrap:wrap}
+.portal .plan li>div:not(.amt){flex:1 1 8em;min-width:min(8em,100%)}
+.portal .sec h2{flex-wrap:wrap}
+.portal .p-state{grid-template-columns:minmax(0,1fr)}
+.portal .p-state .box{min-width:0;margin:0 auto}
+.portal .p-login input:not([type=checkbox]){width:100%;min-width:0}
+@media (max-width:320px){.portal .sec .sv-grid{grid-template-columns:minmax(0,1fr)}}
+.portal .plan .next .amt small{color:#8a6420}
+.portal .cbtns .w{background:#127a3c}
+.portal .p-wa,.portal .gtasks .g-wa{gap:6px}

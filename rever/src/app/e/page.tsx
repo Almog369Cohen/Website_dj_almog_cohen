@@ -1,6 +1,7 @@
 "use client";
 import { friendlyError } from "@/lib/errors";
 import { Suspense, useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import type { ClientGanttItem, ClientView } from "@/lib/portal";
 import { cleanPhone } from "@/lib/format";
@@ -8,22 +9,55 @@ import * as api from "@/lib/portalClient";
 import { framedCrossOrigin } from "@/lib/frame";
 import { clientSession, PortalError } from "@/lib/portalClient";
 import { PAY_METHODS, type Guest, type PayMethod } from "@/lib/types";
-import { GuestList } from "@/components/GuestList";
+import { hhmm as tlTime } from "@/lib/supplierView";
 import { clientText } from "@/lib/labels";
 import { ClientSuppliers } from "./Suppliers";
+
+/** רשימת המוזמנים (הרכיב הכבד בדף): נטענת רק כשהחלק פתוח, אחרי שהדף עצמו כבר מוצג (3G איטי) */
+const GuestList = dynamic(() => import("@/components/GuestList").then((m) => m.GuestList), { ssr: false, loading: () => <p className="muted">טוענים את הרשימה…</p> });
+
+/** המותג לפני שיש נתונים (ה-HTML הסטטי ומסך הטעינה). אחרי הכניסה: שם העסק מהשרת */
+const BRAND = "רבר הפקות";
 
 /** דף הלקוח: "האירוע שלכם". כניסה מהקישור האישי + קוד מרבר. הזוג עורך רק את המשימות שלו. */
 export default function PortalPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<Loading />}>
       <Portal />
     </Suspense>
   );
 }
 
+/** מסך טעינה: גם ה-HTML הסטטי (לפני ה-JS, ב-3G איטי) מציג אותו, לא דף לבן */
+function Loading() {
+  return (
+    <div className="p-state" data-testid="portal-loading">
+      <div className="box" role="status">
+        <span className="mono" style={{ margin: "0 auto" }} aria-hidden="true">ר</span>
+        <div className="p-brand">{BRAND}</div>
+        <p style={{ marginTop: 10 }}>טוענים את האירוע שלכם…</p>
+      </div>
+    </div>
+  );
+}
+
 const KICKER: Record<string, string> = { חתונה: "החתונה של", "בר מצווה": "בר המצווה של", "בת מצווה": "בת המצווה של", חינה: "החינה של" };
 const nis = (n: number) => "₪" + Math.round(n).toLocaleString("he-IL");
-const dm = (d?: string) => (d ? `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}` : "");
+/**
+ * מעצב תאריכים אחד לכל הדף: "short" = 5.1 (יעד, תשלום, משימה), "long" = יום חמישי, 5 בינואר 2027 (תאריך האירוע),
+ * "stamp" = 5.1.27 (עודכן לאחרונה, מ-ISO מלא לפי שעון ישראל)
+ */
+function fmtDate(d: string | undefined, kind: "short" | "long" | "stamp" = "short"): string {
+  if (!d) return "";
+  if (kind === "stamp") {
+    const t = new Date(d);
+    return isNaN(+t) ? "" : t.toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", timeZone: "Asia/Jerusalem" });
+  }
+  if (!/^\d{4}-\d{2}-\d{2}/.test(d)) return "";
+  if (kind === "long") return new Date(d.slice(0, 10) + "T12:00:00").toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}`;
+}
+const dm = (d?: string) => fmtDate(d);
 const KEY = /חופה|כניסה|טקס|הדלקת|ריקוד ראשון/;
 /** "9:00" → "09:00", כדי שהשוואה ובניית תאריך יעבדו גם בלי אפס בהתחלה */
 const hhmm = (t?: string) => (t && /^\d{1,2}:\d{2}$/.test(t.trim()) ? t.trim().padStart(5, "0") : undefined);
@@ -44,8 +78,9 @@ function Portal() {
   const load = useCallback(async () => {
     if (local) return; // מגיע ב-postMessage
     if (preview) return setView(await api.preview(token));
-    const k = clientSession.key(urlKey);
+    const k = clientSession.key(urlKey); // רק מהכתובת: בלי ?k= אין אירוע (מכשיר משותף)
     setKey(k);
+    if (!k) return setNeedLogin(true); // מסך "פתחו את הקישור האישי", בלי שום נתון
     const s = clientSession.get(k);
     if (!s) return setNeedLogin(true);
     try {
@@ -108,16 +143,8 @@ function Portal() {
         </div>
       </div>
     );
-  if (needLogin) return key ? <Login token={key} onDone={(s) => (clientSession.set(key, s), setNeedLogin(false), setView(undefined), load())} /> : <NoLink />;
-  if (view === undefined)
-    return (
-      <div className="p-state">
-        <div className="box">
-          <span className="mono" style={{ margin: "0 auto" }}>ר</span>
-          <p style={{ marginTop: 14 }}>טוען את האירוע שלכם…</p>
-        </div>
-      </div>
-    );
+  if (needLogin) return key ? <Login token={key} onDone={(s, shared) => (clientSession.set(key, s, { shared }), setNeedLogin(false), setView(undefined), load())} /> : <NoLink />;
+  if (view === undefined) return <Loading />;
   if (!view)
     return (
       <div className="p-state">
@@ -139,23 +166,37 @@ function Portal() {
   const start = v.event.date ? new Date(`${v.event.date}T${startTime}:00`).getTime() || 0 : 0;
   const left = Math.max(0, start - now);
   const cd = { d: Math.floor(left / 864e5), h: Math.floor((left % 864e5) / 36e5), m: Math.floor((left % 36e5) / 6e4) };
-  const longDate = v.event.date ? new Date(v.event.date + "T12:00:00").toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
+  const longDate = fmtDate(v.event.date, "long");
   const phone = v.contact.phone ? cleanPhone(v.contact.phone) : "";
+  // מי מלווה (כרטיס כהה): המפיק כשהצוות הדליק אותו, אחרת העסק. אף פעם לא שני "אנשי קשר" סותרים
+  const pr = v.producer;
+  const prPhone = pr?.phone ? cleanPhone(pr.phone) : "";
+  /** וואטסאפ לשאלה על משימה: למפיק (אם יש לו טלפון בדף), אחרת לעסק */
+  const taskPhone = prPhone || phone;
   const p = v.payments;
   const tx = (k: Parameters<typeof clientText>[1]) => clientText(v.labels, k); // טקסטים שגל וליאל ערכו (src/lib/labels.ts)
-  const who = v.contact.name || v.business; // אם עוד לא שויך מלווה: שם העסק
+  const who = pr?.name || v.contact.name || v.business; // המפיק, ואם אין: שם העסק
+  // contact.name הוא תמיד שם העסק: "מלווה את האירוע" רק כשזה באמת אדם אחר (לא אותו שם)
+  const personal = !pr && !!v.contact.name && v.contact.name.trim() !== (v.business || "").trim();
   const d = v.details;
   const hasDetails = !!d && !!(d.venue || d.arrival || d.guests || d.day_contact || d.requests);
+  const empty = !v.tasks && !v.sections?.guests && !v.timeline && !p && !v.suppliers && !hasDetails;
+  const logout = () => (clientSession.set(key, null), location.reload());
 
   return (
     <>
       {preview && <div className="p-preview">תצוגה מקדימה · כך הלקוח רואה את הדף</div>}
-      <div className="wrap">
+      <main className="wrap">
         <header className="hero">
           <div>
             <div className="brandline">
-              <span className="mono">{(v.business || "ר").trim()[0]}</span>
-              {v.business} · {tx("client.brandline")}
+              <span className="mono" aria-hidden="true">{(v.business || "ר").trim()[0]}</span>
+              <span className="bl-t">{v.business} · {tx("client.brandline")}</span>
+              {!preview && (
+                <button className="p-out" data-testid="portal-logout" onClick={logout}>
+                  יציאה
+                </button>
+              )}
             </div>
             <div className="kicker">{KICKER[v.event.type] ?? "האירוע של"}</div>
             <h1 className="title serif">{v.event.name}</h1>
@@ -166,7 +207,7 @@ function Portal() {
             </div>
           </div>
           {start > 0 && left > 0 && (
-            <div className="count" aria-label="ספירה לאחור">
+            <div className="count" role="group" aria-label="ספירה לאחור">
               <div><b>{cd.d}</b><small>ימים</small></div>
               <div><b>{cd.h}</b><small>שעות</small></div>
               <div><b>{cd.m}</b><small>דקות</small></div>
@@ -181,7 +222,7 @@ function Portal() {
               <div className="trust-p">
                 <div className="av" aria-hidden="true">{v.producer.name.trim()[0]}</div>
                 <div>
-                  <small>המפיק/ה שלכם</small>
+                  <small>מי שמפיק את האירוע שלכם</small>
                   <b>{v.producer.name}</b>
                   {v.producer.title && <span>{v.producer.title}</span>}
                 </div>
@@ -201,37 +242,45 @@ function Portal() {
               <div className="trust-n">
                 <small>הצעד הבא שלכם</small>
                 <b>{v.next_step.title}</b>
-                {v.next_step.start && <span>עד {new Date(v.next_step.start + "T12:00:00").toLocaleDateString("he-IL", { day: "numeric", month: "long" })}</span>}
+                {v.next_step.start && <span>עד {dm(v.next_step.start)}</span>}
               </div>
             )}
           </div>
         )}
 
         <div className="colA">
-          {v.tasks && <TasksSection view={v} />}
+          {empty && (
+            <section className="sec soon" data-testid="portal-empty">
+              <h2 className="serif"><span className="ic" aria-hidden="true">✨</span>הדף של האירוע שלכם</h2>
+              <p>הדף יתמלא ככל שנתקדם יחד.</p>
+            </section>
+          )}
 
-          {v.sections?.guests && <GuestsSection view={v} preview={preview} onReload={load} sessionKey={key} />}
+          {v.tasks && <TasksSection view={v} waPhone={taskPhone} />}
 
           {v.timeline && v.timeline.length === 0 && (
-            <section className="sec soon">
+            <section className="sec soon" id="timeline">
               <h2 className="serif"><span className="ic" aria-hidden="true">🕒</span>{tx("client.timeline")}</h2>
               <p>{tx("client.timeline_soon")}</p>
             </section>
           )}
 
           {v.timeline && v.timeline.length > 0 && (
-            <section className="sec">
+            <section className="sec" id="timeline">
               <h2 className="serif"><span className="ic" aria-hidden="true">🕒</span>{tx("client.timeline")}<span className="r">{tx("client.timeline_note")}</span></h2>
               <div className="tl">
                 {v.timeline.map((t, i) => (
                   <div key={i} className={"tli" + (KEY.test(t.title) ? " key" : "")}>
-                    <time>{t.time}</time>
+                    <time>{tlTime(t.time) ?? t.time}</time>
                     <div><b>{t.title}</b></div>
                   </div>
                 ))}
               </div>
             </section>
           )}
+
+          {/* המוזמנים אחרי הלו"ז: בטלפון הרשימה הארוכה לא דוחפת את שאר הדף למטה */}
+          {v.sections?.guests && <GuestsSection view={v} preview={preview} onReload={load} sessionKey={key} />}
         </div>
 
         <div className="colB">
@@ -248,14 +297,14 @@ function Portal() {
               {p.pending || p.paid === undefined ? (
                 <>
                   <div className="pay3">
-                    <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
+                    <div><small>סה״כ</small><b>{nis(p.total)}</b>{p.vat_included && <small className="vat">כולל מע״מ</small>}</div>
                   </div>
                   {p.pending && <p className="pay-note">{tx("client.payments_pending")}</p>}
                 </>
               ) : (
                 <>
                   <div className="pay3">
-                    <div><small>סה״כ</small><b>{nis(p.total)}</b></div>
+                    <div><small>סה״כ</small><b>{nis(p.total)}</b>{p.vat_included && <small className="vat">כולל מע״מ</small>}</div>
                     <div><small>שולם</small><b style={{ color: "var(--green)" }}>{nis(p.paid ?? 0)}</b></div>
                     <div><small>נותר לתשלום</small><b>{nis(p.balance ?? 0)}</b></div>
                   </div>
@@ -268,9 +317,9 @@ function Portal() {
                     const next = !p.pending && !x.paid && p.plan.slice(0, i).every((y) => y.paid);
                     return (
                       <li key={i} className={x.paid ? "paid" : next ? "next" : "later"}>
-                        <span className="pi">{x.paid ? "✓" : next ? "⏳" : "•"}</span>
+                        <span className="pi" aria-hidden="true">{x.paid ? "✓" : next ? "⏳" : "•"}</span>
                         <div><b>{x.name}</b><span>{x.paid ? "שולם" : x.due ? `עד ${dm(x.due)}` : ""}</span></div>
-                        {x.amount !== undefined && <div className="amt">{nis(x.amount)}<small>{x.paid ? "שולם" : next ? "הבא בתור" : ""}</small></div>}
+                        {x.amount !== undefined && <div className="amt">{nis(x.amount)}{next && <small>הבא בתור</small>}</div>}
                       </li>
                     );
                   })}
@@ -328,7 +377,7 @@ function Portal() {
               <h2 className="serif"><span className="ic" aria-hidden="true">📍</span>{tx("client.details")}</h2>
               <div className="det">
                 {v.details.venue && <div><small>מקום</small><b>{v.details.venue}</b></div>}
-                {v.details.arrival && <div><small>הגעת אורחים</small><b>{v.details.arrival}</b></div>}
+                {v.details.arrival && <div><small>הגעת אורחים</small><b>{tlTime(v.details.arrival) ?? v.details.arrival}</b></div>}
                 {v.details.guests ? <div><small>אורחים</small><b>{v.details.guests}</b></div> : null}
                 {v.details.day_contact && <div><small>איש קשר ביום</small><b>{v.details.day_contact}</b></div>}
               </div>
@@ -342,39 +391,54 @@ function Portal() {
             </section>
           )}
 
-          <section className="sec contact">
+          <section className="sec contact" data-testid="client-contact">
             <h2 className="serif"><span className="ic" aria-hidden="true">💬</span>{tx("client.contact")}</h2>
             <div className="person">
               <div className="av" aria-hidden="true">{(who || "ר").trim()[0]}</div>
-              <div><b>{who}</b><span>{v.contact.name ? `מלווה את האירוע שלכם ב${v.business}` : "אנחנו כאן לכל שאלה"}</span></div>
+              <div>
+                <b>{who}</b>
+                <span>{pr ? (pr.title ? `${pr.title} · מי שמפיק את האירוע שלכם` : "מי שמפיק את האירוע שלכם") : personal ? `מלווה את האירוע שלכם ב${v.business}` : "אנחנו כאן לכל שאלה"}</span>
+              </div>
             </div>
-            {phone && (
+            {(pr ? prPhone || phone : phone) && (
               <div className="cbtns">
-                <a className="w" href={`https://wa.me/${phone}?text=${encodeURIComponent(`היי${v.contact.name ? " " + v.contact.name : ""}, לגבי האירוע של ${v.event.name}: `)}`} target="_blank" rel="noreferrer"><span aria-hidden="true">💬 </span>וואטסאפ</a>
-                <a className="c" href={`tel:${v.contact.phone}`}><span aria-hidden="true">📞 </span>שיחה</a>
+                <a className="w" href={`https://wa.me/${pr ? prPhone || phone : phone}?text=${encodeURIComponent(`היי${pr && prPhone ? " " + pr.name : personal ? " " + v.contact.name : ""}, לגבי האירוע של ${v.event.name}: `)}`} target="_blank" rel="noreferrer"><span aria-hidden="true">💬 </span>וואטסאפ</a>
+                <a className="c" href={`tel:${pr && pr.phone ? pr.phone : v.contact.phone}`}><span aria-hidden="true">📞 </span>שיחה</a>
+              </div>
+            )}
+            {pr && v.contact.phone && (
+              <div className="office" data-testid="client-office">
+                המשרד: <a href={`tel:${v.contact.phone}`} dir="ltr">{v.contact.phone}</a>
               </div>
             )}
           </section>
-          <div className="foot">
+          <footer className="foot">
             {v.business} · הדף מתעדכן אוטומטית
-            {v.updated_at && <span data-testid="client-updated"> · עודכן לאחרונה ב-{new Date(v.updated_at).toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "2-digit", timeZone: "Asia/Jerusalem" })}</span>}
-            {!preview && (
-              <button className="p-out" onClick={() => (clientSession.set(key, null), location.reload())}>
-                יציאה
-              </button>
-            )}
-          </div>
+            {v.updated_at && <span data-testid="client-updated"> · עודכן לאחרונה ב-{fmtDate(v.updated_at, "stamp")}</span>}
+          </footer>
         </div>
-      </div>
+      </main>
     </>
   );
 }
 
 /** כניסה: הקישור האישי כבר בכתובת, נשאר רק הקוד מרבר */
-function Login({ token, onDone }: { token: string; onDone(session: string): void }) {
+function Login({ token, onDone }: { token: string; onDone(session: string, shared: boolean): void }) {
   const [code, setCode] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [shared, setShared] = useState(false);
+  // שם העסק וטלפון העסק (ציבורי, לפני הקוד): "שכחתי קוד" = וואטסאפ אלינו, לא מבוי סתום
+  const [pub, setPub] = useState<{ business: string; phone?: string } | null>(null);
+  useEffect(() => {
+    let on = true;
+    api.publicInfo().then((r) => on && setPub(r));
+    return () => {
+      on = false;
+    };
+  }, []);
+  const business = pub?.business || "";
+  const wa = pub?.phone ? cleanPhone(pub.phone) : "";
   return (
     <div className="p-state">
       <form
@@ -384,7 +448,7 @@ function Login({ token, onDone }: { token: string; onDone(session: string): void
           setBusy(true);
           setErr("");
           try {
-            onDone(await api.login(token, code));
+            onDone(await api.login(token, code), shared);
           } catch (x) {
             setErr(friendlyError(x));
           } finally {
@@ -392,31 +456,42 @@ function Login({ token, onDone }: { token: string; onDone(session: string): void
           }
         }}
       >
-        <span className="mono" style={{ margin: "0 auto" }}>ר</span>
+        <span className="mono" style={{ margin: "0 auto" }} aria-hidden="true">{(business || "ר").trim()[0]}</span>
+        <div className="p-brand" data-testid="login-business">{business || BRAND}</div>
         <h1 className="serif">הדף של האירוע שלכם</h1>
         <p>מקלידים את הקוד שקיבלתם מאיתנו בוואטסאפ, יחד עם הקישור הזה.</p>
         <label>
           קוד אישי
           <input inputMode="numeric" autoComplete="one-time-code" dir="ltr" required autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="••••••" />
         </label>
+        <label className="p-shared">
+          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} data-testid="login-shared" />
+          <span>מכשיר משותף? לא לזכור אותי</span>
+        </label>
         {err && <div className="p-err" role="alert">{err}</div>}
         <button className="p-btn" disabled={busy || code.length !== 6}>
           {busy ? "נכנסים…" : "כניסה"}
         </button>
-        <small>אין לכם קוד? בקשו אותו מאיש הקשר שלכם.</small>
+        {wa ? (
+          <a className="p-wa" data-testid="login-forgot" href={`https://wa.me/${wa}?text=${encodeURIComponent("היי, נשמח לקבל את הקוד לדף האירוע שלנו")}`} target="_blank" rel="noreferrer">
+            <span aria-hidden="true">💬 </span>שלחו לנו וואטסאפ לקבלת קוד
+          </a>
+        ) : (
+          <small>אין לכם קוד? בקשו אותו מאיש הקשר שלכם.</small>
+        )}
       </form>
     </div>
   );
 }
 
-/** "/e" בלי קישור אישי, במכשיר שעוד לא נכנסו ממנו */
+/** "/e" בלי הקישור האישי: מסך ניטרלי, בלי שום נתון של אירוע (גם אם נכנסו פעם מהמכשיר הזה) */
 function NoLink() {
   return (
     <div className="p-state">
-      <div className="box">
-        <span className="mono" style={{ margin: "0 auto" }}>ר</span>
+      <div className="box" data-testid="portal-nolink">
+        <span className="mono" style={{ margin: "0 auto" }} aria-hidden="true">ר</span>
         <h1 className="serif">הדף של האירוע שלכם</h1>
-        <p>נכנסים מהקישור האישי ששלחנו לכם בוואטסאפ. אם אתם לא מוצאים אותו, בקשו אותו מאיש הקשר שלכם.</p>
+        <p>פתחו את הקישור האישי ששלחנו לכם בוואטסאפ. אם אתם לא מוצאים אותו, בקשו אותו מאיש הקשר שלכם.</p>
       </div>
     </div>
   );
@@ -426,15 +501,15 @@ const GANTT_LABEL: Record<ClientGanttItem["status"], string> = { done: "הושל
 const GANTT_ICON: Record<ClientGanttItem["status"], string> = { done: "✓", doing: "◐", todo: "○", none: "•" };
 
 /** "המשימות שלנו" (ב23 / ג7): שורות הגאנט "ע"י הזוג" מתיק האירוע, לקריאה בלבד. עורכים רק בשיטס */
-function TasksSection({ view }: { view: ClientView }) {
+function TasksSection({ view, waPhone }: { view: ClientView; waPhone: string }) {
   const list = view.tasks!.gantt;
   const today = new Date().toLocaleDateString("en-CA");
   return (
     <section className="sec" id="tasks" data-testid="couple-gantt">
       <h2 className="serif">
         <span className="ic" aria-hidden="true">✅</span>{clientText(view.labels, "client.tasks")}
-        <span className="r" data-testid="couple-gantt-src">מתעדכן מתיק האירוע</span>
       </h2>
+      <p className="g-note" data-testid="couple-gantt-src">אנחנו מעדכנים את הסטטוס. סיימתם משימה? כתבו לנו</p>
       {list.length === 0 ? (
         <p className="muted">עוד אין משימות שלכם. הן יופיעו כאן כשיתעדכן תיק האירוע.</p>
       ) : (
@@ -449,6 +524,11 @@ function TasksSection({ view }: { view: ClientView }) {
                   {t.due ? <span className={late ? "late" : undefined}>עד {dm(t.due)}{late ? " · עבר המועד" : ""}</span> : t.dueText ? <span data-testid="couple-gantt-duetext">{t.dueText}</span> : null}
                 </div>
                 {t.status !== "none" && <em className="gs">{GANTT_LABEL[t.status]}</em>}
+                {t.status !== "done" && waPhone && (
+                  <a className="g-wa" data-testid="couple-gantt-wa" href={`https://wa.me/${waPhone}?text=${encodeURIComponent(`סיימנו את: ${t.title}`)}`} target="_blank" rel="noreferrer" aria-label={`כתבו לנו שסיימתם את: ${t.title}`}>
+                    <span aria-hidden="true">💬 </span>סיימנו
+                  </a>
+                )}
               </li>
             );
           })}
@@ -487,7 +567,7 @@ function GuestsSection({ view, preview, onReload, sessionKey }: { view: ClientVi
           {err} <button className="gl-btn" onClick={fetchList}>ניסיון חוזר</button>
         </p>
       ) : !data ? (
-        <p className="muted">טוען…</p>
+        <p className="muted">טוענים…</p>
       ) : (
         <GuestList
           variant="portal"

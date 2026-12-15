@@ -80,7 +80,15 @@ type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-expli
     const expire = () => pg.exec("update event_plans set portal_locked_until = now() - interval '1 second' where id = 'EA'");
     const until = async () => (Date.parse((await q("select portal_locked_until u from event_plans where id = 'EA'"))[0].u) - Date.now()) / 60000;
     const five = async () => {
-      for (let i = 0; i < 5; i++) assert.match((await login(TA, "000000")).error, /הקוד שגוי/);
+      // 4 טעויות: "הקוד לא נכון" + כמה נשארו (remaining); החמישית נועלת ומחזירה כבר את הודעת הנעילה (remaining 0)
+      for (let i = 0; i < 4; i++) {
+        const r = await login(TA, "000000");
+        assert.match(r.error, /הקוד לא נכון/);
+        assert.equal(r.remaining, 4 - i);
+      }
+      const last = await login(TA, "000000");
+      assert.match(last.error, /יותר מדי ניסיונות/);
+      assert.equal(last.remaining, 0);
     };
     await five();
     let m = await until();

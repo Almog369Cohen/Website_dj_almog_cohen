@@ -1,5 +1,5 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo ב-:4555 תחת /demo/rever, ואז node tests/e2e/couple-tasks.e2e.cjs
-// ב23 / ג7 (14.12): דף הזוג מציג רק את שורות הגאנט "ע"י הזוג" (שם, סטטוס, תאריך יעד), לקריאה בלבד, "מתעדכן מתיק האירוע".
+// ב23 / ג7 (14.12): דף הזוג מציג רק את שורות הגאנט "ע"י הזוג" (שם, סטטוס, תאריך יעד), לקריאה בלבד, "אנחנו מעדכנים את הסטטוס. סיימתם משימה? כתבו לנו".
 // בלי צ'קליסט ההכנה (ג3). ו-🖨 הדפסת הלו״ז (דף A4 נקי). 1366×768, 1366×657, 1093×560 ו-390
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
@@ -37,7 +37,7 @@ const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + 
     await p.locator('.p-btn').click(); await p.waitForTimeout(900);
     const sec = p.getByTestId('couple-gantt');
     check(await sec.isVisible(), `${tag} דף הזוג: "המשימות שלנו" מהגאנט`);
-    check((await p.getByTestId('couple-gantt-src').innerText()).trim() === 'מתעדכן מתיק האירוע', `${tag} "מתעדכן מתיק האירוע"`);
+    check((await p.getByTestId('couple-gantt-src').innerText()).trim() === 'אנחנו מעדכנים את הסטטוס. סיימתם משימה? כתבו לנו', `${tag} "אנחנו מעדכנים את הסטטוס"`);
     const rows = await sec.locator('li').evaluateAll((els) => els.map((e) => ({ t: e.querySelector('b').textContent, s: e.querySelector('.gs').textContent, d: (e.querySelector(':scope > div > span') || {}).textContent || '' })));
     check(rows.length === 2 && rows[0].t === 'הושבה' && rows[1].t === 'תיק אישי' && rows.every((r) => r.s === 'לא התחילה' && /^עד \d+\.\d+/.test(r.d)), `${tag} רק 2 משימות "ע"י הזוג": שם, סטטוס ותאריך`, rows);
     const body = await p.locator('body').innerText();

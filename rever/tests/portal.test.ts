@@ -4,7 +4,7 @@ import { portalDemoAllowed, sheetsUrl } from "../src/lib/repo";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { allocatePlan, applyClientTasks, clientPath, clientView, newPortalCode, newPortalToken, normPhone, CLIENT_LINK_INACTIVE, CLIENT_LOCKED_ERROR, CLIENT_LOGIN_ERROR, CLIENT_LOCK_MIN, CLIENT_MAX_TRIES } from "../src/lib/portal";
+import { allocatePlan, applyClientTasks, clientLoginFail, clientPath, clientPublic, clientTitle, clientView, newPortalCode, CLIENT_SESSION_DAYS, newPortalToken, normPhone, CLIENT_LINK_INACTIVE, CLIENT_LOCKED_ERROR, CLIENT_LOGIN_ERROR, CLIENT_LOCK_MIN, CLIENT_MAX_TRIES } from "../src/lib/portal";
 import { changedKeys } from "../src/lib/merge";
 import { partnersOf, sanitizeTasks, starterTasks, suggestions, whenText } from "../src/lib/tasks";
 import type { DB, EventPlan, Lead } from "../src/lib/types";
@@ -316,7 +316,10 @@ ok("תוכנית תשלומים שחושפת שורה מוסתרת: בלי סכ�
     assert.equal(pay.pending, true);
     assert.equal(pay.total, 27500);
     assert.equal(pay.paid, undefined); assert.equal(pay.balance, undefined);
-    assert.deepEqual(pay.plan, [{ name: "מקדמה", due: "2026-10-03" }, { name: "ביניים", due: "2026-11-08" }, { name: "אחרון", due: "2026-11-23" }]);
+    // "שולם" כ-true/false בלבד (✓ בדף), בלי סכום: התוכנית המוסתרת לא נחשפת (UX 15.12)
+    assert.deepEqual(pay.plan, [{ name: "מקדמה", due: "2026-10-03", paid: true }, { name: "ביניים", due: "2026-11-08", paid: true }, { name: "אחרון", due: "2026-11-23", paid: false }]);
+    for (const x of pay.plan) assert.deepEqual(Object.keys(x).sort(), ["due", "name", "paid"]);
+    for (const x of pay.plan) assert.equal(typeof x.paid, "boolean");
     const flat = JSON.stringify(pay);
     for (const leak of ["30000", "15000", "10000", "2500", "פנימי-מוסתר"]) assert.ok(!flat.includes(leak), "דלף: " + leak);
   }
@@ -399,6 +402,83 @@ ok("פרטי תשלום לזוג (show_pay): שיטה רק מפתח מוכר ו�
   const gs = JSON.parse(JSON.stringify((ctx2.clientView_ as (...a: unknown[]) => { payments: { items: unknown } })(l2, p2, db.payments, db.docs, db.settings, db.members, []).payments.items));
   assert.deepEqual(ts.map((i) => [i.method ?? "", i.due ?? ""]), [["bit", "2027-01-05"], ["", ""], ["", ""]]);
   assert.deepEqual(gs, JSON.parse(JSON.stringify(ts)));
+});
+
+/* ───── UX דף הזוג (15.12): parity בין portal.ts ל-Code.gs ───── */
+{
+  const gx: Record<string, unknown> = {};
+  vm.createContext(gx);
+  vm.runInContext(readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8"), gx);
+  const G = gx as unknown as { clientLoginFail_(n: number): unknown; clientPublic_(s: unknown): unknown; clientTitle_(t: unknown): string; clientView_(...a: unknown[]): { producer?: unknown }; CLIENT_DAYS: number };
+  ok("UX: קוד שגוי = 'הקוד לא נכון. נשארו X ניסיונות' (זהה בשני השרתים); בלי אזהרת נעילה בטעות הראשונה; החמישית נועלת", () => {
+    for (let f = 1; f <= 16; f++) assert.deepEqual(J(G.clientLoginFail_(f)), J(clientLoginFail(f)), "fails=" + f);
+    assert.deepEqual(clientLoginFail(1), { error: "הקוד לא נכון. נשארו 4 ניסיונות", remaining: 4 });
+    assert.ok(!/נעיל|ננעל/.test(clientLoginFail(1).error) && !/נעיל|ננעל/.test(CLIENT_LOGIN_ERROR));
+    assert.equal(clientLoginFail(4).error, "הקוד לא נכון. נשאר ניסיון אחד לפני נעילה זמנית");
+    assert.deepEqual(clientLoginFail(5), { error: CLIENT_LOCKED_ERROR, remaining: 0 });
+    assert.equal(clientLoginFail(6).remaining, 4); // אחרי נעילה: סבב חדש של 5
+  });
+  ok("UX: מסך הכניסה (לפני הקוד) מקבל רק שם עסק + טלפון עסק, זהה בשני השרתים", () => {
+    const cases = [db.settings[0], {}, undefined, { business_name: "<b>רבר</b>", contact_phone: "050-1234567 <script>", make_webhook_url: "https://x", owner_name: "סוד" }, { business_name: "x".repeat(200), contact_phone: "+972 50 123 4567 999999" }];
+    for (const c of cases) assert.deepEqual(J(G.clientPublic_(c)), J(clientPublic(c as never)), JSON.stringify(c));
+    assert.deepEqual(clientPublic(db.settings[0] as never), { business: "רבר הפקות", phone: "050-0000000" });
+    const flat = JSON.stringify(clientPublic(cases[3] as never));
+    for (const leak of ["hook", "סוד", "<", "script"]) assert.ok(!flat.includes(leak), "דלף: " + leak);
+  });
+  ok("UX: תפקיד המפיק לזוג רק כשהוא מיועד ללקוח ('בעלים' / 'מזכירה' לא יוצאים), זהה בשני השרתים", () => {
+    for (const t of ["בעלים", "מזכירה", "תפעול", "admin", "", undefined, "מפיקה", "מפיק אירועים", "מנהלת אירוע", "רכזת הפקה", "Producer"]) assert.equal(G.clientTitle_(t), clientTitle(t), String(t));
+    assert.equal(clientTitle("בעלים"), "");
+    assert.equal(clientTitle("מפיקה"), "מפיקה");
+    const plan2 = { ...plan, portal_sections: JSON.stringify({ producer: true }) } as EventPlan;
+    const owner = { ...db, members: [{ id: "m-gal", name: "גל כהן", title: "בעלים", phone: "050-9", active: true }] } as never;
+    const ts = clientView({ lead, plan: plan2, db: owner });
+    assert.deepEqual(ts.producer, { name: "גל כהן" });
+    assert.deepEqual(J(G.clientView_(lead, plan2, db.payments, db.docs, db.settings, (owner as { members: unknown[] }).members).producer), J(ts.producer));
+  });
+  ok("UX: 'זכור אותי' = 30 יום, זהה ב-portal.ts וב-Code.gs", () => {
+    assert.equal(CLIENT_SESSION_DAYS, 30);
+    assert.equal(G.CLIENT_DAYS, CLIENT_SESSION_DAYS);
+  });
+}
+
+/* ───── מכשיר משותף: /e בלי ?k= לא פותח אירוע; "לא לזכור אותי" = sessionStorage בלבד ───── */
+ok("UX: /e בלי הקישור האישי לא חוזר ל'אירוע האחרון'; מכשיר משותף שומר רק ללשונית; יציאה מוחקת משניהם", async () => {
+  const mk = () => {
+    const m: Record<string, string> = {};
+    return { m, s: { getItem: (k: string) => (k in m ? m[k] : null), setItem: (k: string, v: string) => void (m[k] = String(v)), removeItem: (k: string) => void delete m[k], key: (i: number) => Object.keys(m)[i] ?? null, get length() { return Object.keys(m).length; } } };
+  };
+  const L = mk(), S = mk();
+  const g = globalThis as Record<string, unknown>;
+  g.localStorage = L.s; g.sessionStorage = S.s;
+  try {
+    const { clientSession } = await import("../src/lib/portalClient");
+    // מכשיר שנכנס בעבר (הגרסה הישנה שמרה "האחרון"): בלי ?k= אין מפתח, והשארית נמחקת
+    L.m["rever-client-last"] = "tok-old-xxxxxxxxxxxxxxxxxxxxxxx";
+    L.m["rever-client-session:tok-old-xxxxxxxxxxxxxxxxxxxxxxx"] = "sess-old";
+    assert.equal(clientSession.key(""), "");
+    assert.equal(clientSession.get(clientSession.key("")), null);
+    assert.equal(L.m["rever-client-last"], undefined);
+    // מכשיר משותף: רק sessionStorage
+    clientSession.set("tokA", "s1", { shared: true });
+    assert.equal(S.m["rever-client-session:tokA"], "s1");
+    assert.equal(L.m["rever-client-session:tokA"], undefined);
+    assert.equal(clientSession.get("tokA"), "s1");
+    // ברירת מחדל: localStorage (ומוחק עותק משותף ישן)
+    clientSession.set("tokA", "s2");
+    assert.equal(L.m["rever-client-session:tokA"], "s2");
+    assert.equal(S.m["rever-client-session:tokA"], undefined);
+    clientSession.renew("s2", "s3");
+    assert.equal(clientSession.get("tokA"), "s3");
+    clientSession.set("tokA", null);
+    assert.equal(clientSession.get("tokA"), null);
+    assert.ok(!Object.keys(L.m).some((k) => k.includes("tokA")) && !Object.keys(S.m).some((k) => k.includes("tokA")));
+    // הדף עצמו: בלי k לא קורא סשן ולא שולח בקשה (מסך "פתחו את הקישור האישי")
+    const page = readFileSync(new URL("../src/app/e/page.tsx", import.meta.url), "utf8");
+    assert.match(page, /if \(!k\) return setNeedLogin\(true\)/);
+    assert.ok(!readFileSync(new URL("../src/lib/portalClient.ts", import.meta.url), "utf8").includes("ls.get(LAST_KEY)"));
+  } finally {
+    delete g.localStorage; delete g.sessionStorage;
+  }
 });
 
 console.log(`\nכל ${n} בדיקות הקישור ללקוח עברו`);
