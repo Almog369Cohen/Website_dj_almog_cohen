@@ -106,7 +106,11 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok && res.type === "basic") caches.open(SHELL).then((c) => c.put(req, res.clone()));
+          // עותק נלקח מיד (לפני שהדף קורא את התשובה). אחרת: "Response body is already used"
+          if (res.ok && res.type === "basic") {
+            const copy = res.clone();
+            caches.open(SHELL).then((c) => c.put(req, copy)).catch(() => {});
+          }
           return res;
         })
         .catch(async () => (await caches.match(req)) || Response.error()),
