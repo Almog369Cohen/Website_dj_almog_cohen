@@ -1,6 +1,6 @@
 // משימות צוות: סדר, איחור, "שלי"/"של כולם"
 import assert from "node:assert/strict";
-import { scopeTasks, sortTasks, taskLate } from "../src/lib/teamTasks";
+import { eventTeamTasks, ganttDup, scopeTasks, sortTasks, taskLate } from "../src/lib/teamTasks";
 import type { TeamTask } from "../src/lib/types";
 
 let n = 0;
@@ -18,5 +18,10 @@ ok("שלי / של כולם", () => {
   const list = [T("a", { assignee: "gal" }), T("b", { assignee: "arad" }), T("c")];
   assert.deepEqual(scopeTasks(list, "mine", "arad").map((t) => t.id), ["b"]);
   assert.equal(scopeTasks(list, "all", "arad").length, 3);
+});
+ok("כרטיס אירוע (ארד 15.12): בלי משימות מהתבנית / מהגאנט הישן ובלי ארכיון; שאר המשימות של האירוע נשארות", () => {
+  const list = [T("tk_1", { lead_id: "L" }), T("tpl:L:g01", { lead_id: "L", template_id: "g01" }), T("gantt:L:x", { lead_id: "L" }), T("tk_2", { lead_id: "L", archived_at: "2026-12-15" }), T("tk_3", { lead_id: "M" })];
+  assert.deepEqual(eventTeamTasks(list, "L").map((t) => t.id), ["tk_1"]);
+  assert.deepEqual(list.filter(ganttDup).map((t) => t.id), ["tpl:L:g01", "gantt:L:x"]);
 });
 console.log(`כל ${n} בדיקות משימות הצוות עברו`);
