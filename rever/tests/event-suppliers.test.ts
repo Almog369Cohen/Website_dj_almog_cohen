@@ -145,6 +145,18 @@ const FILE = "1SynthSynthSynthSynthSynthSynthSynthSynth01";
     assert.deepEqual(JSON.parse(String(gs)), [...CLIENT_SUPPLIER_FIELDS], "אותה רשימה בשני המקומות");
   });
 
+  await ok("16.12: הלשונית \"ספקים\" של התבנית (כותרת עליונה, סוג שירות / שם ספק / פירוט / לינק / וואטסאפ) נקלטת כספקי האירוע", () => {
+    const rows = [["רשימת ספקים Dream. Plan. Rever"], ["סוג שירות", "שם ספק", "פירוט", "לינק לתמונות\\אתר", "לינק לוואטסאפ\\מספר ליצירת קשר"], ["די ג'יי", "דוגמה תקלוט", "סט 5 שעות", "https://example.org/dj", "https://wa.me/972501234567"], ["צילום", "סטודיו דוגמה", "", "@studio_demo", "052-1234567"], ["", "", "", "", ""]];
+    const p = parseSheets([{ name: "ספקים", rows }], FILE);
+    assert.deepEqual(p.options, []);
+    assert.deepEqual(p.supplierList.map((x: { name: string; service: string; phone?: string; link?: string }) => [x.name, x.service, x.phone, x.link]), [["דוגמה תקלוט", "די ג'יי", "0501234567", "https://example.org/dj"], ["סטודיו דוגמה", "צילום", "052-1234567", "https://instagram.com/studio_demo"]]);
+    // הסדר ההפוך של 12 התיקים (לינק לפני פירוט): לפי שם הכותרת, לא לפי מיקום
+    const rows2 = [["סוג שירות", "שם ספק", "לינק לתמונות\\אתר", "פירוט"], ["עיצוב", "דוגמה עיצובים", "https://example.org/d", "פרחים"]];
+    const p2 = parseSheets([{ name: "ספקים", rows: rows2 }], FILE);
+    assert.equal(p2.supplierList[0].details, "פרחים");
+    assert.equal(p2.supplierList[0].link, "https://example.org/d");
+  });
+
   console.log(`\n${n} בדיקות ספקי אירוע עברו ✓`);
   process.exit(0);
 })().catch((e) => {

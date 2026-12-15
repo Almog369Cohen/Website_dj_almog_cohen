@@ -274,6 +274,8 @@ export function sortByColumn(list: CatalogSupplier[], key: string, dir: 1 | -1, 
     switch (key) {
       case "category": return label(s);
       case "contact": return s.contact_name || undefined;
+      case "includes": return s.includes || undefined;
+      case "link": return s.social_url || s.instagram || undefined;
       case "phone": return phoneKey(s.phone) || undefined;
       case "instagram": return s.instagram || undefined;
       case "region": return s.region || undefined;

@@ -24,7 +24,15 @@ export const driveId = (url: any) => String(url ?? "").match(/\/d\/([A-Za-z0-9_-
 /* ───────── קריאת הקובץ ───────── */
 const TAB = { expenses: /הוצאות|תשלומים/, gantt: /גאנט|gantt/i, guests: /מוזמנים/, options: /^ספקים$/, venues: /אולמות/, contacts: /אנשי\s*קשר|פרטי\s*(ה)?זוג|^פרטים$/, supplierList: /^רשימת\s*ספקים/ };
 /** "רשימת ספקים…" (למשל "רשימת ספקים Dream Plan Rever"): ספקי האירוע, שורה לכל ספק */
-const SUPLIST_COLS = { service: ["סוגשירות", "שירות", "סוג", "קטגוריה", "תחום"], name: ["שםספק", "שםהספק", "ספק", "שם"], details: ["פירוט", "פרטים", "תיאור", "מהכולל", "כולל"], link: ["לינק", "קישור", "אתר", "אינסטגרם", "instagram", "עמוד"] };
+// 16.12: גם הלשונית "ספקים" של התבנית (כותרת עליונה "רשימת ספקים…", עמודות: סוג שירות / שם ספק / פירוט / לינק לתמונות\אתר / לינק לוואטסאפ\מספר ליצירת קשר)
+const SUPLIST_COLS = {
+  service: ["סוגשירות", "סוגהשירות", "שירות", "סוג", "קטגוריה", "תחום"],
+  name: ["שםספק", "שםהספק", "ספק", "שם"],
+  details: ["פירוט", "פרטים", "תיאור", "מהכולל", "כולל", "פירוטנוסף"],
+  link: ["לינק", "קישור", "אתר", "אינסטגרם", "instagram", "עמוד", "לינקלתמונותאתר", "לינקלתמונות", "תמונות"],
+  phone: ["לינקלוואטסאפמספרליצירתקשר", "לינקלוואטסאפ", "קישורלוואטסאפ", "וואטסאפ", "טלפון", "מספרליצירתקשר"],
+  price: ["מחיר", "מחירללקוח"],
+};
 /** לינק לספק: רק https/http, או handle של אינסטגרם → https://instagram.com/<handle>. אחר = כלום */
 export function supplierLink(v: any): string | undefined {
   const s = String(v ?? "").trim();
@@ -102,6 +110,12 @@ export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: Driv
   const ex: any[] = [];
   const find = (re: any) => sheets.find((s: any) => re.test(s.name.trim()));
   const tabs: any = { expenses: find(TAB.expenses), gantt: find(TAB.gantt), guests: find(TAB.guests), options: find(TAB.options), venues: find(TAB.venues), contacts: find(TAB.contacts), supplierList: find(TAB.supplierList) };
+  // לשונית "ספקים" שבנויה כרשימת ספקי האירוע (סוג שירות + שם ספק): היא רשימת הספקים, לא "אפשרויות" (שם לא נקלט כלום, 16.12)
+  if (!tabs.supplierList && tabs.options) {
+    const h = headerOf(tabs.options.rows, SUPLIST_COLS, 2);
+    const hk = h ? tabs.options.rows[h.at].map(hkey) : [];
+    if (h && ["שםספק", "שםהספק"].includes(hk[h.map.name]) && ["סוגשירות", "סוגהשירות"].includes(hk[h.map.service])) (tabs.supplierList = tabs.options), (tabs.options = undefined);
+  }
   const template = opts.kind || tabs.expenses || tabs.gantt ? "A" : "B";
   const out: any = { fileId, template, money: [], gantt: [], guestsRows: null, options: [], supplierList: [], ex, tabs: sheets.map((s: any) => s.name) };
   const X = (tab: any, row: any, what: any) => ex.push({ file: fileId, tab, row, what });
@@ -199,7 +213,11 @@ export function parseSheets(sheets: Sheet[], fileId: string, opts: { kind?: Driv
         if (!name || isTotal(name) || isTotal(service)) return;
         const raw = cell(r, "link"), link = supplierLink(raw);
         if (raw && !link) X(tabs.supplierList.name, h.at + 2 + i, "לינק לא תקין (לא נשמר)");
-        out.supplierList.push({ name: name.slice(0, 120), service: service.slice(0, 120), details: cell(r, "details").slice(0, 300) || undefined, link });
+        const rawPhone = cell(r, "phone"), wa = rawPhone.match(/wa\.me\/(\d{9,15})/)?.[1];
+        const phone = (wa ? (wa.startsWith("972") ? "0" + wa.slice(3) : wa) : rawPhone.replace(/[^\d+\-\s]/g, "").trim()).slice(0, 30) || undefined;
+        const price = cell(r, "price");
+        const details = [cell(r, "details"), price ? `מחיר: ${price}` : ""].filter(Boolean).join(" · ").slice(0, 300) || undefined;
+        out.supplierList.push({ name: name.slice(0, 120), service: service.slice(0, 120), details, link, ...(phone && /\d{7,}/.test(phone.replace(/\D/g, "")) ? { phone } : {}) });
       });
     }
   }
@@ -342,11 +360,12 @@ export function planImport(files: any[], existing: any, opts: any = {}) {
         if (x.details && !had.details) had.details = x.details;
         if (x.link && !had.link) had.link = x.link;
         if (x.service && !had.role) had.role = x.service;
+        if (x.phone && !had.phone) had.phone = x.phone;
         continue;
       }
       seen.add(k);
       const c = byName.get(k);
-      sup.push({ id: "sl_" + sha(lead.id + "|" + x.name).slice(0, 10), role: x.service || "", name: x.name, category: c?.category ?? catOf(x.service, x.name), confirmed: false, show_client: false, ...(x.details ? { details: x.details } : {}), ...(x.link ? { link: x.link } : {}), ...(c ? { supplier_id: c.id } : {}) });
+      sup.push({ id: "sl_" + sha(lead.id + "|" + x.name).slice(0, 10), role: x.service || "", name: x.name, category: c?.category ?? catOf(x.service, x.name), confirmed: false, show_client: false, ...(x.details ? { details: x.details } : {}), ...(x.link ? { link: x.link } : {}), ...(x.phone ? { phone: x.phone } : {}), ...(c ? { supplier_id: c.id } : {}) });
     }
     if (sup.length) {
       if (emptyJson(plan?.suppliers)) {

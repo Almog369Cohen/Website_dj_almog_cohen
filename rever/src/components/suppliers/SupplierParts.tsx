@@ -90,17 +90,18 @@ export function SupplierCard({ s, st, prices, onEdit, onAddToEvent }: { s: Catal
 
 /* ───── טבלה (כמו טבלת הלידים: גרירת קצה = רוחב, לחיצה על כותרת = מיון) ───── */
 
-const COLS: { key: string; label: string; w: number; price?: boolean }[] = [
-  { key: "name", label: "שם", w: 200 },
-  { key: "category", label: "סוג", w: 140 },
-  { key: "contact", label: "איש קשר", w: 140 },
+// ליאל 15.12: "סוג, שם, פירוט, לינק, טלפון, מחיר, אירועים"; "לא צריך גם איש קשר וגם שם" (איש הקשר נשאר בכרטיס הספק)
+const COLS: { key: string; label: string; w: number; price?: boolean; tip?: string }[] = [
+  { key: "category", label: "סוג", w: 130 },
+  { key: "name", label: "שם", w: 190 },
+  { key: "includes", label: "פירוט", w: 240 },
+  { key: "link", label: "לינק", w: 150 },
   { key: "phone", label: "טלפון", w: 130 },
-  { key: "instagram", label: "אינסטגרם", w: 150 },
-  { key: "region", label: "אזור", w: 110 },
-  { key: "price", label: "מחיר", w: 140, price: true },
-  { key: "events", label: "אירועים העונה", w: 120 },
-  { key: "status", label: "סטטוס", w: 120 },
-  { key: "notes", label: "הערות", w: 240 },
+  { key: "price", label: "מחיר", w: 130, price: true },
+  { key: "events", label: "אירועים", w: 100, tip: "באירועים של העונה" },
+  { key: "region", label: "אזור", w: 100 },
+  { key: "status", label: "מוצע?", w: 100, tip: "מוצע = מופיע ברשימה וכשמוסיפים ספק לאירוע. לא מוצע = מוסתר מההצעות, ונשאר באירועים שכבר שובץ בהם" },
+  { key: "notes", label: "הערות", w: 220 },
 ];
 const clampW = (w: number) => Math.round(Math.min(600, Math.max(70, w)));
 
@@ -134,13 +135,16 @@ export function SuppliersTable({ rows, stats, prices, prefs, setPrefs, onEdit, o
     switch (key) {
       case "name": return <b>{s.name}</b>;
       case "category": return <>{typeOf(s.category).icon} {typeOf(s.category).label}</>;
-      case "contact": return s.contact_name ?? "";
+      case "includes": return <span title={s.includes}>{s.includes ?? ""}</span>;
+      case "link": {
+        const url = s.social_url || (s.instagram ? instagramUrl(s.instagram) : "");
+        return url ? <a className="link" href={url} target="_blank" rel="noopener noreferrer" dir="ltr" onClick={(e) => e.stopPropagation()}>{s.instagram && !s.social_url ? "@" + s.instagram : url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 28)}</a> : "";
+      }
       case "phone": return s.phone ? <a href={telHref(s.phone)} dir="ltr" onClick={(e) => e.stopPropagation()}>{s.phone}</a> : "";
-      case "instagram": return s.instagram ? <a className="link" href={instagramUrl(s.instagram)} target="_blank" rel="noopener noreferrer" dir="ltr" onClick={(e) => e.stopPropagation()}>@{s.instagram}</a> : "";
       case "region": return s.region ?? "";
       case "price": return <bdi dir="ltr">{priceText(s)}</bdi>;
       case "events": return st.season ? String(st.season) : "—";
-      case "status": return <span className={"tag " + (s.active ? "t-green" : "t-gray")}>{s.active ? "פעיל" : "לא פעיל"}</span>;
+      case "status": return <span className={"tag " + (s.active ? "t-green" : "t-gray")}>{s.active ? "מוצע" : "לא מוצע"}</span>;
       case "notes": return <span title={s.notes}>{s.notes ?? ""}</span>;
     }
     return "";
@@ -151,7 +155,7 @@ export function SuppliersTable({ rows, stats, prices, prefs, setPrefs, onEdit, o
         {cols.map((c) => (
           <div key={c.key} role="columnheader" className={"lg-th" + (c.key === "name" ? " pin" : "")} data-key={c.key} aria-sort={prefs.col?.key === c.key ? (prefs.col.dir === 1 ? "ascending" : "descending") : "none"}>
             <button className="lg-sort" onClick={() => sortBy(c.key)} title="לחיצה: מיון">
-              <span className="lg-label">{c.label}</span>
+              <span className="lg-label" title={c.tip}>{c.label}{c.tip ? " ⓘ" : ""}</span>
               {prefs.col?.key === c.key && <span aria-hidden="true">{prefs.col.dir === 1 ? " ▲" : " ▼"}</span>}
             </button>
             <span className="lg-resize" role="separator" aria-label={`שינוי רוחב: ${c.label}`} onPointerDown={(e) => startResize(c, e)} onClick={(e) => e.stopPropagation()} />
