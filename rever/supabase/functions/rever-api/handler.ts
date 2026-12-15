@@ -493,12 +493,15 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
         throw new Error(`rever_patch: ${error.message}`);
       }
       applied = data as typeof applied;
-      ping(config, [id], { rev: applied.row_rev ?? null, by: me.name });
+      ping(config, [id], { rev: applied.row_rev ?? null, by: me.name, fields: [...new Set(send.map((o) => o.col))] }); // אילו שדות השתנו (שמות בלבד)
       pingOffice(config, [table]);
     }
     // מה שחוזר (ערך קודם / פריט שנמחק) בלי עלויות למי שאין לו כספים
     const costs = !!(me as { am?: boolean }).am; // עלויות: רק במצב מנהל
-    const clean = (o?: PRow) => o && Object.fromEntries(Object.entries(o).filter(([k]) => costs || !["cost", "cost_paid", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat"].includes(k)));
+    const PRIV = ["cost", "cost_paid", "rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat"];
+    // גם בתוך רשימה (replace מחזיר את הרשימה הקודמת כולה): פריט בלי עלויות
+    const deep = (v: unknown): unknown => (Array.isArray(v) ? v.map(deep) : v && typeof v === "object" ? clean(v as PRow) : v);
+    const clean = (o?: PRow): PRow | undefined => o && Object.fromEntries(Object.entries(o).filter(([k]) => costs || !PRIV.includes(k)).map(([k, v]) => [k, costs ? v : deep(v)]));
     const out = [...(applied.results ?? [])];
     const merged = results.map((r) => r ?? (out.shift() as OpResult)).map((r) => ({ ...r, prev: clean(r.prev), item: clean(r.item) as OpResult["item"] }));
     return { ok: true, row_rev: applied.row_rev ?? null, results: merged, by: me.name };
@@ -867,7 +870,9 @@ export function makeHandler(db: Client, source: string, log: (e: unknown) => voi
       const okBody = !/"error"/.test(r.body.slice(0, 20));
       // כניסה שנכשלה (קוד שגוי / עובד לא קיים / בהשהיה): נספרת לרשת
       if (action === "login" && !okBody && /קוד שגוי|לא נמצא|יותר מדי ניסיונות/.test(r.body) && !opts.internal && ip) await db.rpc("rever_hit", { p_key: pinFailKey(ip), p_limit: 1e9 }).then((x: { error: unknown }) => x.error && log(x.error), log);
-      if (touched.length && okBody) ping(store.config, touched.filter(Boolean), { by: null });
+      // אילו שדות השתנו בכרטיס (שמות בלבד, בלי ערכים)
+      const fields = [...new Set(r.changes.filter((c) => (c.table === "leads" || c.table === "event_plans") && c.values).flatMap((c) => Object.keys(c.values!)).filter((k) => !["row_rev", "updated_by", "updated_at"].includes(k)))];
+      if (touched.length && okBody) ping(store.config, touched.filter(Boolean), { by: null, fields });
       if (action === "logout" && okBody) await pruneDenied().catch(log);
       // שמירה של עובד: נקישה לערוץ המשרד (שמות הטבלאות בלבד), כדי שרשימות פתוחות אצל אחרים יתרעננו
       if (okBody && STAFF_WRITES.includes(action)) pingOffice(store.config, r.changes.map((c) => c.table));

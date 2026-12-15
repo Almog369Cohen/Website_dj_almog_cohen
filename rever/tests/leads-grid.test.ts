@@ -5,7 +5,12 @@ import { SHEET_FIELDS } from "../src/lib/leadSheet";
 import type { Lead } from "../src/lib/types";
 
 let n = 0;
-const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
+const pending: Promise<unknown>[] = [];
+const ok = (name: string, fn: () => void | Promise<void>) => {
+  const r = fn();
+  if (r instanceof Promise) pending.push(r.then(() => console.log(`✓ ${++n}. ${name}`)));
+  else console.log(`✓ ${++n}. ${name}`);
+};
 const L = (id: string, p: Partial<Lead> = {}) => ({ id, name: "זוג " + id, phone: "050-000000" + id.slice(-1), status: "new", event_type: "חתונה", source: "x", created_at: "2026-01-01", ...p }) as Lead;
 const keys = SHEET_FIELDS.map((f) => f.key);
 
@@ -81,6 +86,21 @@ ok("חיפוש: כמה מילים בכל סדר, בלי תלות באותיות 
   assert.ok(ms < 300, `איטי: ${ms}ms`);
 });
 
+ok('כמה מילים = AND: "בדיקה 1199" מתוך 1,200 לידים "בדיקה N" = ליד אחד (לא 1,062); גם בחיפוש הכללי (⌘K) ובאירועים שעברו', async () => {
+  const many = Array.from({ length: 1200 }, (_, i) => L("B" + (i + 1), { name: "בדיקה " + (i + 1), phone: "052-000-0000" }));
+  const idx = searchIndex(many);
+  assert.deepEqual(many.filter((l) => matches(idx, l.id, "בדיקה 1199")).map((l) => l.name), ["בדיקה 1199"]);
+  assert.deepEqual(many.filter((l) => matches(idx, l.id, "1199 בדיקה")).map((l) => l.name), ["בדיקה 1199"]);
+  assert.equal(many.filter((l) => matches(idx, l.id, "בדיקה")).length, 1200);
+  assert.equal(many.filter((l) => matches(idx, l.id, "בדיקה 99999")).length, 0);
+  const { globalSearch } = await import("../src/lib/globalSearch");
+  const g = globalSearch({ leads: many, suppliers: [], calendar_items: [], tasks: [], members: [] }, "בדיקה 1199");
+  assert.deepEqual(g.map((x) => [x.type, x.total]), [["lead", 1]]);
+  const { matchEvent } = await import("../src/lib/eventList");
+  assert.equal(many.filter((l) => matchEvent(l, "בדיקה 1199")).length, 1);
+  assert.equal(many.filter((l) => matchEvent(l, "1199 בדיקה")).length, 1);
+});
+
 ok("חלון גלילה: רק השורות שעל המסך + עודף; הרווחים שומרים על גובה הרשימה", () => {
   const w = windowRange(4800, 800, 48, 1200, 10);
   assert.deepEqual([w.start, w.end], [90, 127]);
@@ -89,4 +109,7 @@ ok("חלון גלילה: רק השורות שעל המסך + עודף; הרוו�
   assert.deepEqual([z.start, z.end, z.bottom], [0, 5, 0]);
 });
 
-console.log(`\nכל ${n} בדיקות טבלת הלידים עברו`);
+Promise.all(pending).then(
+  () => console.log(`\nכל ${n} בדיקות טבלת הלידים עברו`),
+  (e) => (console.error(e), process.exit(1)),
+);

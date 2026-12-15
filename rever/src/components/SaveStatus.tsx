@@ -53,7 +53,8 @@ export function SaveStatus() {
           </span>
         </div>
       )}
-      {outbox.waiting > 0 && <div className="ss-row ss-wait">{online ? `שומר… (${outbox.waiting})` : `ממתין לחיבור (${outbox.waiting}). השינויים שמורים במכשיר`}</div>}
+      {/* אחרי 2 ניסיונות שנכשלו (גם כשהדפדפן "מחובר"): ממתין לחיבור, לא "שומר…" בלי סוף */}
+      {outbox.waiting > 0 && <div className="ss-row ss-wait">{online && !outbox.stuck ? `שומר… (${outbox.waiting})` : `ממתין לחיבור (${outbox.waiting}). השינויים שמורים במכשיר`}</div>}
       {!outbox.waiting && !outbox.failed.length && saved && <div className="ss-row ss-ok">נשמר ✓</div>}
     </div>
   );

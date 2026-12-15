@@ -38,5 +38,10 @@ ok("חיפוש לפי שם / מקום / טלפון (בלי מקפים)", () => {
   assert.ok(matchEvent(l, "0501234"));
   assert.ok(matchEvent(l, ""));
   assert.ok(!matchEvent(l, "בר מצווה"));
+  // כמה מילים: כל המילים, בכל סדר ובכל שדה; מילה שלא קיימת = לא נמצא
+  assert.ok(matchEvent(l, "שירן הגן"));
+  assert.ok(matchEvent(l, "הגן שירן"));
+  assert.ok(!matchEvent(l, "שירן דוד"));
+  assert.ok(matchEvent(l, "050 123 4567"));
 });
 console.log(`\n✓ כל ${n} הבדיקות עברו`);

@@ -616,7 +616,7 @@ function upsert_(me, table, input, base) {
   if (leadGone_(table === "leads" || table === "event_plans" ? input.id : input.lead_id)) throw err_("הליד נמחק (אולי במכשיר אחר). השינוי לא נשמר", "gone");
   var row = {};
   TABLES[table][1].forEach(function (c) { var k = c[0]; if (!PRIVATE_MEMBER[k]) row[k] = input[k] === undefined ? "" : input[k]; });
-  var prev = findRow_(table, input.id), clashed = false;
+  var prev = findRow_(table, input.id), clashed = false, clashes = [];
   if (table === "calendar_items" && gcalLocked_(prev)) throw err_(GCAL_LOCKED_MSG); // ⓖ בקריאה בלבד: עורכים בגוגל
   // נמחק (אולי במכשיר אחר) ועכשיו מגיעה שמירה ישנה מהתור: לא יוצרים אותו מחדש
   if (!prev && TOMB[table] && findRow_("tombstones", table + ":" + input.id)) throw err_("הפריט נמחק (אולי במכשיר אחר). השינוי לא נשמר", "gone");
@@ -630,7 +630,7 @@ function upsert_(me, table, input, base) {
       if (LWW_FIELDS[k] || normVal_(prev[k]) === normVal_(base[k])) return; // חותמת זמן: האחרון קובע, לא התנגשות
       var m = merge3_(base[k], row[k], prev[k]);
       row[k] = m.value;
-      if (m.clash) clashed = true;
+      if (m.clash) { clashed = true; clashes.push(k); }
     });
   }
   var notice = clashed ? (prev.updated_by && prev.updated_by !== me.name ? prev.updated_by + " עדכן את זה עכשיו. השינוי שלך נשמר" : "עודכן גם בחלון אחר. השינוי שלך נשמר") : undefined;
@@ -738,8 +738,36 @@ function upsert_(me, table, input, base) {
     if (prev) Object.keys(PRIVATE_MEMBER).forEach(function (k) { row[k] = prev[k]; }); // הקוד לא משתנה מכאן
   }
   writeRow_(table, row);
+  if (clashes.length) logClash_(me, table, row, prev, clashes);
   if (table === "leads" && prev) portalOffOnStatus_(row.id, prev.status, row.status);
   return { notice: notice };
+}
+
+/**
+ * שמירה שהתנגשה (merge3_: שנינו שינינו אותו שדה, השינוי שלי נשמר): הערך שנדרס נכתב בהיסטוריה של הליד, כדי שאפשר יהיה לשחזר.
+ * כמו rever_patch (מיגרציה 046): כספים = kind "payment" (גלוי רק עם הרשאת מחירים), בלי עלויות; שכר הפקה (מצב מנהל) לא נרשם.
+ * חייב להתאים ל-logClash ב-src/lib/server/access.ts
+ */
+var CLASH_MONEY = { price: 1, money_items: 1, money_plan: 1, payment_plan: 1, amount: 1, paid: 1 };
+function clashLead_(table, row, prev) {
+  var id = table === "leads" || table === "event_plans" ? row.id : String(row.lead_id || (prev && prev.lead_id) || "");
+  return id && findRow_("leads", id) && !leadGone_(id) ? id : "";
+}
+function logClash_(me, table, row, prev, keys) {
+  if (!prev || (prev.updated_by && prev.updated_by === me.name)) return; // אותו עובד בשני חלונות: לא התנגשות עם מישהו אחר
+  var lead = clashLead_(table, row, prev);
+  if (!lead) return;
+  keys = keys.filter(function (k) { return FEE_FIELDS.indexOf(k) < 0 && k !== "cost" && k !== "cost_paid"; });
+  if (!keys.length) return;
+  var money = FINANCE[table] || keys.some(function (k) { return CLASH_MONEY[k]; });
+  var vals = keys.map(function (k) {
+    var v = prev[k];
+    if (k === "money_items" || (k === "suppliers" && table === "event_plans")) v = stripItemCosts_(v); // בלי עלות / שולם לספק
+    v = v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    return k + ": " + (v.length > 400 ? v.slice(0, 400) + "…" : v);
+  });
+  var text = "שינוי במקביל" + (money ? " (כספים)" : "") + ": " + me.name + " שמר על שינוי של " + (prev.updated_by || "מישהו") + ". הערך הקודם: " + vals.join(" · ");
+  writeRow_("activities", { id: Utilities.getUuid(), lead_id: lead, kind: money ? "payment" : "note", text: text.slice(0, 2000), at: new Date().toISOString(), by: me.id });
 }
 
 /* ───── "משימות שוטפות": התצוגה של כל עובד (נשמרת אצלו, עוברת בין מכשירים). חייב להתאים ל-TASK_VIEWS ב-src/lib/taskBoard.ts ───── */
@@ -842,12 +870,20 @@ function softDeleteLead_(me, lead, extra) {
   var u = { id: lead.id, deleted_at: new Date().toISOString(), deleted_by: me.name, merged_into: extra.merged_into || "", merge_moved: extra.merge_moved || "", row_rev: (Number(lead.row_rev) || 0) + 1, updated_by: me.name };
   writeRow_("leads", u);
 }
+/** ניקוי לילי (rever-backup, אחרי גיבוי מוצלח) וגם בפתיחת "נמחקו לאחרונה": מה שבסל יותר מחודש נמחק לצמיתות. מחזיר כמה */
+function purgeExpired_() {
+  var now = Date.now(), n = 0;
+  readTable_("leads").forEach(function (l) {
+    if (l.deleted_at && now - new Date(l.deleted_at).getTime() > RECYCLE_DAYS * 864e5) { purgeLead_(l.id); n++; }
+  });
+  return n;
+}
 function recycleList_(me) {
   if (me.role !== "admin" || me.ai) throw err_("רק מנהלים יכולים לעשות את זה. אפשר לבקש ממנהל");
-  var now = Date.now(), out = [];
+  purgeExpired_(); // עבר חודש: נמחק לצמיתות
+  var out = [];
   readTable_("leads").forEach(function (l) {
     if (!l.deleted_at) return;
-    if (now - new Date(l.deleted_at).getTime() > RECYCLE_DAYS * 864e5) return purgeLead_(l.id); // עבר חודש: נמחק לצמיתות
     out.push({ id: l.id, name: l.name, phone: l.phone, event_date: l.event_date || null, deleted_at: l.deleted_at, deleted_by: l.deleted_by || "", merged_into: l.merged_into || null });
   });
   out.sort(function (a, b) { return String(b.deleted_at).localeCompare(String(a.deleted_at)); });

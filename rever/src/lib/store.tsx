@@ -6,6 +6,7 @@ import type { BulkItem, BulkResult } from "./leadBulk";
 import { ack, outboxKey, overlay, rebaseRow, type Restorable, type Unsent } from "./unsent";
 import { sameValue } from "./merge";
 import { applyOp, diffOps, type Op, type Row } from "../../supabase/functions/rever-api/patchOps";
+import { draftCount } from "./drafts";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Activity, ActivityKind, DB, EventPlan, Lead, LeadStatus, Member, Perm, Settings, Table, TaskView } from "./types";
 import { useAuth } from "./auth";
@@ -72,7 +73,8 @@ interface Store {
   toastUndo: (() => void) | null;
   dismissToast(): void;
   /** מחוון שמירה: ממתינים, ומה שהשרת דחה */
-  outbox: { waiting: number; failed: { key: string; error: string; table: string }[] };
+  /** stuck: נכשל פעמיים ברצף (אין חיבור / שרת לא עונה): המחוון מציג "ממתין לחיבור" במקום "שומר…" */
+  outbox: { waiting: number; stuck: boolean; failed: { key: string; error: string; table: string }[] };
   retryFailed(key: string): void;
   discardFailed(key: string): void;
   /** טוען מחדש רק כרטיס אחד (ליד + כרטיס אירוע). מחזיר גם את פרטי הערוץ החי. null = אין שרת שתומך */
@@ -120,7 +122,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // סגירת החלון כשיש שינוי שעוד לא נשמר: הדפדפן שואל לפני שיוצאים
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (!unsent.current.size) return;
+      if (!unsent.current.size && !draftCount()) return; // גם טקסט שהוקלד ועוד לא נשמר (טיוטות, drafts.ts)
       e.preventDefault();
       e.returnValue = "";
     };
@@ -457,6 +459,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const all = [...unsent.current.entries()];
     return {
       waiting: all.filter(([, u]) => !u.error).length,
+      stuck: all.some(([, u]) => !u.error && (u.tries ?? 0) >= 2),
       failed: all.filter(([, u]) => u.error).map(([key, u]) => ({ key, error: u.error!, table: u.table })),
     };
   }, [outboxVer]);

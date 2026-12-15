@@ -85,9 +85,21 @@ export function makeGanttSync(d: GanttDeps) {
     const changed = JSON.stringify({ ...prev, at: "" }) !== JSON.stringify({ ...data, at: "" });
     if (plan) {
       const values: Row = { gantt: json, gantt_at: at };
-      if (changed) Object.assign(values, { row_rev: (Number(plan.row_rev) || 0) + 1, updated_at: at });
-      const { error } = await d.db.from("event_plans").update(values).eq("id", lead.id);
-      if (error) throw new Error(`event_plans: ${error.message}`);
+      if (!changed) {
+        const { error } = await d.db.from("event_plans").update(values).eq("id", lead.id); // בלי גרסה חדשה (המסכים לא נטענים מחדש)
+        if (error) throw new Error(`event_plans: ${error.message}`);
+      } else {
+        // גרסה חדשה בהשווה והחלף (rever_apply): שמירה של הצוות בדיוק עכשיו לא מקבלת אותה גרסה. התנגשות = קוראים שוב את הגרסה ומנסים
+        let rev: unknown = plan.row_rev ?? null;
+        for (let attempt = 1; ; attempt++) {
+          const { error } = await d.db.rpc("rever_apply", { p_changes: [{ table: "event_plans", op: "update", id: lead.id, values: { ...values, row_rev: (Number(rev) || 0) + 1, updated_at: at }, expect: { row_rev: rev } }], p_order: ["event_plans"] });
+          if (!error) break;
+          if (error.code !== "RV409" || attempt >= 3) throw new Error(`event_plans: ${error.message}`);
+          const { data, error: e2 } = await d.db.from("event_plans").select("row_rev").eq("id", lead.id).maybeSingle();
+          if (e2) throw new Error(`event_plans: ${e2.message}`);
+          rev = (data as Row | null)?.row_rev ?? null;
+        }
+      }
     } else {
       const { error } = await d.db.from("event_plans").insert({ id: lead.id, gantt: json, gantt_at: at, row_rev: 1, updated_at: at });
       if (error && error.code !== "23505") throw new Error(`event_plans: ${error.message}`);

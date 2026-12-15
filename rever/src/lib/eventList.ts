@@ -40,9 +40,11 @@ export function weekendConflicts(leads: Pick<Lead, "id" | "event_date">[]): Map<
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s\-–־]/g, "");
-/** חיפוש: שם, מקום, טלפון, סוג אירוע */
+/** חיפוש: שם, מקום, טלפון, סוג אירוע. כמה מילים = כל המילים (בכל סדר, בכל שדה); טלפון גם עם רווחים / מקפים */
 export function matchEvent(l: Pick<Lead, "name" | "venue" | "phone" | "event_type">, q: string) {
-  const n = norm(q);
-  if (!n) return true;
-  return [l.name, l.venue, l.phone, l.event_type].some((x) => x && norm(x).includes(n));
+  if (!norm(q)) return true;
+  const hay = [l.name, l.venue, l.phone, l.event_type].map((x) => norm(String(x ?? "")));
+  if (hay.some((h) => h.includes(norm(q)))) return true; // הביטוי כולו (גם טלפון "050 123 4567")
+  const words = q.trim().split(/\s+/).map(norm).filter(Boolean);
+  return words.length > 1 && words.every((w) => hay.some((h) => h.includes(w)));
 }

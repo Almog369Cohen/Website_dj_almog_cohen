@@ -194,6 +194,40 @@ async function addActivity(me: Member, input: Record<string, unknown>): Promise<
   return {};
 }
 
+/**
+ * שמירה שהתנגשה (merge3: שנינו שינינו אותו שדה, השינוי שלי נשמר): הערך שנדרס נכתב בהיסטוריה של הליד.
+ * כספים = kind "payment" (גלוי רק עם הרשאת מחירים), בלי עלויות; שכר הפקה לא נרשם. חייב להתאים ל-logClash_ ב-Code.gs
+ */
+const CLASH_MONEY = ["price", "money_items", "money_plan", "payment_plan", "amount", "paid"];
+const CLASH_FEE = ["rever_pct", "fee_type", "fee_value", "fee_vat", "exp_fee_type", "exp_fee_value", "exp_fee_vat", "fee_show_client", "cost", "cost_paid"];
+async function logClash(me: Member, table: string, row: Record<string, unknown>, prev: Record<string, unknown>, keys: string[]) {
+  if (prev.updated_by && prev.updated_by === me.name) return; // אותו עובד בשני חלונות
+  const db = adminDb();
+  const lead = String(table === "leads" || table === "event_plans" ? row.id : (row.lead_id ?? prev.lead_id ?? ""));
+  if (!lead) return;
+  const { data: L } = await db.from("leads").select("id,deleted_at").eq("id", lead).maybeSingle();
+  if (!L || L.deleted_at) return;
+  keys = keys.filter((k) => !CLASH_FEE.includes(k));
+  if (!keys.length) return;
+  const money = FINANCE.includes(table as Table) || keys.some((k) => CLASH_MONEY.includes(k));
+  const noCost = (v: unknown) => {
+    try {
+      return JSON.stringify((JSON.parse(String(v)) as Record<string, unknown>[]).map(({ cost: _c, cost_paid: _p, ...x }) => x));
+    } catch {
+      return v;
+    }
+  };
+  const vals = keys.map((k) => {
+    let v = prev[k];
+    if (k === "money_items" || (k === "suppliers" && table === "event_plans")) v = noCost(v);
+    let t = v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    if (t.length > 400) t = t.slice(0, 400) + "…";
+    return `${k}: ${t}`;
+  });
+  const text = `שינוי במקביל${money ? " (כספים)" : ""}: ${me.name} שמר על שינוי של ${prev.updated_by || "מישהו"}. הערך הקודם: ${vals.join(" · ")}`;
+  await db.from("activities").insert({ id: crypto.randomUUID(), lead_id: lead, kind: money ? "payment" : "note", text: text.slice(0, 2000), at: new Date().toISOString(), by: me.id });
+}
+
 export async function writeRow(me: Member, table: Table, input: Record<string, unknown>, base?: Record<string, unknown> | null) {
   const db = adminDb();
   if (typeof input?.id !== "string" || !input.id) throw new Error("חסר id");
@@ -207,6 +241,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
   let curRev: number | null = null;
   let revNull = false; // שורה ישנה בלי גרסה
   let notice: string | undefined;
+  const clash = { prev: {} as Record<string, unknown>, keys: [] as string[] }; // שדות ששנינו שינינו (הערך שנדרס → היסטוריה)
   // ליד / אירוע בלי בסיס (גרסה ישנה של המסך): כאילו בסיס ריק = מיזוג, לא דריסה של מה שמישהו אחר שמר (חייב להתאים ל-Code.gs)
   if ((table === "leads" || table === "event_plans") && (!base || typeof base !== "object")) base = { id: row.id };
   if (base && typeof base === "object") {
@@ -221,6 +256,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
         const m = merge3(base[k], row[k], cur[k]);
         row[k] = m.value;
         if (m.clash) notice = cur.updated_by && cur.updated_by !== me.name ? `${cur.updated_by} עדכן את זה עכשיו. השינוי שלך נשמר` : "עודכן גם בחלון אחר. השינוי שלך נשמר";
+        if (m.clash) (clash.prev = cur), clash.keys.push(k);
       }
       if (versioned) (curRev = Number(cur.row_rev) || 0), (revNull = cur.row_rev == null);
     }
@@ -394,6 +430,7 @@ export async function writeRow(me: Member, table: Table, input: Record<string, u
     const { data, error } = await q.select("id");
     if (error) throw dbError(error);
     if (versioned && !(data ?? []).length) throw new Conflict("מישהו אחר עדכן בדיוק עכשיו. נסו שוב");
+    if (clash.keys.length) await logClash(me, table, row, clash.prev, clash.keys);
     return { notice };
   }
   if (versioned && curRev !== null) {

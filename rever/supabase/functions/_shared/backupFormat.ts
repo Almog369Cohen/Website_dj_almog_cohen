@@ -3,9 +3,11 @@
  * לסקריפט השחזור (scripts/restore-backup.mjs, Node) ולבדיקות (pglite).
  *
  * קובץ = JSON מכווץ (gzip): { format: "rever-backup", v: 1, at, tables: { <טבלה>: [שורות] }, counts }.
- * כל הטבלאות של המערכת (public), כולל app_config / app_secrets: בלעדיהם קישורי הלקוחות והחיבור לגוגל לא חוזרים.
- * חוץ מ-app_config.SECRET (מפתח החתימה של האסימונים): הוא לא נכנס לגיבוי אף פעם (stripSecrets). אחרי שחזור נוצר
- * מפתח חדש בבקשה הראשונה (או REVER_TOKEN_SECRET), וכולם נכנסים מחדש עם הקוד.
+ * כל הטבלאות של המערכת (public), כולל app_config (קישורי הלקוחות נשמרים בטבלאות עצמן).
+ * לא בגיבוי אף פעם: app_secrets (אסימוני Google וסודות חיבור) ו-app_config.SECRET (מפתח החתימה של האסימונים, stripSecrets).
+ * אחרי שחזור: מנהל מחבר מחדש את Google בהגדרות (יומן, גיליונות, דרייב), נוצר מפתח חתימה חדש בבקשה הראשונה
+ * (או REVER_TOKEN_SECRET), וכולם נכנסים מחדש עם הקוד. קישורי הזוגות והקודים שלהם לא משתנים.
+ * הגיבוי תמיד מוצפן: בלי BACKUP_KEY הגיבוי נכשל בקול (backup_error, אדום ב"מצב המערכת"), ולא נשמר קובץ גלוי.
  * ה-bucket פרטי לגמרי (בלי גישה ציבורית ובלי מדיניות ל-anon / authenticated), וההורדה רק למנהל בקישור קצר.
  * עם BACKUP_KEY (Edge secret): הקובץ מוצפן AES-256-GCM (encryptBackup): "v2.<iv>.<ct>" (base64), סיומת .json.gz.enc.
  */
@@ -15,11 +17,10 @@ export const BUCKET = "rever-backups";
 
 /**
  * סדר השחזור: טבלאות שאחרות מפנות אליהן (leads, suppliers) קודם. המפתח לקריאה בעמודים (PostgREST חותך ב-1,000).
- * לא בגיבוי: rate_hits / app_locks (זמניים), row_deletes (יומן מחיקות לסנכרון; אחרי שחזור כל מכשיר טוען הכל מחדש).
+ * לא בגיבוי: app_secrets (סודות: מחברים מחדש אחרי שחזור), rate_hits / app_locks (זמניים), row_deletes (יומן מחיקות לסנכרון; אחרי שחזור כל מכשיר טוען הכל מחדש).
  */
 export const TABLES: [table: string, key: string][] = [
   ["app_config", "key"],
-  ["app_secrets", "key"],
   ["settings", "id"],
   ["members", "id"],
   ["ai_keys", "id"],
@@ -41,7 +42,7 @@ export const TABLES: [table: string, key: string][] = [
   ["import_files", "file_id"],
   ["import_undo", "id"],
 ];
-export const SKIPPED = ["rate_hits", "app_locks", "row_deletes"];
+export const SKIPPED = ["app_secrets", "rate_hits", "app_locks", "row_deletes"];
 /** טבלאות שהמיגרציות ממלאות בברירות מחדל (לא נתונים של המשרד) */
 const SEEDED = ["settings", "templates", "app_config"];
 

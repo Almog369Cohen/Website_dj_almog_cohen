@@ -2,6 +2,7 @@
 //  - POST /cron (x-cron-secret): pg_cron פעמיים בלילה (00:15 ו-01:15 UTC); רץ רק כשבישראל השעה 03 (03:15 בחורף ובקיץ), ופעם אחת ביום
 //  - POST { action, token } (מנהל בלבד, אסימון של Code.gs): backup_status / backup_run / backup_download (קישור חתום ל-2 דקות)
 import { createRuntime, type Store } from "../rever-api/runtime.ts";
+import { persist } from "../rever-api/persist.ts";
 import { deps } from "../rever-api/deps.ts";
 import { corsHeaders } from "../rever-api/handler.ts";
 import { BUCKET, TABLES, SKIPPED, encryptBackup, fileOf, gzipJson, israel, makeBackup, retention } from "../_shared/backupFormat.ts";
@@ -39,12 +40,15 @@ export interface BackupOpts {
   devOrigins?: boolean;
   /** REVER_TOKEN_SECRET: מפתח החתימה מ-Edge secrets (לבדיקת אסימון המנהל). ריק = app_config.SECRET */
   tokenSecret?: string;
-  /** BACKUP_KEY: מצפין את הגיבוי (AES-256-GCM, .json.gz.enc). ריק = לא מוצפן (כמו קודם), ובהגדרות מופיעה אזהרה */
+  /** BACKUP_KEY: מצפין את הגיבוי (AES-256-GCM, .json.gz.enc). חובה: בלי מפתח הגיבוי נכשל בקול (backup_error), לא נשמר קובץ גלוי */
   backupKey?: string;
 }
 
 const PAGE = 1000;
 const LOCK = "backup";
+/** בלי BACKUP_KEY: לא שומרים גיבוי גלוי (יש בו טלפונים, סכומים וגיבובי קוד) */
+export const NO_KEY_ERROR = "הגיבוי לא נשמר: חסר מפתח הצפנה בשרת (BACKUP_KEY ב-Edge secrets). מגדירים אותו פעם אחת, ואז 'גיבוי עכשיו'";
+const FILES_BUCKET = "rever-files";
 
 /** Storage של Supabase */
 export function supabaseStore(db: Client): BackupStore {
@@ -142,11 +146,31 @@ export function makeBackupFn(db: Client, source: string, opts: BackupOpts) {
     }
   };
 
+  /**
+   * ניקוי סל המחזור (Code.gs purgeExpired_, אותה לוגיקה כמו "נמחקו לאחרונה"): ליד שנמחק לפני יותר מ-30 יום וכל מה ששייך לו.
+   * רץ על מה שהגיבוי כבר קרא, ונשמר בטרנזקציה אחת (rever_apply). קבצים של לידים שנמחקו יוצאים גם מ-Storage
+   */
+  async function purgeExpired(tables: Record<string, Row[]>): Promise<number> {
+    if (!(tables.leads ?? []).some((l) => l.deleted_at)) return 0;
+    const store: Store = { tables: rt.normalize(tables), config: await config() };
+    const r = rt.invoke(store, "purgeExpired_", []);
+    if (!r.changes.length) return 0;
+    const gone = new Set(r.changes.filter((c) => c.table === "leads" && c.op === "delete").map((c) => c.id));
+    await persist(db, r.changes, rt.tables());
+    const paths = (tables.files ?? []).filter((f) => gone.has(String(f.lead_id)) && f.path).map((f) => String(f.path));
+    if (paths.length && db.storage?.from) {
+      const { error } = await db.storage.from(FILES_BUCKET).remove(paths);
+      if (error) log(error);
+    }
+    return Number(r.result) || gone.size;
+  }
+
   /** גיבוי אחד: קורא הכל, שומר קובץ אחד ליום (ריצה שנייה באותו יום מחליפה), מנקה ישנים, ורושם ב-backup_last */
   async function run(trigger: "cron" | "manual", by = "") {
     if (!(await db.rpc("rever_try_lock", { p_key: LOCK, p_seconds: 600 })).data) return { busy: true };
     const t0 = Date.now();
     try {
+      if (!opts.backupKey) throw new Error(NO_KEY_ERROR);
       const pub = await opts.store.isPublic();
       if (pub === null) await opts.store.createPrivate();
       else if (pub) throw new Error(`ה-bucket ${BUCKET} ציבורי. הגיבוי לא נשמר: צריך להפוך אותו לפרטי ב-Supabase → Storage`);
@@ -155,8 +179,8 @@ export function makeBackupFn(db: Client, source: string, opts: BackupOpts) {
       for (const [t, key] of TABLES) tables[t] = await all(t, key);
       const backup = makeBackup(tables, at.toISOString()); // בלי app_config.SECRET
       const gz = await gzipJson(backup);
-      const encrypted = !!opts.backupKey;
-      const bytes = encrypted ? await encryptBackup(gz, opts.backupKey!) : gz;
+      const encrypted = true;
+      const bytes = await encryptBackup(gz, opts.backupKey);
       const { day, hm } = israel(at);
       const path = fileOf(day, encrypted);
       await opts.store.put(path, bytes, encrypted ? ENC : GZ);
@@ -166,13 +190,20 @@ export function makeBackupFn(db: Client, source: string, opts: BackupOpts) {
       const old = [...retention(names, day), ...(names.includes(twin) ? [twin] : [])];
       await opts.store.remove(old);
       const rows = Object.values(backup.counts).reduce((a, b) => a + b, 0);
-      const last = { at: at.toISOString(), day, hm, path, bytes: bytes.length, encrypted, rows, counts: backup.counts, skipped: SKIPPED, removed: old.length, trigger, by, ms: Date.now() - t0 };
+      // סל המחזור: מה שנמחק לפני יותר מ-30 יום נמחק לצמיתות, רק אחרי שהגיבוי של היום נשמר (לא תלוי בפתיחת "נמחקו לאחרונה")
+      let purged = 0;
+      try {
+        purged = await purgeExpired(tables);
+      } catch (e) {
+        log(e); // ניקוי שנכשל לא מכשיל את הגיבוי; ננסה שוב בלילה הבא
+      }
+      const last = { at: at.toISOString(), day, hm, path, bytes: bytes.length, encrypted, rows, counts: backup.counts, skipped: SKIPPED, removed: old.length, purged, trigger, by, ms: Date.now() - t0 };
       await setConfig("backup_last", JSON.stringify(last));
       await db.from("app_config").delete().eq("key", "backup_error");
       return { ok: true, ...last };
     } catch (e) {
       log(e);
-      const msg = e instanceof Error && /bucket .* ציבורי/.test(e.message) ? e.message : "הגיבוי נכשל. ננסה שוב בלילה הבא (או 'גיבוי עכשיו' בהגדרות)";
+      const msg = e instanceof Error && (/bucket .* ציבורי/.test(e.message) || e.message === NO_KEY_ERROR) ? e.message : "הגיבוי נכשל. ננסה שוב בלילה הבא (או 'גיבוי עכשיו' בהגדרות)";
       await setConfig("backup_error", JSON.stringify({ at: now().toISOString(), error: msg })).catch(log);
       return { error: msg };
     } finally {
