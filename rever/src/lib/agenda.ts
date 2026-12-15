@@ -358,11 +358,13 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
     const done = t.status === "done";
     if (done ? !showDone || !taskOnCalendar({ ...t, status: "open" }) : !taskOnCalendar(t)) continue;
     const who = db.members.find((m) => m.id === t.assignee)?.name;
+    // לאיזה אירוע המשימה שייכת (ארד, 15.12): בכותרת עצמה, כדי שיופיע גם בתצוגה המצומצמת של היום
+    const ev = t.lead_id ? db.leads.find((x) => x.id === t.lead_id)?.name?.trim() : "";
     out.push({
       key: "t" + t.id,
       kind: "followup",
-      title: taskCalTitle(t.title),
-      sub: ["משימה", who].filter(Boolean).join(" · "),
+      title: taskCalTitle(t.title) + (ev ? ` · ${ev}` : ""),
+      sub: ["משימה", ev, who].filter(Boolean).join(" · "),
       start: new Date(t.due!.slice(0, 10) + "T09:00:00").toISOString(),
       allDay: true,
       cat: TASKS_CAT,
