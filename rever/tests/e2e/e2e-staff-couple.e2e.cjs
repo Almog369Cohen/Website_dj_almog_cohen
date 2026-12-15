@@ -167,7 +167,7 @@ const NEW_TITLE = 'קבלת פנים בגן (E2E)';
   await c2.locator('.p-btn').click();
   await c2.waitForTimeout(600);
   const err1 = (await c2.locator('.p-err').innerText().catch(() => '')).trim();
-  check(/הקוד שגוי/.test(err1) && !(await c2.getByTestId('couple-gantt').count()), `5. קוד שגוי: שגיאה, בלי כניסה (${err1})`);
+  check(/הקוד לא נכון/.test(err1) && !/נעילה|ננעלת/.test(err1) && !(await c2.getByTestId('couple-gantt').count()), `5. קוד שגוי: שגיאה, בלי כניסה ובלי אזהרת נעילה בטעות הראשונה (${err1})`);
   let last = err1;
   for (let i = 0; i < 5; i++) {
     await c2.locator('input[autocomplete="one-time-code"]').fill(String(100000 + i));
@@ -177,8 +177,7 @@ const NEW_TITLE = 'קבלת פנים בגן (E2E)';
   }
   if (/יותר מדי ניסיונות/.test(last)) check(true, '5. אחרי כמה קודים שגויים: נעילה');
   else {
-    check(/הקוד שגוי/.test(last) && /5 ניסיונות/.test(last), `5. 6 קודים שגויים: עדיין שגיאה, והזוג מקבל אזהרה על הנעילה (${last})`);
-    info('5. הנעילה (5 ניסיונות → רבע שעה) נאכפת בשרת בלבד (portal_fails / portal_locked_until); בדמו אין מונה');
+    check(/הקוד לא נכון/.test(last), `5. כמה קודים שגויים: עדיין שגיאה (${last})`);
   }
   await c2.close();
 

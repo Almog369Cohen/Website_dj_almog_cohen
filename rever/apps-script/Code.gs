@@ -144,7 +144,7 @@ function doPost(e) {
     return json_(handle_(req));
   } catch (x) {
     // רק הודעות שלנו (err_) מגיעות למסך. כל שגיאה אחרת (תקלה בקוד / בגוגל) = הודעה כללית, בלי פרטים פנימיים
-    if (x && x.mine) return json_({ error: String(x.message), code: x.code });
+    if (x && x.mine) return json_({ error: String(x.message), code: x.code, remaining: typeof x.remaining === "number" ? x.remaining : undefined }); // remaining: רק בכניסת הזוג
     try { console.error(x); } catch (y) {}
     return json_({ error: GENERIC_ERROR });
   }
@@ -156,6 +156,8 @@ function handle_(req) {
   if (a === "setup_first") return setupFirst_(req.name, req.pin, !!req.remember);
   if (a === "login") { throttle_("staff_login", 60); return login_(req.staff_id, req.pin, !!req.remember, req); }
   // ---- הזוג (בלי קוד עובד): כניסה, צפייה, שמירת המשימות שלהם בלבד ----
+  // מסך הכניסה של הזוג (לפני הקוד): רק שם העסק וטלפון העסק (clientPublic_), בלי שום פרט על אירוע
+  if (a === "portal_public") return portalGuard_(function () { throttle_("public", 300); return clientPublic_(readTable_("settings")[0]); });
   if (a === "portal_login") return portalGuard_(function () { throttle_("login", 60); return portalLogin_(req.portal_token, req.code); });
   if (a === "portal_view") return portalGuard_(function () { throttle_("view", 600); return portalView_(req.session); });
   if (a === "portal_tasks") return portalGuard_(function () { throttle_("tasks", 300); return portalTasks_(req.session, req); });
@@ -1266,10 +1268,34 @@ var CLIENT_DAYS = 30, CLIENT_RENEW_DAYS = 15, CLIENT_MAX_TRIES = 5, CLIENT_LOCK_
 var CLIENT_LOCK_STEPS_MIN = [15, 60, 24 * 60];
 var CLIENT_FAILS_TEXT = "🔒 ניסיונות כניסה שגויים לדף הזוג";
 // חייב להתאים ל-src/lib/portal.ts
-var CLIENT_LOGIN_ERROR = "הקוד שגוי. אחרי 5 ניסיונות הכניסה ננעלת לרבע שעה";
+var CLIENT_LOGIN_ERROR = "הקוד לא נכון. בדקו את 6 הספרות ונסו שוב";
 var CLIENT_LOCKED_ERROR = "יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה, או לבקש מאיתנו קוד חדש";
 var CLIENT_LINK_INACTIVE = "הקישור לא פעיל. בקשו מאיתנו קישור חדש";
 var CLIENT_PAGE_INACTIVE = "הדף אינו פעיל כרגע. פנו לאיש הקשר שלכם";
+
+/** קוד שגוי: הודעה + כמה ניסיונות נשארו (חייב להתאים ל-clientLoginFail ב-src/lib/portal.ts). אזהרת נעילה רק כשנשארו 2 או פחות */
+function clientLoginFail_(fails) {
+  var n = Math.max(1, Math.floor(Number(fails) || 1));
+  var remaining = n % CLIENT_MAX_TRIES === 0 ? 0 : CLIENT_MAX_TRIES - (n % CLIENT_MAX_TRIES);
+  if (remaining === 0) return { error: CLIENT_LOCKED_ERROR, remaining: 0 };
+  var left = remaining === 1 ? "נשאר ניסיון אחד" : "נשארו " + remaining + " ניסיונות";
+  return { error: "הקוד לא נכון. " + left + (remaining <= 2 ? " לפני נעילה זמנית" : ""), remaining: remaining };
+}
+/** מסך הכניסה (ציבורי, לפני הקוד): שם העסק וטלפון העסק בלבד (חייב להתאים ל-clientPublic ב-src/lib/portal.ts) */
+function clientPublic_(settings) {
+  settings = settings || {};
+  var business = String(settings.business_name == null ? "" : settings.business_name).replace(/[<>]/g, "").trim().slice(0, 80);
+  var phone = String(settings.contact_phone == null ? "" : settings.contact_phone).replace(/[^\d+\- ]/g, "").trim().slice(0, 20);
+  var out = { business: business };
+  if (phone) out.phone = phone;
+  return out;
+}
+/** תפקיד המפיק לזוג: רק תפקיד שמיועד ללקוח, אחרת בלי (חייב להתאים ל-clientTitle ב-src/lib/portal.ts) */
+var CLIENT_TITLE_RE = /מפיק|מפיקה|הפקה|מנהל(?:ת)? אירוע|רכז|מלווה|producer|planner|coordinator/i;
+function clientTitle_(t) {
+  var s = String(t == null ? "" : t).replace(/\s+/g, " ").trim().slice(0, 40);
+  return s && CLIENT_TITLE_RE.test(s) ? s : "";
+}
 
 function makeClientToken_(pid, ver) {
   var payload = Utilities.base64EncodeWebSafe(JSON.stringify({ typ: "client", pid: pid, v: ver, exp: Date.now() + CLIENT_DAYS * 86400000 }));
@@ -1353,7 +1379,9 @@ function portalLogin_(token, code) {
       plan.portal_fails = fails; plan.portal_locked_until = mins ? new Date(now + mins * 60000).toISOString() : "";
       writeRow_("event_plans", plan);
       if (mins) writeRow_("activities", { id: Utilities.getUuid(), lead_id: plan.id, kind: "note", text: CLIENT_FAILS_TEXT + ": " + fails + " ברצף. הכניסה נעולה ל" + clientWait_(mins * 60000), at: new Date(now).toISOString() });
-      throw err_(CLIENT_LOGIN_ERROR);
+      var f = clientLoginFail_(fails), e = err_(mins ? clientLockedText_(mins * 60000) : f.error);
+      e.remaining = mins ? 0 : f.remaining;
+      throw e;
     }
     plan.portal_fails = 0; plan.portal_locked_until = ""; writeRow_("event_plans", plan);
     return { session: makeClientToken_(plan.id, Number(plan.portal_code_ver) || 0) };
@@ -1978,7 +2006,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
   // אמון: מי המפיק (חייב להתאים ל-clientView ב-portal.ts)
   if (owner && owner.name && s.producer === true) { // המפיק/ה: רק כשהודלק (חייב להתאים ל-producerShown ב-portal.ts)
     view.producer = { name: String(owner.name) };
-    if (owner.title) view.producer.title = String(owner.title);
+    if (clientTitle_(owner.title)) view.producer.title = clientTitle_(owner.title); // רק תפקיד שמיועד ללקוח ("בעלים" לא יוצא)
     if (owner.phone && s.producer_phone === true) view.producer.phone = String(owner.phone); // טלפון אישי רק כשסומן
   }
   // ג3 (14.12): צ'קליסט ההכנה ירד מדף הזוג: בלי steps / readiness (חייב להתאים ל-portal.ts)
@@ -2013,7 +2041,7 @@ function clientView_(lead, plan, payments, docs, settingsRows, members, catalog)
     if (s.payment_plan !== true) {
       view.payments = { total: total, vat_included: true, items: visible, plan: [] }; // בלי תוכנית / שולם / נותר עד שמדליקים
     } else if (reveals) {
-      view.payments = { total: total, vat_included: true, items: visible, plan: mplan.map(function (p) { return { name: p.name, due: p.due || undefined }; }), pending: true };
+      view.payments = { total: total, vat_included: true, items: visible, plan: mplan.map(function (p) { return { name: p.name, due: p.due || undefined, paid: !!p.paid }; }), pending: true }; // "שולם" כ-true/false בלבד, בלי סכום
     } else view.payments = {
       total: total, vat_included: true, paid: paid, balance: Math.max(0, total - paid),
       items: visible,

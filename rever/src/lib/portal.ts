@@ -48,6 +48,16 @@ export function sectionsOf(raw: unknown): Record<PortalSection, boolean> {
   return Object.fromEntries((Object.keys(DEFAULT_SECTIONS) as PortalSection[]).map((k) => [k, s[k] === true])) as Record<PortalSection, boolean>;
 }
 
+/**
+ * תפקיד המפיק בדף הזוג: רק תפקיד שמיועד ללקוח (מפיק/ה, מנהל/ת אירוע, רכז/ת, מלווה). תפקיד פנימי ("בעלים", "מזכירה", "תפעול") = בלי תפקיד.
+ * חייב להתאים ל-clientTitle_ ב-Code.gs
+ */
+export const CLIENT_TITLE_RE = /מפיק|מפיקה|הפקה|מנהל(?:ת)? אירוע|רכז|מלווה|producer|planner|coordinator/i;
+export function clientTitle(t: unknown): string {
+  const s = String(t ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return s && CLIENT_TITLE_RE.test(s) ? s : "";
+}
+
 /** ספק בדף הזוג: שם, עמוד לרשתות, תג מחיר ללקוח (רק אם הוזן לאירוע) ו"מה השירות כולל" */
 /**
  * ספק בדף הזוג: שם, סוג (קטגוריה), עמוד לרשתות, תג מחיר ללקוח (רק אם הוזן לאירוע), "מה השירות כולל",
@@ -189,7 +199,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     contact: { name: settings?.business_name || "", phone: settings?.contact_phone || undefined }, // העסק, לא העובד המטפל
     labels: clientLabels(settings?.labels),
     // אמון: מי המפיק (חייב להתאים ל-clientView_ ב-Code.gs)
-    ...(owner?.name && producerShown(plan.portal_sections) ? { producer: { name: owner.name, ...(owner.title ? { title: owner.title } : {}), ...(owner.phone && producerPhoneShown(plan.portal_sections) ? { phone: owner.phone } : {}) } } : {}),
+    ...(owner?.name && producerShown(plan.portal_sections) ? { producer: { name: owner.name, ...(clientTitle(owner.title) ? { title: clientTitle(owner.title) } : {}), ...(owner.phone && producerPhoneShown(plan.portal_sections) ? { phone: owner.phone } : {}) } } : {}),
     // בלי updated_at: מטא-דאטה פנימית (מועצה 11.12)
   };
 
@@ -217,7 +227,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
     view.payments = !payPlanShown(plan.portal_sections)
       ? { total, vat_included: true, items, plan: [] } // בלי תוכנית / שולם / נותר עד שמדליקים "תוכנית תשלומים"
       : planRevealsHidden(lead, vat)
-      ? { total, vat_included: true, items, plan: m.plan.map((p) => ({ name: p.name, due: p.due || undefined })), pending: true }
+      ? { total, vat_included: true, items, plan: m.plan.map((p) => ({ name: p.name, due: p.due || undefined, paid: !!p.paid })), pending: true } // "שולם" כ-true/false בלבד: בלי סכום
       : {
           total,
           vat_included: true,
@@ -319,14 +329,39 @@ export const clientPath = (token: string) => `/e?k=${encodeURIComponent(token)}`
 
 /* ───────── כניסת הזוג: קישור אישי + קוד ───────── */
 
-export const CLIENT_SESSION_DAYS = 90;
+/** "זכור אותי" בדף הזוג: 30 יום (מתחדש בשימוש). חייב להתאים ל-CLIENT_DAYS ב-Code.gs וב-src/lib/server/session.ts */
+export const CLIENT_SESSION_DAYS = 30;
 export const CLIENT_MAX_TRIES = 5;
 export const CLIENT_LOCK_MIN = 15;
-export const CLIENT_LOGIN_ERROR = "הקוד שגוי. אחרי 5 ניסיונות הכניסה ננעלת לרבע שעה";
+/** בלי אזהרת נעילה בטעות הראשונה: רק "לא נכון". את מספר הניסיונות שנשארו מוסיפה clientLoginFail */
+export const CLIENT_LOGIN_ERROR = "הקוד לא נכון. בדקו את 6 הספרות ונסו שוב";
 export const CLIENT_LOCKED_ERROR = "יותר מדי ניסיונות. אפשר לנסות שוב בעוד רבע שעה, או לבקש מאיתנו קוד חדש";
 export const CLIENT_LINK_INACTIVE = "הקישור לא פעיל. בקשו מאיתנו קישור חדש";
 /** ליד שסומן "לא רלוונטי": הקישור והקוד נכונים, אבל הדף לא פעיל */
 export const CLIENT_PAGE_INACTIVE = "הדף אינו פעיל כרגע. פנו לאיש הקשר שלכם";
+
+/**
+ * קוד שגוי (אחרי שנרשם בתור הטעות ה-fails ברצף): ההודעה + כמה ניסיונות נשארו עד הנעילה הבאה.
+ * remaining 0 = הטעות הזו נעלה (המסך מציג את הודעת הנעילה). אזהרת נעילה רק כשנשארו 2 או פחות.
+ * חייב להתאים ל-clientLoginFail_ ב-Code.gs
+ */
+export function clientLoginFail(fails: number): { error: string; remaining: number } {
+  const n = Math.max(1, Math.floor(Number(fails) || 1));
+  const remaining = n % CLIENT_MAX_TRIES === 0 ? 0 : CLIENT_MAX_TRIES - (n % CLIENT_MAX_TRIES);
+  if (remaining === 0) return { error: CLIENT_LOCKED_ERROR, remaining };
+  const left = remaining === 1 ? "נשאר ניסיון אחד" : `נשארו ${remaining} ניסיונות`;
+  return { error: `הקוד לא נכון. ${left}${remaining <= 2 ? " לפני נעילה זמנית" : ""}`, remaining };
+}
+
+/**
+ * מה שמסך הכניסה מקבל לפני הקוד (ציבורי): שם העסק וטלפון העסק לפניות, ותו לא. בלי שום פרט על האירוע.
+ * חייב להתאים ל-clientPublic_ ב-Code.gs
+ */
+export function clientPublic(settings: { business_name?: unknown; contact_phone?: unknown } | undefined): { business: string; phone?: string } {
+  const business = String(settings?.business_name ?? "").replace(/[<>]/g, "").trim().slice(0, 80);
+  const phone = String(settings?.contact_phone ?? "").replace(/[^\d+\- ]/g, "").trim().slice(0, 20);
+  return { business, ...(phone ? { phone } : {}) };
+}
 
 /** 050-123-4567 / +972501234567 → 0501234567 */
 export const normPhone = (p: unknown) => {

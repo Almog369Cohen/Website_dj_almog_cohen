@@ -81,7 +81,7 @@ const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
     await sw('הלקוח רואה: ✅ המשימות שלנו').click();
     await p.waitForTimeout(700);
     const pvt = await pv();
-    check(pvt.includes('הושבה') && pvt.includes('תיק אישי') && pvt.includes('מתעדכן מתיק האירוע'), `[${dev}] דלוק: "הושבה" + "תיק אישי" + "מתעדכן מתיק האירוע" בתצוגה`);
+    check(pvt.includes('הושבה') && pvt.includes('תיק אישי') && pvt.includes('אנחנו מעדכנים את הסטטוס'), `[${dev}] דלוק: "הושבה" + "תיק אישי" + "אנחנו מעדכנים את הסטטוס" בתצוגה`);
     check(!pvt.includes('יום טעימות') && !pvt.includes('ע"י הזוג') && !pvt.includes('מיידי'), `[${dev}] שורות צוות והערות הגאנט לא בתצוגה`);
     check(!/איפה אנחנו עומדים/.test(pvt) && (await fr.locator('.ring, ul.steps').count()) === 0, `[${dev}] בלי צ'קליסט / אחוז מוכנות בדף הזוג (ג3)`);
     check((await fr.locator('.tk-chk, .tk-plus').count()) === 0, `[${dev}] לקריאה בלבד: בלי סימון ובלי הצעות`);

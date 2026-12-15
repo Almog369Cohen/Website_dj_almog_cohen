@@ -1,5 +1,5 @@
 "use client";
-import { applyClientTasks, checkLoginInput, clientView, forStaffPreview, findByToken, mergeTasksLog, CLIENT_LOGIN_ERROR, CLIENT_LINK_INACTIVE, CLIENT_PAGE_INACTIVE, TasksConflict, rawSections, type ClientView } from "./portal";
+import { applyClientTasks, checkLoginInput, clientLoginFail, clientPublic, clientView, forStaffPreview, findByToken, mergeTasksLog, CLIENT_LOCK_MIN, CLIENT_LOCKED_ERROR, CLIENT_LINK_INACTIVE, CLIENT_PAGE_INACTIVE, TasksConflict, rawSections, type ClientView } from "./portal";
 import { TASKS_LOG_PREFIX } from "./tasks";
 import { markLocalSeen, portalDemoAllowed, portalSheetsCall, readLocalDB, sheetsCall, sheetsUrl, supabase, writeLocalDB } from "./repo";
 import { memberCan } from "./types";
@@ -11,51 +11,71 @@ import { memberCan } from "./types";
 
 export type PortalErrorCode = "auth" | "conflict" | "bad" | "net" | "inactive";
 export class PortalError extends Error {
-  constructor(msg: string, public code: PortalErrorCode) {
+  /** כניסת הזוג: כמה ניסיונות נשארו עד הנעילה (כשהשרת מחזיר) */
+  remaining?: number;
+  constructor(msg: string, public code: PortalErrorCode, remaining?: number) {
     super(msg);
+    if (typeof remaining === "number") this.remaining = remaining;
   }
 }
 
 /**
  * הכניסה נשמרת לפי הקישור האישי (מכשיר אחד יכול להחזיק שני אירועים, למשל חתונה וחינה).
- * "/e" בלי קישור פותח את האירוע האחרון שנכנסו אליו מהמכשיר הזה.
+ * פרטיות (מכשיר משותף, טאבלט של ההורים): "/e" בלי הקישור האישי לא פותח שום אירוע, גם אם נכנסו ממנו פעם.
+ * "מכשיר משותף? לא לזכור אותי" = sessionStorage בלבד (נמחק כשסוגרים את הלשונית). אחרת localStorage (30 יום, מתחדש בשימוש).
  */
 const SESSION_KEY = "rever-client-session:";
-const LAST_KEY = "rever-client-last";
-const ls = {
-  get: (k: string) => {
-    try {
-      return localStorage.getItem(k);
-    } catch {
-      return null;
-    }
-  },
-  set: (k: string, v: string | null) => {
-    try {
-      if (v) localStorage.setItem(k, v);
-      else localStorage.removeItem(k);
-    } catch {}
-  },
+/** הישן ("האירוע האחרון במכשיר"): לא נקרא יותר. נמחק בכל טעינה */
+const LEGACY_LAST_KEY = "rever-client-last";
+type Store = "local" | "session";
+const st = (w: Store): Storage | null => {
+  try {
+    return w === "local" ? localStorage : sessionStorage;
+  } catch {
+    return null;
+  }
+};
+const sget = (w: Store, k: string) => {
+  try {
+    return st(w)?.getItem(k) ?? null;
+  } catch {
+    return null;
+  }
+};
+const sset = (w: Store, k: string, v: string | null) => {
+  try {
+    const s = st(w);
+    if (!s) return;
+    if (v) s.setItem(k, v);
+    else s.removeItem(k);
+  } catch {}
 };
 export const clientSession = {
-  /** הקישור שאיתו עובדים: מהכתובת, ואם אין, האחרון שנכנסו איתו */
-  key: (fromUrl: string) => fromUrl || ls.get(LAST_KEY) || "",
-  get: (key: string) => (key ? ls.get(SESSION_KEY + key) : null),
-  set: (key: string, v: string | null) => {
-    if (!key) return;
-    ls.set(SESSION_KEY + key, v);
-    if (v) ls.set(LAST_KEY, key);
-    else if (ls.get(LAST_KEY) === key) ls.set(LAST_KEY, null);
+  /** הקישור שאיתו עובדים: רק מהכתובת. בלי ?k= אין אירוע (לא "האחרון במכשיר") */
+  key: (fromUrl: string) => {
+    sset("local", LEGACY_LAST_KEY, null);
+    return fromUrl || "";
   },
-  /** סשן שהשרת חידש (portal_view מחזיר session כשנשארו פחות מ-15 יום): מחליף את הישן בכל מקום שהוא שמור */
+  get: (key: string) => (key ? sget("session", SESSION_KEY + key) ?? sget("local", SESSION_KEY + key) : null),
+  /** shared: מכשיר משותף, רק ללשונית הזו. null = יציאה (מוחק משניהם) */
+  set: (key: string, v: string | null, opts: { shared?: boolean } = {}) => {
+    if (!key) return;
+    sset("session", SESSION_KEY + key, v && opts.shared ? v : null);
+    sset("local", SESSION_KEY + key, v && !opts.shared ? v : null);
+  },
+  /** סשן שהשרת חידש (portal_view מחזיר session כשנשארו פחות מ-15 יום): מחליף את הישן במקום שהוא שמור */
   renew: (old: string, next: string) => {
     if (!old || !next || old === next) return;
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k?.startsWith(SESSION_KEY) && localStorage.getItem(k) === old) localStorage.setItem(k, next);
-      }
-    } catch {}
+    for (const w of ["local", "session"] as Store[]) {
+      try {
+        const s = st(w);
+        if (!s) continue;
+        for (let i = 0; i < s.length; i++) {
+          const k = s.key(i);
+          if (k?.startsWith(SESSION_KEY) && s.getItem(k) === old) s.setItem(k, next);
+        }
+      } catch {}
+    }
   },
 };
 
@@ -67,7 +87,7 @@ async function api<T>(body: Record<string, unknown>): Promise<T> {
     throw new PortalError("אין חיבור לאינטרנט. נסו שוב", "net");
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new PortalError(data.error || "שגיאה. נסו שוב", (data.code as PortalErrorCode) || (res.status >= 500 ? "net" : "bad"));
+  if (!res.ok) throw new PortalError(data.error || "שגיאה. נסו שוב", (data.code as PortalErrorCode) || (res.status >= 500 ? "net" : "bad"), typeof data.remaining === "number" ? data.remaining : undefined);
   return data as T;
 }
 async function sheets<T>(action: string, payload: Record<string, unknown>): Promise<T> {
@@ -110,8 +130,38 @@ export async function login(token: string, code: string): Promise<string> {
     if (p && db?.leads.some((l) => l.id === p.id && l.status !== "won")) throw new PortalError(CLIENT_PAGE_INACTIVE, "inactive");
     throw new PortalError(CLIENT_LINK_INACTIVE, "bad");
   }
-  if (String(plan.portal_code ?? "") !== c) throw new PortalError(CLIENT_LOGIN_ERROR, "bad");
+  // אותו כלל כמו בשרת (clientLoginFail): מונה טעויות ברצף, נעילה אחרי 5, ובלי אזהרת נעילה בטעות הראשונה
+  const until = plan.portal_locked_until ? +new Date(plan.portal_locked_until) : 0;
+  if (until > Date.now()) throw new PortalError(CLIENT_LOCKED_ERROR, "bad", 0);
+  if (String(plan.portal_code ?? "") !== c) {
+    const fails = (Number(plan.portal_fails) || 0) + 1;
+    const f = clientLoginFail(fails);
+    Object.assign(plan, { portal_fails: fails, portal_locked_until: f.remaining === 0 ? new Date(Date.now() + CLIENT_LOCK_MIN * 60000).toISOString() : "" });
+    writeLocalDB(db!);
+    throw new PortalError(f.error, "bad", f.remaining);
+  }
+  if (plan.portal_fails || plan.portal_locked_until) {
+    Object.assign(plan, { portal_fails: 0, portal_locked_until: "" });
+    writeLocalDB(db!);
+  }
   return demoSession(plan.id, Number(plan.portal_code_ver) || 0);
+}
+
+/**
+ * מסך הכניסה (לפני הקוד): שם העסק וטלפון העסק בלבד, כדי ש"שכחתי קוד" יוביל לוואטסאפ ולא למבוי סתום.
+ * תקלה / שרת שלא מכיר את הפעולה = null (המסך מציג ניסוח כללי)
+ */
+export async function publicInfo(): Promise<{ business: string; phone?: string } | null> {
+  try {
+    type Pub = { business?: unknown; phone?: unknown };
+    const norm = (r: Pub) => clientPublic({ business_name: r?.business, contact_phone: r?.phone }); // גם תשובת השרת עוברת את אותו סינון
+    if (supabase()) return norm(await api<Pub>({ action: "public" }));
+    if (sheetsUrl()) return norm(await portalSheetsCall<Pub>("portal_public", {}));
+    if (!portalDemoAllowed()) return null;
+    return clientPublic(readLocalDB()?.settings?.[0]);
+  } catch {
+    return null;
+  }
 }
 
 export async function view(session: string): Promise<ClientView> {
