@@ -13,7 +13,14 @@ export function AppUpdate() {
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     let reloading = false;
+    // התקנה ראשונה: sw.js עושה clients.claim, וזה מפעיל controllerchange גם בלי שום עדכון. אז לא מרעננים:
+    // אחרת הדף נטען מחדש לבד כמה שניות אחרי הכניסה הראשונה (באמצע הקלדה / ניווט). רענון רק כשהתחלפה גרסה קיימת
+    let hadController = !!navigator.serviceWorker.controller;
     const onCtl = () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
       if (reloading) return;
       reloading = true;
       location.reload();

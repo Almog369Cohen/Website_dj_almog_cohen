@@ -2,7 +2,7 @@
 // יומן: לחיצה על משימה פותחת חלון במקום (לא עוברת דף); סימון "בוצע" רק בחלון, נשמר אחרי רענון; משימה מגוגל מסומנת רק במערכת; פגישה = חלון פרטים
 process.env.TZ = 'Asia/Jerusalem'; // "היום" / "מחר" כמו בדף (timezoneId), גם סביב חצות כשהמכונה ב-UTC
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 const pad = (n) => String(n).padStart(2, '0');

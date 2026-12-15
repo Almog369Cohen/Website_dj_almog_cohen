@@ -235,7 +235,9 @@ button.ev-side-row:hover b{text-decoration:underline}
 }
 
 /* ───── גאנט ומשימות (15.12): רשימה אחת, כל שורה ניתנת לעריכה. שורה = flex (בלי עמודות fr שונות), יעדי מגע 44px ───── */
-.gantt-bar{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.gantt-bar{justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;min-width:0}
+.gantt-bar>span{min-width:0;max-width:100%}
+.gantt-bar>.row{flex-wrap:wrap;justify-content:flex-end}
 .gantt-late-n{color:var(--red,#c0392b)}
 .gantt-err{background:#fff6e5;border:1px solid #f1d7a4;color:#7a5a1f;border-radius:10px;padding:8px 12px;margin:0 0 8px;font-size:14px}
 .gantt-add{margin-bottom:10px}

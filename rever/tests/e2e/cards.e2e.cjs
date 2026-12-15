@@ -3,7 +3,7 @@
 // קיצורים דביקים, תצוגה מקדימה שמתעדכנת מיד אחרי מתג (דביקה במחשב, קטנה למעלה בטלפון), פס פעולות בטלפון, בלי גלילה לרוחב. 1280 ו-390.
 const { chromium } = require('playwright');
 const path = require('path');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOTS = process.argv[2] || '.';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);

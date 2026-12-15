@@ -2,7 +2,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo תחת /demo/rever, ואז E2E_BASE=http://localhost:<port>/demo/rever node tests/e2e/cal-star.e2e.cjs
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const bad = [];
 const check = (c, m) => (console.log((c ? '✓ ' : '✗ ') + m), c || bad.push(m));

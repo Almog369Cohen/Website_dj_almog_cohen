@@ -1,7 +1,7 @@
 // הרצה: scripts/build-demo.sh /demo/rever, מגישים את out-demo ב-:4555 תחת /demo/rever, ואז node tests/e2e/event-suppliers.e2e.cjs after
 // ספקי האירוע: 8 ספקים, כמה נכנסים במסך (1280 / 390). TAG=before|after. אחרי: פתיחה (אקורדיון) ועריכה שנשמרת
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const TAG = process.argv[2] || 'after';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);

@@ -4,7 +4,7 @@
 // אין שליחה כפולה, Esc מבטל עריכה בשדה, enterkeyhint למקלדת בטלפון. 390 ו-1440. נתוני הדמו.
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo on :4555 under /demo/rever> && node tests/e2e/enter-confirm.e2e.cjs
 const { chromium } = require('playwright');
-const B = process.env.BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 const db = (p) => p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)), LS);

@@ -2,7 +2,7 @@
 // חלון גלילה (רק השורות שעל המסך ב-DOM), כותרת דביקה ועמודת שם קבועה, עריכת סטאטוס בתוך הטבלה, ובטלפון כרטיסים.
 // הרצה: scripts/build-demo.sh /demo/rever && node <serve out-demo on :4555 under /demo/rever> && node tests/e2e/leads-grid.e2e.cjs
 const { chromium } = require('playwright');
-const B = process.env.BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const OUT = process.env.OUT;
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);

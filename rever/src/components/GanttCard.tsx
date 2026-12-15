@@ -402,7 +402,15 @@ function AddRow({ l }: { l: Lead }) {
         value={title}
         maxLength={200}
         onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => e.key === "Escape" && title && (e.preventDefault(), e.stopPropagation(), setTitle(""))}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && title) (e.preventDefault(), e.stopPropagation(), setTitle(""));
+          // הקלדה מהירה (ארד): Enter מוסיף מיד, גם משימה אחרי משימה. לא דרך מנגנון ה-Enter הכללי, שחוסם שליחה חוזרת תוך 600ms.
+          // כפילות לא תיתכן: השדה מתרוקן מיד בשליחה, ו-Enter בשדה ריק לא עושה כלום
+          else if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            e.preventDefault();
+            if (!e.repeat) e.currentTarget.form?.requestSubmit();
+          }
+        }}
       />
       <select aria-label="אחראי" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
         <option value="">ללא אחראי</option>

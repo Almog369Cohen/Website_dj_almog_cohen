@@ -2,7 +2,7 @@
 // נראים (ישר או מאחורי "⋯" / ☰ שכבר יש באותו מסך), בגובה מגע של 44px לפחות, ובלי גלילה הצידה של הדף. נתוני הדמו.
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo under /demo/rever> && E2E_BASE=http://localhost:4555/demo/rever node tests/e2e/mobile-parity.e2e.cjs
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const W = 390;
 const out = [];
 const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);

@@ -6,7 +6,7 @@ process.env.TZ = 'Asia/Jerusalem';
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const OUT = process.argv[2] || '';
 const AXE = (() => { try { return require.resolve('axe-core/axe.min.js'); } catch { return path.join(__dirname, '../../node_modules/axe-core/axe.min.js'); } })();
 if (OUT) fs.mkdirSync(OUT, { recursive: true });

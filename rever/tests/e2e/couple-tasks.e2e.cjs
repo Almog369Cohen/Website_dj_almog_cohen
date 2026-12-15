@@ -3,7 +3,7 @@
 // בלי צ'קליסט ההכנה (ג3). ו-🖨 הדפסת הלו״ז (דף A4 נקי). 1366×768, 1366×657, 1093×560 ו-390
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = process.env.BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || !extra ? '' : ' ' + JSON.stringify(extra)));
 (async () => {

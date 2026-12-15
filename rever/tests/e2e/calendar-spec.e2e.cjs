@@ -3,7 +3,7 @@
 // חד״כ יומי 09:30 (מגוגל, חוזר), 5–13 משימות חופפות של 15–30 דק׳ ביום (חלקן בוצעו), יומנים אישיים p_*, פגישות.
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || extra === undefined ? '' : '\n    ' + JSON.stringify(extra)));
 const NOW = new Date('2026-12-08T11:20:00+02:00');

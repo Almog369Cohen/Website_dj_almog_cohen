@@ -3,7 +3,7 @@
 // והזוג לא רואה את התבנית / ההצעות: בדף הזוג רק משימות הגאנט "ע"י הזוג" (ב23, 14.12). 1366×768 ו-1093×560 (מחשב נייד במשרד). נתונים סינתטיים.
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = process.env.BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOTS = process.env.SHOTS || '.';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || !extra ? '' : '\n    ' + JSON.stringify(extra)));

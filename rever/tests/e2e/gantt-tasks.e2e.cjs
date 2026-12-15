@@ -5,7 +5,7 @@
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
 const path = require('path');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOTS = process.argv[2] || '.';
 

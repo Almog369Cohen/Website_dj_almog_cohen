@@ -2,7 +2,7 @@
 // יומן חדש: יום עם 8 פריטים חופפים (כל הכותרות נראות), רשימה, חודש עם "+N עוד", סינון קטגוריות. 1280 ו-390. נתונים סינתטיים.
 process.env.TZ = 'Asia/Jerusalem'; // "היום" / "מחר" כמו בדף (timezoneId), גם סביב חצות כשהמכונה ב-UTC
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 const pad = (n) => String(n).padStart(2, '0');

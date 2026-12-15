@@ -2,7 +2,7 @@
 // הגדרות / ניהול: מצב המערכת (+ נקודה אדומה), חלקים מקופלים עם קיצורים, חלון אישור של המערכת (במקום confirm),
 // מחיקת תבנית עם ביטול, השבתת עובד, כספים בלי "₪0" כעובדה, אווטאר בטלפון. 390 / 1440 / 1920
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 (async () => {

@@ -3,7 +3,7 @@
 // ורשימת הלידים בזמן סינון: המיקום (x, y) של כל פקד ושל שורת התוכן הראשונה זהה (±1px) בכל צעד. 390 ו-1440.
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || extra === undefined ? '' : '\n    ' + JSON.stringify(extra).slice(0, 600)));
 
 /** מיקומים של רשימת סלקטורים (הראשון הנראה מכל אחד) */

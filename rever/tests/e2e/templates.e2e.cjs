@@ -4,7 +4,7 @@
 // "💾 שמירה כמקבץ"; אירוע חדש: "להתחיל מתבנית" מקבל את הפריטים הנוספים ואת ברירות המחדל
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOT = process.env.SHOT_DIR;
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);

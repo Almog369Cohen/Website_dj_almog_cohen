@@ -4,7 +4,7 @@
 // סוגר את הגיליון ונשאר בדף; בלי גלילה הצידה ב-375 בכרטיס ליד; הפוקוס חוזר אחרי סגירת ⌘K. נתוני הדמו.
 // הרצה: scripts/build-demo.sh /demo/rever && <serve out-demo under /demo/rever> && E2E_BASE=http://localhost:4555/demo/rever node tests/e2e/back-nav.e2e.cjs
 const { chromium } = require('playwright');
-const B = process.env.E2E_BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const out = [];
 const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 const DEV = {

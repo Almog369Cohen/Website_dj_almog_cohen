@@ -2,7 +2,7 @@
 // לידים סבב 2: חיפוש מוצא לא רלוונטי (+ להחזיר לטיפול), בחירה ופעולה על כמה לידים + ביטול, תקציר בכרטיס, וואטסאפ כגיליון בטלפון,
 // "🗓 לתכנן פולואפים" (תצוגה מקדימה). 1,100 לידים סינתטיים בפרופיל של הנתונים האמיתיים (מספרים בלבד)
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
 function synth() {

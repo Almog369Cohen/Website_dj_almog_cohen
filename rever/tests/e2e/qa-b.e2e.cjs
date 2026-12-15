@@ -3,7 +3,7 @@
 // B9 דף ספק בלי היסטוריה ריקה / "נסגר ב-0", "פתח בגוגל ↗" במשימה מגוגל, תאריכים lang=he-IL
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const SHOT = process.env.SHOT_DIR;
 const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);

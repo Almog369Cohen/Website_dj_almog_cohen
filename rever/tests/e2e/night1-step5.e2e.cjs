@@ -2,7 +2,7 @@
 // 💬 בתא הטלפון פותח wa.me · ההודעה מה-composer בכרטיס עוברת ל-?text= · מקרא ⭐ מעל הטבלה. סינתטי, דמו
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const bad = [];
 const check = (c, m) => (console.log((c ? '✓ ' : '✗ ') + m), c || bad.push(m));

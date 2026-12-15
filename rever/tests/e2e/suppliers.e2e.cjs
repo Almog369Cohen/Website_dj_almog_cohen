@@ -2,7 +2,7 @@
 // ספקים בדף הזוג: מנהל בוחר תצוגה בכרטיס האירוע (קישור ללקוח), ו-4 התצוגות בדף הזוג ב-390 וב-1280 + חלונית פרטים.
 // בדמו (נתונים סינתטיים): האירוע של שירן ועומר. הספק "תאורה והגברה" מוסתר מהזוג ולא אמור להופיע באף תצוגה.
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const OUT = process.env.OUT || '/tmp';
 const K = 'demo-shiran-omer-xxxxxxxxxxxxxxx';
 const LAYOUTS = [['cards', 'כרטיסים'], ['list', 'רשימה'], ['timeline', 'ציר זמן'], ['domains', 'לפי תחומים']];

@@ -5,7 +5,7 @@
 // AUDIT_STRICT=1: נכשל אם יש גלילה לרוחב או מטרות מגע קטנות (אחרי התיקונים).
 const { chromium } = require('playwright');
 const fs = require('fs');
-const B = process.env.BASE || 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const OUT = process.env.OUT || '/tmp';
 const STRICT = process.env.AUDIT_STRICT === '1';
 const SCREENS = [

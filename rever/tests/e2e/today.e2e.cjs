@@ -3,7 +3,7 @@
 // "נופלים בין הכיסאות": "מחר" / "לא רלוונטי" מורידים את השורה, נשמר ברענון, "ביטול" מחזיר. 1440, 1920, 390.
 process.env.TZ = 'Asia/Jerusalem';
 const { chromium } = require('playwright');
-const B = 'http://localhost:4555/demo/rever';
+const B = process.env.E2E_BASE || process.env.BASE || 'http://localhost:4555/demo/rever';
 const LS = 'rever-crm-demo-v13';
 const out = []; const check = (c, m, extra) => out.push((c ? '✓ ' : '✗ ') + m + (c || !extra ? '' : '\n    ' + JSON.stringify(extra)));
 const seed = (LS) => {
