@@ -39,6 +39,9 @@ export function HandlingSelect({ l, onWon, onLost, className, style, emptyLabel 
   const change = useHandlingChange();
   const cur = handlingOf(l);
   const list = leadStatuses(settings);
+  // ריק: "חדש" רק בחודש הראשון (ואם "חדש" כבר ברשימה: לא פעמיים "חדש" באותה רשימה)
+  const want = emptyLabel ?? (ageDays(l) <= 30 ? "חדש" : "ללא סטטוס");
+  const empty = list.includes(want) ? "ללא סטטוס" : want;
   return (
     <select
       className={(className ? className + " " : "") + "hs-chip"}
@@ -55,7 +58,7 @@ export function HandlingSelect({ l, onWon, onLost, className, style, emptyLabel 
       }}
     >
       {/* ריק: "חדש" רק בחודש הראשון, אחר כך "ללא סטטוס" (תצוגה בלבד) */}
-      <option value="">{emptyLabel ?? (ageDays(l) <= 30 ? "חדש" : "ללא סטטוס")}</option>
+      <option value="">{empty}</option>
       {[...list, ...(cur && !list.includes(cur) ? [cur] : [])].map((s) => (
         <option key={s} value={s}>
           {s}

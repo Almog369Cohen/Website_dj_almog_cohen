@@ -292,6 +292,17 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
     ro.observe(el);
     return () => (el.removeEventListener("scroll", on), ro.disconnect(), cancelAnimationFrame(raf));
   }, []);
+  // שורה: לחיצה = פתיחה; ⌘ / Ctrl / לחיצה אמצעית = לשונית חדשה (כמו קישור אמיתי)
+  const openLead = (e: React.MouseEvent, id: string) => {
+    const href = `/leads/view?id=${encodeURIComponent(id)}`;
+    if (e.button === 1 || e.metaKey || e.ctrlKey) {
+      e.preventDefault();
+      window.open((process.env.NEXT_PUBLIC_REVER_BASE || "") + href, "_blank", "noopener");
+      return;
+    }
+    if (e.button !== 0) return;
+    router.push(href);
+  };
   const w = (f: Col) => live[f.key] ?? prefs.widths[f.key] ?? defaultWidth(f);
   const fixed = (f: Col) => live[f.key] !== undefined || prefs.widths[f.key] !== undefined;
   // עמודות גמישות: מתכווצות עד המינימום (בלי גלילה הצידה במסך קטן) ומתרחבות לפי המשקל. עמודה ששינו את רוחבה = קבועה
@@ -371,6 +382,7 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
     <div
       className={"card lg-wrap lg-" + prefs.density}
       ref={box}
+      data-scroll-key="leads-grid"
       role="grid"
       aria-rowcount={rows.length + 1}
       aria-colcount={cols.length}
@@ -410,7 +422,7 @@ function Table({ rows, cols, prefs, setPrefs, onWon, onLost, filter, empty, sel,
       </div>
       <div style={{ height: top }} aria-hidden="true" />
       {rows.slice(start, end).map((l, i) => (
-        <div key={l.id} data-i={start + i} tabIndex={start + i === cur ? 0 : -1} onFocus={() => setCur(start + i)} className={"lg-row lg-tr" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")} aria-selected={sel ? sel.has(l.id) : undefined} role="row" aria-rowindex={start + i + 2} onClick={() => router.push(`/leads/view?id=${l.id}`)}>
+        <div key={l.id} data-i={start + i} data-row-id={l.id} tabIndex={start + i === cur ? 0 : -1} onFocus={() => setCur(start + i)} className={"lg-row lg-tr" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")} aria-selected={sel ? sel.has(l.id) : undefined} role="row" aria-rowindex={start + i + 2} onClick={(e) => openLead(e, l.id)} onAuxClick={(e) => openLead(e, l.id)}>
           {cols.map((f) => (
             <Cell key={f.key} l={l} f={f} onWon={() => onWon(l)} onLost={() => onLost(l)} picked={sel?.has(l.id)} toggle={toggle} />
           ))}
@@ -453,7 +465,7 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
         <div className="lg-nm">
           <div className="lg-nm1">
             {/* קישור אמיתי: ⌘ / Ctrl + לחיצה = לשונית חדשה */}
-            <Link className="lg-name" href={`/leads/view?id=${encodeURIComponent(l.id)}`} onClick={(e) => e.stopPropagation()} tabIndex={-1} title={shownName(l)}>
+            <Link className="lg-name" href={`/leads/view?id=${encodeURIComponent(l.id)}`} onClick={(e) => e.stopPropagation()} onAuxClick={(e) => e.stopPropagation()} tabIndex={-1} title={shownName(l)}>
               <b className={noName(l) ? "lg-noname" : undefined}>{shownName(l)}</b>
             </Link>
             <ImportantBadge l={l} icon />
@@ -593,6 +605,7 @@ function Cards({ rows, onWon, onLost, empty, sel, toggle }: { rows: Lead[]; onWo
         return (
           <div
             key={l.id}
+            data-row-id={l.id}
             className={"lead-card lc2 click" + (isOpenLead(l) ? "" : " closed") + (sel?.has(l.id) ? " picked" : "")}
             data-picked={sel?.has(l.id) ? "1" : undefined}
             onPointerDown={() => startPress(l.id)}

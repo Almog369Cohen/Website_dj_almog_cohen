@@ -38,6 +38,7 @@ import { DriveFilesCard, driveFilesSummary } from "@/components/DriveFilesCard";
 import { GuestList } from "@/components/GuestList";
 import { SupplierLayoutPicker } from "@/components/SupplierLayoutPicker";
 import { T } from "@/components/Labels";
+import { BackBar } from "@/components/BackBar";
 import { CommitArea, CommitInput, FieldLabel, IconButton } from "@/components/ui";
 import { AdminFrame, AdminModeButton, useAdminModeScope } from "@/components/AdminMode";
 import type { LabelKey } from "@/lib/labels";
@@ -63,9 +64,10 @@ function EventById() {
   const l = lead(id);
   if (!l)
     return (
-      <div className="empty">
-        האירוע לא נמצא. <Link className="link" href="/events">לכל האירועים</Link>
-      </div>
+      <>
+        <BackBar parent="/events" parentLabel="אירועים" title="אירוע לא נמצא" section="אירועים" escBack />
+        <div className="empty">האירוע לא נמצא.</div>
+      </>
     );
   return <EventCard l={l} />;
 }
@@ -225,11 +227,9 @@ function EventCard({ l }: { l: Lead }) {
       }}
     >
       <AdminFrame>
+      <BackBar parent="/events" parentLabel="אירועים" title={l.name || "אירוע"} section="אירועים" escBack />
       <div className="top ev-top">
         <div className="ev-head">
-          <div className="crumb">
-            <Link href="/events">אירועים</Link> ‹ כרטיס אירוע
-          </div>
           {live.peers.length > 0 && (
             <div className="peers" aria-label="מחוברים לכרטיס">
               {live.peers.map((p) => (

@@ -2,6 +2,7 @@
 import { AdminModeButton, useAdminMode, useAdminModeScope } from "@/components/AdminMode";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { BackBar } from "@/components/BackBar";
 import { Suspense, useState } from "react";
 import { useStore } from "@/lib/store";
 import { contractState, instagramUrl, supplierHistory } from "@/lib/catalog";
@@ -33,12 +34,10 @@ function SupplierView() {
   const s = db.suppliers.find((x) => x.id === id);
   if (!s)
     return (
-      <div className="card empty">
-        הספק לא נמצא בקטלוג.{" "}
-        <Link className="link" href="/suppliers">
-          לקטלוג הספקים
-        </Link>
-      </div>
+      <>
+        <BackBar parent="/suppliers" parentLabel="ספקים" title="ספק לא נמצא" section="ספקים" escBack />
+        <div className="card empty">הספק לא נמצא בקטלוג.</div>
+      </>
     );
   const cat = SUPPLIER_CATEGORIES.find((c) => c.id === s.category);
   const h = supplierHistory(db, s);
@@ -47,9 +46,7 @@ function SupplierView() {
 
   return (
     <>
-      <div className="crumb">
-        <Link href="/suppliers">קטלוג ספקים</Link> › {s.name}
-      </div>
+      <BackBar parent="/suppliers" parentLabel="ספקים" title={s.name} section="ספקים" escBack />
       <div className="top">
         <div>
           <h1>

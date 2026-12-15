@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { useDocTitle } from "@/components/BackBar";
+import { urlParam, useListRestore, useUrlWriter } from "@/lib/nav";
 import { useStore } from "@/lib/store";
 import { DateSuggest } from "@/components/DateSuggest";
 import { shortDate } from "@/lib/format";
@@ -13,10 +15,22 @@ import { todayYmd } from "@/lib/format";
 import { NewEventButton } from "@/components/NewEvent";
 
 export default function EventsPage() {
-  const { db, me, can } = useStore();
+  const { db, me, can, ready } = useStore();
   const router = useRouter();
-  const [past, setPast] = useState(false);
+  const [past, setPastState] = useState(false);
   const [q, setQ] = useState("");
+  // הלשונית (קרובים / עברו) והחיפוש בכתובת: "אחורה" מכרטיס אירוע מחזיר לאותה לשונית, גלילה ושורה
+  const replaceUrl = useCallback((h: string) => router.replace(h, { scroll: false }), [router]);
+  const writeUrl = useUrlWriter(replaceUrl);
+  const writeQ = useUrlWriter(replaceUrl, 300);
+  useEffect(() => {
+    if (urlParam("tab") === "past") setPastState(true);
+    setQ(urlParam("q") ?? "");
+  }, []);
+  const setPast = (v: boolean) => (setPastState(v), writeUrl({ tab: v ? "past" : null }));
+  const onQ = (v: string) => (setQ(v), writeQ({ q: v.trim() || null }));
+  useListRestore("/events", ready);
+  useDocTitle(past ? "אירועים שעברו" : "אירועים");
   const wide = useNarrow(1279) === false; // מחשב רחב: טבלה צפופה במקום כרטיסים
   const today = todayYmd();
 
@@ -100,7 +114,7 @@ export default function EventsPage() {
       )}
       {past && (
         <div className="ev-search-w">
-          <input className="ev-search" type="search" aria-label="חיפוש באירועים שעברו" placeholder="🔍 חיפוש באירועים שעברו: שם, מקום, טלפון" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="ev-search" type="search" aria-label="חיפוש באירועים שעברו" placeholder="🔍 חיפוש באירועים שעברו: שם, מקום, טלפון" value={q} onChange={(e) => onQ(e.target.value)} />
         </div>
       )}
       {events.length === 0 && (
@@ -138,7 +152,7 @@ export default function EventsPage() {
                 const n = nextUp(db.tasks, l, today);
                 const pct = r.pct ?? 0;
                 return (
-                  <tr key={l.id} className="ev-tr" onClick={() => router.push(`/events/view?id=${l.id}`)}>
+                  <tr key={l.id} data-row-id={l.id} tabIndex={-1} className="ev-tr" onClick={() => router.push(`/events/view?id=${l.id}`)}>
                     <td className="ev-td-date">{shortDate(l.event_date)}</td>
                     <td>
                       <Link href={`/events/view?id=${l.id}`} onClick={(e) => e.stopPropagation()}>
@@ -185,7 +199,7 @@ export default function EventsPage() {
               const pct = r.pct ?? 0;
               const urgent = !past && days <= 14 && pct < 100;
               return (
-                <button key={l.id} className="card evcard" onClick={() => router.push(`/events/view?id=${l.id}`)}>
+                <button key={l.id} data-row-id={l.id} className="card evcard" onClick={() => router.push(`/events/view?id=${l.id}`)}>
                   <div className="row" style={{ alignItems: "flex-start" }}>
                     <div className="evdate">
                       <b>{new Date(l.event_date + "T00:00:00").getDate()}</b>

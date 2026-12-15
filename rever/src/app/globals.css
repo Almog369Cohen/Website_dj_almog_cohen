@@ -1246,3 +1246,75 @@ select.hs-chip option{background:#fff;color:#1f2330}
 .rowm-i{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:8px;color:var(--text);text-decoration:none;font-size:15px;font-weight:600;white-space:nowrap;background:none;border:0;cursor:pointer;text-align:right}
 .rowm-i:hover,.rowm-i:focus-visible{background:var(--goldbg);outline:none}
 .rowm-i.off{color:var(--muted);cursor:not-allowed}
+/* ══ ניווט וחזרה (גל UX 1): BackBar — "→ חזרה" + מיקום + שם הדף, דביק למעלה (src/components/BackBar.tsx) ══ */
+.backbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:8px;min-height:52px;padding:4px 0;background:var(--bg);transition:box-shadow .15s}
+.backbar.compact{box-shadow:0 1px 0 var(--line),0 8px 14px -12px rgba(0,0,0,.3)}
+.bb-back{flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--line);background:var(--card,#fff);font:inherit;font-size:20px;line-height:1;color:var(--text);cursor:pointer;padding:0}
+.bb-back:hover{background:#eef0f3}
+.bb-crumb{flex:1 1 auto;min-width:0}
+.bb-crumb ol{display:flex;align-items:center;gap:6px;list-style:none;margin:0;padding:0;min-width:0;font-size:14px;color:var(--muted)}
+.bb-crumb li{min-width:0;white-space:nowrap}
+.bb-parent{flex:none;display:flex;align-items:center;gap:6px}
+.bb-parent::after{content:"‹";color:var(--muted)}
+.bb-parent a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none}
+.bb-parent a:hover{color:var(--text);text-decoration:underline}
+.bb-cur{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;color:var(--text);font-weight:600}
+.backbar.compact .bb-cur{font-size:16px;font-weight:700}
+.bb-end{flex:none;display:flex;align-items:center;gap:6px;margin-inline-start:auto}
+.bb-ib{flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--line);background:var(--card,#fff);font-size:18px;cursor:pointer;padding:0}
+@media (min-width:901px){
+  .bb-search,.backbar.bb-mobile{display:none}
+}
+@media (max-width:900px){
+  .backbar{margin-inline:-16px;padding:calc(4px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));border-bottom:1px solid transparent}
+  .backbar.compact{border-bottom-color:var(--line)}
+  body.has-backbar .mobilebar{display:none}
+  .bb-crumb ol{font-size:13.5px}
+  .bb-parent{max-width:38%}
+  .bb-parent a{overflow:hidden;text-overflow:ellipsis;display:block;line-height:44px}
+}
+/* שורות דביקות אחרות יורדות מתחת לסרגל */
+.main .acc-jump{top:var(--bb-h,0px)}
+.main .fold{scroll-margin-top:calc(72px + var(--bb-h,0px))}
+@media print{.backbar{display:none!important}}
+/* טלפון: הסרגל העליון (header = banner) דביק, עם safe-area */
+@media (max-width:900px){
+  .mobilebar{position:sticky;top:0;z-index:30;margin:0;padding:calc(4px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 4px max(16px,env(safe-area-inset-left));background:var(--bg);min-height:52px;box-shadow:0 1px 0 var(--line)}
+  .main{padding-top:12px}
+}
+/* כספת נעולה / אין הרשאה: כותרת אמיתית (h1) */
+.vault-h1{font-size:20px;margin:0 0 6px}
+/* "?" קיצורי מקלדת */
+.kbd-list{display:grid;gap:8px;margin:0}
+.kbd-list>div{display:flex;align-items:center;gap:12px}
+.kbd-list dt{flex:none;min-width:120px}
+.kbd-list dd{margin:0}
+.kbd-list kbd{font:inherit;font-size:13px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 8px;background:#f7f8fa;white-space:nowrap}
+/* חיפוש: "Esc" במקלדת, "ביטול" במגע · רמז ⌘K רק כשיש עכבר */
+.sp-esc-t{display:none}
+@media (pointer:coarse){.sp-esc-k{display:none}.sp-esc-t{display:inline}}
+@media (hover:none){.nav-search kbd{display:none}}
+/* תפריט הצד: מלוא גובה המסך הנראה (100dvh), פריטים צפופים במסך נמוך; הגדרות + המשתמש מוצמדים לתחתית */
+.side{height:100vh;height:100dvh}
+.side .foot .nav{margin-inline:-14px}
+@media (min-width:901px) and (max-height:700px){
+  .side{padding-top:10px;padding-bottom:8px}
+  .side .brand{padding-bottom:6px;flex-direction:row;align-items:center}
+  .side .brand-logo.bl-side{width:96px}
+  .side .brand-sub{display:none}
+  .side .nav{min-height:36px;padding-top:0;padding-bottom:0;font-size:15px}
+  .side-nav{gap:1px}
+  .side .foot{padding-top:4px;padding-bottom:0;gap:3px}
+  .side .mode{padding:3px 8px;font-size:11px}
+  .side .userbox{padding:4px 8px}
+  .side .userbox .av{width:28px;height:28px}
+}
+/* תנועה מופחתת: בלי אנימציות */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}
+}
+/* התצוגה המקדימה לצוות (/e?preview=1 בחלון משלה): "→ חזרה לכרטיס האירוע". הזוג לא רואה את זה */
+.portal .backbar{margin-inline:0;padding-inline:max(16px,env(safe-area-inset-left));background:#faf6ef}
+.p-state>.backbar{position:fixed;top:0;inset-inline:0}
+/* טלפון: הסרגל העליון (→ חזרה) תופס גובה; הטלפון המוקטן הדביק ב"קישור ללקוח" מתקצר באותו שיעור, כדי שיישאר מקום לגלול */
+@media (max-width:900px){body.has-backbar .main .portalgrid>.phone-wrap .phone{height:min(330px,calc(36vh - var(--bb-h,0px)))}}

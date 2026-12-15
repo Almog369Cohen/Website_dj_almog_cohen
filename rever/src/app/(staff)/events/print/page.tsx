@@ -1,4 +1,5 @@
 "use client";
+import { BackBar } from "@/components/BackBar";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
@@ -44,10 +45,8 @@ function StaffPrint({ id }: { id: string }) {
   const notes = [v.plan.internal_notes, v.plan.requests && `בקשות: ${v.plan.requests}`].filter(Boolean) as string[];
   return (
     <div className="client-print staff-print" data-testid="staff-print">
+      <BackBar parent={`/events/view?id=${encodeURIComponent(id)}`} parentLabel="כרטיס האירוע" title={`דף הפקה: ${lead.name}`} section="אירועים" />
       <div className="cp-bar no-print">
-        <Link className="btn" href={`/events/view?id=${encodeURIComponent(id)}`}>
-          ← לכרטיס האירוע
-        </Link>
         <button className="btn pri" onClick={() => window.print()}>
           🖨️ הדפסה
         </button>
@@ -159,6 +158,8 @@ function CouplePrint({ id }: { id: string }) {
   if (!lead || !v) return <div className="empty">האירוע לא נמצא. <Link className="link" href="/events">לאירועים</Link></div>;
   if (nothing)
     return (
+      <>
+      <BackBar parent={`/events/view?id=${encodeURIComponent(id)}`} parentLabel="כרטיס האירוע" title={`PDF ללקוח: ${lead.name}`} section="אירועים" />
       <div className="card empty print-empty" data-testid="print-empty">
         <h2>אין עדיין מה להדפיס</h2>
         <p className="muted">הדף של הזוג ריק: עוד לא נבחר מה הם רואים.</p>
@@ -166,14 +167,13 @@ function CouplePrint({ id }: { id: string }) {
           לבחור מה מוצג ←
         </Link>
       </div>
+      </>
     );
   const s = v.sections;
   return (
     <div className="client-print">
+      <BackBar parent={`/events/view?id=${encodeURIComponent(id)}`} parentLabel="כרטיס האירוע" title={`PDF ללקוח: ${v.event.name}`} section="אירועים" />
       <div className="cp-bar no-print">
-        <Link className="btn" href={`/events/view?id=${encodeURIComponent(id)}`}>
-          ← לכרטיס האירוע
-        </Link>
         <button className="btn pri" onClick={() => window.print()}>
           🖨️ הדפסה / שמירה כ-PDF
         </button>
