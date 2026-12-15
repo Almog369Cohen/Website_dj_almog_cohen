@@ -23,7 +23,7 @@ import { eventTeamTasks } from "@/lib/teamTasks";
 import type { TeamTask } from "@/lib/types";
 import { Checklist } from "@/components/Checklist";
 import { TeamTasks } from "@/components/TeamTasks";
-import { FilesPanel } from "@/components/FilesPanel";
+import { FilesPanel, SignedContract } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
 import { AFTER_STEPS, CHECKS, byTime, checkItems, daysUntil, eventProgress, planOf, planView, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
@@ -733,6 +733,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
             </button>
           ))}
         </div>
+        {contract === "signed" && <SignedContract leadId={l.id} />}
       </Section>
       {/* 14.12: תיק האירוע + קבצים נפרדים מהדרייב (אירועים ישנים). רק הצוות */}
       <Section id="drive-files" title="📁 קבצים מהדרייב" width="full" summary={driveFilesSummary(l, v.plan)}>

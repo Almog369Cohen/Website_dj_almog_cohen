@@ -131,13 +131,64 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
         }}
       >
         <input placeholder="שם (למשל: חוזה חתום)" value={link.name} maxLength={120} onChange={(e) => setLink({ ...link, name: e.target.value })} />
-        <input dir="ltr" type="url" placeholder="או קישור: https://drive.google.com/…" value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} />
+        <input dir="ltr" type="url" placeholder="או קישור (דרייב, וואטסאפ, כל אתר): https://…" value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} />
         <button className="btn" disabled={!link.url.trim()}>
           + קישור
         </button>
       </form>
       {!canUpload && <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>העלאת קבצים זמינה כשהמערכת מחוברת לשרת. בינתיים: קישור ל-Drive או ל-PDF.</p>}
       </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * ארד 15.12: "כשאני מסמן נחתם, שתהיה אופציה להעלות את קובץ החוזה החתום". בחלק "📝 חוזה" בכרטיס האירוע.
+ * נשמר כמסמך מסוג "חוזה" (מופיע גם ב"📎 מסמכים"). חוזה = מסמך רגיש: רק מי שיש לו הרשאת מחירים / מנהל.
+ */
+export function SignedContract({ leadId }: { leadId: string }) {
+  const { db, me, save, can, toast } = useStore();
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const allowed = can("prices") || me?.role === "admin";
+  const files = db.files.filter((f) => f.lead_id === leadId && f.kind === "contract").sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+  if (!allowed) return <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>העלאת החוזה החתום: רק עם הרשאת מחירים.</p>;
+  return (
+    <div className="contract-file" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 10 }} data-testid="signed-contract">
+      {files.map((f) => (
+        <button key={f.id} className="btn sm" onClick={() => openFile(f)} title={f.name}>
+          📄 {f.name.length > 40 ? f.name.slice(0, 38) + "…" : f.name}
+        </button>
+      ))}
+      {uploadsAvailable() && (
+        <>
+          <button className="btn sm" disabled={busy} onClick={() => input.current?.click()}>
+            {busy ? "מעלה…" : files.length ? "⬆️ העלאת גרסה נוספת" : "⬆️ העלאת החוזה החתום"}
+          </button>
+          <input
+            ref={input}
+            type="file"
+            hidden
+            accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.heic"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (file.size > 20 * 1024 * 1024) return toast("קובץ גדול מדי (עד 20MB)");
+              setBusy(true);
+              try {
+                const path = await uploadFile(file, { lead_id: leadId }, "contract");
+                await save("files", { id: "f_" + uid(), kind: "contract", name: file.name.slice(0, 120), lead_id: leadId, path, size: file.size, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
+                toast("החוזה החתום הועלה ✓");
+              } catch (x) {
+                toast(friendlyError(x));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        </>
       )}
     </div>
   );

@@ -28,7 +28,7 @@ export const LOCATION_TYPES = ["גן אירועים (גן + אולם)", "לוק�
 export const GUEST_LIST = ["כן", "לא", "לא - ואני רוצה שתשלחו לי פורמט ניהול מוזמנים"];
 export const YES_NO = ["כן", "לא"];
 export const FB_STATUSES = ["אין מענה", "בוצעה שיחה", "נקבעה פגישה", "נשלחה הודעה", "לחזור אליה"];
-export const QUESTIONNAIRE = ["נשלח טופס שאלון", "ענו על טופס שאלון", "לא רלוונטי"];
+export const QUESTIONNAIRE = ["בוצע שאלון טלפוני", "נשלח טופס שאלון", "ענו על טופס שאלון", "לא רלוונטי"]; // כמו רשימת הבחירה בגיליון (16.12)
 export const LEAD_SOURCES = ["שאלון", "פייסבוק"];
 
 export type SheetKind = "text" | "long" | "url" | "phone" | "email" | "status" | "member" | "multi" | "choice" | "date";

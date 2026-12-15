@@ -110,20 +110,9 @@ export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy
           </button>
         )}
         {s.batch && (
-          <button
-            className="btn sm danger"
-            disabled={!!busy}
-            onClick={async () => {
-              if (!(await askConfirm({ title: "לבטל את כל הייבוא האחרון?", body: "מה שנוצר יימחק ומה שעודכן יחזור (חוץ ממה שנערך מאז).", verb: "ביטול הייבוא" }))) return;
-              run("ev-undo", async () => {
-                const r = await gcalCall<{ restored: number; kept_edited: number; leads: number }>("gcal_events_import_undo", { confirm: true });
-                toast(`הייבוא בוטל ✓ ${r.leads} כרטיסים נמחקו, ${r.restored} עדכונים הוחזרו${r.kept_edited ? `, ${r.kept_edited} נשארו (נערכו מאז)` : ""}`);
-                await refreshAll();
-              });
-            }}
-          >
-            ↩️ ביטול הייבוא האחרון
-          </button>
+          <span className="muted" style={{ fontSize: 12.5 }} title="הכפתור מחק גם כרטיסים שנערכו מאז ואלפי משימות. שינוי בייבוא: דרך אלמוג">
+            🔒 ביטול הייבוא כבוי (16.12)
+          </span>
         )}
       </div>
       {cur && <Counts t={cur.totals} mode={cur.mode} />}
