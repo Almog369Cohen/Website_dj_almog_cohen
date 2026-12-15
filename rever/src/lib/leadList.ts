@@ -8,9 +8,15 @@ import type { Lead } from "./types";
 import { H_LOST, H_WON, handlingOf } from "./leadSheet";
 import { inquiryMs } from "./leadsGrid";
 
-export const isLost = (l: Pick<Lead, "status" | "handling_status">) => l.status === "lost" || handlingOf(l) === H_LOST;
+/**
+ * ליד מלשונית הפייסבוק שסומן שם "לא רלוונטי" בעמודת "שאלון" (49 לידים, 16.12): לא פתוח.
+ * רק כשאין לו "סטאטוס טיפול" במערכת (מה שהצוות קבע במערכת קודם לגיליון)
+ */
+const fbIrrelevant = (l: Pick<Lead, "handling_status"> & { questionnaire_status?: string }) =>
+  !String(l.handling_status ?? "").trim() && String(l.questionnaire_status ?? "").trim() === "לא רלוונטי";
+export const isLost = (l: Pick<Lead, "status" | "handling_status"> & { questionnaire_status?: string }) => l.status === "lost" || handlingOf(l) === H_LOST || fbIrrelevant(l);
 export const isWon = (l: Pick<Lead, "status" | "handling_status">) => l.status === "won" || handlingOf(l) === H_WON;
-export const isOpenLead = (l: Pick<Lead, "status" | "handling_status">) => !isLost(l) && !isWon(l);
+export const isOpenLead = (l: Pick<Lead, "status" | "handling_status"> & { questionnaire_status?: string }) => !isLost(l) && !isWon(l);
 
 export function baseLeads<T extends Lead>(leads: T[], o: { searching?: boolean; picked?: boolean } = {}): T[] {
   return o.searching || o.picked ? leads : leads.filter(isOpenLead);

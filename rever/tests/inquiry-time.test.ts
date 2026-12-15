@@ -1,7 +1,7 @@
 /** "מתי נכנס הליד" (תאריך ושעה) בטבלת הלידים: מהגיליון, ולליד שנוצר במערכת: created_at בשעון ישראל. נתונים סינתטיים */
 import assert from "node:assert/strict";
 import { inquiryLabel, inquiryMs, inquiryText, sortRows } from "../src/lib/leadsGrid";
-import { sortLeads } from "../src/lib/leadList";
+import { isOpenLead, sortLeads } from "../src/lib/leadList";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => (fn(), console.log(`✓ ${++n}. ${name}`));
@@ -69,4 +69,13 @@ console.log(`\n✓ ${n} בדיקות "מתי נכנס הליד"`);
   const got = sortLeads(rows as never).map((r: { id: string }) => r.id);
   if (got.join() !== "old-fu,new,mid,imp") throw new Error("סדר ברירת מחדל: " + got.join());
   console.log("✓ ברירת מחדל: פולואפ, ואז הפנייה החדשה; מיובא בלי תאריך בסוף");
+}
+
+// 16.12: ליד פייסבוק שסומן "לא רלוונטי" בעמודת שאלון אינו פתוח; סטאטוס טיפול במערכת קובע לפניו
+{
+  const fb = (o: object) => ({ id: "x", name: "x", status: "new", source: "פייסבוק", created_at: "2026-06-01", ...o }) as never;
+  if (isOpenLead(fb({ questionnaire_status: "לא רלוונטי " }))) throw new Error("פייסבוק לא רלוונטי צריך להיות לא פתוח");
+  if (!isOpenLead(fb({ questionnaire_status: "נשלח טופס שאלון" }))) throw new Error("שאלון אחר: פתוח");
+  if (!isOpenLead(fb({ questionnaire_status: "לא רלוונטי", handling_status: "פולו אפ" }))) throw new Error("סטאטוס טיפול במערכת קובע");
+  console.log("✓ פייסבוק 'לא רלוונטי' בשאלון: לא פתוח");
 }
