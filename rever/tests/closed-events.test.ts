@@ -218,6 +218,12 @@ const ROWS = [
     assert.deepEqual(errors.filter((e) => !/ReadOnly/.test(String(e))), []);
   });
 
+  await ok("ליאל 14.12: אירוע שכבר התקיים ואין לו כרטיס לא נוצר; עתידי נוצר", () => {
+    const rows = [["שם הזוג", "טלפון", "תאריך האירוע"], ["דנה ויובל", "0501111111", "01/03/2026"], ["נוי ועידו", "0502222222", "01/03/2027"]];
+    const plan = planClosedEvents(rows, detectMapping(rows), [], [], { admin: true, today: "2026-12-16" });
+    assert.deepEqual(plan.rows.filter((r) => r.status === "new").map((r) => r.name), ["נוי ועידו"]);
+    assert.equal((plan.counts as { past?: number }).past, 1);
+  });
   console.log(`\n${n} בדיקות ייבוא אירועים סגורים עברו ✓`);
   process.exit(0);
 })().catch((e) => {

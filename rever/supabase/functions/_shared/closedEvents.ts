@@ -172,8 +172,10 @@ const dayOf = (v: unknown): string | null => {
 };
 
 /** התוכנית לכל שורה. admin = מצב מנהל פתוח (שדות כסף) */
-export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: CeLead[], members: CeMember[], o: { admin: boolean }): CePlan {
-  const counts = { link: 0, new: 0, convert: 0, review: 0, skipped: 0, over_limit: 0, money_skipped: 0 };
+export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: CeLead[], members: CeMember[], o: { admin: boolean; today?: string }): CePlan {
+  // ליאל 14.12: "האירועים שעוד לא התקיימו… שהתקיימו בעבר לא צריך": אירוע עבר שאין לו כרטיס לא נוצר (כרטיס קיים עדיין מתעדכן)
+  const today = o.today ?? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+  const counts = { link: 0, new: 0, convert: 0, review: 0, skipped: 0, over_limit: 0, money_skipped: 0 } as Record<string, number> & { link: number; new: number; convert: number; review: number; skipped: number; over_limit: number; money_skipped: number; past?: number };
   const cols = mapping.columns;
   const live = leads.filter((l) => !l.deleted_at);
   const byPhone = new Map<string, CeLead[]>(), byName = new Map<string, CeLead[]>();
@@ -270,6 +272,7 @@ export function planClosedEvents(rows: string[][], mapping: CeMapping, leads: Ce
       if (ids.size > 1 || many) review("ambiguous");
       else if (!ids.size) {
         if (!p.name) review("no_name");
+        else if (p.day && p.day < today) counts.past = (counts.past ?? 0) + 1;
         else {
           out.push({ ...base, status: "new" });
           counts.new++;
