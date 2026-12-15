@@ -1,4 +1,6 @@
 "use client";
+import { confirmLeave } from "@/lib/unsaved";
+import { touchScreen } from "./ui";
 import { friendlyError } from "@/lib/errors";
 import { useMemo, useRef, useState } from "react";
 import { askConfirm } from "@/lib/confirm";
@@ -251,7 +253,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
       )}
 
       {edit && (
-        <div className="gl-modal" role="dialog" aria-label={isNew ? "מוזמן חדש" : "עריכת מוזמן"} onClick={(e) => e.target === e.currentTarget && setEdit(null)}>
+        <div className="gl-modal" role="dialog" aria-label={isNew ? "מוזמן חדש" : "עריכת מוזמן"} onClick={(e) => e.target === e.currentTarget && void confirmLeave(e.currentTarget).then((ok) => ok && setEdit(null))}>
           <form
             className="gl-form"
             onSubmit={async (e) => {
@@ -266,7 +268,7 @@ export function GuestList({ list, max, eventName, readOnly, canImport, canDelete
             <h3>{isNew ? "מוזמן חדש" : "עריכת מוזמן"}</h3>
             <label>
               שם *
-              <input autoFocus required maxLength={80} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+              <input autoFocus={!touchScreen()} required maxLength={80} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
             </label>
             <div className="gl-two">
               <label>

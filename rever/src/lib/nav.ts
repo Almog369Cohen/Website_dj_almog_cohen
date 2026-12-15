@@ -217,6 +217,18 @@ function openSheet(close: () => void): Sheet {
   }
   return s;
 }
+/** "אחורה" בוטל (יש שינויים): החלון נשאר פתוח, והרשומה שלו חוזרת להיסטוריה */
+function rearmSheet(s: Sheet) {
+  s.popped = false;
+  if (!open.includes(s)) open.push(s);
+  try {
+    history.pushState({ ...(history.state ?? {}), rvSheet: s.id }, "");
+    lastHref = location.href;
+    lastSid = s.id;
+  } catch {
+    /* בלי היסטוריה */
+  }
+}
 function releaseSheet(s: Sheet) {
   const i = open.indexOf(s);
   if (i >= 0) open.splice(i, 1);
@@ -232,13 +244,28 @@ function releaseSheet(s: Sheet) {
  * חלון / גיליון בהיסטוריה. active = פתוח. מחזיר dismiss: לסגירה ב-✕ / Esc / רקע (מוציא את הרשומה מההיסטוריה).
  * "אחורה" בדפדפן / החלקה קורא ל-onClose.
  */
-export function useSheetHistory(onClose: () => void, active = true): () => void {
+export function useSheetHistory(onClose: () => void, active = true, guard?: { dirty(): boolean; ask(): Promise<boolean> }): () => void {
   const close = useRef(onClose);
   close.current = onClose;
+  const g = useRef(guard);
+  g.current = guard;
   const h = useRef<Sheet | null>(null);
   useEffect(() => {
     if (!active) return;
-    const s = openSheet(() => close.current());
+    const s = openSheet(() => {
+      // "אחורה" באמצע עריכה (src/lib/unsaved.ts): הרשומה חוזרת להיסטוריה, ושואלים. "יציאה בלי שמירה" = סוגרים
+      const gd = g.current;
+      if (gd?.dirty()) {
+        rearmSheet(s);
+        void gd.ask().then((ok) => {
+          if (!ok) return;
+          s.dismissed = true;
+          close.current();
+        });
+        return;
+      }
+      close.current();
+    });
     h.current = s;
     return () => {
       releaseSheet(s);

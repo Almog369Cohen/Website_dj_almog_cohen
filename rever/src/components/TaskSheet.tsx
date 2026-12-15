@@ -1,4 +1,5 @@
 "use client";
+import { DateChips } from "./DateChips";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
@@ -152,6 +153,7 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
           <div className="f">
             <FieldLabel>עד מתי</FieldLabel>
             <input type="date" lang="he-IL" value={f.due?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
+            <DateChips value={f.due?.slice(0, 10) ?? ""} onChange={(v) => setF({ ...f, due: v })} label="עד מתי: מהיר" />
           </div>
           <div className="f">
             <FieldLabel>אחראי</FieldLabel>

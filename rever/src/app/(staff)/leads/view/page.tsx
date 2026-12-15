@@ -1,4 +1,5 @@
 "use client";
+import { touchScreen } from "@/components/ui";
 import { IconButton } from "@/components/ui";
 import { BackBar } from "@/components/BackBar";
 import { askConfirm } from "@/lib/confirm";
@@ -496,7 +497,7 @@ function Contacts({ l }: { l: Lead }) {
             setAdding(false);
           }}
         >
-          <input className="search" required autoFocus placeholder="שם" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          <input className="search" required autoFocus={!touchScreen()} placeholder="שם" autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <input className="search" placeholder="תפקיד (חתן, אמא של הכלה…)" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} />
           <input className="search" dir="ltr" type="tel" inputMode="tel" autoComplete="tel" placeholder="טלפון" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
           <div className="row">

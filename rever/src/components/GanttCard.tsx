@@ -347,7 +347,18 @@ function InlineTitle({ id, value, onDone }: { id: string; value: string; onDone(
     onDone(v === null ? null : v.trim());
   };
   return (
-    <span className="gantt-title-wrap" onBlur={() => end(null)}>
+    <span
+      className="gantt-title-wrap"
+      onBlur={() => end(null)}
+      onKeyDownCapture={(e) => {
+        // Esc = ביטול העריכה וסגירת העורך (גם בלי שינוי); Enter נשמר ע"י CommitInput
+        if (e.key === "Escape") {
+          cancel.current = true;
+          e.stopPropagation();
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+    >
       <CommitInput
         live={`task:${id}:title`}
         className="gantt-title-in"
@@ -357,10 +368,6 @@ function InlineTitle({ id, value, onDone }: { id: string; value: string; onDone(
         aria-label="שם המשימה"
         value={value}
         onCommit={(v) => !cancel.current && end(v)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) (e.preventDefault(), e.currentTarget.blur());
-          else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), (cancel.current = true), e.currentTarget.blur());
-        }}
       />
     </span>
   );

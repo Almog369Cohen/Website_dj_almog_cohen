@@ -6,6 +6,8 @@ import { registerConfirmHost, type ConfirmOpts, type PendingConfirm } from "@/li
 import { clearDraft, draftKey, readDraft, saveDraft } from "@/lib/drafts";
 import { useSheetHistory } from "@/lib/nav";
 import { enterIntent } from "@/lib/enterSubmit";
+import { confirmLeave, hasUnsaved } from "@/lib/unsaved";
+import { normalizePhone } from "@/lib/phone";
 export { askConfirm, type ConfirmOpts } from "@/lib/confirm";
 import type { LeadStatus } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
@@ -40,14 +42,16 @@ const layers: HTMLElement[] = [];
 const FIELDS = "[autofocus],input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled])";
 const FOCUSABLE = "a[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
 const TEXT_ENTRY = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=color]),textarea,select,[contenteditable=true]";
-const touchScreen = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer:coarse)").matches;
+export const touchScreen = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer:coarse)").matches;
 export function Layer({ onClose, children, dismissRef }: { onClose: () => void; children: React.ReactNode; /** סגירה ב-✕ / רקע: מוציאה גם את הרשומה מההיסטוריה */ dismissRef?: React.MutableRefObject<(() => void) | null> }) {
   // השכבה נוצרת מיד ומחוברת לדף לפני הציור (useLayoutEffect): החלון מופיע באותו רינדור שבו נפתח
   const [host] = useState<HTMLElement | null>(() => (typeof document === "undefined" ? null : Object.assign(document.createElement("div"), { className: "layer-host" })));
   const close = useRef(onClose);
   close.current = onClose;
   // היסטוריה: החלון נרשם (pushState). "אחורה" / החלקה סוגרים אותו; Esc / ✕ / רקע = history.back (src/lib/nav.ts)
-  const dismiss = useSheetHistory(onClose);
+  // יש שינויים שלא נשמרו (src/lib/unsaved.ts): ✕ / רקע / Esc / "אחורה" שואלים קודם. "ביטול" בטופס = יציאה בלי שאלה
+  const dismiss0 = useSheetHistory(onClose, true, { dirty: () => hasUnsaved(host), ask: () => confirmLeave(host) });
+  const dismiss = () => void confirmLeave(host).then((ok) => ok && dismiss0());
   const dismissR = useRef(dismiss);
   dismissR.current = dismiss;
   if (dismissRef) dismissRef.current = dismiss;
@@ -334,6 +338,7 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string, 
   const props = {
     ref,
     value: draft,
+    "data-autosave": "", // נשמר ביציאה: לא "שינויים שלא נשמרו" (src/lib/unsaved.ts)
     readOnly: L.locked,
     "aria-readonly": L.locked || undefined,
     onFocus: () => {
@@ -371,10 +376,13 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string, 
         setRemote(null);
         return;
       }
-      if (draft !== atFocus.current) {
+      // טלפון: אותו ניקוי כמו בכל שדה טלפון (src/lib/phoneInput.ts). כאן כי ה-onBlur רואה את הטיוטה שלפני הניקוי
+      const out = ref.current?.type === "tel" ? normalizePhone(draft) : draft;
+      if (out !== draft) setDraft(out);
+      if (out !== atFocus.current) {
         // מה שהקלדתי נשמר תמיד. אם מישהו שינה בינתיים: הערך שלו לא נעלם (היסטוריה + הודעה)
-        if (value !== atFocus.current && draft !== value) L.ctx?.overwrote?.(live ?? "", value);
-        onCommit(draft);
+        if (value !== atFocus.current && out !== value) L.ctx?.overwrote?.(live ?? "", value);
+        onCommit(out);
       }
       clearDraft(key());
       setRemote(null);

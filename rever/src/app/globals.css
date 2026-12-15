@@ -1324,3 +1324,7 @@ select.hs-chip option{background:#fff;color:#1f2330}
 @keyframes enter-nudge{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 .enter-nudge{animation:enter-nudge .3s ease-in-out 2;outline:2px solid var(--red);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.enter-nudge{animation:none}}
+/* "היום / מחר / בעוד שבוע" ליד שדות תאריך (DateChips). במגע: 44px */
+.date-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+@media (pointer:coarse){.date-chips .chip{height:44px;min-width:44px;padding:0 14px}}
+.codebox .copy-btn{margin-inline-start:6px;vertical-align:middle}

@@ -1,4 +1,5 @@
 "use client";
+import { DateChips } from "./DateChips";
 import { closingChoice } from "@/lib/money";
 import { wonPatch } from "@/lib/leads";
 import { askConfirm } from "@/lib/confirm";
@@ -138,6 +139,7 @@ function LeadEdit({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void;
         )}
         <Field label="פולואפ הבא">
           <input type="datetime-local" value={toLocalInput(f.next_followup)} onChange={(e) => set({ next_followup: fromLocalInput(e.target.value) })} />
+          <DateChips kind="datetime" value={toLocalInput(f.next_followup)} onChange={(v) => set({ next_followup: fromLocalInput(v) })} label="פולואפ מהיר" />
         </Field>
         <Field label="מה לעשות בפולואפ" full>
           <LiveText {...lt("followup_note")} value={f.followup_note ?? ""} onChange={(v) => set({ followup_note: v || undefined })} />
@@ -358,6 +360,7 @@ export function CalendarModal({
         </Field>
         <Field label="מתי">
           <input type="datetime-local" required value={toLocalInput(f.start)} onChange={(e) => set({ start: fromLocalInput(e.target.value)! })} />
+          <DateChips kind="datetime" value={toLocalInput(f.start)} onChange={(v) => set({ start: fromLocalInput(v)!, ...(f.ends_at ? { ends_at: fromLocalInput(v.slice(0, 11) + toLocalInput(f.ends_at).slice(11, 16)) } : {}) })} label="תאריך מהיר" />
         </Field>
         <Field label="עד שעה (לא חובה)">
           <input

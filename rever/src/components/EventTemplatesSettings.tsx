@@ -1,5 +1,6 @@
 "use client";
 import { escapeTo } from "@/lib/enterSubmit";
+import { touchScreen } from "./ui";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { CHECKS } from "@/lib/events";
@@ -186,7 +187,7 @@ function BundlesEditor({ kind }: { kind: BundleKind }) {
       )}
       {edit && (
         <div className="tpl-bedit" data-testid="bundle-edit" style={{ marginTop: 8 }} data-enter-scope onKeyDown={escapeTo(() => setEdit(null))}>
-          <input aria-label="שם המקבץ" placeholder="שם המקבץ (למשל: חתונת חוץ)" maxLength={TPL_LIMITS.name} value={edit.name} onChange={(e) => setEditRaw({ ...edit, name: e.target.value })} />
+          <input autoFocus={!touchScreen()} aria-label="שם המקבץ" placeholder="שם המקבץ (למשל: חתונת חוץ)" maxLength={TPL_LIMITS.name} value={edit.name} onChange={(e) => setEditRaw({ ...edit, name: e.target.value })} />
           <textarea aria-label="פריטים במקבץ, אחד בכל שורה" data-enter="newline" title="Ctrl/⌘+Enter לשמירה" rows={5} placeholder="פריט אחד בכל שורה" value={lines} onChange={(e) => setLines(e.target.value)} style={{ width: "100%", marginTop: 6 }} />
           <label className="row" style={{ gap: 6, marginTop: 6 }}>
             <input type="checkbox" checked={!!edit.default} onChange={(e) => setEditRaw({ ...edit, default: e.target.checked || undefined })} /> ברירת מחדל לכל אירוע חדש

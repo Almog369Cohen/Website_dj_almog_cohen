@@ -1,4 +1,5 @@
 "use client";
+import { DateChips } from "./DateChips";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import { onServer } from "@/lib/repo";
@@ -70,6 +71,7 @@ export function ScheduleMeeting({ l, mode, onClose }: { l: Lead; mode: "dry" | "
           </Field>
           <Field label="תאריך">
             <input type="date" lang="he-IL" required dir="ltr" value={f.date} onChange={(e) => set({ date: e.target.value })} />
+            <DateChips value={f.date} onChange={(v) => set({ date: v })} label="תאריך מהיר" />
           </Field>
           <Field label="שעה">
             <input type="time" required dir="ltr" value={f.time} onChange={(e) => set({ time: e.target.value })} />
@@ -156,6 +158,7 @@ export function EditGoogleItem({ item, mode, onClose }: { item: CalendarItem; mo
           <>
             <Field label="תאריך">
               <input type="date" lang="he-IL" required dir="ltr" value={f.date} onChange={(e) => set({ date: e.target.value })} />
+            <DateChips value={f.date} onChange={(v) => set({ date: v })} label="תאריך מהיר" />
             </Field>
             <Field label="שעה">
               <input type="time" required dir="ltr" value={f.time} onChange={(e) => set({ time: e.target.value })} />

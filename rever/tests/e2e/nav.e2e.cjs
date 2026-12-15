@@ -65,8 +65,9 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   check(!(await p.locator('.fab').count()), 'בכרטיס ליד אין ＋ צף');
   await p.goto(B + '/today'); await p.waitForSelector('.fab');
   await p.locator('.fab').click(); await p.locator('.fab-item', { hasText: 'משימה' }).click();
-  check((await focused(p)).includes('הצעת מחיר'), 'משימה: פוקוס על הכותרת');
-  await p.keyboard.type('משימה מהכפתור הצף'); await p.locator('.qa .btn.pri').click(); await p.waitForTimeout(400);
+  // מסך מגע: בלי פוקוס אוטומטי לשדה (המקלדת לא קופצת לבד): הפוקוס על כותרת הגיליון. נוגעים בשדה ומקלידים
+  check((await focused(p)) === 'H3', 'משימה: נפתח בלי מקלדת שקופצת לבד (פוקוס על הכותרת)');
+  await p.locator('.qa input').first().click(); await p.keyboard.type('משימה מהכפתור הצף'); await p.locator('.qa .btn.pri').click(); await p.waitForTimeout(400);
   const toast = await p.locator('.toast').innerText().catch(() => '');
   check(/נשמר/.test(toast), `הודעה קצרה: "${toast}"`);
   if (toast) {
@@ -76,8 +77,8 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   check(await p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)).tasks.some((t) => t.title === 'משימה מהכפתור הצף'), LS), 'משימה נשמרה');
   // הערה
   await p.locator('.fab').click(); await p.locator('.fab-item', { hasText: 'הערה' }).click();
-  check((await focused(p)).includes('שם או טלפון'), 'הערה: פוקוס על חיפוש הליד');
-  await p.keyboard.type('שירן'); await p.locator('.qa-opt').first().click();
+  check((await focused(p)) === 'H3', 'הערה: נפתח בלי מקלדת שקופצת לבד (פוקוס על הכותרת)');
+  await p.locator('.qa input').first().click(); await p.keyboard.type('שירן'); await p.locator('.qa-opt').first().click();
   await p.locator('.qa textarea').fill('הערה מהכפתור הצף'); await p.locator('.qa .btn.pri').click(); await p.waitForTimeout(400);
   check(await p.evaluate((LS) => JSON.parse(localStorage.getItem(LS)).activities.some((a) => a.text === 'הערה מהכפתור הצף'), LS), 'הערה נשמרה בהיסטוריה של הליד');
   // פגישה = חלון היומן
