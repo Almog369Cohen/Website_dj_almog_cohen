@@ -1,4 +1,5 @@
 "use client";
+import { BackBar } from "@/components/BackBar";
 import { friendlyError } from "@/lib/errors";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -39,6 +40,24 @@ function Portal() {
   const [needLogin, setNeedLogin] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [framed, setFramed] = useState(false);
+  const [solo, setSolo] = useState(false); // התצוגה המקדימה לצוות בחלון משלה (לא בתוך הכרטיס): עם "→ חזרה"
+  useEffect(() => setSolo(local && window.parent === window), [local]);
+  // לצוות בלבד (?preview=1, לא הקישור של הזוג): חזרה לכרטיס האירוע שפתח את החלון
+  const pvBar = solo ? (
+    <BackBar
+      parent="/events"
+      parentLabel="כרטיס האירוע"
+      title="תצוגה מקדימה"
+      section="כך הזוג רואה"
+      search={false}
+      onBack={() => {
+        if (window.opener && !window.opener.closed) return window.close();
+        if (history.length > 1) return history.back();
+        location.href = (process.env.NEXT_PUBLIC_REVER_BASE || "") + "/events";
+      }}
+      className="pv-backbar"
+    />
+  ) : null;
   const [inactive, setInactive] = useState(""); // ליד "לא רלוונטי": מסך הודעה, בלי לנתק את הזוג // בתוך מסגרת של אתר אחר: לא טוענים ולא מציגים כלום
 
   const load = useCallback(async () => {
@@ -121,6 +140,7 @@ function Portal() {
   if (!view)
     return (
       <div className="p-state">
+        {pvBar}
         <div className="box">
           <span className="mono" style={{ margin: "0 auto" }}>ר</span>
           <h1 className="serif">{local ? "תצוגה מקדימה" : preview ? "הקישור לא פעיל" : "משהו השתבש"}</h1>
@@ -149,6 +169,7 @@ function Portal() {
 
   return (
     <>
+      {pvBar}
       {preview && <div className="p-preview">תצוגה מקדימה · כך הלקוח רואה את הדף</div>}
       <div className="wrap">
         <header className="hero">

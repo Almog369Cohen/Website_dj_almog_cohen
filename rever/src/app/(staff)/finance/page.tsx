@@ -1,4 +1,5 @@
 "use client";
+import { BackBar } from "@/components/BackBar";
 import { Fold } from "@/components/Fold";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,9 +18,12 @@ import { waLink } from "@/lib/whatsapp";
  */
 export default function FinancePage() {
   return (
-    <VaultGate>
-      <FinancePageInner />
-    </VaultGate>
+    <>
+      <BackBar parent="/today" parentLabel="היום" title="כספים" section="כספת" mobileOnly />
+      <VaultGate>
+        <FinancePageInner />
+      </VaultGate>
+    </>
   );
 }
 

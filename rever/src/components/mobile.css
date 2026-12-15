@@ -18,6 +18,12 @@
 .more-item{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 14px;border-radius:14px;background:#f5f6f8;font-size:16px;font-weight:600;color:var(--text);border:none;font-family:inherit;cursor:pointer;text-align:right}
 .more-item.on{background:#262b36;color:#fff}
 .more-item .e{font-size:20px}
+/* "עוד": ידית + ✕ (כמו כל גיליון), "עוד" שוב סוגר (הסרגל מעל הרקע) */
+.more-head{grid-column:1/-1;display:flex;align-items:center;gap:8px;position:relative;padding-top:12px;min-height:44px}
+.more-head b{font-size:15px}
+.more-head .more-x{margin-inline-start:auto;width:44px;height:44px}
+.sheet-handle{position:absolute;top:2px;left:50%;transform:translateX(-50%);width:40px;height:5px;border-radius:3px;background:#d5d8de}
+.tabbar.more-open{z-index:46}
 
 /* 901–1200: התצוגה המקדימה דביקה ליד ההגדרות (רואים כל מתג משנה) */
 @media (min-width:901px) and (max-width:1200px){

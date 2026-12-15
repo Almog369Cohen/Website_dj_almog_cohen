@@ -137,12 +137,18 @@ export function VaultGate({ children }: { children: React.ReactNode }) {
   const { lock } = am;
   // נסגר כשיוצאים מהכספת (מעבר בין "כספים" ל"מאזן" לא נועל)
   useEffect(() => () => void setTimeout(() => !/^\/(finance|balance)/.test(window.location.pathname.replace(/^\/demo\/rever/, "")) && lock(), 0), [lock]);
-  if (!can("vault")) return <div className="card empty">🔒 הכספת פתוחה רק למי שקיבל הרשאת &quot;כספת&quot;</div>;
+  if (!can("vault"))
+    return (
+      <div className="card empty">
+        <h1 className="vault-h1">🔒 הכספת</h1>
+        הכספת פתוחה רק למי שקיבל הרשאת &quot;כספת&quot;
+      </div>
+    );
   if (!am.on)
     return (
       <div className="card empty" style={{ display: "grid", gap: 12, justifyItems: "center" }}>
         <div style={{ fontSize: 32 }}>🔒</div>
-        <b>הכספת: מאזן, הוצאות העסק ותובנות</b>
+        <h1 className="vault-h1">הכספת: מאזן, הוצאות העסק ותובנות</h1>
         <span className="muted">מקלידים שוב את הקוד האישי. נפתח ל-15 דקות, או עד שיוצאים מהכספת.</span>
         <button className="btn pri" onClick={() => setAsking(true)}>
           פתיחת הכספת

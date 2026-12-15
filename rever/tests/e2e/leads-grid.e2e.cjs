@@ -118,7 +118,7 @@ const seed = (p) => p.evaluate((LS) => {
   const stSel = p.locator('.lg-tr').first().locator('select:not([aria-label="בטיפול של"])').first();
   await stSel.selectOption('לא זמין');
   await p.waitForTimeout(300);
-  check(p.url().endsWith('/leads') && (await stSel.inputValue()) === 'לא זמין', 'עריכת סטאטוס בתוך הטבלה, בלי לצאת');
+  check(new URL(p.url()).pathname.endsWith('/leads') /* החיפוש / המיון בכתובת (?q / ?sort) */ && (await stSel.inputValue()) === 'לא זמין', 'עריכת סטאטוס בתוך הטבלה, בלי לצאת');
   // לחיצה על שורה פותחת את הליד
   await p.locator('.lg-tr .lg-td.pin').first().click();
   await p.waitForURL(/leads\/view/);
@@ -131,7 +131,7 @@ const seed = (p) => p.evaluate((LS) => {
   await p.locator('.lg-tr').first().locator('.fu-cell').click();
   await p.locator('[data-testid=fu-popover] .fu-quick').getByRole('button', { name: 'שבוע', exact: true }).click(); await p.waitForTimeout(400); // נשמר מיד
   const fuSet = await p.evaluate(({ LS, n }) => !!JSON.parse(localStorage.getItem(LS)).leads.find((l) => l.name === n)?.next_followup, { LS, n: firstName });
-  check(p.url().endsWith('/leads') && fuSet, 'פולואפ מתוך הטבלה (חלון, בלי לעבור דף)');
+  check(new URL(p.url()).pathname.endsWith('/leads') /* החיפוש / המיון בכתובת (?q / ?sort) */ && fuSet, 'פולואפ מתוך הטבלה (חלון, בלי לעבור דף)');
   // סינון: סטאטוס טיפול מהסינון המתקדם (עם מספר), ושני ערכים באותו שדה = או
   await p.locator('.fb-adv').click();
   const opt = (t) => p.locator('.fb-f[data-fkey=status] button', { hasText: t }).first();

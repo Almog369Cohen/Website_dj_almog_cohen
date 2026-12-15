@@ -1,4 +1,5 @@
 "use client";
+import { useDocTitle } from "@/components/BackBar";
 import { useWide } from "@/components/LeadsGrid";
 import { onServer } from "@/lib/repo";
 import Link from "next/link";
@@ -32,6 +33,7 @@ export default function TodayPage() {
   const ymd = todayYmd();
   const myOpenTasks = db.tasks.filter((t) => t.status !== "done" && t.assignee === me?.id && t.who !== "couple" && !!t.due && t.due <= ymd).length;
   const router = useRouter();
+  useDocTitle("היום");
   const [adding, setAdding] = useState(false);
   const [pulling, setPulling] = useState(false);
   const pull = usePullSheet();

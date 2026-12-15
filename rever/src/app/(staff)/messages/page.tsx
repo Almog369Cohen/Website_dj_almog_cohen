@@ -1,4 +1,5 @@
 "use client";
+import { BackBar } from "@/components/BackBar";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Template } from "@/lib/types";
@@ -16,6 +17,7 @@ export default function MessagesPage() {
 
   return (
     <>
+      <BackBar parent="/today" parentLabel="היום" title="תבניות הודעה" mobileOnly />
       <div className="top">
         <div>
           <h1>תבניות הודעה</h1>

@@ -1,4 +1,5 @@
 "use client";
+import { BackBar } from "@/components/BackBar";
 import { friendlyError } from "@/lib/errors";
 import { SupplierLayoutDefault } from "@/components/SupplierLayoutPicker";
 import { askConfirm } from "@/lib/confirm";
@@ -83,6 +84,7 @@ export default function SettingsPage() {
 
   return (
     <>
+      <BackBar parent="/today" parentLabel="היום" title="הגדרות" mobileOnly />
       <div className="top">
         <div>
           <h1>הגדרות</h1>

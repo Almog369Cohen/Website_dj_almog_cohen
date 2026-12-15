@@ -31,7 +31,7 @@ export function SupplierCard({ s, st, prices, onEdit, onAddToEvent }: { s: Catal
   const t = typeOf(s.category);
   const price = prices ? priceText(s) : "";
   return (
-    <article className={"sc" + (s.active ? "" : " off")} data-supplier={s.id}>
+    <article className={"sc" + (s.active ? "" : " off")} data-supplier={s.id} data-row-id={s.id}>
       <button className="sc-main" onClick={onEdit} aria-label={`עריכה מהירה: ${s.name}`}>
         <span className="sc-ic" aria-hidden="true">
           {t.icon}
@@ -161,7 +161,7 @@ export function SuppliersTable({ rows, stats, prices, prefs, setPrefs, onEdit, o
         </div>
       </div>
       {sorted.map((s) => (
-        <div key={s.id} className={"lg-row lg-tr" + (s.active ? "" : " off")} role="row" data-supplier={s.id} onClick={() => onEdit(s)}>
+        <div key={s.id} className={"lg-row lg-tr" + (s.active ? "" : " off")} role="row" data-supplier={s.id} data-row-id={s.id} onClick={() => onEdit(s)}>
           {cols.map((c) => (
             <div key={c.key} role="gridcell" className={"lg-td" + (c.key === "name" ? " pin" : "")}>
               {cell(s, c.key)}

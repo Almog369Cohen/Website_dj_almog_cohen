@@ -1,4 +1,5 @@
 "use client";
+import { BackBar } from "@/components/BackBar";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
@@ -29,6 +30,7 @@ export default function CoupleLinksPage() {
   if (!can("portal"))
     return (
       <>
+        <BackBar parent="/events" parentLabel="אירועים" title="לינקים לזוגות" section="אירועים" />
         <div className="top">
           <h1>🔗 לינקים לזוגות</h1>
         </div>
@@ -91,14 +93,12 @@ export default function CoupleLinksPage() {
 
   return (
     <>
+      <BackBar parent="/events" parentLabel="אירועים" title="לינקים לזוגות" section="אירועים" />
       <div className="top">
         <div>
           <h1>🔗 לינקים לזוגות</h1>
           <div className="sub">הקישור והקוד של כל זוג במקום אחד. הדלקה, כיבוי וקוד חדש: בכרטיס האירוע</div>
         </div>
-        <Link className="btn ml" href="/events">
-          ← לאירועים
-        </Link>
       </div>
       <div className="cl-bar">
         <span className="seg" role="group" aria-label="סינון לפי מצב הדף">

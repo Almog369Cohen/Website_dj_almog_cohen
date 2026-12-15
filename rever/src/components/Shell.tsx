@@ -1,13 +1,15 @@
 "use client";
 import { BrandLogo } from "./BrandLogo";
 import { useSystemHealth } from "./SystemHealth";
-import { ConfirmHost } from "./ui";
+import { ConfirmHost, Modal } from "./ui";
 import { askConfirm } from "@/lib/confirm";
 import { useOfficeLive } from "@/lib/live";
 import { SaveStatus } from "./SaveStatus";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { installNav, navKey, recordNav, syncHref, useSheetHistory } from "@/lib/nav";
+import { isTyping, overlayOpen } from "./BackBar";
 import "./mobile.css";
 import { QuickAddFab } from "./QuickAdd";
 import { SearchPalette, useSearchShortcut } from "./SearchPalette";
@@ -95,6 +97,46 @@ function useKeyboardOpen() {
   }, []);
   return open;
 }
+/** כל מסך שנפתח נרשם במחסנית הניווט (src/lib/nav.ts): "→ חזרה" יודע אם המסך הקודם הוא שלנו */
+function NavTracker() {
+  const path = usePathname() ?? "";
+  const sp = useSearchParams();
+  const id = sp.get("id") ?? "";
+  const qs = sp.toString();
+  useEffect(() => installNav(), []);
+  useEffect(() => recordNav(navKey(path, id ? "?id=" + id : "")), [path, id]);
+  useEffect(() => syncHref(), [path, qs]);
+  return null;
+}
+
+/** "?": רשימת קיצורי המקלדת */
+const SHORTCUTS: [string, string][] = [
+  ["⌘K / Ctrl+K", "חיפוש בכל המערכת"],
+  ["/", "חיפוש בלידים"],
+  ["N", "ליד חדש (בלידים)"],
+  ["↑ ↓", "מעבר בין שורות ותוצאות"],
+  ["Enter", "פתיחת השורה / התוצאה"],
+  ["[  ·  Alt+←", "חזרה למסך הקודם"],
+  ["Esc", "סגירת חלון; בכרטיס (בלי חלון פתוח): חזרה"],
+  ["?", "החלון הזה"],
+];
+function ShortcutsDialog({ onClose }: { onClose(): void }) {
+  return (
+    <Modal title="⌨️ קיצורי מקלדת" onClose={onClose}>
+      <dl className="kbd-list">
+        {SHORTCUTS.map(([k, t]) => (
+          <div key={k}>
+            <dt>
+              <kbd>{k}</kbd>
+            </dt>
+            <dd>{t}</dd>
+          </div>
+        ))}
+      </dl>
+    </Modal>
+  );
+}
+
 const isOn = (path: string, n: (typeof NAV)[number]) => [n.href, ...(n.match ?? [])].some((h) => path.startsWith(h));
 
 export default function Shell({ children }: { children: React.ReactNode }) {
@@ -115,10 +157,26 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const { lock } = useAuth();
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [path]);
+  // "עוד" והחשבון בטלפון: גיליונות בהיסטוריה ("אחורה" / החלקה סוגרים אותם קודם)
+  const dismissMore = useSheetHistory(() => setMore(false), more);
+  const dismissAv = useSheetHistory(() => setAvOpen(false), avOpen);
+  const [keys, setKeys] = useState(false);
   const kb = useKeyboardOpen();
   useHebrewValidation();
   const [searching, setSearching] = useState(false);
   useSearchShortcut(useCallback(() => setSearching(true), []));
+  // 🔍 בסרגל של דף פנימי (BackBar) · "?" = קיצורי מקלדת
+  useEffect(() => {
+    const s = () => setSearching(true);
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || overlayOpen()) return;
+      e.preventDefault();
+      setKeys(true);
+    };
+    window.addEventListener("rv-search", s);
+    document.addEventListener("keydown", k);
+    return () => (window.removeEventListener("rv-search", s), document.removeEventListener("keydown", k));
+  }, []);
   const onSupabase = /\/functions\/v1\/rever-api/.test(sheetsUrl() ?? ""); // שרת ה-Edge (rever-api) מדבר כמו הגיליון, אבל הנתונים ב-Supabase
 
   if (!ready) return <div className="empty">טוען…</div>;
@@ -155,9 +213,22 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // מאזן (בתוך הכספת): מנהלים בלבד, גם למי שיש לו הרשאת כספים
   const blocked = navItem?.perm && !can(navItem.perm); // הכספת (כספים + מאזן): הרשאת "כספת"
 
+  const sideNav = NAV.filter((n) => !n.perm || can(n.perm) || (n.href === "/settings" && can("rules")));
+  const navLink = (n: (typeof NAV)[number]) => (
+    <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "")} aria-current={isOn(path, n) ? "page" : undefined}>
+      <span className="e" aria-hidden="true">{n.e}</span>
+      <T k={n.label} />
+      {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
+      {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
+    </Link>
+  );
+
   return (
     <LabelsProvider>
       <a className="skip-link" href="#main-content">דלג לתוכן</a>
+      <Suspense fallback={null}>
+        <NavTracker />
+      </Suspense>
       <div className="app">
         <aside className="side">
           <div className="brand">
@@ -171,16 +242,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             חיפוש
             <kbd>⌘K</kbd>
           </button>
-          {NAV.filter((n) => !n.perm || can(n.perm) || (n.href === "/settings" && can("rules"))).map((n) => (
-            <Link key={n.href} href={n.href} className={"nav" + (isOn(path, n) ? " on" : "")}>
-              <span className="e" aria-hidden="true">{n.e}</span>
-              <T k={n.label} />
-              {n.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
-              {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
-            </Link>
-          ))}
+          {sideNav.filter((n) => n.href !== "/settings").map(navLink)}
           </nav>
           <div className="foot">
+            {/* הגדרות + המשתמש: תמיד בתחתית, גם במסך נמוך (1093×560) */}
+            {sideNav.filter((n) => n.href === "/settings").map(navLink)}
             {mode === "demo" && <span className="mode">גרסת הדגמה · השינויים נשמרים רק במכשיר הזה</span>}
             {mode === "sheets" && <span className="mode" style={{ color: "#7fd8a8" }}>● {onSupabase ? "מחובר" : "מחובר לגיליון גוגל"}</span>}
             <div className="userbox">
@@ -194,23 +260,22 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </aside>
-        <main className="main" id="main-content" tabIndex={-1}>
-          <div className="mobilebar">
+        {/* טלפון: הסרגל העליון (banner), דביק למעלה. בדף פנימי מוחלף ב-BackBar (→ חזרה) */}
+        <header className="mobilebar">
             <BrandLogo size="bar" />
             <span className="ml" />
-            {/* בלידים יש חיפוש בדף עצמו: בלי שני 🔍 */}
-            {(!path.startsWith("/leads") || path.startsWith("/leads/view")) && (
-              <button className="btn sm mb-search" onClick={() => setSearching(true)} aria-label="חיפוש בכל המערכת">
-                🔍
-              </button>
-            )}
+            {/* 🔍 בכל מסך, גם בלידים (החיפוש בדף מחפש רק לידים) */}
+            <button className="btn sm mb-search" onClick={() => setSearching(true)} aria-label="חיפוש בכל המערכת">
+              🔍
+            </button>
             {/* אווטאר: גיליון עם "החלפת עובד" / "התנתקות מהמכשיר" (לא התנתקות בלחיצה אחת) */}
             <button type="button" className="mb-av" aria-label={`${me.name}: החלפת עובד / התנתקות`} aria-expanded={avOpen} onClick={() => setAvOpen(true)} data-testid="mb-avatar">
               <span className="av">{initials(me.name)}</span>
             </button>
-          </div>
+        </header>
+        <main className="main" id="main-content" tabIndex={-1}>
           {avOpen && (
-            <div className="av-back" onClick={() => setAvOpen(false)}>
+            <div className="av-back" onClick={dismissAv}>
               <div className="av-sheet" role="dialog" aria-label="חשבון" onClick={(e) => e.stopPropagation()}>
                 <div className="av-who">
                   <span className="av">{initials(me.name)}</span>
@@ -231,7 +296,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     ⎋ התנתקות מהמכשיר
                   </button>
                 )}
-                <button type="button" className="av-item" onClick={() => setAvOpen(false)}>
+                <button type="button" className="av-item" onClick={dismissAv}>
                   סגירה
                 </button>
               </div>
@@ -240,6 +305,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {error && <div className="banner err">לא הצלחנו לטעון נתונים: {error}</div>}
           {blocked ? (
             <div className="card empty">
+              <h1 className="vault-h1">🔒 {navItem ? <T k={navItem.label} /> : "אין הרשאה"}</h1>
               {navItem?.perm === "vault" ? "🔒 הכספת פתוחה רק למי שקיבל הרשאת \"כספת\". גל או ליאל יכולים לפתוח אותה בהגדרות." : navItem?.perm === "settings" ? "🔒 המסך הזה למנהלים בלבד." : "🔒 אין לך הרשאה למסך הזה. גל או ליאל יכולים לפתוח לך אותו בהגדרות."}
               <div style={{ marginTop: 12 }}>
                 <Link className="link" href="/today">
@@ -253,7 +319,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {/* טלפון: סרגל תחתון (4 + עוד), מתחבא כשהמקלדת פתוחה */}
-      <nav className={"tabbar" + (kb ? " kb" : "")} aria-label="ניווט">
+      <nav className={"tabbar" + (kb ? " kb" : "") + (more ? " more-open" : "")} aria-label="ניווט">
         {TABS.map((t) => (
           <Link key={t.href} href={t.href} className={"tab-i" + (path.startsWith(t.href) ? " on" : "")} aria-current={path.startsWith(t.href) ? "page" : undefined}>
             <span className="e" aria-hidden="true">{t.e}</span>
@@ -263,7 +329,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             {t.href === "/today" && due > 0 && <span className="cnt">{due}</span>}
           </Link>
         ))}
-        <button type="button" className={"tab-i" + (NAV.some((n) => !inTabs(n.href) && isOn(path, n)) ? " on" : "")} aria-expanded={more} onClick={() => setMore((x) => !x)}>
+        <button type="button" className={"tab-i" + (NAV.some((n) => !inTabs(n.href) && isOn(path, n)) ? " on" : "")} aria-expanded={more} aria-haspopup="dialog" data-testid="tab-more" onClick={() => (more ? dismissMore() : setMore(true))}>
           <span className="e" aria-hidden="true">☰</span>
           עוד
           {health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
@@ -272,9 +338,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {/* בכרטיס ליד / אירוע אין ＋ צף: הוא הסתיר את כפתור השליחה ושורות בלו"ז (יש פעולות בכרטיס עצמו) */}
       <QuickAddFab hidden={kb || more || /^\/(leads|events)\/view|^\/calendar/.test(path ?? "")} />
       {searching && <SearchPalette onClose={() => setSearching(false)} />}
+      {keys && <ShortcutsDialog onClose={() => setKeys(false)} />}
       {more && (
-        <div className="more-back" onClick={() => setMore(false)}>
+        <div className="more-back" onClick={dismissMore}>
           <nav className="more-sheet" aria-label="עוד מסכים" onClick={(e) => e.stopPropagation()}>
+            <div className="more-head">
+              <span className="sheet-handle" aria-hidden="true" />
+              <b>עוד מסכים</b>
+              <button type="button" className="ib more-x" aria-label="סגירה" onClick={dismissMore} data-testid="more-close">
+                ✕
+              </button>
+            </div>
             {NAV.filter((n) => (!n.perm || can(n.perm) || (n.href === "/settings" && can("rules"))) && !inTabs(n.href))
               .map((n) => (
                 <Link key={n.href} href={n.href} className={"more-item" + (isOn(path, n) ? " on" : "")} onClick={() => setMore(false)}>
@@ -283,6 +357,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
                 </Link>
               ))}
+            {can("portal") && (
+              <Link href="/events/links" className={"more-item" + (path.startsWith("/events/links") ? " on" : "")} onClick={() => setMore(false)}>
+                <span className="e" aria-hidden="true">🔗</span>
+                לינקים לזוגות
+              </Link>
+            )}
             <button type="button" className="more-item" onClick={() => (setMore(false), lock())}>
               <span className="e" aria-hidden="true">⇄</span>
               {mode === "demo" ? "החלפת עובד" : "התנתקות"}

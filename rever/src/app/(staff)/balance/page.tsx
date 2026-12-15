@@ -1,4 +1,5 @@
 "use client";
+import { BackBar } from "@/components/BackBar";
 import Link from "next/link";
 import { askConfirm } from "@/lib/confirm";
 import { useState } from "react";
@@ -20,9 +21,12 @@ const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.s
  */
 export default function BalancePage() {
   return (
-    <VaultGate>
-      <BalancePageInner />
-    </VaultGate>
+    <>
+      <BackBar parent="/today" parentLabel="היום" title="מאזן" section="כספת" mobileOnly />
+      <VaultGate>
+        <BalancePageInner />
+      </VaultGate>
+    </>
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 import { IconButton } from "@/components/ui";
+import { BackBar } from "@/components/BackBar";
 import { askConfirm } from "@/lib/confirm";
 import { MoreActions } from "@/components/MoreActions";
 import { LeadHero, LostBanner } from "@/components/LeadHero";
@@ -50,9 +51,10 @@ function LeadById() {
   const l = lead(id);
   if (!l)
     return (
-      <div className="empty">
-        הליד לא נמצא. <Link href="/leads" className="link">חזרה ללידים</Link>
-      </div>
+      <>
+        <BackBar parent="/leads" parentLabel="לידים" title="ליד לא נמצא" section="לידים" escBack />
+        <div className="empty">הליד לא נמצא.</div>
+      </>
     );
   return <LeadView l={l} />;
 }
@@ -193,6 +195,7 @@ function LeadView({ l }: { l: Lead }) {
   return (
     <LiveCard leadId={l.id} by={l.updated_by}>
       <div className="lead-page">
+      <BackBar parent="/leads" parentLabel="לידים" title={l.name || "ליד"} section="לידים" escBack />
       {l.archived_at && (
         <div className="banner" role="status" style={{ marginBottom: 12 }}>
           🗄️ הליד הזה בארכיון: הוא לא מופיע באף רשימה, והקישור של הזוג לא פעיל. <Link className="link" href="/leads?view=archive">לארכיון</Link>
@@ -202,14 +205,12 @@ function LeadView({ l }: { l: Lead }) {
       <DupPanel l={l} />
       <div className="top">
         <div>
-          <div className="crumb">
-            <Link href="/leads">לידים</Link> ‹ כרטיס ליד
-          </div>
           <LivePeers />
-          <h1 className="row" style={{ flexWrap: "wrap" }}>
-            {l.name}
-            <HandlingSelect l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} className={"tag s-" + l.status} style={{ border: "none", fontSize: 15, cursor: "pointer", outline: "none" }} />
-          </h1>
+          {/* הבחירה מחוץ ל-h1 (קורא מסך לא מקריא 10 סטטוסים ככותרת). בטלפון היא בפס התחתון: לא פעמיים */}
+          <div className="row lead-title" style={{ flexWrap: "wrap" }}>
+            <h1>{l.name}</h1>
+            {narrow === false && <HandlingSelect l={l} onWon={() => setModal("won")} onLost={() => setModal("lost")} className={"tag s-" + l.status} style={{ border: "none", fontSize: 15, cursor: "pointer", outline: "none" }} />}
+          </div>
         </div>
         {/* בטלפון: "שיחה" בסרגל התחתון (לא שלוש פעמים באותו מסך) */}
         <a className="btn ml desk-only" href={`tel:${l.phone}`} onClick={call}>

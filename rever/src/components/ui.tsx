@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { lockHolder, useLive } from "@/lib/live";
 import { registerConfirmHost, type ConfirmOpts, type PendingConfirm } from "@/lib/confirm";
+import { useSheetHistory } from "@/lib/nav";
 export { askConfirm, type ConfirmOpts } from "@/lib/confirm";
 import type { LeadStatus } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
@@ -36,11 +37,16 @@ export function Avatar({ text, s, late }: { text: string; s: LeadStatus; late?: 
 const layers: HTMLElement[] = [];
 const FIELDS = "[autofocus],input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled])";
 const FOCUSABLE = "a[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
-export function Layer({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+export function Layer({ onClose, children, dismissRef }: { onClose: () => void; children: React.ReactNode; /** סגירה ב-✕ / רקע: מוציאה גם את הרשומה מההיסטוריה */ dismissRef?: React.MutableRefObject<(() => void) | null> }) {
   // השכבה נוצרת מיד ומחוברת לדף לפני הציור (useLayoutEffect): החלון מופיע באותו רינדור שבו נפתח
   const [host] = useState<HTMLElement | null>(() => (typeof document === "undefined" ? null : Object.assign(document.createElement("div"), { className: "layer-host" })));
   const close = useRef(onClose);
   close.current = onClose;
+  // היסטוריה: החלון נרשם (pushState). "אחורה" / החלקה סוגרים אותו; Esc / ✕ / רקע = history.back (src/lib/nav.ts)
+  const dismiss = useSheetHistory(onClose);
+  const dismissR = useRef(dismiss);
+  dismissR.current = dismiss;
+  if (dismissRef) dismissRef.current = dismiss;
   useLayoutEffect(() => {
     const h = host;
     if (!h) return;
@@ -53,7 +59,7 @@ export function Layer({ onClose, children }: { onClose: () => void; children: Re
       if (layers[layers.length - 1] !== h) return;
       if (e.key === "Escape") {
         e.preventDefault();
-        close.current();
+        dismissR.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -122,13 +128,15 @@ export function Seg<T extends string>({ value, options, onChange, label, size = 
 /** חלון. sheet: בטלפון נפתח מלמטה (גיליון), במחשב כמו חלון רגיל */
 export function Modal({ title, onClose, children, sheet }: { title: string; onClose: () => void; children: React.ReactNode; sheet?: boolean }) {
   const tid = useId();
+  const dismiss = useRef<(() => void) | null>(null);
+  const close = () => (dismiss.current ?? onClose)();
   return (
-    <Layer onClose={onClose}>
-      <div className={"overlay" + (sheet ? " sheet-ov" : "")} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Layer onClose={onClose} dismissRef={dismiss}>
+      <div className={"overlay" + (sheet ? " sheet-ov" : "")} onMouseDown={(e) => e.target === e.currentTarget && close()}>
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby={tid}>
           <div className="row">
             <h3 id={tid}>{title}</h3>
-            <button className="ib ml" onClick={onClose} aria-label="סגירה">
+            <button className="ib ml" onClick={close} aria-label="סגירה">
               ✕
             </button>
           </div>

@@ -1,4 +1,7 @@
 "use client";
+import { useDocTitle } from "@/components/BackBar";
+import { urlParam, useListRestore, useUrlWriter } from "@/lib/nav";
+import { useRouter } from "next/navigation";
 import { friendlyError } from "@/lib/errors";
 import { onServer } from "@/lib/repo";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -65,7 +68,8 @@ function useMedia(q: string, init = true) {
 const useWide = () => useMedia("(min-width: 901px)");
 
 export default function SuppliersPage() {
-  const { db, can, me, supplierMerge, toast } = useStore();
+  const { db, can, me, supplierMerge, toast, ready } = useStore();
+  const router = useRouter();
   const prices = can("prices");
   const admin = me?.role === "admin";
   const wide = useWide();
@@ -92,6 +96,32 @@ export default function SuppliersPage() {
   // סינון: FilterBar המשותף. q = חיפוש; state = שדות (סוג, אזור, מחיר, השנה, לא פעילים) + "פנוי בתאריך" (avail)
   const [q, setQ] = useState("");
   const [fs, setFs] = useState<FilterState>({});
+  // חיפוש, סינון, תצוגה וקיבוץ בכתובת: "אחורה" מכרטיס ספק מחזיר לאותה רשימה (גם גלילה ושורה)
+  const replaceUrl = useCallback((h: string) => router.replace(h, { scroll: false }), [router]);
+  const writeUrl = useUrlWriter(replaceUrl);
+  const writeQ = useUrlWriter(replaceUrl, 300);
+  const fromUrl = useRef(true);
+  useEffect(() => {
+    const uq = urlParam("q"), uf = urlParam("f"), uv = urlParam("view"), ug = urlParam("group");
+    if (uq) setQ(uq);
+    if (uf)
+      try {
+        setFs(JSON.parse(uf));
+      } catch {
+        /* כתובת פגומה */
+      }
+    if (uv === "table" || uv === "cards" || ug === "0" || ug === "1") setPrefsState((p) => ({ ...p, ...(uv === "table" || uv === "cards" ? { view: uv, viewSet: true } : {}), ...(ug ? { group: ug === "1" } : {}) }));
+  }, []);
+  useEffect(() => {
+    if (fromUrl.current) return void (fromUrl.current = false); // הקריאה הראשונה מהכתובת
+    writeQ({ q: q.trim() || null });
+  }, [q, writeQ]);
+  useEffect(() => {
+    if (!ready) return;
+    writeUrl({ f: Object.keys(fs).length ? JSON.stringify(fs) : null, view: prefs.viewSet ? prefs.view : null, group: prefs.group ? null : "0" });
+  }, [fs, prefs.view, prefs.viewSet, prefs.group, writeUrl, ready]);
+  useListRestore("/suppliers", ready);
+  useDocTitle("ספקים");
   const [advanced, setAdvanced] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ type?: string } | null>(null);

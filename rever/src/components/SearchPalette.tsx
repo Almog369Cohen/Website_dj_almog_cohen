@@ -29,6 +29,8 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
   const [sel, setSel] = useState(0);
   const [sheet, setSheet] = useState<{ task?: TeamTask; item?: CalendarItem } | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  const dismiss = useRef<(() => void) | null>(null);
+  const cancel = () => (dismiss.current ?? onClose)(); // ✕ / רקע / Esc: סוגר ומוציא את החלון מההיסטוריה
   const groups = useMemo(() => globalSearch(db, q), [db, q]);
   const flat = groups.flatMap((g) => g.hits);
   useEffect(() => setSel(0), [q]);
@@ -43,8 +45,8 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
   if (sheet) return <TaskSheet task={sheet.task} item={sheet.item} onClose={onClose} />;
   let i = -1;
   return (
-    <Layer onClose={onClose}>
-    <div className="overlay sp-back" onClick={onClose}>
+    <Layer onClose={onClose} dismissRef={dismiss}>
+    <div className="overlay sp-back" onClick={cancel}>
       <div className="sp" role="dialog" aria-modal="true" aria-label="חיפוש בכל המערכת" onClick={(e) => e.stopPropagation()}>
         <div className="sp-in">
           <span aria-hidden="true">🔍</span>
@@ -59,14 +61,16 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
             aria-controls="sp-list"
             aria-activedescendant={flat[sel] ? `sp-${sel}` : undefined}
             onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
+              if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), cancel());
               else if (e.key === "ArrowDown") (e.preventDefault(), setSel((s) => Math.min(flat.length - 1, s + 1)));
               else if (e.key === "ArrowUp") (e.preventDefault(), setSel((s) => Math.max(0, s - 1)));
               else if (e.key === "Enter" && flat[sel]) (e.preventDefault(), go(flat[sel]));
             }}
           />
-          <button className="btn sm" onClick={onClose} aria-label="סגירה">
-            Esc
+          {/* במגע: "ביטול" (אין Esc במקלדת של טלפון) */}
+          <button className="btn sm sp-esc" onClick={cancel} aria-label="סגירה">
+            <span className="sp-esc-k">Esc</span>
+            <span className="sp-esc-t">ביטול</span>
           </button>
         </div>
         <div className="sp-list" id="sp-list" role={flat.length ? "listbox" : undefined} aria-label="תוצאות החיפוש" ref={list}>

@@ -3,7 +3,7 @@ import { MoreActions } from "@/components/MoreActions";
 import { RecycleBin, useArchive } from "@/components/Archive";
 import { onServer } from "@/lib/repo";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { GridSortSelect, LeadsGrid, useGridPrefs } from "@/components/LeadsGrid";
 import { matches, searchIndex } from "@/lib/leadsGrid";
 import { FilterBar } from "@/components/FilterBar";
@@ -25,6 +25,8 @@ import { LeadBulkBar } from "@/components/LeadBulkBar";
 import { BULK_ALL_MAX } from "@/lib/leadBulk";
 import { SourceStats } from "@/components/SourceStats";
 import { dupList } from "@/lib/dupes";
+import { BackBar, useDocTitle } from "@/components/BackBar";
+import { useListRestore, useUrlWriter } from "@/lib/nav";
 
 export default function LeadsPage() {
   return (
@@ -35,7 +37,7 @@ export default function LeadsPage() {
 }
 
 function Leads() {
-  const { db, me, can, archived, settings, leadsBulk } = useStore();
+  const { db, me, can, archived, settings, leadsBulk, ready } = useStore();
   const [planning, setPlanning] = useState(false);
   const [undo, setUndo] = useState<UndoState | null>(null);
   const [sel, setSel] = useState<Set<string>>(() => new Set());
@@ -63,6 +65,25 @@ function Leads() {
     return () => document.removeEventListener("keydown", k);
   }, []);
   const [prefs, setPrefs] = useGridPrefs();
+  // מצב הרשימה בכתובת (חיפוש, צ'יפים / סינון, מיון): "אחורה" מכרטיס מחזיר בדיוק לאותה רשימה. חיפוש: אחרי 300ms
+  const replaceUrl = useCallback((h: string) => router.replace(h, { scroll: false }), [router]);
+  const writeUrl = useUrlWriter(replaceUrl);
+  const writeQ = useUrlWriter(replaceUrl, 300);
+  useEffect(() => writeQ({ q: q.trim() || null }), [q, writeQ]);
+  const urlSort = useRef(params.get("sort"));
+  useEffect(() => {
+    // ?sort=key:dir מהכתובת גובר פעם אחת על מה שנזכר במכשיר
+    const v = urlSort.current;
+    urlSort.current = null;
+    if (v) {
+      const [key, d] = v.split(":");
+      if (key && (d === "1" || d === "-1")) setPrefs((p) => ({ ...p, sort: { key, dir: Number(d) as 1 | -1 } }));
+      return;
+    }
+    writeUrl({ sort: prefs.sort ? `${prefs.sort.key}:${prefs.sort.dir}` : null });
+  }, [prefs.sort, setPrefs, writeUrl]);
+  useListRestore("/leads", ready && !inArchive);
+  useDocTitle(inArchive ? "ארכיון · לידים" : "לידים");
   // חיפוש מהיר (1,100+ לידים): טקסט אחד לכל ליד, מחושב מחדש רק כשהרשימה משתנה; הקלדה לא נתקעת (useDeferredValue)
   const index = useMemo(() => searchIndex(db.leads), [db.leads]);
   const dq = useDeferredValue(q);
@@ -78,9 +99,15 @@ function Leads() {
   const [filters, setFiltersState] = useState<FilterState>(() => {
     // קישור עם ?status / ?owner (מסך הבית, גרסאות קודמות) גובר על מה שנשמר
     // ?pipe = שלב בצנרת (כרטיסי מסך הבית), ?status = מצב טיפול, ?owner = מטפל. אפשר לשתף את הכתובת
-    const st = params.get("status"), ow = params.get("owner"), pp = params.get("pipe");
-    if (st || ow || pp)
-      return sanitizeLeadFilters(st === "dup" ? { dup: true } : { ...(pp ? { pipe: pp.split(",") } : {}), ...(st && st !== "all" ? { status: st.split(",") } : {}), ...(ow ? { owner: ow.split(",") } : {}) });
+    const st = params.get("status"), ow = params.get("owner"), pp = params.get("pipe"), more = params.get("f");
+    let extra: FilterState = {};
+    try {
+      extra = more ? JSON.parse(more) : {};
+    } catch {
+      /* כתובת פגומה */
+    }
+    if (st || ow || pp || more)
+      return sanitizeLeadFilters(st === "dup" ? { dup: true } : { ...extra, ...(pp ? { pipe: pp.split(",") } : {}), ...(st && st !== "all" ? { status: st.split(",") } : {}), ...(ow ? { owner: ow.split(",") } : {}) });
     try {
       return sanitizeLeadFilters(JSON.parse(localStorage.getItem(fkey) || "{}"));
     } catch {
@@ -94,12 +121,12 @@ function Leads() {
     } catch {
       /* חסום */
     }
-    // הכתובת משקפת את השלב / הסטאטוס / המטפל (לשיתוף). שאר הסינון נזכר במכשיר
-    const u = new URLSearchParams();
-    if (inArchive) u.set("view", "archive");
-    for (const k of ["pipe", "status", "owner"] as const) if (Array.isArray(f[k]) && (f[k] as string[]).length) u.set(k, (f[k] as string[]).join(","));
-    const next = "/leads" + (u.size ? "?" + u : "");
-    if (next !== location.pathname.replace(/^.*\/leads/, "/leads") + location.search) router.replace(next);
+    // הכתובת משקפת את כל הסינון: שלב / סטאטוס / מטפל קריאים (לשיתוף), ושאר השדות ב-f (JSON)
+    const patch: Record<string, string | null> = {};
+    for (const k of ["pipe", "status", "owner"] as const) patch[k] = Array.isArray(f[k]) && (f[k] as string[]).length ? (f[k] as string[]).join(",") : null;
+    const rest = Object.fromEntries(Object.entries(f).filter(([k, v]) => !["pipe", "status", "owner"].includes(k) && isActive(v)));
+    patch.f = Object.keys(rest).length ? JSON.stringify(rest) : null;
+    writeUrl(patch);
   };
 
   // כותרת ורשימה מאותה פונקציה (src/lib/leadList.ts): ברירת מחדל = פתוחים בלבד.
@@ -159,6 +186,7 @@ function Leads() {
 
   return (
     <>
+      {inArchive && <BackBar parent="/leads" parentLabel="לידים" title="ארכיון" section="לידים" replaceOnly />}
       <div className="top leads-top">
         <div>
           <h1>לידים</h1>
@@ -217,13 +245,10 @@ function Leads() {
         </button>
       </div>
       {inArchive ? (
-        // ארכיון: רק חיפוש וחזרה
+        // ארכיון: "→ חזרה" (תמיד לרשימת הלידים) + חיפוש
         <div className="fb">
           <div className="fb-row">
             <input className="search fb-search" type="search" enterKeyHint="search" placeholder="🔍 חיפוש בארכיון" value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש בארכיון" />
-            <button className="fl" onClick={() => router.replace("/leads")}>
-              → חזרה ללידים
-            </button>
           </div>
         </div>
       ) : (

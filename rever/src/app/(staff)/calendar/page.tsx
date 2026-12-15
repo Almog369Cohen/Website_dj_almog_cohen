@@ -1,6 +1,9 @@
 "use client";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useDocTitle } from "@/components/BackBar";
+import { urlParam, useUrlWriter } from "@/lib/nav";
 import { useStore } from "@/lib/store";
 import {
   addDays,
@@ -108,7 +111,24 @@ export default function CalendarPage() {
       }
       setTasksPref(t);
     } catch {}
+    // ?view=…&d=YYYY-MM-DD (קישור / "אחורה"): גובר על מה שנזכר
+    const uv = urlParam("view") as CalView | null, ud = urlParam("d");
+    if (uv && VIEWS.some((x) => x.id === uv)) setView(uv);
+    if (ud && /^\d{4}-\d{2}-\d{2}$/.test(ud)) {
+      const d = new Date(ud + "T00:00:00");
+      if (!isNaN(+d)) (setCursor(d), setListFrom(d));
+    }
+    urlRead.current = true;
   }, []);
+  // התצוגה והתאריך בכתובת (router.replace): "אחורה" מכרטיס חוזר לאותו יום / חודש
+  const router = useRouter();
+  const urlRead = useRef(false);
+  const writeUrl = useUrlWriter(useCallback((h: string) => router.replace(h, { scroll: false }), [router]));
+  const focusYmd = ymd(view === "list" ? listFrom : cursor);
+  useEffect(() => {
+    if (urlRead.current) writeUrl({ view, d: focusYmd === ymd(today0()) ? null : focusYmd });
+  }, [view, focusYmd, writeUrl]);
+  useDocTitle("יומן");
   // בטלפון: סרגל אחד של היומן במקום הכותרת של האפליקציה
   useEffect(() => {
     document.body.classList.add("cal-route");

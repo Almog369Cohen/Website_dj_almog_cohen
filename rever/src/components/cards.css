@@ -30,7 +30,10 @@
   .lead-bar>*{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;font-size:13px;font-weight:600;color:var(--text);text-decoration:none;min-width:0;padding:2px 4px;cursor:pointer}
   .lead-bar>* .e{font-size:18px;line-height:1.1}
   .lead-bar .wa{background:var(--wa);border-color:var(--wa);color:#fff}
-  .lead-bar select{appearance:none;-webkit-appearance:none;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:inherit;text-align:center;text-align-last:center;width:100%;padding:0}
+  /* 375: התווית והבחירה לא דוחפות את הפס הצידה (13px גלישה) */
+  .lead-bar>label{min-width:0;overflow:hidden;position:relative}
+  .lead-bar>label .e{pointer-events:none}
+  .lead-bar select{min-width:0;max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;appearance:none;-webkit-appearance:none;border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:inherit;text-align:center;text-align-last:center;width:100%;padding:0}
   .lead-page{padding-bottom:84px}
   /* כרטיס ליד: הכפתור ＋, התפריט שלו וההודעות עולים מעל פס הפעולות (הגובה נמדד: --leadbar) */
   body.has-lead-bar .fab{bottom:calc(var(--navh,64px) + var(--leadbar,88px) + 12px)}
@@ -42,9 +45,9 @@
 .lead-acc{min-width:0}
 
 /* ── התצוגה המקדימה (אחת, ב-mobile.css): מתחת לשורת הקיצורים הדביקה ── */
-@media (min-width:901px){.main .portalgrid>.phone-wrap{top:64px}} /* שורת הקיצורים: 60px */
+@media (min-width:901px){.main .portalgrid>.phone-wrap{top:calc(64px + var(--bb-h,0px))}} /* שורת הקיצורים: 60px */
 @media (max-width:900px){
-  .main .portalgrid>.phone-wrap{top:60px}
+  .main .portalgrid>.phone-wrap{top:calc(60px + var(--bb-h,0px))}
   .main .portalgrid>.phone-wrap .phone{cursor:zoom-in}
   .main .portalgrid>.phone-wrap .phone iframe{pointer-events:none} /* נגיעה בטלפון המוקטן = מסך מלא */
 }
@@ -57,7 +60,6 @@
   .ev-top{flex-wrap:nowrap;align-items:flex-start;gap:8px;flex-wrap:wrap}
   .ev-top>.ev-head{flex:1 1 0;min-width:0;order:1}
   .ev-top>.mact{order:2}
-  .ev-head .crumb{display:none}
   .ev-head h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
   .ev-head h1 .tag{display:none}
   .ev-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px;margin-top:2px}
@@ -279,3 +281,6 @@ button.ev-side-row:hover b{text-decoration:underline}
 .dfiles-url{flex:2 1 220px}
 .dfiles-title{flex:1 1 140px}
 .dfiles-note{font-size:12.5px;margin:8px 0 0}
+/* 375: צ'יפ הפולואפ בראש כרטיס הליד (טקסט + הערה ארוכה) לא רחב מהמסך — נשבר לשורות */
+.lead-hero .lh-row{min-width:0;max-width:100%}
+.lead-hero .chip.fu{display:inline-flex;align-items:center;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;height:auto;min-height:var(--ctl-h);padding-block:6px;text-align:start;border-bottom-width:1px}
