@@ -88,20 +88,73 @@ const J = (x: unknown) => JSON.parse(JSON.stringify(x));
     assert.equal(withCouple.filter((r) => r.couple).length, DEFAULT_TASK_TEMPLATE.filter((t) => t.who === "couple").length);
   });
 
-  await ok("העתקה מאירוע אחר: אותו מרחק מהאירוע, בלי סטטוס / הערות / קישור לשיטס, בלי שורות שנמחקו", () => {
+  await ok("העתקה מאירוע אחר: כל התוכן (שם, סטטוס, ע״י, 'לזוג', הערות, כותרות), מועד באותו מרחק מהאירוע; בלי קישור לשיטס ובלי שורות שנמחקו", () => {
     const src: GanttRow[] = [
-      { id: "x1", title: "טעימות", status: "done", due: "2027-05-01", note: "סוד", key: "טעימות", seen: { title: "טעימות", status: "done" }, couple: true, who: "הזוג" },
+      { id: "x1", title: "טעימות", status: "done", due: "2027-05-01", note: "להביא יין", key: "טעימות", seen: { title: "טעימות", status: "done" }, couple: true, who: "הזוג" },
       { id: "x2", kind: "section", title: "שבוע אחרון", status: "none" },
       { id: "x3", title: "הושבה", status: "doing", offset: 2 },
+      { id: "x5", title: "תיק אישי", status: "na", dueText: "יום לפני" },
       { id: "x4", title: "נמחקה", status: "todo", deleted_at: "2026-01-01T00:00:00Z" },
     ];
-    const c = copyRows(src, "2027-05-31", { newId, couple: true });
-    assert.deepEqual(c.map((r) => [r.title, r.status, r.offset, r.kind ?? "", r.couple ?? false, r.note ?? "", r.key ?? ""]), [
-      ["טעימות", "todo", 30, "", true, "", ""],
-      ["שבוע אחרון", "none", undefined, "section", false, "", ""],
-      ["הושבה", "todo", 2, "", false, "", ""],
+    const c = copyRows(src, "2027-05-31", { newId });
+    assert.deepEqual(c.map((r) => [r.title, r.status, r.offset, r.dueText ?? "", r.kind ?? "", r.couple ?? false, r.note ?? "", r.who ?? "", r.key ?? "", r.seen ? 1 : 0]), [
+      ["טעימות", "done", 30, "", "", true, "להביא יין", "הזוג", "", 0],
+      ["שבוע אחרון", "none", undefined, "", "section", false, "", "", "", 0],
+      ["הושבה", "doing", 2, "", "", false, "", "", "", 0],
+      ["תיק אישי", "na", undefined, "יום לפני", "", false, "", "", "", 0],
     ]);
-    assert.ok(copyRows(src, "2027-05-31", { newId, couple: false }).every((r) => !r.couple));
+    assert.equal(rowDue(c[0], "2027-08-30"), "2027-07-31", "באירוע החדש: אותו מרחק מתאריך האירוע");
+  });
+
+  await ok("כותרות קבוצה מהשיטס: שורה עם שם בלבד (קצר / נגמר ב-':') ואחריה משימות = כותרת; משימות אמיתיות לא נפגעות", () => {
+    const items = parseGantt([
+      ["משימה", "סטטוס", "תאריך יעד", "ע״י", "הערות"],
+      ["לפני האירוע", "", "", "", ""],
+      ["ספקים", "", "", "", ""],
+      ["סגירת צלם", "הושלמה", "01/01/2027", "הפקה", ""],
+      ["סגירת די ג'יי", "בעבודה", "", "", ""],
+      ["אולמות:", "", "", "", ""],
+      ["סיור באולם", "לא התחילה", "05/02/2027", "", ""],
+      ["פגישה עם מעצבת לבחירת עיצוב השולחנות", "", "", "", ""],
+      ["תיאום הסעות", "לא התחילה", "", "", ""],
+      ["יום האירוע", "", "", "", ""],
+      ["הגעת ספקים", "לא התחילה", "", "", "16:00"],
+      ["הושבה", "", "", "", ""],
+    ])!;
+    assert.deepEqual(items.map((i) => [i.title, i.kind ?? "task", i.status]), [
+      ["לפני האירוע", "header", "none"],
+      ["ספקים", "header", "none"],
+      ["סגירת צלם", "task", "done"],
+      ["סגירת די ג'יי", "task", "doing"],
+      ["אולמות", "header", "none"],
+      ["סיור באולם", "task", "todo"],
+      ["פגישה עם מעצבת לבחירת עיצוב השולחנות", "task", "todo"],
+      ["תיאום הסעות", "task", "todo"],
+      ["יום האירוע", "header", "none"],
+      ["הגעת ספקים", "task", "todo"],
+      ["הושבה", "task", "todo"],
+    ]);
+    // גאנט ישן (בלי סטטוס): שורה שיש בה תאריך היא משימה; שורת שם קצרה לפני משימות = כותרת
+    const old = parseGantt([["פירוט", "מתי", "הערות"], ["חינה", "", ""], ["הזמנת להקה", "01/03/2027", ""], ["שמלה", "", "מדידה"]])!;
+    assert.deepEqual(old.map((i) => i.kind ?? "task"), ["header", "task", "task"]);
+    // לגאנט ברבר: כותרת = שורת כותרת (section), לא נספרת; מיזוג חוזר לא משכפל
+    const m = mergeSheet([], items, "E");
+    assert.deepEqual(m.rows.filter((r) => r.kind === "section").map((r) => r.title), ["לפני האירוע", "ספקים", "אולמות", "יום האירוע"]);
+    assert.equal(rowsProgress(m.rows, "2027-06-01", "2026-12-15").total, 7);
+    assert.equal(mergeSheet(m.rows, items, "E").changed, false);
+    // כותרת ומשימה באותו שם: שתי שורות שונות
+    const both = parseGantt([["משימה", "סטטוס"], ["ספקים", ""], ["ספקים", "הושלמה"]])!;
+    assert.equal(mergeSheet([], both, "E").rows.length, 2);
+  });
+
+  await ok("כותרת שנקראה בעבר כמשימה (לפני הזיהוי) ולא נערכה ברבר: הופכת לכותרת, בלי כפילות; שנערכה ברבר: נשארת", () => {
+    const sheet = [["משימה", "סטטוס"], ["ספקים", ""], ["סגירת צלם", "הושלמה"]];
+    const before = mergeSheet([], [{ title: "ספקים", status: "todo" }, { title: "סגירת צלם", status: "done" }], "E").rows;
+    const a = mergeSheet(before, parseGantt(sheet)!, "E");
+    assert.deepEqual(a.rows.map((r) => [r.title, r.kind ?? "", r.status]), [["ספקים", "section", "none"], ["סגירת צלם", "", "done"]]);
+    const edited = before.map((r) => (r.title === "ספקים" ? { ...r, note: "נערך ברבר" } : r));
+    const b = mergeSheet(edited, parseGantt(sheet)!, "E");
+    assert.ok(b.rows.some((r) => r.title === "ספקים" && r.kind !== "section" && r.note === "נערך ברבר"), "מה שנערך ברבר נשאר");
   });
 
   await ok("מוכנות מהגאנט: הושלמה מתוך הרלוונטיות; 'לא רלוונטי', כותרות ושנמחקו לא נספרות; באיחור לפי התאריך בפועל", () => {

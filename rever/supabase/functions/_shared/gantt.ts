@@ -17,6 +17,8 @@ export interface GanttItem {
   /** מועד שאינו תאריך ("עד 3 חודשים לפני", "יום האירוע"): מוצג כמו שהוא */
   dueText?: string;
   note?: string;
+  /** "header" = כותרת קבוצה בגאנט ("ספקים", "לפני האירוע", "יום האירוע:"): לא משימה, לא נספרת (status "none") */
+  kind?: "header";
   /** עמודת "ע״י" / "אחראי" (אם יש בשיטס) */
   who?: string;
   /** "ע"י הזוג" בהערות או בעמודת ע״י */
@@ -121,6 +123,8 @@ export function parseGantt(rows: string[][]): GanttItem[] | null {
   const hasStatus = map.status !== undefined;
   const cell = (r: string[], k: keyof typeof COLS) => (map[k] === undefined ? "" : String(r[map[k]!] ?? "").trim());
   const out: GanttItem[] = [];
+  // לכל שורה: האם יש בה רק את השם (שאר התאים ריקים, גם עמודות שלא מוכרות) = אולי כותרת קבוצה
+  const parsed: { it: GanttItem; onlyTitle: boolean; task: boolean }[] = [];
   for (const r of rows.slice(at + 1)) {
     const title = cell(r, "title").replace(/\s+/g, " ");
     if (!title) continue;
@@ -137,9 +141,23 @@ export function parseGantt(rows: string[][]): GanttItem[] | null {
     const who = cell(r, "who").replace(/\s+/g, " ").slice(0, 60);
     if (who) it.who = who;
     if (COUPLE_NOTE.test(note) || /הזוג|couple/i.test(who)) it.couple = true;
-    out.push(it);
-    if (out.length >= GANTT_MAX) break;
+    const onlyTitle = (r ?? []).every((c, j) => j === map.title || !String(c ?? "").trim());
+    const task = !!(cell(r, "status") || raw || note || who);
+    parsed.push({ it, onlyTitle, task });
+    if (parsed.length >= GANTT_MAX) break;
   }
+  parsed.forEach((x, i) => {
+    // כותרת קבוצה: רק שם בשורה (בלי סטטוס, תאריך, ע״י, הערה), שם קצר (עד 3 מילים) או שנגמר ב-":",
+    // ואחריה שורות משימה (מותר כותרת נוספת אחת באמצע: "לפני האירוע" ← "ספקים" ← משימות)
+    const t = x.it.title.trim();
+    const headerish = (y: (typeof parsed)[number]) => y.onlyTitle && (/[:：]$/.test(y.it.title.trim()) || y.it.title.trim().split(/\s+/).length <= 3);
+    const next = parsed[i + 1], next2 = parsed[i + 2];
+    const before = !!next && (next.task || (headerish(next) && !!next2?.task));
+    if (headerish(x) && before) {
+      const h: GanttItem = { title: t.replace(/\s*[:：]$/, "").slice(0, 200) || t, status: "none", kind: "header" };
+      out.push(h);
+    } else out.push(x.it);
+  });
   return out;
 }
 

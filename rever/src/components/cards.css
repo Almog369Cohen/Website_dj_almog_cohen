@@ -317,8 +317,9 @@ button.ev-side-row:hover b{text-decoration:underline}
 .gt-cell.gantt-pill.gs-done,.gt-stopt.gs-done{background:#dcf5e3;color:#11643a}
 .gt-cell.gantt-pill.gs-na,.gt-stopt.gs-na{background:#fde3e0;color:#8f1d14}
 .gantt-pill.gs-none{border:1px dashed var(--line)}
-.gantt-tocpl{font-size:13px;color:var(--dim);white-space:nowrap}
-.gantt-tocpl.on{background:#e8f1ff;color:#1d4f91;font-weight:700}
+.gantt-tocpl{font-size:13px;white-space:nowrap;border-radius:999px;border:1px solid var(--line);background:#f4f5f7;color:#3a3f4b;font-weight:600}
+.gantt-tocpl.on{background:#e3eeff;border-color:#b9d0f5;color:#1d4f91;font-weight:700}
+.gm-what{margin:10px 0 4px;font-size:13px}
 .gt-status{position:relative}
 .gt-stmenu{position:absolute;top:100%;inset-inline-start:0;z-index:30;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:150px}
 .gt-stopt{border:0;border-radius:999px;font:inherit;font-weight:700;font-size:14px;min-height:44px;padding:0 14px;text-align:start;cursor:pointer}
@@ -340,10 +341,10 @@ textarea.gt-in{resize:vertical}
   .gt-row{flex-wrap:nowrap;align-items:flex-start}
   .gt-c{order:0}
   .gt-title{flex:2.5 1 0}
-  .gt-status{flex:0 0 120px}
-  .gt-due{flex:0 0 118px}
-  .gt-who{flex:0 0 104px}
-  .gt-couple{flex:0 0 86px}
+  .gt-status{flex:0 0 116px}
+  .gt-due{flex:0 0 112px}
+  .gt-who{flex:0 0 96px}
+  .gt-couple{flex:0 0 116px}
   .gt-note{flex:1 1 0}
   .gt-menu{flex:0 0 48px;order:0;margin:0}
   .gt-sec .gt-title{flex:1 1 auto}
