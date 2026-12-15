@@ -210,10 +210,10 @@ function FinancePageInner() {
                 <b className="num">{nis(pay.amount)}</b>
                 <a
                   className="ib wa"
-                  style={{ width: 34, height: 34 }}
                   target="_blank"
                   rel="noreferrer"
                   title="תזכורת בוואטסאפ"
+                  aria-label={`תזכורת בוואטסאפ: ${lead.name}`}
                   href={waLink(lead.phone, `היי ${lead.name}, תזכורת קטנה: ${pay.name || "התשלום"} על סך ${nis(pay.amount)} ${late ? "היה אמור להשתלם" : "צריך להשתלם"} עד ${shortDate(pay.due)}. תודה! 🙏`)}
                 >
                   💬

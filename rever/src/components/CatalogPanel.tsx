@@ -163,7 +163,7 @@ function ManualSupplier({ fresh, savePlan }: { v: PlanView; fresh: () => PlanVie
     <div className="row" data-testid="cat-manual" style={{ gap: 8, flexWrap: "wrap", margin: "4px 0 12px" }}>
       <input
         className="cell"
-        style={{ flex: "1 1 200px", minWidth: 0 }}
+        style={{ flex: "1 1 200px", minWidth: 0, height: "var(--ctl-h)" }}
         maxLength={120}
         aria-label="ספק שלא ברשימה"
         placeholder="ספק שלא ברשימה? כותבים שם ולוחצים Enter"
@@ -175,7 +175,8 @@ function ManualSupplier({ fresh, savePlan }: { v: PlanView; fresh: () => PlanVie
           if (e.key === "Enter" && !composing(e.nativeEvent)) (e.preventDefault(), e.stopPropagation(), !e.repeat && add());
         }}
       />
-      <button type="button" className="btn sm pri" disabled={!name.trim()} onClick={add}>
+      {/* כפתור רגיל (40 / מגע 44), והשדה שלידו באותו גובה (חוק הגבהים: שדה וכפתור בשורה = אותו גובה) */}
+      <button type="button" className="btn pri" disabled={!name.trim()} onClick={add}>
         + הוספה לאירוע
       </button>
     </div>

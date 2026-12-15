@@ -12,6 +12,8 @@
 //   PARITY_CLICK=all|base|off  על אילו מכשירים לוחצים (ברירת מחדל all = כל המכשירים)
 //   PARITY_REPORT=docs/parity/PARITY-REPORT.md   כותב את טבלת הסיכום לדוח (בין הסמנים MATRIX:START / MATRIX:END)
 //   PARITY_JSON=<path>         כל הממצאים כ-JSON        PARITY_WORKERS=3   הרצה במקביל
+//   PARITY_PREV=<json>         ריצה חוזרת של חלק מהמטריצה: שאר התאים (והבסיס במחשב, אם לא רץ) נלקחים מהריצה הקודמת, והדוח מאוחד
+//   כל הריצה (5 תפקידים × 9 מכשירים × 39 מסכים, עם לחיצות) לוקחת בערך שעה וחצי ב-4 ליבות
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -83,7 +85,9 @@ const newLead = async (p) => {
 const PAGES = [
   { id: 'shell', label: 'מסגרת: ניווט, חיפוש, החלפת עובד', path: '/today', shell: true },
   { id: 'today', label: 'היום', path: '/today' },
-  { id: 'onboarding', label: 'סיור הדמו (Onboarding)', path: '/today', guide: true, scope: '.guide' },
+  // היכרות (בלי rever-onboarding-off): מסך הפתיחה, ואחריו "צעדים ראשונים" + סיור הדמו
+  { id: 'onboarding-welcome', label: 'היכרות: מסך הפתיחה', path: '/today', guide: true, scope: '[data-testid=onb-welcome], [role=dialog]' },
+  { id: 'onboarding', label: 'היכרות: צעדים ראשונים + סיור הדמו', path: '/today', guide: true, scope: '.guide, .onb-steps', prep: (p) => tryClick(p, '[data-testid=onb-go]') },
   { id: 'leads', label: 'לידים: טבלה / כרטיסים + סינון', path: '/leads' },
   {
     id: 'leads-bulk', label: 'לידים: בחירה מרובה', path: '/leads', scope: '.bulk-bar',
@@ -131,8 +135,8 @@ const PAGES = [
   { id: 'suppliers', label: 'ספקים: כרטיסים', path: '/suppliers' },
   { id: 'suppliers-table', label: 'ספקים: טבלה', path: '/suppliers', prep: (p) => tryClick(p, '.sp-view button:has-text("טבלה")') },
   { id: 'supplier-view', label: 'כרטיס ספק', path: '/suppliers/view?id=sp2', am: true },
-  { id: 'balance', label: 'יתרה / מאזן (כספת)', path: '/balance' },
-  { id: 'finance', label: 'כספים', path: '/finance' },
+  { id: 'balance', label: 'יתרה / מאזן (כספת)', path: '/balance', vault: true },
+  { id: 'finance', label: 'כספים', path: '/finance', vault: true },
   { id: 'messages', label: 'תבניות הודעה', path: '/messages' },
   { id: 'settings', label: 'הגדרות (כל החלקים)', path: '/settings' },
   {
@@ -434,6 +438,16 @@ async function loadPage(p, pg, role, dev) {
   }, !!pg.guide).catch(() => {});
   await go(p, pg.path);
   if (pg.am) await enterAM(p, role);
+  // הכספת: במנהל עם מצב מנהל פותחים אותה (הקוד שוב), ואז נאסף כל מה שבפנים (מאזן, הוצאות, תובנות)
+  if (pg.vault && role.am) {
+    const b = vis(p, 'button:has-text("פתיחת הכספת")');
+    if (await b.count()) {
+      await b.click();
+      await p.locator('#am-pin').fill(role.pin);
+      await p.locator('#am-pin').press('Enter');
+      await p.waitForTimeout(500);
+    }
+  }
   if (pg.prep) await pg.prep(p, DEVICES[dev]);
   if (!pg.scope) await openFolds(p);
 }
