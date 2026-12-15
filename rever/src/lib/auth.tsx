@@ -282,6 +282,8 @@ function StaffPicker({
   const [remember, setRemember] = useState(true);
   /** קוד ישן (פחות מ-6 ספרות): חייבים להחליף לפני שהמערכת נפתחת. האסימון נשמר רק אחרי ההחלפה */
   const [mustChange, setMustChange] = useState<{ token: string; id: string; old: string; handle: string; device?: string } | null>(null);
+  /** קוד הקמה חד-פעמי (owner_setup): מנהל בלי קוד אישי קובע קוד בעצמו. לא בדמו */
+  const [ownerSetup, setOwnerSetup] = useState(false);
 
   // לינק אישי (?u=<מזהה>) או עובד שהמכשיר זוכר: ישר למסך הקוד שלו (הלינק לבד לא נותן גישה: הקוד חובה)
   const pickInitial = (list: Staff[]) => {
@@ -368,6 +370,17 @@ function StaffPicker({
   };
 
   if (mustChange) return <ForcePinChange {...mustChange} remember={remember} onDone={onDone} />;
+  if (ownerSetup && sel && !demo)
+    return (
+      <OwnerSetup
+        staff={sel}
+        sheets={sheets}
+        token={token}
+        remember={remember}
+        onBack={() => (setOwnerSetup(false), setErr(""))}
+        onDone={onDone}
+      />
+    );
 
   // הגדרה ראשונה (אין עובדים)
   if (setup)
@@ -470,6 +483,12 @@ function StaffPicker({
                 זכור את המכשיר הזה (14 יום)
               </label>
             )}
+            {/* קוד הקמה: מתחת להודעה למי שאין קוד. בגוגל שיטס / Supabase השרת לא מגלה למי אין קוד, אז הקישור תמיד מוצג */}
+            {!demo && (sel.has_pin === false || sheets) && (
+              <button type="button" className="link ownerlink" onClick={() => (setOwnerSetup(true), setPin(""), setErr(""))}>
+                יש לי קוד הקמה
+              </button>
+            )}
             <button className="link" onClick={notMe}>
               → זה לא אני
             </button>
@@ -483,6 +502,70 @@ function StaffPicker({
         )}
         {demo && <div className="banner" style={{ fontSize: 12.5 }}>מצב דמו · קודים: גל 1111 · ליאל 2222 · ארד 3333 · ספיר 4444</div>}
       </div>
+    </div>
+  );
+}
+
+/**
+ * קוד הקמה חד-פעמי (owner_setup): הבעלים כתב קוד הקמה ישירות במסד (app_config.owner_setup_code).
+ * כאן מקלידים אותו + קוד אישי חדש (6-8 ספרות, פעמיים). הצלחה = נכנסים ישר, והשרת מוחק את קוד ההקמה
+ */
+function OwnerSetup({ staff, sheets, token, remember, onBack, onDone }: { staff: Staff; sheets: boolean; token: string | null; remember: boolean; onBack: () => void; onDone: (id: string) => void }) {
+  const [setup, setSetup] = useState("");
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="loginwrap">
+      <form
+        className="modal logincard"
+        aria-labelledby="owner-code-title"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          if (!setup.trim()) return setErr("הקלידו את קוד ההקמה");
+          if (!/^\d{6,8}$/.test(pin)) return setErr("הקוד החדש צריך להיות 6-8 ספרות");
+          if (pin !== pin2) return setErr("שני הקודים לא זהים");
+          setBusy(true);
+          setErr("");
+          try {
+            if (sheets) {
+              const r = await sheetsCall<{ token: string; id?: string; device?: string }>("owner_setup", { staff_id: staff.id, setup, pin, remember });
+              sheetsToken.set(r.token);
+              deviceStaff.set(remember ? staff.id : null);
+              deviceToken.set(staff.id, r.device);
+              return onDone(r.id ?? staff.id);
+            }
+            const r = await fetch("/api/session/owner-setup", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ staff_id: staff.id, setup, pin }),
+            });
+            const d = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(d.error || "קוד ההקמה לא נכון או שפג");
+            onDone(d.id ?? staff.id);
+          } catch (x) {
+            setErr(friendlyError(x));
+            setSetup("");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <BrandLogo size="login" />
+        <h3 id="owner-code-title">הגדרת קוד עם קוד הקמה</h3>
+        <p className="muted">{staff.name}: הקלידו את קוד ההקמה ובחרו קוד אישי חדש של 6-8 ספרות.</p>
+        <input className="search" style={{ width: "100%" }} placeholder="קוד הקמה" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus value={setup} onChange={(e) => setSetup(e.target.value.slice(0, 200))} required aria-label="קוד הקמה" />
+        <input className="search" style={{ width: "100%" }} placeholder="קוד אישי חדש (6-8 ספרות)" inputMode="numeric" type="password" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))} required minLength={6} maxLength={8} aria-label="קוד אישי חדש" />
+        <input className="search" style={{ width: "100%" }} placeholder="שוב, לאימות" inputMode="numeric" type="password" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, "").slice(0, 8))} required minLength={6} maxLength={8} aria-label="הקוד האישי החדש שוב" />
+        {err && <div className="banner err" role="alert">{err}</div>}
+        <button className="btn pri" style={{ width: "100%" }} disabled={busy}>{busy ? "שומר…" : "הגדרת קוד וכניסה"}</button>
+        <button type="button" className="link ownerlink" onClick={onBack}>
+          → חזרה
+        </button>
+      </form>
     </div>
   );
 }

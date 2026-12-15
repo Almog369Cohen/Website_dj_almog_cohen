@@ -155,6 +155,7 @@ function handle_(req) {
   if (a === "staff") return { staff: publicStaff_(), setup: readTable_("members").length === 0 };
   if (a === "setup_first") return setupFirst_(req.name, req.pin, !!req.remember);
   if (a === "login") { throttle_("staff_login", 60); return login_(req.staff_id, req.pin, !!req.remember, req); }
+  if (a === "owner_setup") { throttle_("staff_login", 60); return ownerSetup_(req.staff_id, req.setup, req.pin, !!req.remember, req); }
   // ---- הזוג (בלי קוד עובד): כניסה, צפייה, שמירת המשימות שלהם בלבד ----
   // מסך הכניסה של הזוג (לפני הקוד): רק שם העסק וטלפון העסק (clientPublic_), בלי שום פרט על אירוע
   if (a === "portal_public") return portalGuard_(function () { throttle_("public", 300); return clientPublic_(readTable_("settings")[0]); });
@@ -226,6 +227,47 @@ function login_(staffId, pin, remember, req) {
     writeRow_("members", m);
     // קוד ישן בן 4-5 ספרות: נכנסים, אבל המסך מחייב להחליף לקוד של 6-8 ספרות לפני שהמערכת נפתחת
     return { ok: true, id: m.id, token: makeToken_(m.id, m.pin_ver, remember), device: remember ? makeDevice_(m) : undefined, pin_change: String(pin).length < 6 || undefined };
+  });
+}
+/**
+ * קוד הקמה חד-פעמי (owner_setup): מנהל פעיל שאין לו קוד אישי (pin_hash ריק) קובע קוד בעצמו, בלי מנהל אחר.
+ * הבעלים כותב את קוד ההקמה ישירות במסד (app_config.owner_setup_code, לפחות 8 תווים). הקוד לא נרשם, לא מוחזר
+ * ולא נכנס לגיבוי (NEVER_BACKED_UP ב-backupFormat.ts). השוואה בזמן קבוע (HMAC של שני הצדדים). טעות: הודעה כללית אחת
+ * (לא מגלה אם יש קוד, אם העובד קיים או אם יש לו כבר קוד). 3 טעויות ברצף = נעילה לשעה. הצלחה = נכנסים ישר, והקוד נמחק.
+ * חייב להתאים ל-src/lib/server/ownerSetup.ts (OWNER_SETUP_*)
+ */
+var OWNER_SETUP_KEY = "owner_setup_code", OWNER_SETUP_MIN = 8, OWNER_SETUP_MAX_FAILS = 3, OWNER_SETUP_LOCK_MIN = 60;
+var OWNER_SETUP_ERROR = "קוד ההקמה לא נכון או שפג";
+var OWNER_SETUP_LOG = "קוד הוגדר בקוד הקמה";
+function ownerSetup_(staffId, setup, pin, remember, req) {
+  if (!validNewPin_(pin)) throw err_("קוד חדש: 6-8 ספרות");
+  req = req || {};
+  return withLock_(function () {
+    var m = memberByHandle_(staffId);
+    if (!m || !m.active || m.role !== "admin" || m.pin_hash) throw err_(OWNER_SETUP_ERROR);
+    if (req.ip_blocked === true) throw err_("יותר מדי ניסיונות מהרשת הזו. נסו שוב בעוד כמה דקות");
+    if (m.locked_until && new Date(m.locked_until) > new Date()) throw err_("יותר מדי ניסיונות. נסו שוב בעוד " + waitText_((new Date(m.locked_until) - new Date()) / 1000));
+    m.login_seq = (Number(m.login_seq) || 0) + 1; // "השווה והחלף": בקשות במקביל מאותו מצב, רק אחת נשמרת
+    var props = PropertiesService.getScriptProperties();
+    var stored = String(props.getProperty(OWNER_SETUP_KEY) || "");
+    var given = typeof setup === "string" ? setup : "";
+    // תמיד מחשבים את שתי החתימות (גם כשאין קוד): אותו זמן ואותה תשובה בכל המקרים
+    var same = safeEq_(sign_("owner_setup:" + given), sign_("owner_setup:" + stored));
+    if (!(same && stored.length >= OWNER_SETUP_MIN && given.length >= OWNER_SETUP_MIN && given.length <= 200)) {
+      var tries = (Number(m.failed_attempts) || 0) + 1;
+      m.failed_attempts = tries;
+      if (tries >= OWNER_SETUP_MAX_FAILS) m.locked_until = new Date(Date.now() + OWNER_SETUP_LOCK_MIN * 60000).toISOString();
+      writeRow_("members", m);
+      throw err_(OWNER_SETUP_ERROR);
+    }
+    var now = new Date().toISOString();
+    m.pin_hash = hashPin_(pin); m.failed_attempts = 0; m.locked_until = ""; m.last_login = now;
+    m.pin_ver = (Number(m.pin_ver) || 0) + 1; // כמו set_pin
+    m.tok_ver = (Number(m.tok_ver) || 0) + 1; // וגם מנתק כל אסימון / מכשיר מוכר קודם
+    writeRow_("members", m);
+    props.deleteProperty(OWNER_SETUP_KEY); // חד-פעמי
+    props.setProperty("owner_setup_log", JSON.stringify({ at: now, id: m.id, text: OWNER_SETUP_LOG })); // יומן: מי ומתי (בלי הקוד)
+    return { ok: true, id: m.id, token: makeToken_(m.id, m.pin_ver, remember), device: remember ? makeDevice_(m) : undefined };
   });
 }
 /** מזהה עובד במסך הכניסה: לא המזהה האמיתי (שלא יהיה אפשר לכוון לחשבון מסוים בלי לדעת מי זה) */

@@ -274,6 +274,8 @@ textarea.locked{background:#eef0f3 !important;color:var(--dim) !important;cursor
 .switch input:checked+span::after{right:21px}
 .switch input:disabled+span{opacity:.5;cursor:not-allowed}
 .logincard{width:min(420px,100%);align-items:center;text-align:center;gap:18px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+/* קוד הקמה (owner_setup): קישור קטן, אבל מטרת מגע של 44px */
+.logincard .ownerlink{min-height:44px;padding:0 12px}
 .logo.big{width:56px;height:56px;font-size:26px}
 .staffgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;width:100%}
 .staffbtn{border:1px solid var(--line);border-radius:14px;padding:16px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;background:#fff}
