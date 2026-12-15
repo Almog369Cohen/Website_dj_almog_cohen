@@ -105,11 +105,11 @@ const OLD = [
     await go();
     const g = p.locator('[data-sec=gantt]');
     if ((await g.locator('.bsec-tog').getAttribute('aria-expanded')) !== 'true') await g.locator('.bsec-tog').click();
-    const st = await g.locator('.gantt-row:not(.gantt-head) .gantt-st').allInnerTexts();
-    check(st.length === 4 && st.every((s) => s.trim() === '—'), `${tag} גאנט ישן: סטטוס "—"`, st);
+    const st = await g.locator('[data-testid=gantt-row] [data-testid=gantt-pill]').allInnerTexts();
+    check(st.length === 4 && st.every((s) => /^בלי סטטוס/.test(s.trim())), `${tag} גאנט ישן: "בלי סטטוס"`, st);
     const dts = await g.getByTestId('gantt-duetext').allInnerTexts();
     check(dts.join('|') === 'עד 3 חודשים לפני|שבוע לפני|יום האירוע', `${tag} גאנט ישן: המועד כטקסט כמו בשיטס`, dts);
-    check((await g.locator('.gantt-row.late').count()) === 0, `${tag} גאנט ישן: תאריך שעבר בלי סטטוס לא "באיחור"`);
+    check((await g.locator('.gt-row.late').count()) === 0, `${tag} גאנט ישן: תאריך שעבר בלי סטטוס לא "באיחור"`);
     const head = await g.locator('.bsec-h').innerText();
     check(/4 משימות \(בלי סטטוס\)/.test(head) && !/0%/.test(head), `${tag} סיכום: "4 משימות (בלי סטטוס)", לא 0%`, head);
     check(/מקובץ הגנט בדרייב/.test(await g.locator('.gantt-bar').innerText()) && /1E2EGanttFile/.test(await g.locator('.gantt-bar a').getAttribute('href')), `${tag} "מקובץ הגנט בדרייב" ו"פתח בשיטס" לקובץ הזה`);

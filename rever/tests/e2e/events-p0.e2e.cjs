@@ -55,12 +55,12 @@ const day = (n) => ymd(new Date(Date.now() + n * 864e5));
     check((await p.locator('[data-sec=gantt] .fold-body h2').count()) === 0, `[${dev}] גאנט: בלי כותרת כפולה בתוך החלק`);
     check(gHead.includes(head.split(' · ')[1]) && gHead.includes(head.split(' · ')[0]), `[${dev}] הגאנט: "${gHead}"`);
     check((await p.locator('.ck-row').count()) === 0, `[${dev}] צ'קליסט ההכנה ירד מהמסך`);
-    // ── 2. גאנט ומשימות (15.12): רשימה אחת שנערכת ברבר, סטטוסים בצבע, באיחור, "זוג", "פתח בשיטס" ──
-    check((await p.locator('.gantt-st.gs-doing').count()) >= 1 && (await p.locator('[data-group=done]').count()) === 1, `[${dev}] גאנט: סטטוס בצבע + קבוצת "הושלמו"`);
-    check((await p.locator('.gantt-row.late').count()) >= 1 && (await p.locator('[data-group=late] .gantt-row').count()) === (await p.locator('.gantt-row.late').count()), `[${dev}] גאנט: מה שבאיחור מסומן ובקבוצת "באיחור"`);
-    check((await p.locator('.gantt-couple').count()) === 2, `[${dev}] גאנט: 2 משימות "ע\"י הזוג" מסומנות "זוג"`);
+    // ── 2. "📊 גאנט האירוע" (15.12): כמו השיטס, נערך ברבר: סטטוס בצבע (4 ערכים), באיחור, "לזוג", "פתח בשיטס" ──
+    check((await p.locator('.gantt-pill.gs-done').count()) >= 1 && (await p.locator('.gantt-pill.gs-todo').count()) >= 1 && (await p.locator('.gantt-pill.gs-na').count()) === 1, `[${dev}] גאנט: סטטוסים בצבע (הושלמה / לא התחילה / לא רלוונטי)`);
+    check((await p.locator('[data-sec=gantt] .gt-row.late').count()) === 1, `[${dev}] גאנט: משימה אחת באיחור`);
+    check((await p.locator('.gantt-couple').count()) === 2, `[${dev}] גאנט: 2 שורות "ע\"י הזוג" מסומנות "לזוג"`);
     check(await p.locator('[data-testid=gantt] a', { hasText: 'פתח בשיטס' }).isVisible(), `[${dev}] גאנט: "פתח בשיטס"`);
-    check((await p.locator('[data-testid=gantt] [data-testid=gantt-row] input[type=checkbox]').count()) >= 5, `[${dev}] גאנט: כל שורה ניתנת לסימון ברבר (לא קריאה בלבד)`);
+    check((await p.locator('[data-sec=team-tasks]').count()) === 1, `[${dev}] משימות צוות: חלק נפרד מהגאנט`);
 
     // ── 3. דף לקוח ריק: פעיל בלי חלקים → אזהרה, "העתקה" / וואטסאפ כבויים, סיכום אדום ──
     await p.locator('details[data-fold="portal"]').evaluate((d) => (d.open = true));

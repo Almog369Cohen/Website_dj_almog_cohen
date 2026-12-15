@@ -17,7 +17,9 @@ export interface GanttItem {
   /** מועד שאינו תאריך ("עד 3 חודשים לפני", "יום האירוע"): מוצג כמו שהוא */
   dueText?: string;
   note?: string;
-  /** "ע"י הזוג" בהערות */
+  /** עמודת "ע״י" / "אחראי" (אם יש בשיטס) */
+  who?: string;
+  /** "ע"י הזוג" בהערות או בעמודת ע״י */
   couple?: boolean;
   /** זהות השורה בשיטס (ganttTasks.ts: השם המנורמל + מספר מופע). נקבע בסנכרון */
   key?: string;
@@ -38,6 +40,8 @@ export interface GanttData {
   url?: string;
   /** לא נקרא (אין לשונית "גאנט" / אין הרשאה / הקובץ לא נמצא): ההודעה למסך, והפריטים הקודמים נשארים */
   error?: string;
+  /** סוג השגיאה (מה עושים: "לא נמצא" = להדביק קישור נכון / גאנט ידני). נשמר לפני שהיה: לפי הטקסט (ganttErrorKind) */
+  code?: GanttErrorKind;
   /** שורות שהמשימה שלהן הועברה לארכיון במערכת: לא מוצגות (גם לא לזוג), אבל הקישור נשמר (שחזור / לא נוצרות מחדש) */
   archived?: GanttItem[];
   /** שורות שהמשימה שלהן נמחקה במערכת: לא נוצרות מחדש לעולם */
@@ -45,6 +49,29 @@ export interface GanttData {
 }
 
 export const GANTT_MAX = 300;
+
+/** הודעות השגיאה של הקריאה מהשיטס (נשמרות ב-gantt.error ומוצגות לצוות). rever-gcal/ganttSync.ts כותב אותן */
+export const GANTT_ERRORS = {
+  no_link: "אין גאנט מקושר: חסר קישור לתיק האירוע או לקובץ גנט מהדרייב",
+  no_access: "אין הרשאה לקרוא את תיק האירוע (צריך שיהיה בחשבון של רבר או משותף איתו)",
+  not_found: "תיק האירוע לא נמצא (הקישור שגוי או שהקובץ נמחק)",
+  no_tab: 'בתיק האירוע אין לשונית "גאנט"',
+  no_columns: 'בלשונית הגאנט לא נמצאו הכותרות "משימה" (או "פירוט") ו"סטטוס" (או "תאריך יעד" / "תאריך ביצוע")',
+  other: "לא הצלחנו לקרוא את הגאנט כרגע. ננסה שוב בעוד כמה דקות",
+} as const;
+export type GanttErrorKind = keyof typeof GANTT_ERRORS;
+/** שגיאה בקובץ הגנט הנפרד (drive_files): אותן שגיאות, בשם של הקובץ הנכון */
+export const GANTT_DRIVE_ERRORS: Partial<Record<GanttErrorKind, string>> = {
+  no_access: "אין הרשאה לקרוא את קובץ הגנט מהדרייב (צריך שיהיה בחשבון של רבר או משותף איתו)",
+  not_found: "קובץ הגנט מהדרייב לא נמצא (הקישור שגוי או שהקובץ נמחק)",
+};
+/** סוג השגיאה של הגאנט השמור: code, ואם אין (נשמר לפני שהיה code), לפי הטקסט. בלי שגיאה = undefined */
+export function ganttErrorKind(g: Pick<GanttData, "error" | "code"> | null | undefined): GanttErrorKind | undefined {
+  if (!g?.error) return undefined;
+  if (g.code && g.code in GANTT_ERRORS) return g.code;
+  for (const k of Object.keys(GANTT_ERRORS) as GanttErrorKind[]) if (g.error === GANTT_ERRORS[k] || g.error === GANTT_DRIVE_ERRORS[k]) return k;
+  return "other";
+}
 export const GANTT_TAB = /גאנט|גנט|gantt/i;
 /** לשונית בקובץ גנט נפרד (drive_files): לפי השם, ואם אין, הראשונה */
 export const GANTT_DRIVE_TAB = /ג[א]?נט|צ.?ק ?ליסט|משימות|gantt/i;
@@ -54,6 +81,7 @@ const COLS = {
   status: ["סטטוס", "סטאטוס", "מצב"],
   due: ["תאריךיעד", "תאריךביצוע", "תאריך", "דדליין", "עדתאריך", "מתי", "מועד"],
   note: ["הערות", "הערה"],
+  who: ["עי", "עלידי", "אחראי", "באחריות", "אחריות", "מבצע"],
 };
 
 /** סטטוס מהשיטס → מצב. ריק / לא מוכר = "לא התחילה" */
@@ -106,7 +134,9 @@ export function parseGantt(rows: string[][]): GanttItem[] | null {
     }
     const note = cell(r, "note");
     if (note) it.note = note.slice(0, 500);
-    if (COUPLE_NOTE.test(note)) it.couple = true;
+    const who = cell(r, "who").replace(/\s+/g, " ").slice(0, 60);
+    if (who) it.who = who;
+    if (COUPLE_NOTE.test(note) || /הזוג|couple/i.test(who)) it.couple = true;
     out.push(it);
     if (out.length >= GANTT_MAX) break;
   }

@@ -1,25 +1,27 @@
 "use client";
 /**
- * "📊 גאנט ומשימות": גאנט האירוע ומשימות הצוות שלו ברשימה אחת (בקשת אלמוג וארד, 15.12). רבר היא המקום הראשי לעבודה.
- * כל שורה = משימה: ✓ בוצע, שם (עריכה במקום: Enter שומר, Esc מבטל), אחראי, תאריך יעד, הערות, "העבר ל" (שלב), ↑ / ↓ (סדר),
- * 🗄️ לארכיון (עם "ביטול") ושחזור מהארכיון, ו"+ משימה" (Enter מוסיף, והמיקוד נשאר לשורה הבאה).
- * השיטס (לשונית "גאנט" בתיק האירוע / קובץ גנט מהדרייב) הוא מקור משני: הסנכרון בשרת מוסיף שורות חדשות וממלא שדות שאף אחד
- * לא ערך כאן (supabase/functions/_shared/ganttTasks.ts). מה שנערך / נמחק / הועבר לארכיון כאן לא נדרס ולא חוזר. לא כותבים לגוגל.
- * שורה מהשיטס שעוד אין לה משימה (אירוע שעבר / לפני הסנכרון / הדגמה) הופכת למשימה בפעולה הראשונה עליה.
- * כל שינוי נשמר מיד (ערוץ העדכונים החי מעדכן מסכים אחרים) ונרשם בהיסטוריה של האירוע עם שם העובד.
+ * "📊 גאנט האירוע" (אלמוג, 15.12): הגאנט של האירוע, נערך ברבר כמו הגיליון בשיטס. לא משימות צוות (אלה חלק נפרד).
+ * עמודות כמו בלשונית "גאנט": משימה · סטטוס (4 ערכים בצבעים: לא התחילה / בעבודה / הושלמה / לא רלוונטי) · תאריך יעד · ע״י · לזוג · הערות.
+ * כל תא נערך במקום: Enter שומר, Esc מבטל. חצים בין התאים (ימין / שמאל בין עמודות, למעלה / למטה בין שורות), Tab כרגיל.
+ * הוספת שורה (Enter מוסיף והמיקוד נשאר), כותרת קבוצה, ↑ / ↓, מחיקה עם "ביטול" ושחזור. כל שינוי נשמר מיד (עדכון חי) ונרשם בהיסטוריה.
+ * טלפון: כרטיס לכל שורה. מחשב / אייפד: טבלה. יעדי מגע 44px, בלי גלילה לרוחב.
+ * השיטס (תיק האירוע / קובץ גנט מהדרייב) הוא מקור משני: הסנכרון מוסיף שורות חדשות וממלא מה שלא נערך כאן (_shared/ganttRows.ts). לא כותבים לגוגל.
+ * "📊 יצירת גאנט ידני": מהגאנט הקבוע של רבר (הגדרות ← תבנית משימות לאירוע), העתקה מאירוע אחר, או ריק. תאריכים יחסית לתאריך האירוע.
+ * קישור שבור / אין לשונית "גאנט": הודעה ברורה + הדבקת קישור נכון + גאנט ידני.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { onServer } from "@/lib/repo";
 import { shortDate, todayYmd, uid } from "@/lib/format";
-import { parseGanttData, type GanttData, type GanttStatus } from "../../supabase/functions/_shared/gantt";
-import { GANTT_BY, ganttRows, groupRows, rowDue, rowLate, rowStatus, rowsProgress, sortRows, type GanttRow } from "../../supabase/functions/_shared/ganttTasks";
+import { parseTaskTemplate } from "@/lib/taskTemplate";
+import { ganttErrorKind, parseGanttData, type GanttData, type GanttStatus } from "../../supabase/functions/_shared/gantt";
+import { PILL, cleanRow, copyRows, eventRows, ganttNorm, offsetLabel, rowDue, rowLate, rowsFromTemplate, rowsJson, rowsProgress, type GanttRow } from "../../supabase/functions/_shared/ganttRows";
 import { parseDriveFiles } from "../../supabase/functions/_shared/driveFiles";
 import { gcalCall } from "./Gcal";
 import { RowMenu } from "./RowMenu";
-import { CommitInput, Modal, FieldLabel } from "./ui";
-import { markStep } from "@/lib/onboarding";
-import type { EventPlan, Lead, TaskStage, TeamTask } from "@/lib/types";
+import { CommitArea, CommitInput, Modal, FieldLabel } from "./ui";
+import type { EventPlan, Lead } from "@/lib/types";
+import type { PlanView } from "@/lib/events";
 
 export const GANTT_STATUS: Record<GanttStatus, { label: string; cls: string }> = {
   done: { label: "הושלמה", cls: "gs-done" },
@@ -28,10 +30,10 @@ export const GANTT_STATUS: Record<GanttStatus, { label: string; cls: string }> =
   na: { label: "לא רלוונטי", cls: "gs-na" },
   none: { label: "—", cls: "gs-none" },
 };
-const STAGE: Record<TaskStage, string> = { todo: "לעשות", doing: "בטיפול", waiting: "מחכה למישהו" };
 
 /** קובץ הגנט מהדרייב (drive_files, kind gantt): הראשון */
 export const driveGanttUrl = (plan?: Pick<EventPlan, "drive_files">) => parseDriveFiles(plan?.drive_files).find((f) => f.kind === "gantt")?.url;
+const SHEET_RE = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]{10,}/;
 
 const when = (iso?: string) => {
   if (!iso) return "";
@@ -41,77 +43,66 @@ const when = (iso?: string) => {
   return day === todayYmd() ? `היום ${t}` : `${shortDate(day)} ${t}`;
 };
 
-/** סיכום לכותרת החלק: "40% · 2/5 · 1 באיחור" (הרשימה המאוחדת) */
-export function ganttSummary(plan?: Pick<EventPlan, "gantt" | "drive_files">, lead?: Pick<Lead, "event_file_url">, tasks: TeamTask[] = []): string {
-  const g = parseGanttData(plan?.gantt);
-  const { rows } = ganttRows(g, tasks);
-  if (!rows.length) return lead?.event_file_url || driveGanttUrl(plan) ? "עוד לא נקרא מהשיטס" : "עוד אין משימות";
-  const p = rowsProgress(rows, todayYmd());
-  return `${p.total ? `${p.pct}% · ${p.done}/${p.total}` : `${rows.length} משימות (בלי סטטוס)`}${p.late ? ` · ${p.late} באיחור` : ""}`;
+/** סיכום לכותרת החלק: "40% · 2/5 · 1 באיחור" */
+export function ganttSummary(plan?: Pick<EventPlan, "id" | "gantt" | "gantt_rows" | "drive_files">, lead?: Pick<Lead, "id" | "event_file_url" | "event_date">): string {
+  const { rows } = eventRows(plan, lead?.id ?? "");
+  const live = rows.filter((r) => !r.deleted_at && r.kind !== "section");
+  const err = ganttErrorKind(parseGanttData(plan?.gantt));
+  if (!live.length) return err === "not_found" ? "⚠️ תיק האירוע לא נמצא" : lead?.event_file_url || driveGanttUrl(plan) ? "עוד לא נקרא מהשיטס" : "עוד אין גאנט";
+  const p = rowsProgress(live, lead?.event_date, todayYmd());
+  return `${p.total ? `${p.pct}% · ${p.done}/${p.total}` : `${live.length} משימות (בלי סטטוס)`}${p.late ? ` · ${p.late} באיחור` : ""}`;
 }
 
 const cut = (s: string) => (s.length > 40 ? s.slice(0, 39) + "…" : s);
+type Col = "title" | "status" | "due" | "who" | "couple" | "note";
+const COLS: Col[] = ["title", "status", "due", "who", "couple", "note"];
+const COL_LABEL: Record<Col, string> = { title: "משימה", status: "סטטוס", due: "תאריך יעד", who: "ע״י", couple: "לזוג", note: "הערות" };
 
-/** הפעולות על שורה: משימה קיימת = שמירה של מה שהשתנה; שורה מהשיטס בלי משימה = נוצרת משימה (עם השינוי) */
-function useRowOps(l: Lead) {
-  const { save, log, me, toast } = useStore();
-  const who = me?.name || "מישהו";
-  const note = (text: string) => void log(l.id, "note", `📊 ${who}: ${text}`);
-  const fromItem = (r: GanttRow): TeamTask => {
-    const it = r.item!;
-    const t: TeamTask = { id: "tk_" + uid(), title: it.title.slice(0, 200), status: it.status === "done" || it.status === "na" ? "done" : "open", lead_id: l.id, created_by: me?.id, created_at: new Date().toISOString() };
-    if (it.status === "doing") t.stage = "doing";
-    if (it.due) t.due = it.due;
-    if (it.note) t.notes = it.note;
-    return t;
-  };
-  const put = async (r: GanttRow, patch: Partial<TeamTask>) => {
-    if (r.task) {
-      const cur = r.task as TeamTask;
-      await save("tasks", { ...cur, ...patch }, cur);
-      return { ...cur, ...patch };
-    }
-    const t = { ...fromItem(r), ...patch };
-    await save("tasks", t);
-    return t;
-  };
-  const title = (r: GanttRow) => r.task?.title ?? r.item?.title ?? "";
-  return {
-    put,
-    note,
-    toggle: async (r: GanttRow) => {
-      const done = r.task ? r.task.status !== "done" : rowStatus(r) !== "done";
-      const prev = r.task as TeamTask | undefined;
-      const t = await put(r, { status: done ? "done" : "open" });
-      if (done) markStep("task");
-      note(done ? `סימן/ה בוצע: "${title(r)}"` : `החזיר/ה לפתוח: "${title(r)}"`);
-      if (done) toast(`✓ בוצע: ${cut(title(r))}`, { undo: () => void save("tasks", { ...t, status: prev?.status ?? "open" } as TeamTask, t as TeamTask) });
-    },
-    archive: async (r: GanttRow) => {
-      const t = (await put(r, { archived_at: new Date().toISOString() })) as TeamTask;
-      note(`העביר/ה לארכיון: "${title(r)}"`);
-      toast(`🗄️ הועבר לארכיון: ${cut(title(r))}`, { ms: 6000, undo: () => void (save("tasks", { ...t, archived_at: undefined }, t), note(`ביטל/ה העברה לארכיון: "${title(r)}"`)) });
-    },
-  };
-}
-
-export function GanttCard({ l, plan }: { l: Lead; plan?: EventPlan }) {
-  const { toast, refreshCard, updateLead, allDb, db, save } = useStore();
+export function GanttCard({ l, plan, savePlan, fresh }: { l: Lead; plan?: EventPlan; savePlan: (p: Partial<EventPlan>) => void | Promise<void>; fresh: () => PlanView }) {
+  const { toast, refreshCard, allDb, db, me, log, settings } = useStore();
   const [data, setData] = useState<GanttData | null>(null);
   const [busy, setBusy] = useState(false);
-  const [link, setLink] = useState("");
-  const [editing, setEditing] = useState<GanttRow | null>(null);
-  const [showArch, setShowArch] = useState(false);
-  const [showDone, setShowDone] = useState(false);
-  const [inline, setInline] = useState<string | null>(null);
-  const ops = useRowOps(l);
-  const g = data && (!plan?.gantt || (parseGanttData(plan.gantt)?.at ?? "") < data.at) ? data : parseGanttData(plan?.gantt);
+  const [editCell, setEditCell] = useState<{ id: string; col: Col } | null>(null);
+  const [statusFor, setStatusFor] = useState<string | null>(null);
+  const [showDeleted, setShowDeleted] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [focusAfter, setFocusAfter] = useState<{ id: string; col: Col } | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const who = me?.name || "מישהו";
+  const note = (text: string) => void log(l.id, "note", `📊 ${who}: ${text}`);
+
+  const saved = parseGanttData(plan?.gantt);
+  const g = data && (!saved || (saved.at ?? "") < data.at) ? data : saved;
+  const { rows: all } = eventRows(plan, l.id);
+  const rows = all.filter((r) => !r.deleted_at);
+  const deleted = all.filter((r) => r.deleted_at);
   const today = todayYmd();
-  const tasks = allDb.tasks.filter((t) => t.lead_id === l.id);
-  const { rows, archived } = ganttRows(g, tasks);
-  const p = rowsProgress(rows, today);
-  const groups = groupRows(rows, today);
-  const name = (id?: string | null) => db.members.find((m) => m.id === id)?.name;
+  const ev = l.event_date;
+  const p = rowsProgress(rows, ev, today);
+  const kind = ganttErrorKind(g);
+  const driveUrl = driveGanttUrl(plan);
+  const linked = !!(l.event_file_url || driveUrl);
+  const missing = kind === "not_found" || kind === "no_access";
+  const openUrl = g?.url || l.event_file_url || driveUrl;
+
+  useEffect(() => {
+    if (!focusAfter) return;
+    const el = grid.current?.querySelector<HTMLElement>(`[data-cell="${focusAfter.id}:${focusAfter.col}"]`);
+    el?.focus();
+    setFocusAfter(null);
+  }, [focusAfter, plan?.gantt_rows]);
+
+  /** הרשימה העדכנית (גם אחרי שמירה מהירה קודמת) */
+  const latest = () => eventRows(fresh().plan, l.id).rows;
+  const commit = async (next: GanttRow[], text: string) => {
+    await savePlan({ gantt_rows: rowsJson(next) });
+    note(text);
+  };
+  const setRow = async (id: string, patch: Partial<GanttRow>, text: string) => {
+    const next = latest().map((r) => (r.id === id ? cleanRow({ ...r, ...patch }) ?? r : r));
+    await commit(next, text);
+  };
+  const title = (r: GanttRow) => r.title || "(בלי שם)";
 
   const refresh = async () => {
     if (!onServer()) return toast("בגרסת ההדגמה אין חיבור לשיטס");
@@ -125,122 +116,216 @@ export function GanttCard({ l, plan }: { l: Lead; plan?: EventPlan }) {
         refreshCard?.(l.id);
       }
     } catch {
-      toast("לא הצלחנו לרענן כרגע. נסו שוב בעוד רגע");
+      toast("לא הצלחנו לקרוא מהשיטס כרגע. נסו שוב בעוד רגע");
     } finally {
       setBusy(false);
     }
   };
 
-  /** ↑ / ↓ בתוך הקבוצה: כל השורות בקבוצה מקבלות סדר ידני (שורה מהשיטס בלי משימה הופכת למשימה) */
+  const setStatus = async (r: GanttRow, st: GanttStatus) => {
+    setStatusFor(null);
+    if (st === r.status) return;
+    await setRow(r.id, { status: st }, `סטטוס "${title(r)}": ${GANTT_STATUS[r.status].label} ← ${GANTT_STATUS[st].label}`);
+    setFocusAfter({ id: r.id, col: "status" });
+  };
   const move = async (r: GanttRow, dir: -1 | 1) => {
-    const grp = groups.find((x) => x.rows.some((y) => y.id === r.id));
-    if (!grp) return;
-    const list = sortRows(grp.rows);
-    const i = list.findIndex((y) => y.id === r.id);
-    const j = i + dir;
-    if (j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    for (let k = 0; k < list.length; k++) if (list[k].task?.sort_order !== (k + 1) * 10) await ops.put(list[k], { sort_order: (k + 1) * 10 });
-    ops.note(`הזיז/ה ${dir < 0 ? "למעלה" : "למטה"}: "${r.task?.title ?? r.item?.title}"`);
+    const list = latest();
+    const live = list.filter((x) => !x.deleted_at);
+    const i = live.findIndex((x) => x.id === r.id), j = i + dir;
+    if (i < 0 || j < 0 || j >= live.length) return;
+    const a = list.indexOf(live[i]), b = list.indexOf(live[j]);
+    [list[a], list[b]] = [list[b], list[a]];
+    await commit(list, `הזיז/ה ${dir < 0 ? "למעלה" : "למטה"}: "${title(r)}"`);
+    setFocusAfter({ id: r.id, col: "title" });
+  };
+  const insertAt = async (after: GanttRow | null, row: GanttRow, text: string) => {
+    const list = latest();
+    const at = after ? list.findIndex((x) => x.id === after.id) + 1 : list.length;
+    list.splice(at, 0, row);
+    await commit(list, text);
+  };
+  const remove = async (r: GanttRow) => {
+    await setRow(r.id, { deleted_at: new Date().toISOString() }, `מחק/ה שורה: "${title(r)}"`);
+    toast(`🗑 נמחקה: ${cut(title(r))}`, { ms: 6000, undo: () => void setRow(r.id, { deleted_at: undefined }, `ביטל/ה מחיקה: "${title(r)}"`) });
   };
 
-  const driveUrl = driveGanttUrl(plan);
-  const openUrl = g?.url || l.event_file_url || driveUrl;
-  const linked = !!(l.event_file_url || driveUrl);
+  /** חצים בין התאים (RTL: ימינה = העמודה הקודמת), Enter / רווח פותחים את התא */
+  const onGridKey = (e: React.KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    const cell = t.closest<HTMLElement>("[data-cell]");
+    if (!cell || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return;
+    const [id, col] = cell.dataset.cell!.split(":") as [string, Col];
+    const ids = rows.map((r) => r.id);
+    const ri = ids.indexOf(id), ci = COLS.indexOf(col);
+    let nr = ri, nc = ci;
+    if (e.key === "ArrowDown") nr++;
+    else if (e.key === "ArrowUp") nr--;
+    else if (e.key === "ArrowLeft") nc++;
+    else if (e.key === "ArrowRight") nc--;
+    else return;
+    e.preventDefault();
+    for (let guard = 0; guard < 8; guard++) {
+      if (nr < 0 || nr >= ids.length || nc < 0 || nc >= COLS.length) return;
+      const el = grid.current?.querySelector<HTMLElement>(`[data-cell="${ids[nr]}:${COLS[nc]}"]`);
+      if (el) return void el.focus();
+      if (e.key === "ArrowLeft") nc++;
+      else if (e.key === "ArrowRight") nc--;
+      else return;
+    }
+  };
 
-  const row = (r: GanttRow, pos: { first: boolean; last: boolean }) => {
-    const t = r.task;
-    const st = rowStatus(r);
-    const done = t ? t.status === "done" : st === "done";
-    const late = rowLate(r, today);
-    const due = rowDue(r);
-    const dueText = !due ? r.item?.dueText : undefined;
-    const title = t?.title ?? r.item?.title ?? "";
-    const fromSheet = !!r.item || t?.created_by === GANTT_BY;
-    const couple = r.item?.couple === true || t?.who === "couple";
-    const stage = t && t.status !== "done" && (t.stage === "doing" || t.stage === "waiting") ? t.stage : null;
+  const cellBtn = (r: GanttRow, col: Col, content: React.ReactNode, label: string, cls = "") => (
+    <button type="button" className={"gt-cell " + cls} data-cell={`${r.id}:${col}`} aria-label={label} data-testid={cls.includes("gt-duetext") ? "gantt-duetext" : undefined} onClick={() => setEditCell({ id: r.id, col })}>
+      {content}
+    </button>
+  );
+
+  const rowView = (r: GanttRow, i: number) => {
+    const editing = (c: Col) => editCell?.id === r.id && editCell.col === c;
+    const end = (c: Col) => {
+      setEditCell(null);
+      setFocusAfter({ id: r.id, col: c });
+    };
+    const menu = (
+      <RowMenu label={`פעולות: ${title(r)}`} testId="gantt-more">
+        {i > 0 && (
+          <button type="button" role="menuitem" className="rowm-i" onClick={() => void move(r, -1)}>
+            ↑ למעלה
+          </button>
+        )}
+        {i < rows.length - 1 && (
+          <button type="button" role="menuitem" className="rowm-i" onClick={() => void move(r, 1)}>
+            ↓ למטה
+          </button>
+        )}
+        <button type="button" role="menuitem" className="rowm-i" data-testid="gantt-add-below" onClick={async () => {
+          const nr = cleanRow({ id: "gr_" + uid(), title: "", status: "todo" })!;
+          await insertAt(r, nr, `הוסיף/ה שורה מתחת ל"${title(r)}"`);
+          setEditCell({ id: nr.id, col: "title" });
+        }}>
+          ＋ שורה מתחת
+        </button>
+        <button type="button" role="menuitem" className="rowm-i" onClick={async () => {
+          const list = latest();
+          const at = list.findIndex((x) => x.id === r.id);
+          const nr = cleanRow({ id: "gr_" + uid(), kind: "section", title: "", status: "none" })!;
+          list.splice(Math.max(0, at), 0, nr);
+          await commit(list, `הוסיף/ה כותרת מעל "${title(r)}"`);
+          setEditCell({ id: nr.id, col: "title" });
+        }}>
+          🏷️ כותרת קבוצה מעל
+        </button>
+        <button type="button" role="menuitem" className="rowm-i danger" data-testid="gantt-delete" onClick={() => void remove(r)}>
+          🗑 מחיקה
+        </button>
+      </RowMenu>
+    );
+    if (r.kind === "section") {
+      return (
+        <div key={r.id} className="gt-row gt-sec" role="row" data-row={r.id} data-testid="gantt-section">
+          <div className="gt-c gt-title" role="cell">
+            {editing("title") ? (
+              <TextEdit value={r.title} label="כותרת הקבוצה" live={`event_plans:${l.id}:gantt:${r.id}:title`} onDone={async (v) => (v !== null && v !== r.title && (await setRow(r.id, { title: v }, `כותרת: "${r.title}" ← "${v}"`)), end("title"))} />
+            ) : (
+              cellBtn(r, "title", <b>{r.title || "כותרת חדשה"}</b>, `כותרת קבוצה: ${r.title || "ריקה"}. לעריכה`)
+            )}
+          </div>
+          <div className="gt-c gt-menu" role="cell">{menu}</div>
+        </div>
+      );
+    }
+    const due = rowDue(r, ev);
+    const late = rowLate(r, ev, today);
+    const st = GANTT_STATUS[r.status];
     return (
-      <div key={r.id} className={"gantt-row" + (st === "na" ? " na" : "") + (done ? " done" : "") + (late ? " late" : "")} data-row={r.id} data-testid="gantt-row">
-        <label className="chk-hit gantt-chk">
-          <input type="checkbox" checked={done} onChange={() => void ops.toggle(r)} aria-label={"בוצע: " + title} />
-        </label>
-        <div className="gantt-main">
-          {inline === r.id ? (
-            <InlineTitle
-              id={r.id}
-              value={title}
+      <div key={r.id} className={"gt-row s-" + r.status + (late ? " late" : "")} role="row" data-row={r.id} data-testid="gantt-row">
+        <div className="gt-c gt-title" role="cell">
+          {editing("title") ? (
+            <TextEdit value={r.title} label="שם המשימה" live={`event_plans:${l.id}:gantt:${r.id}:title`} onDone={async (v) => (v !== null && v !== r.title && (await setRow(r.id, { title: v }, r.title ? `שינה/תה שם: "${r.title}" ← "${v}"` : `הוסיף/ה שורה: "${v}"`)), end("title"))} />
+          ) : (
+            cellBtn(r, "title", r.title || <span className="muted">(בלי שם)</span>, `משימה: ${r.title || "בלי שם"}. לעריכה`, "gt-tt")
+          )}
+          {r.key && <span className="gt-src" title="שורה מהגאנט בשיטס. מה שנערך כאן גובר על השיטס">📊 מהשיטס</span>}
+        </div>
+        <div className="gt-c gt-status" role="cell">
+          <button type="button" className={"gt-cell gantt-pill " + st.cls} data-cell={`${r.id}:status`} aria-haspopup="menu" aria-expanded={statusFor === r.id} aria-label={`סטטוס: ${st.label === "—" ? "בלי סטטוס" : st.label}. לשינוי`} data-testid="gantt-pill" onClick={() => setStatusFor(statusFor === r.id ? null : r.id)}>
+            {st.label === "—" ? "בלי סטטוס" : st.label} <span aria-hidden="true">▾</span>
+          </button>
+          {statusFor === r.id && <StatusMenu cur={r.status} onPick={(s) => void setStatus(r, s)} onClose={() => (setStatusFor(null), setFocusAfter({ id: r.id, col: "status" }))} />}
+        </div>
+        <div className="gt-c gt-due" role="cell">
+          {editing("due") ? (
+            <TextEdit
+              value={due ?? ""}
+              label="תאריך יעד"
+              type="date"
+              live={`event_plans:${l.id}:gantt:${r.id}:due`}
               onDone={async (v) => {
-                setInline(null);
-                if (v && v !== title) {
-                  await ops.put(r, { title: v.slice(0, 200) });
-                  ops.note(`שינה/תה שם: "${title}" ← "${v}"`);
-                }
+                if (v !== null && v !== (due ?? "")) await setRow(r.id, { due: v || undefined, offset: undefined, dueText: v ? undefined : r.dueText }, `תאריך יעד "${title(r)}": ${v ? shortDate(v) : "בלי"}`);
+                end("due");
               }}
             />
           ) : (
-            <button type="button" className="gantt-title" onClick={() => setInline(r.id)} title="עריכת השם (Enter שומר, Esc מבטל)">
-              {title}
-            </button>
-          )}
-          <div className="gantt-meta">
-            {fromSheet && <span className="tag t-gray gantt-src" title="שורה מהגאנט בשיטס. מה שנערך כאן גובר על השיטס">📊 גאנט</span>}
-            {couple && <span className="tag t-gray gantt-couple" title='מסומן "ע"י הזוג": הזוג רואה את השורה (שם, סטטוס ותאריך)'>זוג</span>}
-            {!t && r.item && st !== "todo" && (
-              <span className={"gantt-st " + GANTT_STATUS[st].cls} {...(st === "none" ? { "aria-label": "בלי סטטוס", title: "בלי עמודת סטטוס בקובץ" } : {})}>
-                {GANTT_STATUS[st].label}
-              </span>
-            )}
-            {t && st === "na" && <span className="gantt-st gs-na">לא רלוונטי</span>}
-            {stage && <span className={"gantt-st " + (stage === "doing" ? "gs-doing" : "gs-todo")}>{STAGE[stage]}</span>}
-            <button type="button" className={"gantt-due" + (late ? " late" : "") + (dueText ? " txt" : "")} data-testid={dueText ? "gantt-duetext" : undefined} onClick={() => setEditing(r)} aria-label={`תאריך יעד: ${due ? shortDate(due) : dueText || "אין"}`}>
-              {due ? `${late ? "⏰ " : "📅 "}${shortDate(due)}` : dueText || "📅 —"}
-            </button>
-            <button type="button" className="gantt-who" onClick={() => setEditing(r)} aria-label={`אחראי: ${name(t?.assignee) ?? "ללא"}`}>
-              👤 {name(t?.assignee) ?? "ללא"}
-            </button>
-          </div>
-          {(t?.notes || (!t && r.item?.note)) && (
-            <button type="button" className="gantt-note" onClick={() => setEditing(r)}>
-              📝 {t ? t.notes : r.item?.note}
-            </button>
+            cellBtn(
+              r,
+              "due",
+              <>
+                {due ? `${late ? "⏰ " : "📅 "}${shortDate(due)}` : r.dueText || "📅 —"}
+                {typeof r.offset === "number" && !r.due && <small className="gt-off">{offsetLabel(r.offset)}{!ev ? " (אין תאריך אירוע)" : ""}</small>}
+              </>,
+              `תאריך יעד: ${due ? shortDate(due) : r.dueText || "אין"}${late ? ", באיחור" : ""}. לעריכה`,
+              (late ? "late" : "") + (!due && r.dueText ? " gt-duetext" : ""),
+            )
           )}
         </div>
-        <RowMenu label={`פעולות: ${title}`} testId="gantt-more">
-          <button type="button" role="menuitem" className="rowm-i" onClick={() => setEditing(r)}>
-            ✏️ עריכה (אחראי, תאריך, הערות)
-          </button>
-          {(["todo", "doing", "waiting"] as TaskStage[])
-            .filter((s) => !(t && t.status !== "done" && (t.stage ?? "todo") === s))
-            .map((s) => (
-              <button key={s} type="button" role="menuitem" className="rowm-i" data-to={s} onClick={async () => (await ops.put(r, { status: "open", stage: s }), ops.note(`העביר/ה ל"${STAGE[s]}": "${title}"`))}>
-                ↪ העבר ל: {STAGE[s]}
-              </button>
-            ))}
-          {!pos.first && (
-            <button type="button" role="menuitem" className="rowm-i" onClick={() => void move(r, -1)}>
-              ↑ למעלה
-            </button>
+        <div className="gt-c gt-who" role="cell">
+          {editing("who") ? (
+            <TextEdit value={r.who ?? ""} label="ע״י" live={`event_plans:${l.id}:gantt:${r.id}:who`} list="gantt-who-list" max={60} onDone={async (v) => (v !== null && v !== (r.who ?? "") && (await setRow(r.id, { who: v || undefined }, `ע״י "${title(r)}": ${v || "ריק"}`)), end("who"))} />
+          ) : (
+            cellBtn(r, "who", r.who ? `👤 ${r.who}` : <span className="muted">👤 —</span>, `ע״י: ${r.who || "ריק"}. לעריכה`)
           )}
-          {!pos.last && (
-            <button type="button" role="menuitem" className="rowm-i" onClick={() => void move(r, 1)}>
-              ↓ למטה
-            </button>
-          )}
-          <button type="button" role="menuitem" className="rowm-i" data-testid="gantt-archive" onClick={() => void ops.archive(r)}>
-            🗄️ לארכיון
+        </div>
+        <div className="gt-c gt-couple" role="cell">
+          <button
+            type="button"
+            className={"gt-cell gantt-tocpl" + (r.couple ? " on gantt-couple" : "")}
+            data-cell={`${r.id}:couple`}
+            aria-pressed={!!r.couple}
+            aria-label={`לזוג: ${r.couple ? "הזוג רואה את השורה" : "רק הצוות"}. להחלפה`}
+            data-testid="gantt-couple-toggle"
+            onClick={async () => {
+              await setRow(r.id, { couple: !r.couple || undefined }, r.couple ? `הסתיר/ה מהזוג: "${title(r)}"` : `סימן/ה "לזוג": "${title(r)}"`);
+              toast(r.couple ? "🔒 רק הצוות רואה את השורה" : "👥 הזוג יראה את השורה (שם, סטטוס ותאריך)");
+              setFocusAfter({ id: r.id, col: "couple" });
+            }}
+          >
+            {r.couple ? "👥 לזוג" : "🔒 צוות"}
           </button>
-        </RowMenu>
+        </div>
+        <div className="gt-c gt-note" role="cell">
+          {editing("note") ? (
+            <TextEdit value={r.note ?? ""} label="הערות" live={`event_plans:${l.id}:gantt:${r.id}:note`} multiline max={1000} onDone={async (v) => (v !== null && v !== (r.note ?? "") && (await setRow(r.id, { note: v || undefined }, `הערה "${title(r)}": ${cut(v || "נמחקה")}`)), end("note"))} />
+          ) : (
+            cellBtn(r, "note", r.note ? `📝 ${r.note}` : <span className="muted">📝 —</span>, `הערות: ${r.note || "אין"}. לעריכה`, "gt-nt")
+          )}
+        </div>
+        <div className="gt-c gt-menu" role="cell">{menu}</div>
       </div>
     );
   };
 
   return (
     <div className="gantt" data-testid="gantt">
+      <datalist id="gantt-who-list">
+        {["ע״י הזוג", "הפקה", ...db.members.filter((m) => m.active).map((m) => m.name)].map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
       <div className="row gantt-bar">
-        <span className="muted">
-          {p.total ? `${p.pct}% (${p.done}/${p.total})` : `${rows.length} משימות`}
+        <span className="muted" data-testid="gantt-progress">
+          {p.total ? `${p.pct}% (${p.done}/${p.total})` : `${rows.filter((r) => r.kind !== "section").length} שורות`}
           {p.late ? <b className="gantt-late-n"> · {p.late} באיחור</b> : null}
-          {linked ? ` · ${g?.at ? `נקרא מהשיטס: ${when(g.at)}` : "עוד לא נקרא מהשיטס"}${g?.src === "drive" ? " · מקובץ הגנט בדרייב" : ""}` : ""}
+          {linked && !missing ? ` · ${g?.at ? `נקרא מהשיטס: ${when(g.at)}` : "עוד לא נקרא מהשיטס"}${g?.src === "drive" ? " · מקובץ הגנט בדרייב" : ""}` : ""}
         </span>
         <span className="row ml" style={{ gap: 6 }}>
           {linked && (
@@ -248,57 +333,85 @@ export function GanttCard({ l, plan }: { l: Lead; plan?: EventPlan }) {
               {busy ? "קורא…" : "🔄 קריאה מהשיטס"}
             </button>
           )}
-          {openUrl && (
+          {openUrl && !missing && (
             <a className="btn sm" href={openUrl} target="_blank" rel="noopener noreferrer">
               פתח בשיטס ↗
             </a>
           )}
+          {rows.length > 0 && (
+            <button className="btn sm" data-testid="gantt-manual-open" onClick={() => setManual(true)}>
+              📊 יצירת גאנט ידני
+            </button>
+          )}
         </span>
       </div>
-      {g?.error && linked && <p className="gantt-err" role="status">⚠️ {g.error}</p>}
-      <AddRow l={l} />
-      {groups.length === 0 && <p className="muted">עוד אין משימות. מוסיפים כאן{linked ? ", והשורות מהגאנט בשיטס ייכנסו לבד" : ""}.</p>}
-      <div className="gantt-list" aria-label="גאנט ומשימות">
-        {groups.map((gr) => {
-          const closed = gr.id === "done" && !showDone;
-          return (
-            <section key={gr.id} className="gantt-grp" data-group={gr.id}>
-              <h3 className="gantt-gh">
-                {gr.id === "done" ? (
-                  <button type="button" className="link gantt-gtog" aria-expanded={!closed} onClick={() => setShowDone(!showDone)}>
-                    {gr.label} <span className="tb-cnt">{gr.rows.length}</span> {closed ? "▾" : "▴"}
-                  </button>
-                ) : (
-                  <>
-                    {gr.label} <span className="tb-cnt">{gr.rows.length}</span>
-                  </>
-                )}
-              </h3>
-              {!closed && gr.rows.map((r, i) => row(r, { first: i === 0, last: i === gr.rows.length - 1 }))}
-            </section>
-          );
-        })}
-      </div>
-      {archived.length > 0 && (
-        <div className="gantt-arch">
-          <button type="button" className="link" aria-expanded={showArch} data-testid="gantt-arch-toggle" onClick={() => setShowArch(!showArch)}>
-            🗄️ ארכיון ({archived.length}) {showArch ? "▴" : "▾"}
+
+      {g?.error && linked && (
+        <div className="gantt-err" role="status" data-testid="gantt-error" data-kind={kind}>
+          <p className="gantt-err-msg">
+            ⚠️ <b>{g.error}</b>
+          </p>
+          {kind === "not_found" && <p>הקישור ששמור באירוע מוביל לקובץ שלא קיים יותר. מדביקים כאן את הקישור הנכון, או בונים את הגאנט ברבר.</p>}
+          {kind === "no_access" && <p>צריך לשתף את הקובץ עם החשבון של רבר, או להדביק קישור לקובץ אחר. אפשר גם לבנות את הגאנט ברבר.</p>}
+          {kind === "no_tab" && <p>אפשר להוסיף בשיטס לשונית בשם &quot;גאנט&quot;, או לבנות את הגאנט כאן ברבר.</p>}
+          {kind === "no_columns" && <p>אפשר לתקן את הכותרות בשיטס, או לבנות את הגאנט כאן ברבר.</p>}
+          {missing && <LinkPaste l={l} onSaved={() => (onServer() ? refresh() : undefined)} label="הדבקת קישור לתיק האירוע הנכון" />}
+          {kind !== "other" && !rows.length && (
+            <button className="btn pri" data-testid="gantt-manual-err" onClick={() => setManual(true)}>
+              📊 יצירת גאנט ידני
+            </button>
+          )}
+          {missing && openUrl && (
+            <p className="gantt-old">
+              <a className="link" href={openUrl} target="_blank" rel="noopener noreferrer">
+                הקישור השמור (לבדיקה) ↗
+              </a>
+            </p>
+          )}
+        </div>
+      )}
+
+      {rows.length === 0 && !(g?.error && linked && kind !== "other") && (
+        <div className="gantt-start" data-testid="gantt-start">
+          <p>עוד אין גאנט לאירוע. בונים אותו כאן, או מקשרים את הגאנט מהשיטס.</p>
+          <button className="btn pri" data-testid="gantt-manual" onClick={() => setManual(true)}>
+            📊 יצירת גאנט ידני
           </button>
-          {showArch &&
-            archived.map((t) => (
-              <div key={t.id} className="gantt-row arch" data-testid="gantt-arch-row">
+        </div>
+      )}
+
+      {rows.length > 0 && (
+        <div className="gt" role="table" aria-label="גאנט האירוע" ref={grid} onKeyDown={onGridKey} data-testid="gantt-table">
+          <div className="gt-row gt-head" role="row">
+            {COLS.map((c) => (
+              <div key={c} role="columnheader" className={"gt-c gt-" + c}>
+                {COL_LABEL[c]}
+              </div>
+            ))}
+            <div role="columnheader" className="gt-c gt-menu">
+              <span className="sr">פעולות</span>
+            </div>
+          </div>
+          {rows.map((r, i) => rowView(r, i))}
+        </div>
+      )}
+      <AddRow onAdd={async (t, sec) => {
+        const nr = cleanRow({ id: "gr_" + uid(), title: t, status: sec ? "none" : "todo", ...(sec ? { kind: "section" } : {}) })!;
+        await insertAt(null, nr, sec ? `הוסיף/ה כותרת: "${t}"` : `הוסיף/ה שורה: "${t}"`);
+      }} />
+
+      {deleted.length > 0 && (
+        <div className="gantt-arch">
+          <button type="button" className="link" aria-expanded={showDeleted} data-testid="gantt-deleted-toggle" onClick={() => setShowDeleted(!showDeleted)}>
+            🗑 נמחקו ({deleted.length}) {showDeleted ? "▴" : "▾"}
+          </button>
+          {showDeleted &&
+            deleted.map((r) => (
+              <div key={r.id} className="gantt-row arch" data-testid="gantt-deleted-row">
                 <span className="gantt-main">
-                  <span className="gantt-title">{t.title}</span>
+                  <span className="gantt-title">{title(r)}</span>
                 </span>
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={async () => {
-                    await save("tasks", { ...(t as TeamTask), archived_at: undefined }, t as TeamTask);
-                    ops.note(`שחזר/ה מהארכיון: "${t.title}"`);
-                    toast("שוחזר ✓");
-                  }}
-                >
+                <button type="button" className="btn sm" onClick={async () => (await setRow(r.id, { deleted_at: undefined }, `שחזר/ה שורה: "${title(r)}"`), toast("שוחזר ✓"))}>
                   ↩ שחזור
                 </button>
               </div>
@@ -306,233 +419,259 @@ export function GanttCard({ l, plan }: { l: Lead; plan?: EventPlan }) {
         </div>
       )}
       <p className="muted tt-private" data-testid="tt-private">
-        🔒 הזוג רואה רק שורות מהגאנט שמסומנות &quot;ע״י הזוג&quot; (שם, סטטוס ותאריך). כל השאר לצוות בלבד.
-        {linked ? " השיטס רק מוסיף שורות חדשות וממלא מה שלא נערך כאן; מה שנערך כאן לא נדרס." : ""}
+        🔒 הזוג רואה רק שורות שמסומנות &quot;👥 לזוג&quot; (שם, סטטוס ותאריך), כשהחלק &quot;✅ המשימות שלנו&quot; פתוח בדף הזוג. כל השאר לצוות בלבד.
+        {linked ? " השיטס רק מוסיף שורות חדשות וממלא מה שלא נערך כאן; מה שנערך או נמחק כאן לא נדרס ולא חוזר. רבר לא כותבת לשיטס." : ""}
       </p>
       {!linked && (
         <details className="gantt-empty" data-testid="gantt-empty">
           <summary>📎 לקשר גאנט מהשיטס (לא חובה)</summary>
-          <p>מדביקים את הקישור לתיק האירוע בשיטס, והשורות בלשונית &quot;גאנט&quot; ייכנסו לרשימה. לאירוע ישן עם קובץ גנט נפרד: מוסיפים אותו ב&quot;📁 קבצים מהדרייב&quot;. רבר לא כותבת לשיטס.</p>
-          <form
-            className="row"
-            style={{ gap: 8 }}
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!/^https:\/\/docs\.google\.com\/spreadsheets\/d\//.test(link.trim())) return;
-              await updateLead(l, { event_file_url: link.trim() });
-              setLink("");
-              toast("הקישור נשמר. הגאנט ייקרא מהשיטס");
-              if (onServer()) refresh();
-            }}
-          >
-            <input className="search" dir="ltr" enterKeyHint="done" placeholder="https://docs.google.com/spreadsheets/d/…" value={link} onChange={(e) => setLink(e.target.value)} aria-label="קישור לתיק האירוע" />
-            <button className="btn pri" disabled={!/^https:\/\/docs\.google\.com\/spreadsheets\/d\//.test(link.trim())}>
-              שמירה
-            </button>
-          </form>
+          <p>מדביקים את הקישור לתיק האירוע בשיטס, והשורות בלשונית &quot;גאנט&quot; ייכנסו לכאן. לאירוע ישן עם קובץ גנט נפרד: מוסיפים אותו ב&quot;📁 קבצים מהדרייב&quot;. רבר לא כותבת לשיטס.</p>
+          <LinkPaste l={l} onSaved={() => (onServer() ? refresh() : undefined)} label="קישור לתיק האירוע" />
         </details>
       )}
-      {editing && <RowEditor r={editing} onClose={() => setEditing(null)} ops={ops} />}
+      {manual && (
+        <ManualGantt
+          l={l}
+          rows={rows}
+          onClose={() => setManual(false)}
+          onCreate={async (made, how) => {
+            const cur = latest();
+            const have = new Set(cur.filter((r) => !r.deleted_at).map((r) => ganttNorm(r.title)));
+            const add = made.filter((r) => r.kind === "section" || !have.has(ganttNorm(r.title)));
+            await savePlan({ gantt_rows: rowsJson([...cur, ...add]) });
+            note(`יצר/ה גאנט ידני (${how}): ${add.filter((r) => r.kind !== "section").length} שורות`);
+            setManual(false);
+            toast(add.length ? `📊 נוספו ${add.filter((r) => r.kind !== "section").length} שורות לגאנט` : "כל השורות כבר קיימות בגאנט");
+          }}
+          settingsTemplate={settings.task_template}
+          others={allDb.leads.filter((x) => x.id !== l.id && x.status === "won")}
+          plans={allDb.event_plans}
+        />
+      )}
     </div>
   );
 }
 
-/** עריכת השם במקום (CommitInput: "מי מקליד" ושינוי במקביל): Enter שומר, Esc מבטל, יציאה מהשדה שומרת */
-function InlineTitle({ id, value, onDone }: { id: string; value: string; onDone(v: string | null): void }) {
+/** תפריט הסטטוס: 4 ערכים בצבעים (כמו הרשימה הנפתחת בשיטס). חצים, Enter, Esc */
+function StatusMenu({ cur, onPick, onClose }: { cur: GanttStatus; onPick(s: GanttStatus): void; onClose(): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const items = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]") ?? [])];
+    (items.find((x) => x.getAttribute("aria-checked") === "true") ?? items[0])?.focus();
+    const out = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(".gantt-pill") && onClose();
+    document.addEventListener("pointerdown", out);
+    return () => document.removeEventListener("pointerdown", out);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div
+      ref={ref}
+      className="gt-stmenu"
+      role="menu"
+      aria-label="סטטוס"
+      data-testid="gantt-status-menu"
+      onKeyDown={(e) => {
+        const items = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]") ?? [])];
+        const i = items.indexOf(document.activeElement as HTMLElement);
+        if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), onClose());
+        else if (e.key === "ArrowDown") (e.preventDefault(), e.stopPropagation(), items[(i + 1) % items.length]?.focus());
+        else if (e.key === "ArrowUp") (e.preventDefault(), e.stopPropagation(), items[(i - 1 + items.length) % items.length]?.focus());
+        else if (e.key === "Tab") onClose();
+      }}
+    >
+      {PILL.map((s) => (
+        <button key={s.id} type="button" role="menuitemradio" aria-checked={cur === s.id} className={"gt-stopt " + GANTT_STATUS[s.id].cls} data-st={s.id} onClick={() => onPick(s.id)}>
+          {cur === s.id ? "✓ " : ""}
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * עריכה במקום (CommitInput / CommitArea: "מי מקליד", נעילה ושינוי במקביל): Enter שומר, Esc מבטל, יציאה מהשדה שומרת.
+ * multiline: Shift+Enter = שורה חדשה. onDone(null) = בוטל / לא השתנה
+ */
+function TextEdit({ value, label, live, onDone, multiline, max = 200, list, type }: { value: string; label: string; live: string; onDone(v: string | null): void; multiline?: boolean; max?: number; list?: string; type?: "date" }) {
   const cancel = useRef(false);
-  const ended = useRef(false);
-  const end = (v: string | null) => {
-    if (ended.current) return;
-    ended.current = true;
-    onDone(v === null ? null : v.trim());
+  const got = useRef<string | null>(null);
+  const commit = (v: string) => {
+    if (!cancel.current) got.current = type === "date" ? v : v.trim();
   };
   return (
     <span
-      className="gantt-title-wrap"
-      onBlur={() => end(null)}
+      className="gt-edit"
+      onBlur={() => onDone(cancel.current ? null : got.current)}
       onKeyDownCapture={(e) => {
-        // Esc = ביטול העריכה וסגירת העורך (גם בלי שינוי); Enter נשמר ע"י CommitInput
         if (e.key === "Escape") {
           cancel.current = true;
           e.stopPropagation();
-          (e.target as HTMLInputElement).blur();
+          e.preventDefault();
+          (e.target as HTMLElement).blur();
         }
       }}
     >
-      <CommitInput
-        live={`task:${id}:title`}
-        className="gantt-title-in"
-        autoFocus
-        enterKeyHint="done"
-        maxLength={200}
-        aria-label="שם המשימה"
-        value={value}
-        onCommit={(v) => !cancel.current && end(v)}
-      />
+      {multiline ? (
+        <CommitArea live={live} className="gt-in" autoFocus rows={2} maxLength={max} aria-label={label} value={value} onCommit={commit} />
+      ) : (
+        <CommitInput live={live} className="gt-in" autoFocus maxLength={type ? undefined : max} type={type} lang={type ? "he-IL" : undefined} aria-label={label} list={list} value={value} onCommit={commit} />
+      )}
     </span>
   );
 }
 
-/** "+ משימה": Enter מוסיף, השדה מתרוקן והמיקוד נשאר בו (להקליד את הבאה). Esc מנקה */
-function AddRow({ l }: { l: Lead }) {
-  const { db, me, save, log } = useStore();
+/** "＋ שורה": Enter מוסיף, השדה מתרוקן והמיקוד נשאר בו. "🏷️ כותרת" = כותרת קבוצה. Esc מנקה */
+function AddRow({ onAdd }: { onAdd(title: string, section: boolean): Promise<void> }) {
   const [title, setTitle] = useState("");
-  const [assignee, setAssignee] = useState(me?.id ?? "");
-  const [due, setDue] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const add = async (sec: boolean) => {
+    const t = title.trim();
+    if (!t) return;
+    setTitle("");
+    input.current?.focus();
+    await onAdd(t.slice(0, 200), sec);
+  };
   return (
-    <form
-      className="tt-add gantt-add"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const t = title.trim();
-        if (!t) return;
-        setTitle("");
-        input.current?.focus();
-        await save("tasks", { id: "tk_" + uid(), title: t.slice(0, 200), assignee: assignee || undefined, due: due || undefined, status: "open", lead_id: l.id, created_by: me?.id, created_at: new Date().toISOString() });
-        void log(l.id, "note", `📊 ${me?.name || "מישהו"}: הוסיף/ה משימה: "${t}"`);
-      }}
-    >
+    <form className="tt-add gantt-add" onSubmit={(e) => (e.preventDefault(), void add(false))}>
       <input
         ref={input}
         className="search"
-        placeholder="＋ משימה (Enter מוסיף)"
-        aria-label="משימת צוות חדשה"
+        placeholder="＋ שורה בגאנט (Enter מוסיף)"
+        aria-label="שורה חדשה בגאנט"
         enterKeyHint="send"
         value={title}
         maxLength={200}
         onChange={(e) => setTitle(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape" && title) (e.preventDefault(), e.stopPropagation(), setTitle(""));
-          // הקלדה מהירה (ארד): Enter מוסיף מיד, גם משימה אחרי משימה. לא דרך מנגנון ה-Enter הכללי, שחוסם שליחה חוזרת תוך 600ms.
-          // כפילות לא תיתכן: השדה מתרוקן מיד בשליחה, ו-Enter בשדה ריק לא עושה כלום
+          // הקלדה מהירה: Enter מוסיף מיד, שורה אחרי שורה (השדה מתרוקן מיד: אין כפילות)
           else if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.preventDefault();
-            if (!e.repeat) e.currentTarget.form?.requestSubmit();
+            if (!e.repeat) void add(false);
           }
         }}
       />
-      <select aria-label="אחראי" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-        <option value="">ללא אחראי</option>
-        {db.members
-          .filter((m) => m.active)
-          .map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-      </select>
-      <input type="date" lang="he-IL" aria-label="עד מתי" value={due} onChange={(e) => setDue(e.target.value)} />
       <button className="btn pri" disabled={!title.trim()}>
         הוספה
+      </button>
+      <button type="button" className="btn" disabled={!title.trim()} onClick={() => void add(true)} data-testid="gantt-add-section">
+        🏷️ ככותרת
       </button>
     </form>
   );
 }
 
-/** חלון עריכה: שם, אחראי, תאריך יעד, שלב, הערות. Enter בשדה = שמירה; בהערות Enter = שמירה, Shift+Enter = שורה חדשה. Esc סוגר */
-function RowEditor({ r, onClose, ops }: { r: GanttRow; onClose(): void; ops: ReturnType<typeof useRowOps> }) {
-  const { db } = useStore();
-  const t0 = r.task;
-  const it = r.item;
-  const [f, setF] = useState({
-    title: t0?.title ?? it?.title ?? "",
-    assignee: t0?.assignee ?? "",
-    due: (t0 ? t0.due : it?.due)?.slice(0, 10) ?? "",
-    notes: (t0 ? t0.notes : it?.note) ?? "",
-    stage: (t0?.status === "done" ? "done" : (t0?.stage as TaskStage | undefined) ?? (it?.status === "done" ? "done" : it?.status === "doing" ? "doing" : "todo")) as TaskStage | "done",
-  });
-  const form = useRef<HTMLFormElement>(null);
-  const submit = async () => {
-    const title = f.title.trim().slice(0, 200);
-    if (!title) return;
-    const patch: Partial<TeamTask> = {
-      title,
-      assignee: f.assignee || undefined,
-      due: f.due || undefined,
-      notes: f.notes.trim() || undefined,
-      status: f.stage === "done" ? "done" : "open",
-      stage: f.stage === "done" || f.stage === "todo" ? undefined : f.stage,
-    };
-    const before = r.task;
-    const changed = !before || (Object.keys(patch) as (keyof TeamTask)[]).some((k) => (patch[k] ?? "") !== ((before as TeamTask)[k] ?? ""));
-    if (changed) {
-      await ops.put(r, patch);
-      const who = db.members.find((m) => m.id === f.assignee)?.name;
-      ops.note(`עדכן/ה "${title}"${f.due ? ` · יעד ${shortDate(f.due)}` : ""}${who ? ` · אחראי: ${who}` : ""}`);
+/** הדבקת קישור לתיק האירוע: נשמר בליד (event_file_url, עם היסטוריה), ואז "🔄 קריאה מהשיטס". סנכרון מהגיליונות לא דורס קישור שהצוות הדביק */
+function LinkPaste({ l, onSaved, label }: { l: Lead; onSaved(): void; label: string }) {
+  const { updateLead, toast, log, me } = useStore();
+  const [link, setLink] = useState("");
+  const ok = SHEET_RE.test(link.trim());
+  return (
+    <form
+      className="row gantt-link"
+      style={{ gap: 8 }}
+      data-testid="gantt-link-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!ok) return toast("צריך קישור לגיליון Google (https://docs.google.com/spreadsheets/d/…)");
+        const url = link.trim();
+        await updateLead(l, { event_file_url: url });
+        void log(l.id, "note", `📎 ${me?.name || "מישהו"}: עדכן/ה את הקישור לתיק האירוע${l.event_file_url ? " (הקישור הקודם לא נמצא)" : ""}`);
+        setLink("");
+        toast(onServer() ? "הקישור נשמר. קוראים את הגאנט מהשיטס…" : "הקישור נשמר");
+        onSaved();
+      }}
+    >
+      <FieldLabel>{label}</FieldLabel>
+      <input className="search" dir="ltr" enterKeyHint="done" inputMode="url" placeholder="https://docs.google.com/spreadsheets/d/…" value={link} onChange={(e) => setLink(e.target.value)} aria-label={label} />
+      <button className="btn pri" disabled={!ok}>
+        שמירה
+      </button>
+    </form>
+  );
+}
+
+/** "📊 יצירת גאנט ידני": תבנית רבר / העתקה מאירוע אחר / ריק. שורות שכבר קיימות (באותו שם) לא נוצרות שוב */
+function ManualGantt({ l, rows, onClose, onCreate, settingsTemplate, others, plans }: { l: Lead; rows: GanttRow[]; onClose(): void; onCreate(rows: GanttRow[], how: string): Promise<void>; settingsTemplate?: string; others: Lead[]; plans: EventPlan[] }) {
+  const tpl = parseTaskTemplate(settingsTemplate);
+  const sources = others
+    .map((o) => ({ o, rows: eventRows(plans.find((p) => p.id === o.id), o.id).rows.filter((r) => !r.deleted_at) }))
+    .filter((x) => x.rows.length)
+    .sort((a, b) => (b.o.event_date ?? "").localeCompare(a.o.event_date ?? ""));
+  const [how, setHow] = useState<"tpl" | "copy" | "empty">("tpl");
+  const [src, setSrc] = useState(sources[0]?.o.id ?? "");
+  const [couple, setCouple] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const newId = () => "gr_" + uid();
+  const go = async () => {
+    if (how === "empty") return onClose();
+    setBusy(true);
+    try {
+      if (how === "tpl") await onCreate(rowsFromTemplate(tpl, { today: todayYmd(), couple, newId }), "הגאנט הקבוע של רבר");
+      else {
+        const s = sources.find((x) => x.o.id === src);
+        if (!s) return;
+        await onCreate(copyRows(s.rows, s.o.event_date, { newId, couple }), `העתקה מ"${s.o.name}"`);
+      }
+    } finally {
+      setBusy(false);
     }
-    onClose();
   };
   return (
-    <Modal title="משימה" onClose={onClose}>
-      <form
-        ref={form}
-        className="tsheet"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <div className="form">
-          <div className="f full">
-            <FieldLabel>משימה</FieldLabel>
-            <input required maxLength={200} enterKeyHint="done" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
-          </div>
-          <div className="f">
-            <FieldLabel>אחראי</FieldLabel>
-            <select value={f.assignee} onChange={(e) => setF({ ...f, assignee: e.target.value })}>
-              <option value="">ללא</option>
-              {db.members
-                .filter((m) => m.active || m.id === f.assignee)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
+    <Modal title="📊 יצירת גאנט ידני" onClose={onClose}>
+      <form className="tsheet gm" onSubmit={(e) => (e.preventDefault(), void go())} data-testid="gantt-manual-form">
+        <fieldset className="gm-opts">
+          <legend>מאיפה מתחילים?</legend>
+          <label className="gm-opt">
+            <input type="radio" name="gm" checked={how === "tpl"} onChange={() => setHow("tpl")} />
+            <span>
+              <b>📋 הגאנט הקבוע של רבר</b> ({tpl.length} שורות)
+              <small>מהתבנית בהגדרות (&quot;תבנית משימות לאירוע&quot;). התאריכים יחסית לתאריך האירוע, וזזים איתו.</small>
+            </span>
+          </label>
+          <label className="gm-opt">
+            <input type="radio" name="gm" checked={how === "copy"} onChange={() => setHow("copy")} disabled={!sources.length} />
+            <span>
+              <b>📄 העתקה מאירוע אחר</b>
+              <small>{sources.length ? "השורות, ע״י והמועדים (באותו מרחק מהאירוע). בלי סטטוס ובלי הערות." : "אין עדיין אירוע אחר עם גאנט"}</small>
+            </span>
+          </label>
+          {how === "copy" && sources.length > 0 && (
+            <select aria-label="מאיזה אירוע" value={src} onChange={(e) => setSrc(e.target.value)} className="gm-src">
+              {sources.map((x) => (
+                <option key={x.o.id} value={x.o.id}>
+                  {x.o.name}
+                  {x.o.event_date ? ` · ${shortDate(x.o.event_date)}` : ""} ({x.rows.filter((r) => r.kind !== "section").length} שורות)
+                </option>
+              ))}
             </select>
-          </div>
-          <div className="f">
-            <FieldLabel>עד מתי</FieldLabel>
-            <input type="date" lang="he-IL" enterKeyHint="done" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} />
-          </div>
-          <div className="f full">
-            <FieldLabel>שלב</FieldLabel>
-            <select aria-label="שלב" value={f.stage} onChange={(e) => setF({ ...f, stage: e.target.value as TaskStage | "done" })}>
-              <option value="todo">לעשות</option>
-              <option value="doing">בטיפול</option>
-              <option value="waiting">מחכה למישהו</option>
-              <option value="done">✓ הושלם</option>
-            </select>
-          </div>
-          <div className="f full">
-            <FieldLabel>הערות (Enter שומר · Shift+Enter שורה חדשה)</FieldLabel>
-            <textarea
-              rows={3}
-              maxLength={1000}
-              enterKeyHint="done"
-              value={f.notes}
-              onChange={(e) => setF({ ...f, notes: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) (e.preventDefault(), form.current?.requestSubmit());
-              }}
-            />
-          </div>
-        </div>
-        {it && <p className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>📊 שורה מהגאנט בשיטס. מה שנשמר כאן גובר: השיטס לא ידרוס אותו.</p>}
+          )}
+          <label className="gm-opt">
+            <input type="radio" name="gm" checked={how === "empty"} onChange={() => setHow("empty")} />
+            <span>
+              <b>⬜ ריק</b>
+              <small>מוסיפים שורות בעצמנו (&quot;＋ שורה בגאנט&quot;).</small>
+            </span>
+          </label>
+        </fieldset>
+        {how !== "empty" && (
+          <label className="gm-opt gm-couple">
+            <input type="checkbox" checked={couple} onChange={(e) => setCouple(e.target.checked)} />
+            <span>
+              לסמן &quot;👥 לזוג&quot; את השורות של הזוג
+              <small>הזוג יראה אותן (שם, סטטוס ותאריך) כשהחלק &quot;✅ המשימות שלנו&quot; פתוח בדף שלו. אפשר לשנות בכל שורה.</small>
+            </span>
+          </label>
+        )}
+        {!l.event_date && how !== "empty" && <p className="muted">אין עדיין תאריך לאירוע: התאריכים יופיעו לבד כשייקבע.</p>}
+        {rows.length > 0 && how !== "empty" && <p className="muted">יש כבר {rows.length} שורות בגאנט. מוסיפים רק שורות שעוד אין (לפי השם).</p>}
         <div className="row tsheet-actions">
-          <button className="btn pri">שמירה</button>
+          <button className="btn pri" disabled={busy || (how === "copy" && !src)} data-testid="gantt-manual-go">
+            {how === "empty" ? "סגירה" : busy ? "יוצר…" : "יצירה"}
+          </button>
           <button type="button" className="btn" onClick={onClose}>
             ביטול
-          </button>
-          <button
-            type="button"
-            className="btn danger ml"
-            onClick={async () => {
-              onClose();
-              await ops.archive(r);
-            }}
-          >
-            🗄️ לארכיון
           </button>
         </div>
       </form>

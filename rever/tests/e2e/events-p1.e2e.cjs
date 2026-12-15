@@ -218,13 +218,13 @@ const satAfter = (fri) => ymd(new Date(new Date(fri + 'T12:00:00Z').getTime() + 
       check(await row.locator('input.cell').first().isVisible(), `[${dev}] נגיעה פותחת את השדות`);
     }
 
-    // ── 8. גאנט (אפיון 14.12): קריאה בלבד, בלי ידיות ובלי "סידור"; בטלפון התאריך מתחת למשימה ──
+    // ── 8. "📊 גאנט האירוע" (15.12): בלי ידיות ובלי "סידור" (↑ / ↓ בתפריט השורה); בטלפון התאריך מתחת למשימה ──
     await p.goto(B + '/events/view?id=l3#prep');
-    await p.waitForSelector('[data-testid=gantt] .gantt-row:not(.gantt-head)');
+    await p.waitForSelector('[data-testid=gantt] [data-testid=gantt-row]');
     check(!(await p.locator('.ck-grip').count()) && !(await p.getByRole('button', { name: '↕ סידור' }).count()), `[${dev}] גאנט: בלי ידיות ובלי "סידור"`);
     if (phone) {
-      const r = p.locator('.gantt-row:not(.gantt-head)').first();
-      const tb = await r.locator('.gantt-title').boundingBox(), db2 = await r.locator('.gantt-due').boundingBox();
+      const r = p.locator('[data-testid=gantt-row]').first();
+      const tb = await r.locator('.gt-title').boundingBox(), db2 = await r.locator('.gt-due').boundingBox();
       check(db2.y >= tb.y + tb.height - 4, `[${dev}] טלפון: התאריך בשורה שנייה`);
     }
 

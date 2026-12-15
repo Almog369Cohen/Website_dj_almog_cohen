@@ -21,6 +21,7 @@ import { eventSummaries, lateText, nextUp } from "@/lib/cardSummary";
 import { TaskSheet, useTaskDone } from "@/components/TaskSheet";
 import type { TeamTask } from "@/lib/types";
 import { Checklist } from "@/components/Checklist";
+import { TeamTasks } from "@/components/TeamTasks";
 import { FilesPanel } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
@@ -143,7 +144,7 @@ function EventCard({ l }: { l: Lead }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [folds.ready]);
   const v = planOf(db, l);
-  const r = eventProgress(v, days, db.tasks.filter((t) => t.lead_id === l.id));
+  const r = eventProgress(v, days);
   const pct = r.pct ?? 0;
   // הגרסה האחרונה של הכרטיס: שתי שמירות מהירות (למשל תאריך ואז הערה) לא דורסות זו את זו
   const latest = useRef(v.plan);
@@ -700,13 +701,17 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
 function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: number | null; savePlan: (p: Partial<EventPlan>) => void; fresh: () => PlanView }) {
   const { db, settings } = useStore();
   const contract = v.plan.contract_status ?? "none";
+  const openTasks = db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done").length;
   const CONTRACT = { none: "טרם נשלח", sent: "נשלח", signed: "נחתם ✓" } as const;
   // חוק הפריסה: כל החלקים ברוחב מלא, אחד מתחת לשני. הערות פנימיות ו"ביום האירוע" בחלק מקופל בתחתית
   return (
     <Board id="ev-prep" scope={l.id}>
-      {/* 15.12 (אלמוג וארד): הגאנט ומשימות הצוות של האירוע ברשימה אחת. רבר היא המקום הראשי; השיטס רק מוסיף שורות חדשות */}
-      <Section id="gantt" title="📊 גאנט ומשימות" width="full" summary={ganttSummary(v.plan, l, db.tasks.filter((t) => t.lead_id === l.id))} defaultOpen>
-        <GanttCard l={l} plan={v.plan} />
+      {/* 15.12 (אלמוג): "📊 גאנט האירוע" נערך ברבר כמו הגיליון בשיטס (השיטס רק מוסיף ומשלים). משימות הצוות: חלק נפרד */}
+      <Section id="gantt" title="📊 גאנט האירוע" width="full" summary={ganttSummary(v.plan, l)} defaultOpen>
+        <GanttCard l={l} plan={v.plan} savePlan={savePlan} fresh={fresh} />
+      </Section>
+      <Section id="team-tasks" title="📋 משימות צוות" width="full" summary={openTasks ? `${openTasks} פתוחות` : "אין פתוחות"} defaultOpen>
+        <TeamTasks leadId={l.id} />
         <BundleBar kind="team" l={l} v={v} savePlan={savePlan} current={db.tasks.filter((t) => t.lead_id === l.id).map((t) => t.title)} />
       </Section>
       <Section id="contract" title="📝 חוזה" width="full" summary={CONTRACT[contract]} defaultOpen>

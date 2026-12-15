@@ -45,7 +45,7 @@ export function eventSummaries(db: Pick<DB, "tasks" | "guests" | "files">, l: Le
   const openTeam = db.tasks.filter((t) => t.lead_id === l.id && t.status !== "done" && t.who !== "couple");
   const lateTeam = openTeam.filter((t) => t.due && t.due < o.today).length;
   // מספר מוכנות אחד (כמו ברשימה ובראש הכרטיס): eventProgress
-  out.prep = `${eventProgress(v, daysUntil(l.event_date), db.tasks.filter((t) => t.lead_id === l.id)).label} · ${openTeam.length} משימות פתוחות${lateTeam ? ` (${lateTeam} באיחור)` : ""}`;
+  out.prep = `${eventProgress(v, daysUntil(l.event_date)).label} · ${openTeam.length} משימות פתוחות${lateTeam ? ` (${lateTeam} באיחור)` : ""}`;
   const ct = parseTasks(v.plan.client_tasks);
   out.tasks = ct.length ? `${ct.length} · ${ct.filter((t) => t.done).length} הושלמו` : "עוד אין משימות לזוג";
   const g = guestSummary((db.guests ?? []).filter((x) => x.lead_id === l.id));

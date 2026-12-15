@@ -667,7 +667,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   // ארכיון: ליד שהועבר לארכיון לא מופיע באף רשימה (לידים, אירועים, יומן, היום, כספים, ספקים)
-  // משימת צוות בארכיון (מיגרציה 047): מוסתרת מכל הרשימות (לוח, יומן, היום, חיפוש). רק "גאנט ומשימות" רואה אותה (allDb), לשחזור
+  // משימת צוות בארכיון (מיגרציה 047): מוסתרת מכל הרשימות (לוח, יומן, היום, חיפוש). (allDb שומר אותה)
   const visible = useMemo(() => {
     const lArch = db.leads.some((l) => l.archived_at), tArch = db.tasks.some((t) => t.archived_at);
     return lArch || tArch ? { ...db, ...(lArch ? { leads: db.leads.filter((l) => !l.archived_at) } : {}), ...(tArch ? { tasks: db.tasks.filter((t) => !t.archived_at) } : {}) } : db;

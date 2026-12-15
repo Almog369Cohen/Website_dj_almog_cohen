@@ -6,6 +6,7 @@ import { isVisibleItem, moneyItems, moneyOf, planRevealsHidden } from "./money";
 import { instagramHandle, suggestedIds } from "./catalog";
 import { clientLabels } from "./labels";
 import { hhmm, resolveLayout, type SupplierLayout } from "./supplierView";
+import { coupleRows } from "../../supabase/functions/_shared/ganttRows";
 import { TASKS_LOG_PREFIX, describeChange, parseTasks, sanitizeDismissed, sanitizeTasks, type ClientTask } from "./tasks";
 
 /**
@@ -75,28 +76,14 @@ export interface ClientGanttItem {
   dueText?: string;
 }
 export const CLIENT_GANTT_FIELDS = ["title", "status", "due", "dueText"] as const;
-const CLIENT_GANTT_STATUS = ["done", "doing", "todo", "none"];
 /**
- * event_plans.gantt (JSON מהשיטס) → מה שהזוג רואה: רק פריט עם couple === true, בלי "לא רלוונטי",
- * ורק שם (עד 200 תווים), סטטוס מוכר ("none" = גאנט בלי סטטוס), תאריך YYYY-MM-DD או מועד כטקסט (עד 60). כל השאר (הערות, שורות של הצוות, tab, at, error) לא יוצא.
- * חייב להתאים ל-clientGantt_ ב-Code.gs
+ * מה שהזוג רואה ב"✅ המשימות שלנו": יש "📊 גאנט האירוע" ברבר (gantt_rows): שורות "לזוג" (couple === true), בלי שנמחקו / כותרות /
+ * "לא רלוונטי", מיד כשנערכו. אין עדיין: שורות "ע״י הזוג" מהעותק של השיטס (gantt). רק שם (עד 200), סטטוס, תאריך YYYY-MM-DD
+ * (תאריך יחסי נגזר מתאריך האירוע) או מועד כטקסט (עד 60). הערות, ע״י, שאר השורות, קישורים: לא יוצאים.
+ * הכלל המלא: coupleRows ב-_shared/ganttRows.ts. חייב להתאים ל-clientGantt_ ב-Code.gs
  */
-export function clientGantt(raw: unknown): ClientGanttItem[] {
-  const g = parse<unknown>(typeof raw === "string" ? raw : undefined, null);
-  const items = g && typeof g === "object" && Array.isArray((g as { items?: unknown }).items) ? ((g as { items: unknown[] }).items) : [];
-  const out: ClientGanttItem[] = [];
-  for (const x of items) {
-    if (!x || typeof x !== "object") continue;
-    const it = x as Record<string, unknown>;
-    if (it.couple !== true || !CLIENT_GANTT_STATUS.includes(String(it.status))) continue;
-    const title = String(it.title ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-    if (!title) continue;
-    const due = typeof it.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(it.due) ? it.due : undefined;
-    const dueText = !due && typeof it.dueText === "string" ? it.dueText.replace(/\s+/g, " ").trim().slice(0, 60) : "";
-    out.push({ title, status: it.status as ClientGanttItem["status"], ...(due ? { due } : {}), ...(dueText ? { dueText } : {}) });
-    if (out.length >= 300) break;
-  }
-  return out;
+export function clientGantt(raw: unknown, rows?: unknown, eventDate?: string | null): ClientGanttItem[] {
+  return coupleRows(typeof raw === "string" ? raw : undefined, typeof rows === "string" ? rows : undefined, eventDate);
 }
 /** "הצעד הבא שלכם": המשימה הפתוחה עם תאריך היעד הקרוב (בלי תאריך = בסוף, לפי הסדר בגאנט). חייב להתאים ל-Code.gs */
 export function ganttNextStep(list: ClientGanttItem[]) {
@@ -205,7 +192,7 @@ export function clientView(input: { lead: Lead; plan: EventPlan; db: Pick<DB, "p
 
   // ג3 (14.12): צ'קליסט ההכנה ירד מדף הזוג: בלי steps / readiness גם כש-status נשמר true. חייב להתאים ל-Code.gs
   if (sections.tasks) {
-    view.tasks = { gantt: clientGantt(plan.gantt) }; // מתעדכן מתיק האירוע בלבד. חייב להתאים ל-Code.gs
+    view.tasks = { gantt: clientGantt(plan.gantt, plan.gantt_rows, lead.event_date) }; // "📊 גאנט האירוע" ברבר (או העותק מהשיטס). חייב להתאים ל-Code.gs
     const next = ganttNextStep(view.tasks.gantt);
     if (next) view.next_step = next;
   }
