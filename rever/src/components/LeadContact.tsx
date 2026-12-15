@@ -21,7 +21,7 @@ export function LeadContactButtons({ l, size = "sm" }: { l: Lead; size?: "sm" | 
   const cls = "ib" + (size === "sm" ? " sm" : "");
   return (
     // לחיצה כאן לא פותחת את השורה / הכרטיס שמסביב (גם מתוך החלון: אירועי React עוברים דרך ה-portal)
-    <span className="lc-btns" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} data-testid="lead-contact">
+    <span className="lc-btns" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation() /* רק הכפתורים עצמם: חלון הכתיבה (portal) ממשיך ל-Enter של המסמך */} data-testid="lead-contact">
       {has ? (
         <a className={cls} href={`tel:${String(l.phone).replace(/[^\d+]/g, "")}`} aria-label={`חיוג: ${l.name}`} title="חיוג">
           📞
@@ -50,7 +50,8 @@ export function WaCompose({ l, onClose }: { l: Lead; onClose(): void }) {
         <p className="muted" dir="ltr" style={{ textAlign: "right" }}>
           {l.phone}
         </p>
-        <textarea className="compose" maxLength={5000} rows={5} value={text} onChange={(e) => setText(e.target.value)} aria-label="ההודעה" autoFocus />
+        {/* הודעה = תוכן רב-שורתי: Enter = שורה חדשה, Ctrl/⌘+Enter = שלח (src/lib/enterSubmit.ts) */}
+        <textarea className="compose" data-enter="newline" maxLength={5000} rows={5} value={text} onChange={(e) => setText(e.target.value)} aria-label="ההודעה" autoFocus />
         <p className="muted wa-note">"שלח" פותח את וואטסאפ עם ההודעה מוכנה. השליחה עצמה נעשית בוואטסאפ, בלחיצה שלכם.</p>
         {!ok && <p className="banner">מספר הטלפון לא נראה תקין לוואטסאפ ({l.phone || "ריק"})</p>}
         <div className="mfoot row">
@@ -64,6 +65,8 @@ export function WaCompose({ l, onClose }: { l: Lead; onClose(): void }) {
             target="_blank"
             rel="noopener noreferrer"
             data-testid="wa-send"
+            data-enter-primary
+            title="שלח (Ctrl/⌘+Enter)"
             onClick={(e) => {
               if (!ok || !text.trim()) return e.preventDefault();
               void log(l.id, "message", text.trim());

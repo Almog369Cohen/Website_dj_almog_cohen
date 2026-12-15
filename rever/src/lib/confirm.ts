@@ -13,6 +13,9 @@ export interface ConfirmOpts {
   verb: string;
   /** פעולה הורסת (ברירת מחדל): כפתור אדום מלא. false = כפתור ראשי */
   danger?: boolean;
+  /** Enter = אישור (הפוקוס על הפעולה). רק לאישור קל והפיך שבא מיד אחרי Enter בטופס ("ליצור בכל זאת?").
+   *  ברירת מחדל: הפוקוס על "ביטול", כך ש-Enter לא מאשר בטעות מחיקה / שינוי גורף */
+  enterConfirms?: boolean;
 }
 export type PendingConfirm = ConfirmOpts & { resolve(ok: boolean): void };
 let show: ((p: PendingConfirm) => void) | null = null;

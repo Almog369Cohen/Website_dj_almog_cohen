@@ -407,12 +407,12 @@ function ImportModal({ onClose }: { onClose(): void }) {
           </button>
         </div>
       )}
-      <details className="as-more imp-paste" open={!!paste}>
+      <details className="as-more imp-paste" open={!!paste} data-enter-scope>
         <summary>📋 או הדבקה של רשימה</summary>
         <p className="muted" style={{ fontSize: 14 }}>
           ספק בכל שורה: <b>שם · טלפון · קטגוריה</b> (אפשר גם פסיק או טאב, ובכל סדר)
         </p>
-        <textarea rows={5} aria-label="הדבקת רשימת ספקים" placeholder={"סטודיו אור · 050-1234567 · צילום\nפרחי השדה, 052-7654321, פרחים"} value={paste} onChange={(e) => setPaste(e.target.value)} />
+        <textarea rows={5} data-enter="newline" title="Ctrl/⌘+Enter להוספה" aria-label="הדבקת רשימת ספקים" placeholder={"סטודיו אור · 050-1234567 · צילום\nפרחי השדה, 052-7654321, פרחים"} value={paste} onChange={(e) => setPaste(e.target.value)} />
         {pasted && (
           <div className="imp-prev" data-testid="paste-preview">
             <b>{pasted.add.length} ספקים חדשים</b>
@@ -429,6 +429,7 @@ function ImportModal({ onClose }: { onClose(): void }) {
             <button
               className="btn pri"
               style={{ marginTop: 10 }}
+              data-enter-primary
               disabled={!pasted.add.length || busy}
               onClick={async () => {
                 setBusy(true);

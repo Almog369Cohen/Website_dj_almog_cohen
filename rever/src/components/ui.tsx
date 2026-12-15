@@ -5,6 +5,7 @@ import { lockHolder, useLive } from "@/lib/live";
 import { registerConfirmHost, type ConfirmOpts, type PendingConfirm } from "@/lib/confirm";
 import { clearDraft, draftKey, readDraft, saveDraft } from "@/lib/drafts";
 import { useSheetHistory } from "@/lib/nav";
+import { enterIntent } from "@/lib/enterSubmit";
 export { askConfirm, type ConfirmOpts } from "@/lib/confirm";
 import type { LeadStatus } from "@/lib/types";
 import { statusLabel } from "@/lib/types";
@@ -61,6 +62,7 @@ export function Layer({ onClose, children, dismissRef }: { onClose: () => void; 
     const key = (e: KeyboardEvent) => {
       if (layers[layers.length - 1] !== h) return;
       if (e.key === "Escape") {
+        if (e.defaultPrevented) return; // שדה שטיפל ב-Esc בעצמו (ביטול עריכה): החלון נשאר פתוח
         e.preventDefault();
         dismissR.current();
         return;
@@ -165,17 +167,19 @@ export function Modal({ title, onClose, children, sheet }: { title: string; onCl
 
 /**
  * חלון אישור אחד לכל המערכת (במקום confirm של הדפדפן): הכותרת = הפעולה, שורה עם התוצאה (ומספרים),
- * כפתור פעולה (אדום כשזה הורס / מוחק) ו"ביטול" שמקבל את הפוקוס, כך ש-Enter לא מאשר בטעות. שימוש: askConfirm (src/lib/confirm.ts)
+ * כפתור פעולה (אדום כשזה הורס / מוחק) ו"ביטול" שמקבל את הפוקוס, כך ש-Enter לא מאשר בטעות (enterConfirms: אישור קל, הפוקוס על הפעולה). שימוש: askConfirm (src/lib/confirm.ts)
  */
-export function ConfirmDialog({ title, body, verb, danger = true, onConfirm, onCancel }: ConfirmOpts & { onConfirm(): void; onCancel(): void }) {
+export function ConfirmDialog({ title, body, verb, danger = true, enterConfirms, onConfirm, onCancel }: ConfirmOpts & { onConfirm(): void; onCancel(): void }) {
   const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancel.current?.focus(), []);
+  const yes = useRef<HTMLButtonElement>(null);
+  // ברירת מחדל: הפוקוס על "ביטול" (Enter לא מאשר בטעות). enterConfirms (אישור קל והפיך): על הפעולה, Enter = אישור
+  useEffect(() => (enterConfirms && !danger ? yes : cancel).current?.focus(), [danger, enterConfirms]);
   return (
     <Modal title={title} onClose={onCancel}>
       <div className="confirm-dlg" role="alertdialog" aria-label={title}>
         {body && <div className="confirm-body">{body}</div>}
         <div className="mfoot">
-          <button type="button" className={"btn " + (danger ? "danger solid" : "pri")} onClick={onConfirm} data-testid="confirm-yes">
+          <button type="button" ref={yes} className={"btn " + (danger ? "danger solid" : "pri")} onClick={onConfirm} data-testid="confirm-yes">
             {verb}
           </button>
           <button type="button" className="btn" ref={cancel} onClick={onCancel} data-testid="confirm-no">
@@ -284,6 +288,7 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string, 
   const [focus, setFocus] = useState(false);
   const [remote, setRemote] = useState<string | null>(null);
   const atFocus = useRef(value); // מה שהיה בשדה כשהתחלתי (לא מתעדכן ברקע)
+  const cancelled = useRef(false); // Esc: יציאה בלי לשמור
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const dirty = focus && draft !== atFocus.current;
   const L = useFieldLive(live, dirty);
@@ -343,9 +348,29 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string, 
       saveDraft(key(), e.target.value, atFocus.current);
       L.typing();
     },
+    // Enter = שמירה (יציאה מהשדה); בשדה כמה שורות Shift+Enter = שורה חדשה. Esc = ביטול מה שהקלדתי
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key === "Escape" && draft !== atFocus.current) {
+        e.preventDefault();
+        cancelled.current = true;
+        setDraft(atFocus.current);
+        e.currentTarget.blur();
+        return;
+      }
+      if (enterIntent(e.nativeEvent, e.currentTarget) !== "submit") return;
+      e.preventDefault();
+      e.currentTarget.blur();
+    },
     onBlur: () => {
       setFocus(false);
       L.stop();
+      if (cancelled.current) {
+        cancelled.current = false;
+        clearDraft(key());
+        setDraft(atFocus.current);
+        setRemote(null);
+        return;
+      }
       if (draft !== atFocus.current) {
         // מה שהקלדתי נשמר תמיד. אם מישהו שינה בינתיים: הערך שלו לא נעלם (היסטוריה + הודעה)
         if (value !== atFocus.current && draft !== value) L.ctx?.overwrote?.(live ?? "", value);
@@ -375,7 +400,7 @@ function useCommit(value: string, onCommit: (v: string) => void, live?: string, 
   return { props, extra, locked: L.locked, focus };
 }
 
-type CommitProps<E> = Omit<E, "value" | "defaultValue" | "onChange" | "onBlur" | "onFocus" | "ref"> & { value: string; onCommit(v: string): void; live?: string };
+type CommitProps<E> = Omit<E, "value" | "defaultValue" | "onChange" | "onBlur" | "onFocus" | "onKeyDown" | "ref"> & { value: string; onCommit(v: string): void; live?: string };
 
 /** display: איך הערך נראה כשלא עורכים (למשל ₪9,000). בעריכה: הערך הגולמי */
 /** מזהה השדה לטיוטה כשאין live: רק name מפורש (לא placeholder: שורות ברשימה חולקות אותו, וטיוטה הייתה עוברת לשורה אחרת) */
@@ -386,7 +411,7 @@ export function CommitInput({ value, onCommit, live, className, display, ...rest
   const shown = display && !c.focus ? { value: display(c.props.value) } : null;
   return (
     <>
-      <input {...rest} {...c.props} {...shown} className={(className ?? "") + (c.locked ? " locked" : "")} />
+      <input enterKeyHint="done" {...rest} {...c.props} {...shown} className={(className ?? "") + (c.locked ? " locked" : "")} />
       {c.extra}
     </>
   );
@@ -396,7 +421,7 @@ export function CommitArea({ value, onCommit, live, className, ...rest }: Commit
   const c = useCommit(value, onCommit, live, fieldId(rest));
   return (
     <>
-      <textarea {...rest} {...c.props} className={(className ?? "") + (c.locked ? " locked" : "")} />
+      <textarea enterKeyHint="done" {...rest} {...c.props} className={(className ?? "") + (c.locked ? " locked" : "")} />
       {c.extra}
     </>
   );

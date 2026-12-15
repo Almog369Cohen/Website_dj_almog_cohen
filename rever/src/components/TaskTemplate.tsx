@@ -31,7 +31,7 @@ export function TaskTemplateSettings() {
   };
   const counts = { couple: cur.filter((t) => t.who === "couple").length, production: cur.filter((t) => t.who !== "couple").length };
   return (
-    <div className="card" style={{ marginBottom: 20 }}>
+    <div className="card" style={{ marginBottom: 20 }} data-enter-scope>
       <h2>🔁 משימות לכל אירוע</h2>
       <p className="muted" style={{ fontSize: 13.5 }}>
         כשליד עובר ל&quot;אירוע נסגר&quot; נוצרות לו המשימות האלה. &quot;לפני החתונה&quot; זזות עם תאריך החתונה (חוץ ממשימה שתאריך היעד שלה שונה ביד); &quot;אחרי הסגירה&quot; נקבעות מיום הסגירה.
@@ -113,6 +113,7 @@ export function TaskTemplateSettings() {
             </button>
             <button
               className="btn pri"
+              data-enter-primary
               disabled={!dirty || list.some((t) => !t.label.trim())}
               onClick={async () => {
                 await save("settings", { ...row, task_template: sanitizeTaskTemplate(list) }, row);

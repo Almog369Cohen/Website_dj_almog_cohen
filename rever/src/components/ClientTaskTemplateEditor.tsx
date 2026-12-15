@@ -77,7 +77,7 @@ export function ClientTaskTemplateEditor({ embedded = false }: { embedded?: bool
   };
 
   const body = (
-    <div className="ctt" data-testid="client-task-template">
+    <div className="ctt" data-testid="client-task-template" data-enter-scope>
       <p className="muted">
         מה נטען לזוג ב&quot;משימות שלנו&quot; כשמתחילים אירוע מתבנית, ומה מוצע להם בהמשך. לפי סוג האירוע. רשימות שהזוג כבר קיבל לא משתנות.
       </p>
@@ -175,7 +175,7 @@ export function ClientTaskTemplateEditor({ embedded = false }: { embedded?: bool
 
       {isAdmin ? (
         <div className="row ctt-bar">
-          <button type="button" className="btn pri" disabled={!dirty || emptyTitle || busy} onClick={doSave}>
+          <button type="button" className="btn pri" data-enter-primary disabled={!dirty || emptyTitle || busy} onClick={doSave}>
             שמירה
           </button>
           <button type="button" className="btn" disabled={!dirty} onClick={() => setTpl(cur)}>

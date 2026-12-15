@@ -369,7 +369,7 @@ function LeadView({ l }: { l: Lead }) {
               {settings.whatsapp_mode === "webhook" && settings.make_webhook_url ? "נשלח אוטומטית" : "נפתח בוואטסאפ לשליחה"}
             </span>
           </h2>
-          <div className="chat">
+          <div className="chat" data-enter-scope>
             {messages.length === 0 && <div className="muted" style={{ textAlign: "center", fontSize: 14 }}>עוד לא נשלחו הודעות</div>}
             {messages.map((m) => (
               <div key={m.id} className="bubble">
@@ -380,7 +380,7 @@ function LeadView({ l }: { l: Lead }) {
               </div>
             ))}
             {l.pending_message && <div className="banner">יש הודעה מתוזמנת ל{relDay(l.next_followup)}. היא מוכנה למטה, רק לשלוח.</div>}
-            <textarea maxLength={5000} className="compose" value={text} onChange={(e) => setText(e.target.value)} placeholder="כתבו הודעה או בחרו תבנית…" />
+            <textarea maxLength={5000} className="compose" data-enter="newline" title="Ctrl/⌘+Enter לשליחה" value={text} onChange={(e) => setText(e.target.value)} placeholder="כתבו הודעה או בחרו תבנית…" />
             <div className="row" style={{ flexWrap: "wrap", gap: 14 }}>
               <label className="radio">
                 <input type="radio" checked={when === "now"} onChange={() => setWhen("now")} />
@@ -391,12 +391,13 @@ function LeadView({ l }: { l: Lead }) {
                 לתזמן:
                 <input
                   type="datetime-local"
+                  data-enter="off"
                   value={laterAt}
                   onChange={(e) => (setLaterAt(e.target.value), setWhen("later"))}
                   style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "4px 8px", background: "#fff", minWidth: 224, height: 34 }}
                 />
               </label>
-              <button className="btn wa ml" disabled={sending || !text.trim()} onClick={send}>
+              <button className="btn wa ml" data-enter-primary data-enter-hint="send" disabled={sending || !text.trim()} onClick={send}>
                 {when === "later" ? "תזמון ⏰" : "שליחה ➤"}
               </button>
             </div>

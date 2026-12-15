@@ -53,9 +53,10 @@ const focused = (p) => p.evaluate(() => { const a = document.activeElement; retu
   if (OUT) await p.screenshot({ path: `${OUT}/fab-390.png` });
   // ליד חדש
   await p.locator('.fab-item', { hasText: 'ליד' }).click();
-  check((await focused(p)).includes('דנה'), 'ליד: פוקוס על השם');
+  // מסך מגע: החלון מתמקד בכותרת ולא בשדה (Layer ב-ui.tsx: המקלדת לא קופצת ומסתירה את הבחירות). נוגעים בשם ומקלידים
+  check(['H3', 'H2'].includes(await focused(p)) || (await focused(p)).includes('דנה'), 'ליד: נפתח, בלי מקלדת שקופצת לבד (פוקוס על הכותרת)');
   check((await p.locator('.nlf input[type=tel]').getAttribute('inputmode')) === 'tel', 'ליד: טלפון עם מקלדת מספרים');
-  await p.keyboard.type('זוג בדיקה מהירה'); await p.locator('.nlf input[type=tel]').fill('050-7778888');
+  await p.locator('.nlf input[autocomplete=name]').click(); await p.keyboard.type('זוג בדיקה מהירה'); await p.locator('.nlf input[type=tel]').fill('050-7778888');
   await p.locator('.nlf .chip', { hasText: 'אינסטגרם' }).click(); // מקור: חובה, בלי ברירת מחדל
   await p.locator('.nlf .btn.pri').click();
   await p.waitForURL(/leads\/view/);

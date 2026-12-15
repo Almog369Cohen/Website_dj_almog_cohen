@@ -758,7 +758,7 @@ function ColumnsMenu({ prefs, setPrefs, onClose }: { prefs: GridPrefs; setPrefs:
 function WaButton({ l, className = "lg-wa" }: { l: Lead; className?: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <span className="lg-wa-wrap" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+    <span className="lg-wa-wrap" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.currentTarget.contains(e.target as Node) && e.stopPropagation() /* רק הכפתורים עצמם: חלון הכתיבה (portal) ממשיך ל-Enter של המסמך */}>
       <button type="button" className={className} aria-label={`וואטסאפ: ${l.name}`} title="כתיבת הודעה בוואטסאפ" onClick={() => setOpen(true)}>
         💬
       </button>

@@ -1320,3 +1320,7 @@ select.hs-chip option{background:#fff;color:#1f2330}
 .p-state>.backbar{position:fixed;top:0;inset-inline:0}
 /* טלפון: הסרגל העליון (→ חזרה) תופס גובה; הטלפון המוקטן הדביק ב"קישור ללקוח" מתקצר באותו שיעור, כדי שיישאר מקום לגלול */
 @media (max-width:900px){body.has-backbar .main .portalgrid>.phone-wrap .phone{height:min(330px,calc(36vh - var(--bb-h,0px)))}}
+/* Enter כשהכפתור הראשי מושבת (חסר שדה חובה): ניעור קטן לכפתור, וההודעה מה חסר מוצגת לידו (src/lib/enterSubmit.ts) */
+@keyframes enter-nudge{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.enter-nudge{animation:enter-nudge .3s ease-in-out 2;outline:2px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.enter-nudge{animation:none}}

@@ -14,6 +14,7 @@ import { ageDays } from "@/lib/followPlan";
 import { isLost } from "@/lib/leadList";
 import { useReopen } from "./LeadActions";
 import { Field, Modal } from "./ui";
+import { useEnterBlocked } from "@/lib/enterSubmit";
 
 /** מקור: חובה לבחור (בלי ברירת מחדל, כדי שהסטטיסטיקה של המקורות תהיה אמיתית) */
 export const NEW_LEAD_SOURCES = ["שאלון", "פייסבוק", "אינסטגרם", "המלצה", "ידני", "אחר"];
@@ -66,10 +67,15 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
   const p = parsePreferred(pref, new Date().toISOString().slice(0, 10));
   const dupBlock = asEvent && dups.length > 0 && dupOk !== phoneKey(phone);
   const ok = !!name.trim() && phoneKey(phone).length >= 9 && !!source && (!asEvent || !!eventType) && !dupBlock;
+  // Enter כשהכפתור מושבת: אותה הודעה, עם מה שחסר (לפני כן: רק "צריך לבחור מקור" / "סוג אירוע" אחרי שם)
+  const [tried, setTried] = useState(false);
+  const formRef = useEnterBlocked<HTMLFormElement>(() => setTried(true));
+  const why = !name.trim() ? "צריך למלא שם" : phoneKey(phone).length < 9 ? "צריך טלפון מלא" : asEvent && !eventType ? "צריך לבחור סוג אירוע" : !source ? "צריך לבחור מקור" : dupBlock ? "יש כבר ליד עם הטלפון הזה (למעלה)" : "";
+  const hint = tried ? why : asEvent ? (name.trim() && !eventType ? "צריך לבחור סוג אירוע" : "") : !source && name.trim() ? "צריך לבחור מקור" : "";
   const submit = async () => {
     if (!ok || busy) return;
     if (asEvent) return submitEvent();
-    if (dups.length && !(await askConfirm({ title: "ליצור ליד נוסף עם אותו טלפון?", body: `כבר קיים: ${dups[0].name}.`, verb: "יצירה בכל זאת", danger: false }))) return;
+    if (dups.length && !(await askConfirm({ title: "ליצור ליד נוסף עם אותו טלפון?", body: `כבר קיים: ${dups[0].name}.`, verb: "יצירה בכל זאת", danger: false, enterConfirms: true }))) return;
     setBusy(true);
     setErr("");
     const now = new Date();
@@ -128,6 +134,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
     return (
       <Modal title="📋 אירוע חדש" onClose={onClose}>
         <form
+          ref={formRef}
           className="form nlf"
           data-testid="new-event-form"
           onSubmit={(e) => {
@@ -136,7 +143,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
           }}
         >
           <Field label="שם הזוג / הלקוח *" full>
-            <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה כהן ויובל לוי" maxLength={120} autoComplete="name" />
+            <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה כהן ויובל לוי" maxLength={120} autoComplete="name" enterKeyHint="done" />
           </Field>
           <Field label="טלפון *">
             <input required type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="050-0000000" />
@@ -218,7 +225,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
             </div>
           )}
           <Field label="הערות" full>
-            <textarea rows={2} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <textarea rows={2} maxLength={5000} enterKeyHint="done" placeholder="Enter לשמירה · Shift+Enter לשורה חדשה" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
           {err && <div className="banner err full" role="alert">{err}</div>}
           <div className="mfoot full">
@@ -228,7 +235,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
             <button type="button" className="btn" onClick={onClose}>
               ביטול
             </button>
-            {name.trim() && !eventType && <small className="muted">צריך לבחור סוג אירוע</small>}
+            {hint && <small className="muted" role="status" data-testid="nlf-why">{hint}</small>}
           </div>
         </form>
         {askPin && <UnlockModal onClose={() => setAskPin(false)} />}
@@ -237,6 +244,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
   return (
     <Modal title="👥 ליד חדש" onClose={onClose}>
       <form
+        ref={formRef}
         className="form nlf"
         onSubmit={(e) => {
           e.preventDefault();
@@ -245,7 +253,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
       >
         <label className="full">
           שם הזוג *
-          <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה כהן ויובל לוי" maxLength={120} autoComplete="name" />
+          <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה כהן ויובל לוי" maxLength={120} autoComplete="name" enterKeyHint="done" />
         </label>
         <label className="full">
           טלפון *
@@ -332,7 +340,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
         </label>
         <label className="full">
           הערות שיחה
-          <textarea rows={3} maxLength={5000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <textarea rows={3} maxLength={5000} enterKeyHint="done" placeholder="Enter לשמירה · Shift+Enter לשורה חדשה" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
         {err && <div className="banner err full" role="alert">{err}</div>}
         <div className="mfoot full">
@@ -342,7 +350,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
           <button type="button" className="btn" onClick={onClose}>
             ביטול
           </button>
-          {!source && name.trim() && <small className="muted">צריך לבחור מקור</small>}
+          {hint && <small className="muted" role="status" data-testid="nlf-why">{hint}</small>}
         </div>
       </form>
     </Modal>

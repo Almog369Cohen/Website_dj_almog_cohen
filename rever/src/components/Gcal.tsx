@@ -466,7 +466,7 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
     run("intake-save", async () => void (await gcalCall("gcal_intake_save", { sheet_id: sheet, tabs: tabs.split(",").map((t) => t.trim()).filter(Boolean), dry_run: dry })));
   const last = s.last;
   return (
-    <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }}>
+    <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--line2)" }} data-enter-scope>
       <b>📥 לידים חדשים מהגיליון</b>
       <p className="muted" style={{ fontSize: 13 }}>
         כל 5 דקות המערכת קוראת את הגיליון (בלי לשנות בו כלום) ומכניסה לידים חדשים. אותו טלפון עם שם מתאים מתאחד לליד הקיים; שם אחר מסומן &quot;⚠️ אולי כפול&quot;. יותר מ-{s.max} חדשים בבת אחת נעצרים.
@@ -480,7 +480,7 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
         <input style={{ maxWidth: "100%", minWidth: 0, flex: 1 }} value={tabs} onChange={(e) => setTabs(e.target.value)} />
       </div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-        <button className="btn sm pri" disabled={!!busy} onClick={() => save(s.dry_run)}>
+        <button className="btn sm pri" data-enter-primary disabled={!!busy} onClick={() => save(s.dry_run)}>
           שמירה
         </button>
         {s.sheet_id && (

@@ -1,4 +1,5 @@
 "use client";
+import { composing } from "@/lib/enterSubmit";
 import { useEffect, useState } from "react";
 import { useAdminMode } from "./AdminMode";
 import { CommitInput, IconButton, Seg } from "./ui";
@@ -305,7 +306,7 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") (e.preventDefault(), commitDraft(draft));
+              if (e.key === "Enter" && !composing(e.nativeEvent)) (e.preventDefault(), !e.repeat && commitDraft(draft));
               if (e.key === "Escape") setDraft(null);
             }}
           />

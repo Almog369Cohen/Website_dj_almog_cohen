@@ -58,13 +58,14 @@ export function GcalWriteAdvanced({ w, scope, busy, run, call }: { w: GcalWriteS
         {w.state === "dry" && w.since && <p className="muted" style={{ fontSize: 12.5 }}>במצב ניסיון מאז {relDay(w.since)}</p>}
 
         {w.state === "off" && (
-          <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }} data-enter-scope>
             <label className="muted" style={{ fontSize: 13 }}>
               כדי להפעיל, הקלידו: <b>{WRITE_CONFIRM}</b>{" "}
               <input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="אישור הפעלת כתיבה ליומן" style={{ width: 140 }} />
             </label>
             <button
               className="btn sm"
+              data-enter-primary
               disabled={!!busy || typed.trim() !== WRITE_CONFIRM}
               onClick={() =>
                 run("write-on", async () => {
@@ -112,13 +113,14 @@ export function GcalWriteAdvanced({ w, scope, busy, run, call }: { w: GcalWriteS
                 <p className="muted" style={{ fontSize: 13 }}>עוד כלום. מנהלים יכולים לנסות &quot;📅 לקבוע פגישה&quot; בכרטיס ליד.</p>
               )}
             </div>
-            <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }} data-enter-scope>
               <label className="muted" style={{ fontSize: 13 }}>
                 כדי להתחיל, הקלידו: <b>{LIVE_CONFIRM}</b>{" "}
                 <input value={live} onChange={(e) => setLive(e.target.value)} aria-label="אישור התחלת כתיבה ליומן" style={{ width: 170 }} />
               </label>
               <button
                 className="btn pri sm"
+                data-enter-primary
                 disabled={!!busy || live.trim() !== LIVE_CONFIRM}
                 onClick={() =>
                   run("write-live", async () => {

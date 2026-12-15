@@ -17,6 +17,7 @@ function tokenStaff(t: string | null): string | null {
 import type { Member } from "./types";
 import { initials } from "./format";
 import { installErrorReporting } from "./errorReport";
+import { composing, installEnterConfirm } from "./enterSubmit";
 import { clearStaffDevice, DEVICE_TOKEN_PREFIX, unsentCount, UNSENT_WARNING } from "./logout";
 import { clearAllDrafts, draftCount, setDraftOwner } from "./drafts";
 
@@ -41,6 +42,7 @@ const DEMO_KEY = "rever-demo-staff";
 type Stage = "loading" | "google" | "pick" | "in";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  useEffect(installEnterConfirm, []); // Enter = אישור בכל הטפסים (src/lib/enterSubmit.ts)
   useEffect(installErrorReporting, []); // שגיאות מהדפדפן → "שגיאות אחרונות" בהגדרות (רק במערכת האמיתית)
   const sb = supabase();
   const sheets = !sb && !!sheetsUrl(); // מחובר לגוגל שיטס
@@ -474,7 +476,12 @@ function StaffPicker({
               inputMode="numeric"
               value={pin}
               onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
-              onKeyDown={(e) => e.key === "Enter" && pin.length >= 4 && submit(pin)}
+              enterKeyHint="done"
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || composing(e.nativeEvent)) return;
+                e.preventDefault();
+                if (!e.repeat && !busy && pin.length >= 4) submit(pin);
+              }}
               aria-label="קוד אישי"
             />
             {sheets && (

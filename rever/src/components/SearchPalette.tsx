@@ -1,4 +1,5 @@
 "use client";
+import { composing } from "@/lib/enterSubmit";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
@@ -64,7 +65,7 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
               if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), cancel());
               else if (e.key === "ArrowDown") (e.preventDefault(), setSel((s) => Math.min(flat.length - 1, s + 1)));
               else if (e.key === "ArrowUp") (e.preventDefault(), setSel((s) => Math.max(0, s - 1)));
-              else if (e.key === "Enter" && flat[sel]) (e.preventDefault(), go(flat[sel]));
+              else if (e.key === "Enter" && flat[sel] && !composing(e.nativeEvent)) (e.preventDefault(), go(flat[sel]));
             }}
           />
           {/* במגע: "ביטול" (אין Esc במקלדת של טלפון) */}
