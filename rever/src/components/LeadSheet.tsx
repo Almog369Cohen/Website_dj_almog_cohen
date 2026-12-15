@@ -1,4 +1,5 @@
 "use client";
+import { CopyButton } from "@/components/CopyButton";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
@@ -184,6 +185,7 @@ function SheetInput({ l, f, onWon, onLost }: { l: Lead; f: SheetField; onWon(): 
               📞
             </a>
           )}
+          {(f.kind === "phone" || f.kind === "email") && val && <CopyButton text={val} what={f.kind === "phone" ? "הטלפון" : "המייל"} big />}
         </span>
       );
   }

@@ -1,4 +1,5 @@
 "use client";
+import { CopyButton } from "@/components/CopyButton";
 import { UNDO_MS, UNDO_MSG, removeWithUndo, restoreAt } from "@/lib/undo";
 import { DateSuggest } from "@/components/DateSuggest";
 import { askConfirm } from "@/lib/confirm";
@@ -400,6 +401,7 @@ function EventCard({ l }: { l: Lead }) {
                   <a className="ib sm" href={waLink(v.plan.contact_phone || l.phone, "")} target="_blank" rel="noreferrer" aria-label="וואטסאפ">
                     💬
                   </a>
+                  <CopyButton text={v.plan.contact_phone || l.phone || ""} what="הטלפון" />
                 </span>
               </div>
             )}
@@ -1005,6 +1007,7 @@ function PortalTab({ l, v, savePlan, fresh, onOpenTab }: { l: Lead; v: PlanView;
               <div>
                 <small>קישור אישי</small>
                 <b dir="ltr">{clientUrl.replace(/^https?:\/\//, "")}</b>
+                <CopyButton text={clientUrl} what="הקישור לזוג" />
               </div>
               <div>
                 <small>קוד כניסה</small>

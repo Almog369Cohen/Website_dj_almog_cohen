@@ -40,17 +40,24 @@ const doubleEnter = (loc) => loc.evaluate((el) => { for (let i = 0; i < 2; i++) 
     const before = (await db(p)).leads.length;
     const name = form.locator('input[autocomplete=name]');
     await name.click(); await p.keyboard.type('זוג אנטר ' + w);
-    check((await name.getAttribute('enterkeyhint')) === 'done', `${tag} ליד: מקלדת הטלפון מראה "סיום" (enterkeyhint=done)`);
+    check((await name.getAttribute('enterkeyhint')) === 'next', `${tag} ליד: מקלדת הטלפון מראה "הבא" בשם (enterkeyhint=next)`);
     await p.keyboard.press('Enter'); await p.waitForTimeout(150);
+    const tel = form.locator('input[type=tel]');
+    check(await tel.evaluate((el) => el === document.activeElement) && await form.isVisible(), `${tag} ליד: Enter בשם = מעבר לטלפון (לא שולח)`);
+    const notes = form.locator('textarea');
+    await notes.click(); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
     check(await form.isVisible() && (await db(p)).leads.length === before, `${tag} ליד: Enter בלי טלפון לא שומר`);
     check(/טלפון/.test(await form.locator('[data-testid=nlf-why]').innerText().catch(() => '')), `${tag} ליד: Enter כשחסר: "${await form.locator('[data-testid=nlf-why]').innerText().catch(() => '')}"`);
-    const tel = form.locator('input[type=tel]');
     await tel.fill('050-71' + String(w).padStart(5, '0'));
     await tel.press('Enter');
+    const pref = form.locator('input[placeholder*="אוגוסט"]');
+    check(await pref.evaluate((el) => el === document.activeElement), `${tag} ליד: Enter בטלפון = מעבר לתאריך המועדף`);
+    await pref.press('Enter');
+    check(await notes.evaluate((el) => el === document.activeElement), `${tag} ליד: Enter בשדה האחרון בשורה אחת = מעבר להערות (לוח השנה מדולג)`);
+    await notes.press('Enter');
     check(/(enter-nudge)/.test(await form.locator('.btn.pri').getAttribute('class')), `${tag} ליד: הכפתור "מנודנד" כש-Enter נחסם`);
     check(/מקור/.test(await form.locator('[data-testid=nlf-why]').innerText()) && (await db(p)).leads.length === before, `${tag} ליד: Enter בלי מקור: "צריך לבחור מקור", לא נשמר`);
     await form.locator('.chip', { hasText: 'אינסטגרם' }).click();
-    const notes = form.locator('textarea');
     await notes.click(); await p.keyboard.type('שורה 1'); await p.keyboard.press('Shift+Enter'); await p.keyboard.type('שורה 2');
     check((await notes.inputValue()) === 'שורה 1\nשורה 2' && await form.isVisible(), `${tag} ליד: Shift+Enter בהערות = שורה חדשה (לא שומר)`);
     await imeEnter(notes); await p.waitForTimeout(150);
@@ -131,7 +138,9 @@ const doubleEnter = (loc) => loc.evaluate((el) => { for (let i = 0; i < 2; i++) 
       await row.click();
       const sheet = p.locator('.modal form.tsheet'); await sheet.waitFor();
       const ti = sheet.locator('input').first();
-      await ti.fill('משימת אנטר ערוכה ' + w); await ti.press('Enter'); await p.waitForTimeout(400);
+      await ti.fill('משימת אנטר ערוכה ' + w); await ti.press('Enter');
+      check(await sheet.locator('textarea').evaluate((el) => el === document.activeElement), `${tag} חלון משימה: Enter בכותרת = מעבר להערות (התאריך מדולג)`);
+      await p.keyboard.press('Enter'); await p.waitForTimeout(400);
       check((await db(p)).tasks.some((t) => t.title === 'משימת אנטר ערוכה ' + w) && !(await sheet.count()), `${tag} חלון משימה: Enter = שמירה וסגירה`);
       await p.locator('.tb-title', { hasText: 'משימת אנטר ערוכה ' + w }).first().click();
       const s2 = p.locator('.modal form.tsheet'); await s2.waitFor();
@@ -150,8 +159,10 @@ const doubleEnter = (loc) => loc.evaluate((el) => { for (let i = 0; i < 2; i++) 
     await p.keyboard.press('Control+Enter'); await p.waitForTimeout(400);
     check((await db(p)).templates.some((t) => t.name === 'תבנית אנטר ' + w && t.body === 'היי\nמה נשמע') && !(await tf.count()), `${tag} תבנית: Ctrl+Enter = שמירה`);
     await p.getByRole('button', { name: /תבנית חדשה/ }).click(); await p.locator('.modal form').waitFor();
-    await p.locator('.modal form input').first().fill('לא לשמור'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-    check(!(await p.locator('.modal').count()) && !(await db(p)).templates.some((t) => t.name === 'לא לשמור'), `${tag} חלון: Esc סוגר בלי לשמור`);
+    await p.locator('.modal form input').first().click(); await p.keyboard.type('לא לשמור'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    check(/שינויים שלא נשמרו/.test(await p.locator('.confirm-dlg').locator('xpath=ancestor::div[contains(@class,"modal")]').innerText().catch(() => '')), `${tag} חלון: Esc באמצע הקלדה = "יש שינויים שלא נשמרו"`);
+    await p.locator('[data-testid=confirm-yes]').click(); await p.waitForTimeout(300);
+    check(!(await p.locator('.modal').count()) && !(await db(p)).templates.some((t) => t.name === 'לא לשמור'), `${tag} חלון: "יציאה בלי שמירה" סוגר בלי לשמור`);
 
     // ───── אירוע חדש: Enter בלי סוג אירוע = אותה הודעה ─────
     await p.goto(B + '/events'); await p.waitForTimeout(400);
@@ -161,10 +172,10 @@ const doubleEnter = (loc) => loc.evaluate((el) => { for (let i = 0; i < 2; i++) 
       const ef = p.locator('[data-testid=new-event-form]'); await ef.waitFor();
       const en = ef.locator('input[autocomplete=name]');
       await en.click(); await p.keyboard.type('אירוע אנטר ' + w);
-      await ef.locator('input[type=tel]').fill('050-72' + String(w).padStart(5, '0')); await ef.locator('input[type=tel]').press('Enter'); await p.waitForTimeout(150);
+      await ef.locator('input[type=tel]').fill('050-72' + String(w).padStart(5, '0')); await ef.locator('textarea').click(); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
       check(/סוג אירוע/.test(await ef.locator('[data-testid=nlf-why]').innerText().catch(() => '')) && await ef.isVisible(), `${tag} אירוע חדש: Enter בלי סוג = "צריך לבחור סוג אירוע"`);
       await ef.locator('select').first().selectOption({ index: 1 });
-      await ef.locator('input[type=tel]').press('Enter'); await p.waitForTimeout(500);
+      await ef.locator('textarea').press('Enter'); await p.waitForTimeout(500);
       check((await db(p)).leads.some((l) => l.name === 'אירוע אנטר ' + w && l.status === 'won'), `${tag} אירוע חדש: Enter = "יצירת אירוע"`);
       await p.keyboard.press('Escape').catch(() => {});
     } else check(true, `${tag} אירוע חדש: אין כפתור במסך הזה (דילוג)`);

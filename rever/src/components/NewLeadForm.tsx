@@ -143,7 +143,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
           }}
         >
           <Field label="שם הזוג / הלקוח *" full>
-            <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה כהן ויובל לוי" maxLength={120} autoComplete="name" enterKeyHint="done" />
+            <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה כהן ויובל לוי" maxLength={120} autoComplete="name" />
           </Field>
           <Field label="טלפון *">
             <input required type="tel" inputMode="tel" autoComplete="tel" dir="ltr" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="050-0000000" />
@@ -253,7 +253,7 @@ export function NewLeadForm({ onClose, onSaved, asEvent = false, onMakeEvent }: 
       >
         <label className="full">
           שם הזוג *
-          <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה כהן ויובל לוי" maxLength={120} autoComplete="name" enterKeyHint="done" />
+          <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: דנה כהן ויובל לוי" maxLength={120} autoComplete="name" />
         </label>
         <label className="full">
           טלפון *

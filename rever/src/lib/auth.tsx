@@ -18,6 +18,8 @@ import type { Member } from "./types";
 import { initials } from "./format";
 import { installErrorReporting } from "./errorReport";
 import { composing, installEnterConfirm } from "./enterSubmit";
+import { installPhoneInputs } from "./phoneInput";
+import { installUnsavedGuard } from "./unsaved";
 import { clearStaffDevice, DEVICE_TOKEN_PREFIX, unsentCount, UNSENT_WARNING } from "./logout";
 import { clearAllDrafts, draftCount, setDraftOwner } from "./drafts";
 
@@ -43,6 +45,8 @@ type Stage = "loading" | "google" | "pick" | "in";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(installEnterConfirm, []); // Enter = אישור בכל הטפסים (src/lib/enterSubmit.ts)
+  useEffect(installPhoneInputs, []); // טלפון: ניקוי בהדבקה / ביציאה מהשדה (src/lib/phoneInput.ts)
+  useEffect(installUnsavedGuard, []); // "יש שינויים שלא נשמרו" (src/lib/unsaved.ts)
   useEffect(installErrorReporting, []); // שגיאות מהדפדפן → "שגיאות אחרונות" בהגדרות (רק במערכת האמיתית)
   const sb = supabase();
   const sheets = !sb && !!sheetsUrl(); // מחובר לגוגל שיטס
