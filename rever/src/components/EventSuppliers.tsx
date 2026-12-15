@@ -315,8 +315,8 @@ export function EventSuppliers({ v, fresh, savePlan }: { v: PlanView; fresh: () 
           </IconButton>
         </div>
       ) : (
-        <button className="link" style={{ marginTop: 8 }} onClick={() => setDraft("")}>
-          + ספק ידני
+        <button className="btn sm" style={{ marginTop: 8 }} title="ספק שלא נמצא בקטלוג: מקלידים שם, טלפון ופירוט. אחר כך אפשר להוסיף אותו לקטלוג" onClick={() => setDraft("")}>
+          + ספק שלא ברשימה
         </button>
       )}
     </div>

@@ -2,6 +2,8 @@
 import { useAdminMode } from "./AdminMode";
 import Link from "next/link";
 import { useState } from "react";
+import { composing } from "@/lib/enterSubmit";
+import { uid } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import { Modal, FieldLabel } from "./ui";
 import { nis } from "@/lib/format";
@@ -34,6 +36,7 @@ export function CatalogPanel({ l, v, fresh, savePlan }: { l: Lead; v: PlanView; 
           </Link>
         </span>
       </h2>
+      <ManualSupplier v={v} fresh={fresh} savePlan={savePlan} />
       {!groups.length && <div className="muted">הקטלוג ריק. מוסיפים ספקים במסך "קטלוג ספקים".</div>}
       {groups.map((g) => (
         <details key={g.id} open className="cat-acc">
@@ -142,5 +145,39 @@ function CloseModal({ s, l, admin, fresh, savePlan, onClose }: { s: CatalogSuppl
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** "ספק שלא ברשימה": מקלידים שם + Enter, והספק נוסף ל"ספקי האירוע" (רק לאירוע הזה; אפשר אחר כך "+ לקטלוג") */
+function ManualSupplier({ fresh, savePlan }: { v: PlanView; fresh: () => PlanView; savePlan: (p: Partial<EventPlan>) => void }) {
+  const { toast } = useStore();
+  const [name, setName] = useState("");
+  const add = () => {
+    const n = name.trim();
+    if (!n) return;
+    savePlan({ suppliers: JSON.stringify([...fresh().suppliers, { id: uid(), role: "", name: n, confirmed: false, show_client: false }]) });
+    setName("");
+    toast(`${n} נוסף לספקי האירוע. את הטלפון והפירוט ממלאים ב"ספקי האירוע"`);
+  };
+  return (
+    <div className="row" data-testid="cat-manual" style={{ gap: 8, flexWrap: "wrap", margin: "4px 0 12px" }}>
+      <input
+        className="cell"
+        style={{ flex: "1 1 200px", minWidth: 0 }}
+        maxLength={120}
+        aria-label="ספק שלא ברשימה"
+        placeholder="ספק שלא ברשימה? כותבים שם ולוחצים Enter"
+        enterKeyHint="done"
+        data-enter-next="off"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !composing(e.nativeEvent)) (e.preventDefault(), e.stopPropagation(), !e.repeat && add());
+        }}
+      />
+      <button type="button" className="btn sm pri" disabled={!name.trim()} onClick={add}>
+        + הוספה לאירוע
+      </button>
+    </div>
   );
 }

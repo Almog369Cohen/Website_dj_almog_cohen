@@ -40,17 +40,17 @@ const out = []; const check = (c, m) => out.push((c ? '✓ ' : '✗ ') + m);
   const sup = () => p.evaluate((LS) => JSON.parse(JSON.parse(localStorage.getItem(LS)).event_plans.find((x) => x.id === 'l3').suppliers), LS);
   await p.goto(B + '/events/view?id=l3#suppliers'); await p.waitForSelector('.evs');
   const cnt0 = (await p.locator('.evs h2').innerText()).match(/\d+\/\d+/)?.[0];
-  await p.locator('.evs button', { hasText: '+ ספק ידני' }).click();
+  await p.locator('.evs button', { hasText: '+ ספק שלא ברשימה' }).click();
   check(await p.getByTestId('evs-draft').isVisible() && (await sup()).length === 1, 'B6 לחיצה = טיוטה מקומית, לא נשמרה');
   const cnt1 = (await p.locator('.evs h2').innerText()).match(/\d+\/\d+/)?.[0];
   check(cnt0 === cnt1, `B6 הספירה לא השתנתה (${cnt0} → ${cnt1})`);
   await p.getByLabel('שם הספק החדש').evaluate((e) => e.blur()); await p.waitForTimeout(300); // יציאה בלי שם
   check(await p.getByTestId('evs-draft').count() === 0 && (await sup()).length === 1, 'B6 יציאה בלי שם: הטיוטה נעלמה, כלום לא נשמר');
-  await p.locator('.evs button', { hasText: '+ ספק ידני' }).click();
+  await p.locator('.evs button', { hasText: '+ ספק שלא ברשימה' }).click();
   await p.getByLabel('שם הספק החדש').fill('צלם דמו חדש'); await p.getByLabel('שם הספק החדש').press('Enter'); await p.waitForTimeout(400);
   const s2 = await sup();
   check(s2.length === 2 && s2[1].name === 'צלם דמו חדש', `B6 עם שם: נשמר (${s2.map((x) => x.name).join(', ')})`);
-  await p.locator('.evs button', { hasText: '+ ספק ידני' }).click();
+  await p.locator('.evs button', { hasText: '+ ספק שלא ברשימה' }).click();
   await p.getByLabel('ביטול הספק החדש').click(); await p.waitForTimeout(200);
   check(await p.getByTestId('evs-draft').count() === 0 && (await sup()).length === 2, 'B6 ✕: הטיוטה בוטלה');
 

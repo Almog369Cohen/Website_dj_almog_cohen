@@ -352,11 +352,11 @@ function EventCard({ l }: { l: Lead }) {
             {t.id === "suppliers" && (
               <div className="acc-stack">
                 {/* בתוך החלק: ספקי האירוע פתוחים, הקטלוג והעלויות סגורים (נזכר לכל דפדפן) */}
-                <Fold id="ev-catalog" title="📚 קטלוג ספקים" summary={`${suggestedIds(v.plan).length} הוצעו לזוג`}>
-                  <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
-                </Fold>
                 <Fold id="ev-suppliers" title="🤝 ספקי האירוע" summary={`${v.suppliers.length} · ${v.suppliers.filter((x) => x.confirmed).length} סגורים`} defaultOpen>
                   <EventSuppliers v={v} fresh={fresh} savePlan={savePlan} />
+                </Fold>
+                <Fold id="ev-catalog" title="📚 קטלוג ספקים" summary={`${suggestedIds(v.plan).length} הוצעו לזוג`}>
+                  <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
                 </Fold>
                 {can("prices") && (
                   <Fold id="ev-costs" title="💸 עלויות ספקים" summary="מתוך טבלת הכספים">
