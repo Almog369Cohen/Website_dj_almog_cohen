@@ -14,6 +14,7 @@ import {
 } from "@/lib/taskBoard";
 import type { CalendarItem, Lead, TaskView, TeamTask } from "@/lib/types";
 import { HELP, HelpTip } from "./Onboarding";
+import { ganttDup } from "@/lib/teamTasks";
 import { markStep } from "@/lib/onboarding";
 
 /**
@@ -67,7 +68,10 @@ export function TaskBoard() {
   const today = todayYmd();
   const view: TaskView = resolveView(me, settings, !!mobile);
   // משימות פתוחות של אירועים שעברו לפני יותר מ-14 יום: לא בתצוגות, אלא בקבוצה סגורה למטה
-  const { active: tasks, stale } = useMemo(() => splitStale(withCouple(db.tasks, couple), db.leads, today), [db.tasks, db.leads, couple, today]);
+  const { active: all, stale } = useMemo(() => splitStale(withCouple(db.tasks, couple), db.leads, today), [db.tasks, db.leads, couple, today]);
+  // משימות שהן שורות בגאנט (מהתבנית): לא בתוך התצוגות, אלא בשורה מקופלת "📋 מהגאנט" (אלמוג 16.12)
+  const tasks = useMemo(() => all.filter((t) => !ganttDup(t)), [all]);
+  const fromGantt = useMemo(() => sortByDue(all.filter((t) => ganttDup(t) && t.status !== "done")), [all]);
   const coupleCount = db.tasks.filter((t) => t.who === "couple" && t.status !== "done").length;
   const tasksNow = useRef(db.tasks);
   tasksNow.current = db.tasks;
@@ -128,6 +132,7 @@ export function TaskBoard() {
       {view === "event" && <EventView {...ctx} />}
       {view === "person" && <PersonView {...ctx} />}
       {view === "day" && <DayView {...ctx} />}
+      <GanttGroup list={fromGantt} today={today} open={setEditing} put={put} />
       <StaleGroup list={stale} open={setEditing} />
       {editing && <TaskSheet task={editing} onClose={() => setEditing(null)} />}
     </div>
@@ -135,6 +140,40 @@ export function TaskBoard() {
 }
 
 const ARCHIVE_KEY = "rever-tasks-archive";
+const GANTT_KEY = "rever-tasks-gantt-open";
+
+/** 📋 מהגאנט: משימות פתוחות שהן שורות בגאנט של האירועים. סגור כשנכנסים; מי שפותח, זה נזכר לו במכשיר */
+function GanttGroup({ list, today, open, put }: { list: TeamTask[]; today: string; open(t: TeamTask): void; put(t: TeamTask): Promise<unknown> }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(GANTT_KEY) === "1") setOn(true);
+    } catch {}
+  }, []);
+  if (!list.length) return null;
+  return (
+    <details
+      className="card tb-list tb-gantt"
+      data-testid="tasks-gantt"
+      open={on}
+      onToggle={(e) => {
+        const v = (e.currentTarget as HTMLDetailsElement).open;
+        if (v === on) return;
+        setOn(v);
+        try {
+          localStorage.setItem(GANTT_KEY, v ? "1" : "0");
+        } catch {}
+      }}
+    >
+      <summary>
+        <h3>
+          📋 משימות מהגאנט <span className="tb-cnt">{list.length}</span> <small className="muted">· של כל האירועים, לחיצה פותחת</small>
+        </h3>
+      </summary>
+      <More list={list} render={(t) => <Row key={t.id} t={t} today={today} open={open} put={put} showDone setShowDone={() => {}} />} />
+    </details>
+  );
+}
 interface ViewCtx {
   tasks: TeamTask[];
   /** 🗄️ ארכיון: להציג (מחוק) את מה שהושלם */

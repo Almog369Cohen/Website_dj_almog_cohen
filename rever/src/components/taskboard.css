@@ -204,3 +204,10 @@
 .tb-mv-h{font-size:12.5px;color:var(--muted);padding:4px 8px}
 .tb-mv-i{min-height:44px;text-align:right;border:0;background:none;border-radius:8px;padding:0 10px;font-size:14.5px;color:var(--text)}
 .tb-mv-i:hover,.tb-mv-i:focus-visible{background:var(--bluebg)}
+/* 📋 משימות מהגאנט (16.12): שורה מקופלת, בולטת כדי שיבינו שיש שם עוד */
+.tb-gantt{margin-top:14px}
+.tb-gantt>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;font-weight:700;padding:4px 2px;border-radius:8px}
+.tb-gantt>summary::-webkit-details-marker{display:none}
+.tb-gantt>summary h3{margin:0}
+.tb-gantt>summary::before{content:"◂";color:var(--blue);transition:transform .15s}
+.tb-gantt[open]>summary::before{transform:rotate(-90deg)}
