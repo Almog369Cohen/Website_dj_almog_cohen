@@ -64,14 +64,15 @@ export function supabaseStore(db: Client): BackupStore {
       return !!r.data?.public;
     },
     async createPrivate() {
-      const r = await db.storage.createBucket(BUCKET, { public: false, fileSizeLimit: 200 * 1024 * 1024, allowedMimeTypes: [GZ, ENC] });
+      const r = await db.storage.createBucket(BUCKET, { public: false, fileSizeLimit: 50 * 1024 * 1024, allowedMimeTypes: [GZ, ENC] });
       if (r.error && !/exist/i.test(r.error.message)) throw new Error(`storage bucket: ${r.error.message}`);
     },
+    // 50MB: מגבלת הקובץ של הפרויקט. 200MB גרם ל-updateBucket להיכשל ("exceeded the maximum allowed size"), והגיבוי המוצפן של 16.12 לא נשמר
     async put(path, bytes, contentType = GZ) {
       let r = await b().upload(path, bytes, { contentType, upsert: true });
       // bucket ישן שמקבל רק gzip: מוסיפים את סוג הקובץ המוצפן ומנסים שוב (נשאר פרטי)
       if (r.error && contentType !== GZ && /mime|type/i.test(r.error.message)) {
-        const u = await db.storage.updateBucket(BUCKET, { public: false, fileSizeLimit: 200 * 1024 * 1024, allowedMimeTypes: [GZ, ENC] });
+        const u = await db.storage.updateBucket(BUCKET, { public: false, fileSizeLimit: 50 * 1024 * 1024, allowedMimeTypes: [GZ, ENC] });
         if (u.error) throw new Error(`storage bucket: ${u.error.message}`);
         r = await b().upload(path, bytes, { contentType, upsert: true });
       }
