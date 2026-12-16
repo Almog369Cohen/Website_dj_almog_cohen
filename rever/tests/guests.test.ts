@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { nextGuestRev, viewGuest, applyGuestBatch, buildGuests, exportName, exportRows, guestSummary, importMessage, MAX_GUESTS, sanitizeGuest, toCsv, EXPORT_HEADER, GUEST_SHEET, SUMMARY_SHEET, summaryRows, pickGuestSheet } from "../src/lib/guests";
+import { rsvpFrom, nextGuestRev, viewGuest, applyGuestBatch, buildGuests, exportName, exportRows, guestSummary, importMessage, MAX_GUESTS, sanitizeGuest, toCsv, EXPORT_HEADER, GUEST_SHEET, SUMMARY_SHEET, summaryRows, pickGuestSheet } from "../src/lib/guests";
 import { readXlsx, readXlsxSheets, safeCell, writeXlsx, writeXlsxBook } from "../src/lib/xlsx";
 import type { Guest } from "../src/lib/types";
 
@@ -229,3 +229,17 @@ ok("ייבוא: כמות מעל 30 נשמרת כ-30 אבל מדווחת (לא ב
 });
 
 console.log(`כל ${n} בדיקות המוזמנים עברו`);
+
+// 16.12 (גיליון 6–7): "לא" לבד = לא מגיע; כותרת "חתן" / "כלה" מעל השמות = עמודת השם, הצד ממנה; שתי רשימות זו ליד זו
+{
+  const rf = rsvpFrom, bg = buildGuests;
+  assert.deepEqual(["לא", "כן", "אולי", "לא מגיע", ""].map(rf), ["no", "yes", "maybe", "no", "pending"]);
+  let k = 0;
+  const id = () => "t" + ++k;
+  const a = bg([["חתן", "טלפון", "כמות"], ["דוד לוי", "0501234567", "2"]], [], id);
+  assert.deepEqual(a.add.map((g) => [g.name, g.side, g.count]), [["דוד לוי", "groom", 2]]);
+  assert.equal(a.missingName, false);
+  const b = bg([["חתן", "כלה"], ["דוד", "שרה"], ["", "מיכל"]], [], id);
+  assert.deepEqual(b.add.map((g) => [g.name, g.side]), [["דוד", "groom"], ["שרה", "bride"], ["מיכל", "bride"]]);
+  console.log("✓ ייבוא מוזמנים: 'לא' לבד, כותרת חתן / כלה כעמודת שם");
+}

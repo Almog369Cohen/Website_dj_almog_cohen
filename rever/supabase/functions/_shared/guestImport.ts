@@ -60,6 +60,8 @@ export const GUEST_COLUMNS = [
   { id: "notes", keys: ["הערות", "הערה", "notes"] },
 ] as const;
 type Col = (typeof GUEST_COLUMNS)[number]["id"];
+/** כותרת שהיא צד ולא "שם": "חתן", "כלה", "צד החתן"… */
+const SIDE_HEAD = /^(צד )?(ה)?(חתן|כלה)$/;
 const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 export function guessGuestColumns(headers: string[]) {
@@ -83,7 +85,8 @@ export function guessGuestColumns(headers: string[]) {
 export function rsvpFrom(raw: unknown): GuestRsvp {
   const t = norm(raw);
   if (!t) return "pending";
-  if (/^(לא|no)\b|לא מגיע|לא יגיע|declin/.test(t)) return "no";
+  // "לא" לבד (בלי \b: בעברית \b לא עובד, ו"לא" נקלט כממתין. גיליון 7, 16.12)
+  if (/^(לא|no)(\s|$|[.,!])|לא מגיע|לא יגיע|declin/.test(t)) return "no";
   if (/אולי|maybe/.test(t)) return "maybe";
   if (/מגיע|כן|מאשר|אישר|yes|✓|✔/.test(t)) return "yes";
   return "pending";
@@ -108,10 +111,33 @@ export function buildGuests(rows: string[][], existing: Pick<GuestCore, "name" |
   const res = { add: [] as GuestCore[], empty: 0, dup: 0, over: 0, clamped: 0, missingName: false };
   if (!rows.length) return { ...res, missingName: true };
   // שורת הכותרות: הראשונה עם עמודת שם (בחלק מהקבצים של רבר הכותרת בשורה 2, מתחת לכותרת של הטבלה)
-  const headAt = rows.slice(0, 5).findIndex((r) => guessGuestColumns(r).name !== undefined);
-  if (headAt < 0) return { ...res, missingName: true };
+  let headAt = rows.slice(0, 5).findIndex((r) => guessGuestColumns(r).name !== undefined);
+  // קבצים שבהם הכותרת מעל השמות היא הצד ("חתן" / "כלה", גיליון 6: 8 מתוך 76 קבצים לא יובאו): העמודה היא השם, והצד ממנה
+  let sideCols: { i: number; side: GuestSide }[] = [];
+  if (headAt < 0) {
+    headAt = rows.slice(0, 5).findIndex((r) => r.some((h) => SIDE_HEAD.test(norm(h))));
+    if (headAt < 0) return { ...res, missingName: true };
+    sideCols = rows[headAt].map((h, i) => ({ i, side: sideFrom(h) })).filter((x): x is { i: number; side: GuestSide } => SIDE_HEAD.test(norm(rows[headAt][x.i])) && !!x.side);
+  }
   const map = guessGuestColumns(rows[headAt]);
+  if (sideCols.length === 1) map.name = sideCols[0].i;
   rows = rows.slice(headAt);
+  if (sideCols.length > 1) {
+    // שתי רשימות זו ליד זו (חתן | כלה): כל שם הוא מוזמן, הצד לפי העמודה. שאר העמודות לא שייכות לאף אחד
+    const out = { ...res };
+    const seen2 = new Set(existing.map(dupKey));
+    for (const r of rows.slice(1))
+      for (const c of sideCols) {
+        const name = String(r[c.i] ?? "").trim().replace(/^'/, "");
+        if (!name) continue;
+        const g = { id: newId(), name, side: c.side, count: 1, rsvp: "pending" as GuestRsvp };
+        if (seen2.has(dupKey(g))) { out.dup++; continue; }
+        if (out.add.length >= MAX_GUESTS - existing.length) { out.over++; continue; }
+        seen2.add(dupKey(g));
+        out.add.push(sanitizeGuest(g));
+      }
+    return out;
+  }
   const seen = new Set(existing.map(dupKey));
   const room = MAX_GUESTS - existing.length;
   for (const r of rows.slice(1)) {
@@ -122,7 +148,7 @@ export function buildGuests(rows: string[][], existing: Pick<GuestCore, "name" |
       res.empty++;
       continue;
     }
-    const g = { id: newId(), name, phone: get("phone") || undefined, side: sideFrom(get("side")), group_name: get("group_name") || undefined, count: Number(get("count")) || 1, rsvp: rsvpFrom(get("rsvp")), table_no: get("table_no") || undefined, arrived: get("arrived") || undefined, kids: get("kids") || undefined, notes: get("notes") || undefined };
+    const g = { id: newId(), name, phone: get("phone") || undefined, side: sideFrom(get("side")) ?? (sideCols.length === 1 ? sideCols[0].side : undefined), group_name: get("group_name") || undefined, count: Number(get("count")) || 1, rsvp: rsvpFrom(get("rsvp")), table_no: get("table_no") || undefined, arrived: get("arrived") || undefined, kids: get("kids") || undefined, notes: get("notes") || undefined };
     const k = dupKey(g);
     if (seen.has(k)) {
       res.dup++;
