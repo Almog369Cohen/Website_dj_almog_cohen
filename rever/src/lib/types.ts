@@ -419,8 +419,11 @@ export type FileKind = "contract" | "transfer" | "service" | "quote" | "receipt"
 export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה מול רבר", transfer: "אסמכתא להעברה", service: "שירות", quote: "הצעה", receipt: "קבלה", other: "אחר" };
 /** חוזה / הצעת מחיר / קבלה / אסמכתא / שירות (סכומים): רק עם הרשאת מחירים (או מנהל). חייב להתאים ל-SENSITIVE_FILE ב-Code.gs */
 export const SENSITIVE_FILE_KINDS: FileKind[] = ["contract", "transfer", "service", "quote", "receipt"];
-/** money_id: שורה בטבלת הכספים של האירוע (MoneyItem.id), רק למסמך של אירוע */
-export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; money_id?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
+/**
+ * links (16.12, אלמוג: "לכמה מקומות בבת אחת"): לאן המסמך שייך באירוע, מופרד בפסיקים.
+ * "m:<id>" = שורה בטבלת הכספים (MoneyItem.id), "p:<id>" = תשלום בתוכנית התשלומים / מה שולם (MoneyPay.id). רק למסמך של אירוע, לא לחוזה מול רבר
+ */
+export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; links?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
 
 /** מוזמן לאירוע. הזוג מוסיף ועורך מהדף שלו; הצוות בלשונית "מוזמנים". added_by = "couple" או שם העובד */
 export type GuestSide = "groom" | "bride" | "both";

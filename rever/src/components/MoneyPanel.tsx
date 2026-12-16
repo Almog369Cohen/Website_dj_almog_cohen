@@ -26,7 +26,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
   // השורות שעורכים (שורת שכר ההפקה מחושבת מהליד, לא נשמרת בשורות)
   const own = moneyItems(l);
   // מסמכים ששויכו לשורה (אסמכתא / שירות…): רק הצוות, הזוג לא מקבל קבצים
-  const docsOf = (id: string) => db.files.filter((f) => f.lead_id === l.id && f.money_id === id).length;
+  const docsOf = (id: string, t: "m" | "p" = "m") => db.files.filter((f) => f.lead_id === l.id && (f.links ?? "").split(",").includes(`${t}:${id}`)).length;
   const fee = feeItem(l, vat);
   const cards = useCardLabels<HTMLDivElement>();
   const [paying, setPaying] = useState<MoneyPay | null>(null);

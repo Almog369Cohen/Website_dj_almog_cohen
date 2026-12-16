@@ -7,7 +7,8 @@ import { useStore } from "@/lib/store";
 import { downloadAll, downloadFile, fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
 import { shortDate, uid } from "@/lib/format";
 import { FILE_KINDS, SENSITIVE_FILE_KINDS, type FileDoc, type FileKind } from "@/lib/types";
-import { moneyItems } from "@/lib/money";
+import { moneyItems, moneyPlan } from "@/lib/money";
+import { nis } from "@/lib/format";
 
 const ICON: Record<FileKind, string> = { contract: "📝", transfer: "💳", service: "🤝", quote: "🧾", receipt: "🧾", other: "📎" };
 
@@ -23,8 +24,8 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
   const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((k) => !SENSITIVE_FILE_KINDS.includes(k) || can("prices") || me?.role === "admin");
   // ברירת מחדל "אחר" (16.12: מסמכים עלו כ"חוזה" ונכנסו לחלק החוזה בטעות)
   const [kind, setKind] = useState<FileKind>("other");
-  // שורה בטבלת הכספים (רק במסמך של אירוע, לא בחוזה מול רבר)
-  const [moneyId, setMoneyId] = useState("");
+  // לאן המסמך שייך (כמה מקומות בבת אחת): שורות בכספים "m:id" ותשלומים "p:id". רק במסמך של אירוע, לא בחוזה מול רבר
+  const [links, setLinks] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [link, setLink] = useState({ name: "", url: "" });
@@ -36,12 +37,17 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
   const contracts = all.length - list.length;
   const lead = leadId ? db.leads.find((x) => x.id === leadId) : undefined;
   const rows = lead ? moneyItems(lead) : [];
-  const rowName = (id?: string) => rows.find((r) => r.id === id);
-  const linkable = !!leadId && kind !== "contract" && rows.length > 0;
+  const pays = lead ? moneyPlan(lead) : [];
+  const targets = [
+    ...rows.map((r) => ({ key: "m:" + r.id, label: "🧾 " + ([r.service, r.supplier].filter(Boolean).join(" · ") || "שורה") })),
+    ...pays.map((p) => ({ key: "p:" + p.id, label: "💳 " + (p.name || "תשלום") + " · " + nis(Number(p.amount) || 0) + (p.paid ? " · שולם" : "") })),
+  ];
+  const labelOf = (k: string) => targets.find((t) => t.key === k)?.label;
+  const linkable = !!leadId && kind !== "contract" && targets.length > 0;
   const who = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const canUpload = uploadsAvailable();
   const add = (p: Partial<FileDoc>) =>
-    save("files", { id: "f_" + uid(), kind, name: "", ...owner, ...(linkable && moneyId ? { money_id: moneyId } : {}), ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
+    save("files", { id: "f_" + uid(), kind, name: "", ...owner, ...(linkable && links.length ? { links: links.join(",") } : {}), ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
 
   return (
     <div className="card files">
@@ -76,7 +82,11 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
             {f.url && !f.path && <small className="muted"> · קישור</small>}
           </button>
           <span className="tag t-gray">{FILE_KINDS[f.kind] ?? "אחר"}</span>
-          {rowName(f.money_id) && <span className="tag t-gold" title="שורה בטבלת הכספים">💳 {rowName(f.money_id)!.service || "שורה בכספים"}</span>}
+          {(f.links ?? "").split(",").filter((k) => labelOf(k)).map((k) => (
+            <span key={k} className="tag t-gold" title="המסמך שייך לכאן">
+              {labelOf(k)}
+            </span>
+          ))}
           {f.path && (
             <button className="btn sm" aria-label={`הורדה: ${f.name}`} title="הורדה" onClick={() => downloadFile(f).catch((e) => toast(friendlyError(e)))}>
               ⬇ הורדה
@@ -106,14 +116,15 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
           ))}
         </select>
         {linkable && (
-          <select aria-label="שורה בכספים" value={moneyId} onChange={(e) => setMoneyId(e.target.value)}>
-            <option value="">💳 בלי שיוך לכספים</option>
-            {rows.map((r) => (
-              <option key={r.id} value={r.id}>
-                {[r.service, r.supplier].filter(Boolean).join(" · ") || "שורה"}
-              </option>
+          <fieldset className="file-links" aria-label="לאן המסמך שייך">
+            <legend className="muted" style={{ fontSize: 12.5 }}>שייך ל (אפשר כמה):</legend>
+            {targets.map((t) => (
+              <label key={t.key} style={{ display: "inline-flex", gap: 4, alignItems: "center", marginInlineEnd: 10, fontSize: 13.5 }}>
+                <input type="checkbox" checked={links.includes(t.key)} onChange={(e) => setLinks(e.target.checked ? [...links, t.key] : links.filter((x) => x !== t.key))} />
+                {t.label}
+              </label>
             ))}
-          </select>
+          </fieldset>
         )}
         {canUpload && (
           <>
@@ -135,6 +146,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
                   const path = await uploadFile(file, owner, kind);
                   await add({ name: (link.name.trim() || file.name).slice(0, 120), path, size: file.size });
                   setLink({ name: "", url: "" });
+                  setLinks([]);
                   toast("הקובץ הועלה ✓");
                 } catch (x) {
                   toast(friendlyError(x));
@@ -153,6 +165,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
           if (!/^https?:\/\/\S+$/i.test(link.url.trim())) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
           await add({ name: (link.name.trim() || "קישור").slice(0, 120), url: link.url.trim() });
           setLink({ name: "", url: "" });
+          setLinks([]);
         }}
       >
         <input placeholder="שם המסמך (לא חובה)" value={link.name} maxLength={120} onChange={(e) => setLink({ ...link, name: e.target.value })} />

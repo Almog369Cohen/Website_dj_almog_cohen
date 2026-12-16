@@ -491,10 +491,10 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     assert.ok((await post({ action: "remove", token: gal, table: "files", id: "FS" })).ok);
     // 16.12: סוגים חדשים (אסמכתא / שירות) + שיוך לשורה בכספים. חוזה לא משויך לשורה, מזהה מלוכלך נדחה
     const upT = await post({ action: "file_upload_url", token: arad, lead_id: "L1", name: "t.pdf", size: 10 });
-    const tr = await post({ action: "upsert", token: arad, table: "files", row: { id: "FT", lead_id: "L1", kind: "transfer", money_id: "m_1", name: "אסמכתא", path: upT.path, size: 10 } });
+    const tr = await post({ action: "upsert", token: arad, table: "files", row: { id: "FT", lead_id: "L1", kind: "transfer", links: "m:m_1,p:p_2", name: "אסמכתא", path: upT.path, size: 10 } });
     assert.ok(tr.ok, JSON.stringify(tr));
-    assert.match(String((await post({ action: "upsert", token: arad, table: "files", row: { id: "FT2", lead_id: "L1", kind: "contract", money_id: "m_1", name: "x", url: "https://x.y/z" } })).error), /שיוך לשורה/);
-    assert.match(String((await post({ action: "upsert", token: arad, table: "files", row: { id: "FT3", lead_id: "L1", kind: "service", money_id: "../x", name: "x", url: "https://x.y/z" } })).error), /שיוך לשורה/);
+    assert.match(String((await post({ action: "upsert", token: arad, table: "files", row: { id: "FT2", lead_id: "L1", kind: "contract", links: "m:m_1", name: "x", url: "https://x.y/z" } })).error), /שיוך המסמך/);
+    assert.match(String((await post({ action: "upsert", token: arad, table: "files", row: { id: "FT3", lead_id: "L1", kind: "service", links: "m:../x", name: "x", url: "https://x.y/z" } })).error), /שיוך המסמך/);
     assert.match(String((await post({ action: "upsert", token: arad, table: "files", row: { id: "FT4", lead_id: "L1", kind: "bogus", name: "x", url: "https://x.y/z" } })).error), /סוג מסמך/);
     assert.ok((await post({ action: "remove", token: gal, table: "files", id: "FT" })).ok);
     // בלי אסימון, אסימון של זוג, אסימון מזויף: נדחה
