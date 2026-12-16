@@ -43,7 +43,7 @@ export function handlingOptions(statuses: string[], stageLabel?: (id: string) =>
     .map((o) => ({ value: o.value, label: o.label, group: lab(o.stage) }));
 }
 
-export const LEAD_FILTER_KEYS = ["pipe", "status", "fresh", "owner", "source", "inquiry", "preferred", "pref_past", "region", "guests", "followup", "file", "dup", "imp", "tab"] as const;
+export const LEAD_FILTER_KEYS = ["pipe", "status", "fresh", "owner", "source", "inquiry", "preferred", "pref_past", "region", "guests", "followup", "file", "dup", "imp", "tab", "fb", "quest"] as const;
 
 export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "active">[]; statuses: string[]; isDup: (l: Lead) => boolean; isImportant?: (l: Lead) => boolean; now?: Date; stageLabel?: (id: string) => string }): FilterDef<Lead>[] {
   const now = ctx.now ?? new Date();
@@ -71,6 +71,9 @@ export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "act
       options: [...(["late", "today", "week", "none"] as FollowBucket[]).map((b) => ({ value: b, label: FOLLOW_LABELS[b] })), ...Object.entries(FOLLOW_DERIVED).map(([value, label]) => ({ value, label }))],
     },
     { key: "file", label: "יש תיק אירוע", kind: "bool", get: (l) => !!l.event_file_url },
+    // עמודות הפייסבוק (גיליון 2, 16.12): האפשרויות מהנתונים עצמם
+    { key: "fb", label: "סטטוס פייסבוק", kind: "multi", get: (l) => String((l as Lead & { fb_status?: string }).fb_status ?? "").trim() || NONE },
+    { key: "quest", label: "שאלון", kind: "multi", get: (l) => String((l as Lead & { questionnaire_status?: string }).questionnaire_status ?? "").trim() || NONE },
     { key: "dup", label: "⚠️ אולי כפול", kind: "bool", get: (l) => ctx.isDup(l) },
     // ⭐ חשוב: פולו אפ / לא זמין ב-14 הימים (lib/leads.ts → followupWatch)
     { key: "imp", label: "⭐ חשובים", kind: "bool", get: (l) => !!ctx.isImportant?.(l) },

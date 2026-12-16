@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
-import { H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFromHandling, type SheetField } from "@/lib/leadSheet";
+import { FB_FIELDS, H_LOST, H_WON, SHEET_FIELDS, handlingOf, leadStatuses, listOf, statusFromHandling, type SheetField } from "@/lib/leadSheet";
 import { HandlingSelect, OwnerSelect, useHandlingChange } from "./LeadSheet";
 import { FollowupPicker } from "./FollowupPicker";
 import { fuChip } from "@/lib/followChip";
@@ -28,7 +28,9 @@ import "./leadsGrid.css";
  */
 type Col = Omit<SheetField, "key" | "kind"> & { key: string; kind: SheetField["kind"] | "followup" };
 /** עמודות הטבלה: עמודות הגיליון + פולואפ + מקור */
-export const GRID_FIELDS: Col[] = [...SHEET_FIELDS, { key: "next_followup", label: "📅 פולואפ", kind: "followup" }, { key: "source", label: "מקור", kind: "choice" }];
+// + עמודות הפייסבוק (גיליון 2, 16.12): סטטוס פייסבוק, שאלון, הערות כליף. מוסתרות עד שבוחרים ב"⚙️ עמודות"
+export const GRID_FIELDS: Col[] = [...SHEET_FIELDS, { key: "next_followup", label: "📅 פולואפ", kind: "followup" }, { key: "source", label: "מקור", kind: "choice" }, ...FB_FIELDS.filter((f) => f.key !== "source")];
+const FB_KEYS = FB_FIELDS.filter((f) => f.key !== "source").map((f) => f.key);
 /** ברירת המחדל (האפיון): תאריך פניה, שם הזוג, סטאטוס, מטפל, פולואפ, תאריך מועדף, מקור. השאר מ"⚙️ עמודות" */
 /** ברירת מחדל (1366×768 בלי גלילה הצידה): שם · טלפון (📞 / 💬) · מצב טיפול · 📅 פולואפ · מטפל · תאריך מועדף · מקור.
  * "תאריך פניה" לא בברירת המחדל: כפול לשורה "לפני X ימים" שמתחת לשם (אפשר להוסיף מ"⚙️ עמודות") */
@@ -58,6 +60,11 @@ const loadPrefs = (id: string): GridPrefs => {
       const widths = { ...out.widths };
       for (const k of ["phone", "handling_status", "next_followup", "assigned_to", "preferred_date", "source", "inquiry_at", NAME_KEY]) delete widths[k];
       out = { ...out, order, widths, hidden: [...new Set([...out.hidden.filter((k) => k !== "phone"), "inquiry_at"])] };
+    }
+    // פעם אחת: עמודות הפייסבוק החדשות נכנסות מוסתרות (לא קופצות לטבלה של מי שכבר סידר עמודות)
+    if (!localStorage.getItem(PREFS_KEY(id) + ":fb")) {
+      localStorage.setItem(PREFS_KEY(id) + ":fb", "1");
+      out = { ...out, hidden: [...new Set([...out.hidden, ...FB_KEYS])] };
     }
     return out;
   } catch {
