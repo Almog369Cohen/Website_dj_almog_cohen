@@ -733,7 +733,7 @@ function PrepTab({ l, v, days, savePlan, fresh }: { l: Lead; v: PlanView; days: 
             </button>
           ))}
         </div>
-        {contract === "signed" && <SignedContract leadId={l.id} />}
+        {(contract === "signed" || db.files.some((f) => f.lead_id === l.id && f.kind === "contract")) && <SignedContract leadId={l.id} />}
       </Section>
       {/* 14.12: תיק האירוע + קבצים נפרדים מהדרייב (אירועים ישנים). רק הצוות */}
       <Section id="drive-files" title="📁 קבצים מהדרייב" width="full" summary={driveFilesSummary(l, v.plan)}>

@@ -7,8 +7,9 @@ import { useStore } from "@/lib/store";
 import { downloadAll, downloadFile, fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
 import { shortDate, uid } from "@/lib/format";
 import { FILE_KINDS, SENSITIVE_FILE_KINDS, type FileDoc, type FileKind } from "@/lib/types";
+import { moneyItems } from "@/lib/money";
 
-const ICON: Record<FileKind, string> = { contract: "📄", quote: "🧾", receipt: "🧾", other: "📎" };
+const ICON: Record<FileKind, string> = { contract: "📝", transfer: "💳", service: "🤝", quote: "🧾", receipt: "🧾", other: "📎" };
 
 /**
  * מסמכים של אירוע או של ספק: קבצים שהועלו (Supabase Storage) או קישורים (Drive/PDF).
@@ -20,16 +21,27 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
   const { db, me, save, remove, can, toast } = useStore();
   // חוזה / הצעה / קבלה: רק עם הרשאת מחירים (השרת בודק; כאן רק לא מציעים)
   const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((k) => !SENSITIVE_FILE_KINDS.includes(k) || can("prices") || me?.role === "admin");
-  const [kind, setKind] = useState<FileKind>(kinds.includes("contract") ? "contract" : "other");
+  // ברירת מחדל "אחר" (16.12: מסמכים עלו כ"חוזה" ונכנסו לחלק החוזה בטעות)
+  const [kind, setKind] = useState<FileKind>("other");
+  // שורה בטבלת הכספים (רק במסמך של אירוע, לא בחוזה מול רבר)
+  const [moneyId, setMoneyId] = useState("");
   const [busy, setBusy] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [link, setLink] = useState({ name: "", url: "" });
   const input = useRef<HTMLInputElement>(null);
   const owner = leadId ? { lead_id: leadId } : { supplier_id: supplierId };
-  const list = db.files.filter((f) => (leadId ? f.lead_id === leadId : f.supplier_id === supplierId)).sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+  const all = db.files.filter((f) => (leadId ? f.lead_id === leadId : f.supplier_id === supplierId)).sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+  // באירוע: חוזה מול רבר מוצג בחלק החוזה, לא כאן
+  const list = leadId ? all.filter((f) => f.kind !== "contract") : all;
+  const contracts = all.length - list.length;
+  const lead = leadId ? db.leads.find((x) => x.id === leadId) : undefined;
+  const rows = lead ? moneyItems(lead) : [];
+  const rowName = (id?: string) => rows.find((r) => r.id === id);
+  const linkable = !!leadId && kind !== "contract" && rows.length > 0;
   const who = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const canUpload = uploadsAvailable();
-  const add = (p: Partial<FileDoc>) => save("files", { id: "f_" + uid(), kind, name: "", ...owner, ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
+  const add = (p: Partial<FileDoc>) =>
+    save("files", { id: "f_" + uid(), kind, name: "", ...owner, ...(linkable && moneyId ? { money_id: moneyId } : {}), ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
 
   return (
     <div className="card files">
@@ -55,6 +67,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
         )}
       </h2>
       {!list.length && <div className="muted" style={{ fontSize: 14, marginBottom: 8 }}>עוד אין מסמכים.</div>}
+      {contracts > 0 && <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>📝 חוזה מול רבר ({contracts}): בחלק החוזה של האירוע</div>}
       {list.map((f) => (
         <div key={f.id} className="file-row">
           <span className="file-ic">{ICON[f.kind] ?? "📎"}</span>
@@ -63,6 +76,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
             {f.url && !f.path && <small className="muted"> · קישור</small>}
           </button>
           <span className="tag t-gray">{FILE_KINDS[f.kind] ?? "אחר"}</span>
+          {rowName(f.money_id) && <span className="tag t-gold" title="שורה בטבלת הכספים">💳 {rowName(f.money_id)!.service || "שורה בכספים"}</span>}
           {f.path && (
             <button className="btn sm" aria-label={`הורדה: ${f.name}`} title="הורדה" onClick={() => downloadFile(f).catch((e) => toast(friendlyError(e)))}>
               ⬇ הורדה
@@ -91,6 +105,16 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
             </option>
           ))}
         </select>
+        {linkable && (
+          <select aria-label="שורה בכספים" value={moneyId} onChange={(e) => setMoneyId(e.target.value)}>
+            <option value="">💳 בלי שיוך לכספים</option>
+            {rows.map((r) => (
+              <option key={r.id} value={r.id}>
+                {[r.service, r.supplier].filter(Boolean).join(" · ") || "שורה"}
+              </option>
+            ))}
+          </select>
+        )}
         {canUpload && (
           <>
             <button className="btn" disabled={busy} onClick={() => input.current?.click()}>
@@ -109,7 +133,8 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
                 setBusy(true);
                 try {
                   const path = await uploadFile(file, owner, kind);
-                  await add({ name: file.name.slice(0, 120), path, size: file.size });
+                  await add({ name: (link.name.trim() || file.name).slice(0, 120), path, size: file.size });
+                  setLink({ name: "", url: "" });
                   toast("הקובץ הועלה ✓");
                 } catch (x) {
                   toast(friendlyError(x));
@@ -130,7 +155,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
           setLink({ name: "", url: "" });
         }}
       >
-        <input placeholder="שם (למשל: חוזה חתום)" value={link.name} maxLength={120} onChange={(e) => setLink({ ...link, name: e.target.value })} />
+        <input placeholder="שם המסמך (לא חובה)" value={link.name} maxLength={120} onChange={(e) => setLink({ ...link, name: e.target.value })} />
         <input dir="ltr" type="url" placeholder="או קישור (דרייב, וואטסאפ, כל אתר): https://…" value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} />
         <button className="btn" disabled={!link.url.trim()}>
           + קישור

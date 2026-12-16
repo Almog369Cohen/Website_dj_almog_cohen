@@ -489,6 +489,14 @@ async function request(pg: Record<string, Row[]>, config: Record<string, string>
     const cross = await post({ action: "upsert", token: arad, table: "files", row: { id: "FX", lead_id: "file:1AbC-x_9", kind: "other", name: "x", path: upS.path, size: 10 } });
     assert.match(String(cross.error), /נתיב קובץ לא תקין/);
     assert.ok((await post({ action: "remove", token: gal, table: "files", id: "FS" })).ok);
+    // 16.12: סוגים חדשים (אסמכתא / שירות) + שיוך לשורה בכספים. חוזה לא משויך לשורה, מזהה מלוכלך נדחה
+    const upT = await post({ action: "file_upload_url", token: arad, lead_id: "L1", name: "t.pdf", size: 10 });
+    const tr = await post({ action: "upsert", token: arad, table: "files", row: { id: "FT", lead_id: "L1", kind: "transfer", money_id: "m_1", name: "אסמכתא", path: upT.path, size: 10 } });
+    assert.ok(tr.ok, JSON.stringify(tr));
+    assert.match(String((await post({ action: "upsert", token: arad, table: "files", row: { id: "FT2", lead_id: "L1", kind: "contract", money_id: "m_1", name: "x", url: "https://x.y/z" } })).error), /שיוך לשורה/);
+    assert.match(String((await post({ action: "upsert", token: arad, table: "files", row: { id: "FT3", lead_id: "L1", kind: "service", money_id: "../x", name: "x", url: "https://x.y/z" } })).error), /שיוך לשורה/);
+    assert.match(String((await post({ action: "upsert", token: arad, table: "files", row: { id: "FT4", lead_id: "L1", kind: "bogus", name: "x", url: "https://x.y/z" } })).error), /סוג מסמך/);
+    assert.ok((await post({ action: "remove", token: gal, table: "files", id: "FT" })).ok);
     // בלי אסימון, אסימון של זוג, אסימון מזויף: נדחה
     assert.equal((await post({ action: "file_download_url", file_id: "F1" })).code, "auth");
     const couple = (await post({ action: "portal_login", portal_token: "tok_fffffffffffffffffffffffffffffff", code: "482913" })).session;

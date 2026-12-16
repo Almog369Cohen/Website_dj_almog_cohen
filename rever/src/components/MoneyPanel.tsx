@@ -25,6 +25,8 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
   const m = moneyOf(l, undefined, vat);
   // השורות שעורכים (שורת שכר ההפקה מחושבת מהליד, לא נשמרת בשורות)
   const own = moneyItems(l);
+  // מסמכים ששויכו לשורה (אסמכתא / שירות…): רק הצוות, הזוג לא מקבל קבצים
+  const docsOf = (id: string) => db.files.filter((f) => f.lead_id === l.id && f.money_id === id).length;
   const fee = feeItem(l, vat);
   const cards = useCardLabels<HTMLDivElement>();
   const [paying, setPaying] = useState<MoneyPay | null>(null);
@@ -152,6 +154,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                         <span className="m-sum-t">
                           <b>{i.service || "שורה חדשה"}</b>
                           {i.supplier && <small> · {i.supplier}</small>}
+                          {!compact && docsOf(i.id) > 0 && <small title="מסמכים ששויכו לשורה הזו (בלשונית מסמכים)"> · 📎 {docsOf(i.id)}</small>}
                         </span>
                         <span className="m-sum-n">
                           {nis(Number(i.price) || 0)}

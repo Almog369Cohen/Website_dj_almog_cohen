@@ -414,11 +414,13 @@ export type TaskView = "list" | "kanban" | "event" | "person" | "day";
  * מסמך של אירוע (lead_id) או של ספק (supplier_id): קובץ שהועלה (path ב-Storage, דרך rever-api) או קישור (url).
  * כל הצוות רואה; הזוג לא מקבל קבצים בכלל. uploaded_by / created_at נקבעים בשרת.
  */
-export type FileKind = "contract" | "quote" | "receipt" | "other";
-export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה", quote: "הצעה", receipt: "קבלה", other: "אחר" };
-/** חוזה / הצעת מחיר / קבלה: רק עם הרשאת מחירים (או מנהל) */
-export const SENSITIVE_FILE_KINDS: FileKind[] = ["contract", "quote", "receipt"];
-export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
+/** 16.12 (אלמוג): "חוזה" = חוזה מול רבר בלבד (בחלק החוזה). כל השאר נכנס ל"📎 מסמכים" של האירוע. transfer = אסמכתא להעברה, service = מסמך שירות */
+export type FileKind = "contract" | "transfer" | "service" | "quote" | "receipt" | "other";
+export const FILE_KINDS: Record<FileKind, string> = { contract: "חוזה מול רבר", transfer: "אסמכתא להעברה", service: "שירות", quote: "הצעה", receipt: "קבלה", other: "אחר" };
+/** חוזה / הצעת מחיר / קבלה / אסמכתא / שירות (סכומים): רק עם הרשאת מחירים (או מנהל). חייב להתאים ל-SENSITIVE_FILE ב-Code.gs */
+export const SENSITIVE_FILE_KINDS: FileKind[] = ["contract", "transfer", "service", "quote", "receipt"];
+/** money_id: שורה בטבלת הכספים של האירוע (MoneyItem.id), רק למסמך של אירוע */
+export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; money_id?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
 
 /** מוזמן לאירוע. הזוג מוסיף ועורך מהדף שלו; הצוות בלשונית "מוזמנים". added_by = "couple" או שם העובד */
 export type GuestSide = "groom" | "bride" | "both";
