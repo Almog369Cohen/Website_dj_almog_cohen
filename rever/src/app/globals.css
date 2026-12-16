@@ -1331,3 +1331,8 @@ select.hs-chip option{background:#fff;color:#1f2330}
 .date-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 @media (pointer:coarse){.date-chips .chip{height:44px;min-width:44px;padding:0 14px}}
 .codebox .copy-btn{margin-inline-start:6px;vertical-align:middle}
+/* 16.12 (ספיר): בטבלת הכספים שורת הכותרות (שירות, ספק, פירוט, מחיר, שולם…) נשארת למעלה בגלילה, מתחת לפס החזרה (52px) ולפס הלשוניות (48px). רק במסך רחב (בטלפון: כרטיסים בלי כותרות) */
+@media (min-width:900px){
+  .tablewrap:has(> .money-tbl),.ev-grid .tablewrap:has(> .money-tbl){overflow:visible}
+  .money-tbl thead th{position:sticky;top:calc(var(--bb-h,52px) + 48px);z-index:5;box-shadow:0 1px 0 var(--line)}
+}

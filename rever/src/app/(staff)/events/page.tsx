@@ -44,7 +44,7 @@ export default function EventsPage() {
       const days = daysUntil(l.event_date)!;
       return { l, v, r: eventProgress(v, days), days };
     })
-    .filter((e) => (past ? e.days < 0 && matchEvent(e.l, q) : e.days >= 0))
+    .filter((e) => (past ? e.days < 0 : e.days >= 0) && matchEvent(e.l, q)) // 16.12 (ספיר): חיפוש גם בקרובים
     .sort((a, b) => (past ? b.days - a.days : a.days - b.days));
 
   // מנהל: כמה אירועים שנסגרו עוד בלי תיק במערכת (רובם בדרייב) → לייבוא
@@ -113,14 +113,12 @@ export default function EventsPage() {
           ))}
         </div>
       )}
-      {past && (
-        <div className="ev-search-w">
-          <input className="ev-search" type="search" aria-label="חיפוש באירועים שעברו" placeholder="🔍 חיפוש באירועים שעברו: שם, מקום, טלפון" value={q} onChange={(e) => onQ(e.target.value)} />
-        </div>
-      )}
+      <div className="ev-search-w">
+        <input className="ev-search" type="search" aria-label={past ? "חיפוש באירועים שעברו" : "חיפוש באירועים"} placeholder={past ? "🔍 חיפוש באירועים שעברו: שם, מקום, טלפון" : "🔍 חיפוש זוג: שם, מקום, טלפון"} value={q} onChange={(e) => onQ(e.target.value)} />
+      </div>
       {events.length === 0 && (
         <div className="card empty">
-          {past ? (q ? "לא נמצאו אירועים" : "אין אירועים שעברו") : "אין אירועים קרובים. ליד שמסומן \"נסגר\" עם תאריך יופיע כאן."}{" "}
+          {q ? "לא נמצאו אירועים" : past ? "אין אירועים שעברו" : "אין אירועים קרובים. ליד שמסומן \"נסגר\" עם תאריך יופיע כאן."}{" "}
           {!past && (
             <Link className="link" href="/leads?pipe=quote">
               ללידים בהצעת מחיר ←

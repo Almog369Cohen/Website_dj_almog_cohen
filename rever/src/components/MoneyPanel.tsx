@@ -166,6 +166,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                     </td>
                     <td>
                       <CommitInput live={`money:${i.id}:service`} className="cell" value={i.service} placeholder="למשל: צילום" aria-label={`שירות ${i.service}`} onCommit={(val) => setItem(i.id, { service: val })} />
+                      {!compact && docsOf(i.id) > 0 && <small className="muted" title="מסמכים ששויכו לשורה הזו (בלשונית מסמכים)">📎 {docsOf(i.id)}</small>}
                     </td>
                     <td>
                       <CommitInput live={`money:${i.id}:supplier`} className="cell" value={i.supplier ?? ""} placeholder="שם הספק" aria-label={`שם ספק ${i.service}`} onCommit={(val) => setItem(i.id, { supplier: val || undefined })} />
