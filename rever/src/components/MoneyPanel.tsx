@@ -151,6 +151,13 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
             להראות ללקוח: &quot;שורה&quot; = שירות, ספק ומחיר. &quot;תשלום&quot; = גם שולם, נותר, שיטה ומועד. פירוט נשאר פנימי
           </span>
         </h2>
+        <div className={"m-nhead" + (canMark ? "" : " m-nhead-3")} aria-hidden="true">
+          <span>שירות · ספק</span>
+          <span>מחיר</span>
+          {canMark && <span>שולם</span>}
+          {canMark && <span>נותר</span>}
+          <span />
+        </div>
         <div className="tablewrap">
           <table className="tbl tbl-cards money-tbl" ref={(el) => void (rowsDnd.container.current = el)}>
             <thead>
@@ -181,6 +188,14 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                   <Fragment key={i.id}>
                   <tr data-drag={i.id} className={"mrow" + (openRow === i.id || !i.service ? " open" : "") + (sel.has(i.id) ? " picked" : "") + (rowsDnd.dragId === i.id ? " dragging" : "") + (rowsDnd.overId === i.id && rowsDnd.dragId !== i.id ? " over" : "")}>
                     <td className="m-sum">
+                      {!compact && (
+                        <span className="m-row-tools m-sum-tools">
+                          <span className="m-grip" role="button" aria-label={`גרירה לשינוי מקום: ${i.service || "שורה"}`} title="גוררים כדי לשנות את מקום השורה" {...rowsDnd.grip(i.id)}>
+                            ⠿
+                          </span>
+                          <input type="checkbox" className="m-pick" checked={sel.has(i.id)} onChange={() => pick(i.id)} aria-label={`סימון לסכום: ${i.service || "שורה"}`} title="סימון שורות: הסכום שלהן מופיע למטה" />
+                        </span>
+                      )}
                       <button type="button" className="m-sum-b" aria-expanded={openRow === i.id || !i.service} onClick={() => setOpenRow(openRow === i.id ? null : i.id)}>
                         <span className="m-sum-t">
                           <b>{i.service || "שורה חדשה"}</b>
@@ -191,6 +206,27 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                           {nis(Number(i.price) || 0)}
                           {canMark && remaining > 0 && Number(i.deposit) > 0 && <small> · נותר {nis(remaining)}</small>}
                           {i.show_client !== true && <small> · מוסתר</small>}
+                        </span>
+                        {/* טבלה צרה (סקיצה 16.12, 721–980): שירות · ספק, ומתחת לראש · שיטה · מועד; ואז מחיר | שולם | נותר */}
+                        <span className="m-ns" aria-hidden="true">
+                          <span className="m-ns-name">
+                            <b>{i.service || "שורה חדשה"}</b>
+                            {i.supplier && <> · {i.supplier}</>}
+                            <small className="m-ns-sub">
+                              {[
+                                perHead && Number(i.price) ? `${head(Number(i.price))} לראש` : "",
+                                canMark && i.method ? PAY_METHODS[i.method] : "",
+                                canMark && i.due ? `עד ${shortDate(i.due)}` : "",
+                                !compact && docsOf(i.id) > 0 ? `📎 ${docsOf(i.id)}` : "",
+                                i.show_client !== true ? "מוסתר מהזוג" : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
+                          </span>
+                          <span className="m-ns-num">{nis(Number(i.price) || 0)}</span>
+                          {canMark && <span className="m-ns-num m-ns-paid">{Number(i.deposit) > 0 ? nis(Number(i.deposit)) : "—"}</span>}
+                          {canMark && <span className={"m-ns-num m-ns-left" + (remaining > 0 && i.due && i.due < today ? " late" : "")}>{Number(i.deposit) > 0 ? nis(remaining) : "—"}</span>}
                         </span>
                         <span className="fold-chev" aria-hidden="true">⌄</span>
                       </button>

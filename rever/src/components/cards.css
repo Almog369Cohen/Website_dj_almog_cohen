@@ -369,3 +369,41 @@ textarea.gt-in{resize:vertical}
 /* 375: צ'יפ הפולואפ בראש כרטיס הליד (טקסט + הערה ארוכה) לא רחב מהמסך — נשבר לשורות */
 .lead-hero .lh-row{min-width:0;max-width:100%}
 .lead-hero .chip.fu{display:inline-flex;align-items:center;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;height:auto;min-height:var(--ctl-h);padding-block:6px;text-align:start;border-bottom-width:1px}
+/* טבלה צרה (סקיצה שאלמוג אישר 16.12): 721–980 (המסך של ליאל 1093×560) = שורה אחת לכל שירות, עמודות מחיר | שולם | נותר,
+   ולראש · שיטה · מועד בשורה קטנה. לחיצה פותחת את כל השדות לעריכה (הפריסה הקודמת). בלי גלילה הצידה */
+.money-tbl .m-ns,.m-nhead{display:none}
+@media (min-width:721px){
+  @container money (max-width:980px){
+    .m-nhead{display:grid;grid-template-columns:minmax(0,1fr) 100px 100px 100px 18px;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--muted)}
+    .m-nhead.m-nhead-3{grid-template-columns:minmax(0,1fr) 100px 18px}
+    .money-tbl tr.mrow>td.m-sum{display:block;grid-column:1/-1}
+    .money-tbl tr.mrow:not(.open){display:block;padding:0}
+    .money-tbl tr.mrow:not(.open)>td:not(.m-sum){display:none}
+    .money-tbl .m-sum-b{display:grid;grid-template-columns:minmax(0,1fr) 100px 100px 100px 18px;gap:8px;align-items:center;width:100%;background:none;border:0;font:inherit;color:inherit;text-align:right;padding:8px 0;cursor:pointer}
+    .money-panel:has(.m-nhead-3) .money-tbl .m-sum-b{grid-template-columns:minmax(0,1fr) 100px 18px}
+    .money-tbl .m-sum-t,.money-tbl .m-sum-n{display:none}
+    .money-tbl .m-ns{display:contents}
+    .money-tbl .m-ns-name{min-width:0;overflow-wrap:anywhere}
+    .money-tbl .m-ns-sub{display:block;font-size:12px;color:var(--muted);font-weight:500;margin-top:1px}
+    .money-tbl .m-ns-sub:empty{display:none}
+    .money-tbl .m-ns-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+    .money-tbl .m-ns-paid{color:var(--green)}
+    .money-tbl .m-ns-left.late{color:var(--red);font-weight:700}
+    .money-tbl tr.mrow.open .m-sum-b .fold-chev{transform:rotate(180deg)}
+    .money-tbl tr.mrow.open{background:color-mix(in srgb,var(--blue) 4%,transparent)}
+  }
+}
+.money-tbl td.m-sum:has(.m-sum-tools){display:none}
+@media (min-width:721px){
+  @container money (max-width:980px){
+    .money-tbl tr.mrow>td.m-sum{display:flex!important;align-items:center;gap:6px}
+    .money-tbl tr.mrow>td.m-sum .m-sum-b{flex:1;min-width:0}
+    .money-tbl tr.mrow .m-svc .m-row-tools{display:none}
+    .m-nhead{padding-inline-start:44px}
+  }
+}
+@media screen and (max-width:720px){
+  .money-tbl td.m-sum:has(.m-sum-tools){display:flex;align-items:center;gap:6px}
+  .money-tbl td.m-sum .m-sum-b{flex:1;min-width:0}
+  .money-tbl tr.mrow .m-svc .m-row-tools{display:none}
+}
