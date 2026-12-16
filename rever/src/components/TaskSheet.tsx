@@ -152,7 +152,11 @@ function TaskForm({ t, onClose, cardLink }: { t: TeamTask; onClose(): void; card
           </div>
           <div className="f">
             <FieldLabel>עד מתי</FieldLabel>
-            <input type="date" lang="he-IL" value={f.due?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
+            <span className="row" style={{ gap: 6 }}>
+              <input type="date" lang="he-IL" value={f.due?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined, due_time: e.target.value ? f.due_time : undefined })} />
+              {/* שעה (מיגרציה 049): לא חובה, רק עם תאריך */}
+              <input type="time" aria-label="שעה" title={f.due ? "שעה (לא חובה)" : "קודם בוחרים תאריך"} disabled={!f.due} value={f.due_time ?? ""} onChange={(e) => setF({ ...f, due_time: e.target.value || undefined })} />
+            </span>
             <DateChips value={f.due?.slice(0, 10) ?? ""} onChange={(v) => setF({ ...f, due: v })} label="עד מתי: מהיר" />
           </div>
           <div className="f">

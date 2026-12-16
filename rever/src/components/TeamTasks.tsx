@@ -19,6 +19,7 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
   const [title, setTitle] = useState("");
   const [assignee, setAssignee] = useState(me?.id ?? "");
   const [due, setDue] = useState("");
+  const [time, setTime] = useState("");
   const [showGantt, setShowGantt] = useState(false);
   const [editing, setEditing] = useState<TeamTask | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -52,7 +53,13 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
           </Link>
         )}
         {t.assignee && (scope === "all" || leadId) && <span className="tag t-gold">{name(t.assignee) ?? "—"}</span>}
-        {t.due && <span className={"ck-due" + (taskLate(t, today) ? " late" : "")}>{taskLate(t, today) ? "⏰ " : ""}{shortDate(t.due)}</span>}
+        {t.due && (
+          <span className={"ck-due" + (taskLate(t, today) ? " late" : "")}>
+            {taskLate(t, today) ? "⏰ " : ""}
+            {shortDate(t.due)}
+            {t.due_time ? ` · ${t.due_time}` : ""}
+          </span>
+        )}
       </div>
     );
   };
@@ -77,9 +84,10 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
         onSubmit={async (e) => {
           e.preventDefault();
           if (!title.trim()) return;
-          await save("tasks", { id: "tk_" + uid(), title: title.trim().slice(0, 200), assignee: assignee || undefined, due: due || undefined, status: "open", lead_id: leadId, created_by: me?.id, created_at: new Date().toISOString() });
+          await save("tasks", { id: "tk_" + uid(), title: title.trim().slice(0, 200), assignee: assignee || undefined, due: due || undefined, due_time: (due && time) || undefined, status: "open", lead_id: leadId, created_by: me?.id, created_at: new Date().toISOString() });
           setTitle("");
           setDue("");
+          setTime("");
         }}
       >
         <input className="search" placeholder={leadId ? "＋ משימה" : "+ משימה חדשה"} aria-label="משימת צוות חדשה" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
@@ -92,6 +100,7 @@ export function TeamTasks({ leadId, home }: { leadId?: string; home?: boolean })
           ))}
         </select>
         <input type="date" lang="he-IL" aria-label="עד מתי" value={due} onChange={(e) => setDue(e.target.value)} />
+        <input type="time" aria-label="שעה" title={due ? "שעה (לא חובה)" : "קודם בוחרים תאריך"} disabled={!due} value={time} onChange={(e) => setTime(e.target.value)} />
         <button className="btn pri" disabled={!title.trim()}>
           הוספה
         </button>
@@ -151,7 +160,11 @@ function TaskModal({ t, withLead, onClose }: { t: TeamTask; withLead: boolean; o
           </div>
           <div className="f">
             <FieldLabel>עד מתי</FieldLabel>
-            <input type="date" lang="he-IL" value={f.due ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined })} />
+            <input type="date" lang="he-IL" value={f.due ?? ""} onChange={(e) => setF({ ...f, due: e.target.value || undefined, due_time: e.target.value ? f.due_time : undefined })} />
+          </div>
+          <div className="f">
+            <FieldLabel>שעה</FieldLabel>
+            <input type="time" aria-label="שעה" disabled={!f.due} value={f.due_time ?? ""} onChange={(e) => setF({ ...f, due_time: e.target.value || undefined })} />
           </div>
           {withLead && (
             <div className="f full">

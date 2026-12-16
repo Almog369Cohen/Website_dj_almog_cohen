@@ -218,7 +218,7 @@ function EventChip({ t }: { t: TeamTask }) {
 function Due({ t, today }: { t: TeamTask; today: string }) {
   if (!t.due) return null;
   const late = isLate(t, today);
-  return <span className={"tb-due" + (late ? " late" : t.due === today ? " today" : "")}>{late ? "⏰ " : ""}{dueLabel(t.due, today)}</span>;
+  return <span className={"tb-due" + (late ? " late" : t.due === today ? " today" : "")}>{late ? "⏰ " : ""}{dueLabel(t.due, today)}{t.due_time ? ` · ${t.due_time}` : ""}</span>;
 }
 
 function Row({ t, today, open, hideEvent }: { t: TeamTask; hideEvent?: boolean } & Omit<ViewCtx, "tasks">) {

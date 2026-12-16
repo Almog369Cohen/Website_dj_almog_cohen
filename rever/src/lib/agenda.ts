@@ -365,8 +365,10 @@ export function agendaItems(db: DB, opts: { showDone?: boolean } = {}): AgendaIt
       kind: "followup",
       title: taskCalTitle(t.title) + (ev ? ` · ${ev}` : ""),
       sub: ["משימה", ev, who].filter(Boolean).join(" · "),
-      start: new Date(t.due!.slice(0, 10) + "T09:00:00").toISOString(),
-      allDay: true,
+      // שעה (מיגרציה 049): משימה עם שעה מופיעה בשעה שלה, חצי שעה. בלי שעה: כל היום, כמו קודם
+      start: new Date(t.due!.slice(0, 10) + "T" + (t.due_time || "09:00") + ":00").toISOString(),
+      ...(t.due_time ? { end: new Date(Date.parse(t.due!.slice(0, 10) + "T" + t.due_time + ":00") + 30 * 60000).toISOString() } : {}),
+      allDay: !t.due_time,
       cat: TASKS_CAT,
       lead_id: t.lead_id || undefined,
       task_id: t.id,
