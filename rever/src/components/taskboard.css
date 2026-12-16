@@ -211,3 +211,4 @@
 .tb-gantt>summary h3{margin:0}
 .tb-gantt>summary::before{content:"◂";color:var(--blue);transition:transform .15s}
 .tb-gantt[open]>summary::before{transform:rotate(-90deg)}
+.tb-search{min-width:180px;max-width:260px;flex:1 1 180px}

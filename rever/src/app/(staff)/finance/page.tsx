@@ -1,4 +1,6 @@
 "use client";
+import { matchEvent } from "@/lib/eventList";
+import { useState } from "react";
 import { BackBar } from "@/components/BackBar";
 import { Fold } from "@/components/Fold";
 import Link from "next/link";
@@ -30,6 +32,7 @@ export default function FinancePage() {
 }
 
 function FinancePageInner() {
+  const [fq, setFq] = useState("");
   const { db } = useStore();
   const router = useRouter();
   const vat = Number(db.settings[0]?.vat_rate) || 18;
@@ -127,6 +130,11 @@ function FinancePageInner() {
       <div className="grid2" style={{ alignItems: "start" }}>
         <div className="card" style={{ padding: 0 }}>
           <h2 style={{ padding: "18px 20px 0" }}>👥 לקוחות וסכומים</h2>
+          {rows.length > 5 && (
+            <div style={{ padding: "8px 20px 0" }}>
+              <input className="search" type="search" style={{ width: "100%" }} placeholder="🔍 חיפוש זוג: שם, מקום, טלפון" value={fq} onChange={(e) => setFq(e.target.value)} aria-label="חיפוש לקוח" />
+            </div>
+          )}
           <div className="tablewrap">
             <table className="tbl">
               <thead>
@@ -148,7 +156,14 @@ function FinancePageInner() {
                     </td>
                   </tr>
                 )}
-                {rows.map(({ l, m, r }) => (
+                {fq.trim() && !rows.some(({ l }) => matchEvent(l, fq)) && (
+                  <tr>
+                    <td colSpan={7} className="muted">
+                      לא נמצא לקוח
+                    </td>
+                  </tr>
+                )}
+                {rows.filter(({ l }) => !fq.trim() || matchEvent(l, fq)).map(({ l, m, r }) => (
                   <tr key={l.id} className="click" onClick={() => router.push(`/events/view?id=${l.id}#payments`)}>
                     <td>
                       <b>{l.name}</b>

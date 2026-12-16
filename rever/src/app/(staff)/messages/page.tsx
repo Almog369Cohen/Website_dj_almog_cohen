@@ -13,7 +13,9 @@ export default function MessagesPage() {
   const canEdit = can("templates");
   const [edit, setEdit] = useState<Template | null>(null);
   const [opened, setOpened] = useState<Template | undefined>(); // התבנית כפי שהייתה כשנפתחה (חדשה: אין)
-  const templates = [...db.templates].sort((a, b) => a.sort - b.sort);
+  const [q, setQ] = useState("");
+  const all = [...db.templates].sort((a, b) => a.sort - b.sort);
+  const templates = q.trim() ? all.filter((t) => [t.name, t.description, t.body].join(" ").includes(q.trim())) : all;
 
   return (
     <>
@@ -25,11 +27,13 @@ export default function MessagesPage() {
         </div>
         {canEdit && <button
           className="btn pri ml"
-          onClick={() => (setOpened(undefined), setEdit({ id: uid(), name: "", description: "", body: "", sort: (templates.at(-1)?.sort ?? 0) + 1 }))}
+          onClick={() => (setOpened(undefined), setEdit({ id: uid(), name: "", description: "", body: "", sort: (all.at(-1)?.sort ?? 0) + 1 }))}
         >
           + תבנית חדשה
         </button>}
       </div>
+      {all.length > 4 && <input className="search" type="search" style={{ width: "100%", marginBottom: 12 }} placeholder="🔍 חיפוש תבנית" value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש תבנית" />}
+      {q.trim() && !templates.length && <div className="muted" style={{ marginBottom: 12 }}>לא נמצאה תבנית</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(320px,100%),1fr))", gap: 16 }}>
         {templates.map((t) => (
           <button key={t.id} className="card" style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 8 }} onClick={() => canEdit && (setEdit(t), setOpened(t))} disabled={!canEdit}>

@@ -68,7 +68,15 @@ export function TaskBoard() {
   const today = todayYmd();
   const view: TaskView = resolveView(me, settings, !!mobile);
   // משימות פתוחות של אירועים שעברו לפני יותר מ-14 יום: לא בתצוגות, אלא בקבוצה סגורה למטה
-  const { active: all, stale } = useMemo(() => splitStale(withCouple(db.tasks, couple), db.leads, today), [db.tasks, db.leads, couple, today]);
+  // חיפוש (אלמוג 16.12: "כפתור חיפוש בכל טאב"): כותרת, הערות, שם הזוג
+  const [q, setQ] = useState("");
+  const dq = q.trim();
+  const found = useMemo(() => {
+    if (!dq) return db.tasks;
+    const name = new Map(db.leads.map((l) => [l.id, l.name]));
+    return db.tasks.filter((t) => [t.title, t.notes, t.lead_id ? name.get(t.lead_id) : ""].join(" ").includes(dq));
+  }, [db.tasks, db.leads, dq]);
+  const { active: all, stale } = useMemo(() => splitStale(withCouple(found, couple), db.leads, today), [found, db.leads, couple, today]);
   // משימות שהן שורות בגאנט (מהתבנית): לא בתוך התצוגות, אלא בשורה מקופלת "📋 מהגאנט" (אלמוג 16.12)
   const tasks = useMemo(() => all.filter((t) => !ganttDup(t)), [all]);
   const fromGantt = useMemo(() => sortByDue(all.filter((t) => ganttDup(t) && t.status !== "done")), [all]);
@@ -117,6 +125,7 @@ export function TaskBoard() {
             </button>
           ))}
         </div>
+        <input className="search tb-search" type="search" placeholder="🔍 חיפוש משימה או זוג" value={q} onChange={(e) => setQ(e.target.value)} aria-label="חיפוש משימה" />
         <button className={"chip" + (couple ? " on" : "")} aria-pressed={couple} onClick={() => setCouple(!couple)} title="משימות שהזוג עושה וההפקה עוקבת (מוסתרות כברירת מחדל)">
           👰 זוג{coupleCount ? ` (${coupleCount})` : ""}
         </button>
