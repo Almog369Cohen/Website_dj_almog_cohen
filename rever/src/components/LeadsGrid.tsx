@@ -154,7 +154,13 @@ export function cellText(l: Lead, key: string): string {
 export function openFollowup(l: Lead) {
   if (["won", "lost"].includes(l.status) || !l.next_followup) return null;
   const late = isOverdue(l.next_followup);
-  if (!late && !relDay(l.next_followup).startsWith("היום")) return null;
+  // פולואפ עתידי: אייקון בלבד, התאריך במעבר עכבר (אלמוג 16.12: הליד לא קופץ למעלה, אבל רואים שיש פולואפ)
+  if (!late && !relDay(l.next_followup).startsWith("היום"))
+    return (
+      <small className="muted lg-fu-ico" title={`פולואפ: ${relDay(l.next_followup, false)}`} aria-label={`פולואפ: ${relDay(l.next_followup, false)}`}>
+        📅
+      </small>
+    );
   return <small className={late ? "late" : "muted"}>⏰ {relDay(l.next_followup, false)}</small>;
 }
 
@@ -475,6 +481,8 @@ function Cell({ l, f, onWon, onLost, picked, toggle }: { l: Lead; f: Col; onWon(
           </div>
           {noName(l) && nameMail(l) ? (
             <small className="lg-age lg-mail" dir="ltr">{nameMail(l)}</small>
+          ) : l.archived_at ? (
+            <span className="lg-age lg-closed-line" title="בארכיון: אפשר לשחזר מתוך הכרטיס">🗄️ בארכיון</span>
           ) : isOpenLead(l) ? (
             <AgeLine l={l} />
           ) : (

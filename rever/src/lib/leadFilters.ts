@@ -1,14 +1,14 @@
 /**
  * הסינונים של רשימת הלידים (FilterBar + "🎚 סינון מתקדם"), ותצוגות שמורות.
  * סטאטוס, מטפל, מקור, תאריך פניה, תאריך מועדף, אזור, כמות מוזמנים, פולואפ (באיחור / היום / השבוע / אין), תיק אירוע, אולי כפול.
- * הארכיון הוא מסך נפרד (כפתור), לא סינון: לידים בארכיון לא נטענים לרשימה בכלל.
+ * הארכיון: מסך נפרד (שחזור / מחיקה), וגם בסוף "הכל" ברשימה (אלמוג 16.12).
  */
 import type { Lead, Member } from "./types";
 import { STATUSES } from "./types";
 import { GUEST_RANGES, LEAD_SOURCES, REGIONS, handlingOf, listOf, stageOf, statusFromHandling } from "./leadSheet";
 import { looseDate } from "./leadsGrid";
 import { parsePreferred, preferredPast, rangeMs } from "./preferredDate";
-import { isOpenLead } from "./leadList";
+import { LEAD_TABS, isOpenLead, leadTabs } from "./leadList";
 import { ageDays, isDormant, needsFollow } from "./followPlan";
 import type { FilterDef, FilterState } from "./filters";
 import { sanitizeFilters } from "./filters";
@@ -43,7 +43,7 @@ export function handlingOptions(statuses: string[], stageLabel?: (id: string) =>
     .map((o) => ({ value: o.value, label: o.label, group: lab(o.stage) }));
 }
 
-export const LEAD_FILTER_KEYS = ["pipe", "status", "fresh", "owner", "source", "inquiry", "preferred", "pref_past", "region", "guests", "followup", "file", "dup", "imp"] as const;
+export const LEAD_FILTER_KEYS = ["pipe", "status", "fresh", "owner", "source", "inquiry", "preferred", "pref_past", "region", "guests", "followup", "file", "dup", "imp", "tab"] as const;
 
 export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "active">[]; statuses: string[]; isDup: (l: Lead) => boolean; isImportant?: (l: Lead) => boolean; now?: Date; stageLabel?: (id: string) => string }): FilterDef<Lead>[] {
   const now = ctx.now ?? new Date();
@@ -74,6 +74,8 @@ export function leadFilterDefs(ctx: { members: Pick<Member, "id" | "name" | "act
     { key: "dup", label: "⚠️ אולי כפול", kind: "bool", get: (l) => ctx.isDup(l) },
     // ⭐ חשוב: פולו אפ / לא זמין ב-14 הימים (lib/leads.ts → followupWatch)
     { key: "imp", label: "⭐ חשובים", kind: "bool", get: (l) => !!ctx.isImportant?.(l) },
+    // הכפתורים של ספיר (16.12): לשונית אחת בכל פעם; בלי לשונית = "הכל" (נסתר מהסינון המתקדם)
+    { key: "tab", label: "לשונית", kind: "multi", hidden: true, get: (l) => leadTabs(l, ctx.isDup), options: LEAD_TABS.map((t) => ({ value: t.id, label: t.label })) },
   ];
 }
 

@@ -13,9 +13,8 @@ import { leadFilterDefs, sanitizeLeadFilters } from "@/lib/leadFilters";
 import { useWatch } from "@/components/Important";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
-import { STATUSES } from "@/lib/types";
-import { H_LOST, handlingOf, leadStatuses } from "@/lib/leadSheet";
-import { baseLeads, isOpenLead, isWon, sortLeads } from "@/lib/leadList";
+import { handlingOf, leadStatuses } from "@/lib/leadSheet";
+import { LEAD_TABS, baseLeads, isWon, sortLeads } from "@/lib/leadList";
 import Link from "next/link";
 import { nis, shortDate } from "@/lib/format";
 import { pipeline } from "@/lib/leads";
@@ -87,7 +86,9 @@ function Leads() {
   useListRestore("/leads", ready && !inArchive);
   useDocTitle(inArchive ? "ארכיון · לידים" : "לידים");
   // חיפוש מהיר (1,100+ לידים): טקסט אחד לכל ליד, מחושב מחדש רק כשהרשימה משתנה; הקלדה לא נתקעת (useDeferredValue)
-  const index = useMemo(() => searchIndex(db.leads), [db.leads]);
+  // הרשימה = כל הלידים, והארכיון בסוף (אלמוג 16.12: נכנס ל"הכל")
+  const allLeads = useMemo(() => (archived.length ? [...db.leads, ...archived] : db.leads), [db.leads, archived]);
+  const index = useMemo(() => searchIndex(allLeads), [allLeads]);
   const dq = useDeferredValue(q);
 
   // סינון: שדות (src/lib/leadFilters.ts). כמה ערכים באותו שדה = או; שדות שונים = וגם. נזכר לכל עובד במכשיר
@@ -131,43 +132,29 @@ function Leads() {
     writeUrl(patch);
   };
 
-  // כותרת ורשימה מאותה פונקציה (src/lib/leadList.ts): ברירת מחדל = פתוחים בלבד.
-  // חיפוש = כל הלידים (גם לא רלוונטי / נסגרו, בסוף ומסומנים), כדי שזוג שמתקשר שוב יימצא
+  // הכותרת: "N לידים פתוחים" (src/lib/leadList.ts). הרשימה (ספיר + אלמוג 16.12): ברירת מחדל "הכל",
+  // פתוחים קודם, אחריהם לא רלוונטי ונסגרו, ובסוף הארכיון. הכפתורים (LEAD_TABS) מצמצמים
   const active = useMemo(() => baseLeads(db.leads).length, [db.leads]);
   const wonCount = useMemo(() => db.leads.filter(isWon).length, [db.leads]);
-  const picked = (Array.isArray(filters.status) && filters.status.length > 0) || (Array.isArray(filters.pipe) && filters.pipe.length > 0);
   const searching = !!dq.trim();
-  const base = useMemo(() => baseLeads(db.leads, { searching, picked }), [db.leads, searching, picked]);
-  const rows = useMemo(() => sortLeads(applyFilters(base, defs, filters).filter((l) => !searching || matches(index, l.id, dq))), [base, defs, filters, dq, index, searching]);
-  const closedHits = searching ? rows.filter((l) => !isOpenLead(l)).length : 0;
+  const rows = useMemo(() => sortLeads(applyFilters(allLeads, defs, filters).filter((l) => !searching || matches(index, l.id, dq))), [allLeads, defs, filters, dq, index, searching]);
   // הבחירה: רק מה שמוצג עכשיו (סינון שמסתיר ליד מוציא אותו מהפעולה)
   const chosen = useMemo(() => (sel.size ? rows.filter((l) => sel.has(l.id)) : []), [rows, sel]);
-  // צ'יפים מהירים: עד 6, לפי סדר העבודה. רשימת הסטאטוסים המלאה: בסינון המתקדם
-  const chipCount = (next: FilterState) => {
-    const pk = (Array.isArray(next.status) && next.status.length > 0) || (Array.isArray(next.pipe) && next.pipe.length > 0);
-    return applyFilters(baseLeads(db.leads, { picked: pk }), defs, next).length;
-  };
+  const chipCount = (next: FilterState) => applyFilters(allLeads, defs, next).length;
   const only = (key: string, v: FilterState[string]) => {
     const on = JSON.stringify(filters[key]) === JSON.stringify(v);
     const { [key]: _x, ...rest } = filters;
     return { on, next: on ? rest : { ...rest, [key]: v }, count: chipCount({ ...rest, [key]: v }) };
   };
-  const chipDefs: [string, string, string, FilterState[string], string?][] = [
-    ["need", "צריך פולואפ", "followup", ["need"], "פתוחים בלי פולואפ (בלי הרדומים)"],
-    // ⭐ חשובים (פולו אפ / לא זמין, 14 יום) במקום "חדשים ≤30 יום" (נשאר בסינון המתקדם)
-    ["imp", "⭐ חשובים", "imp", true, "מצב טיפול פולואפ / לא זמין, ב-14 הימים האחרונים, או ⭐ שסומן ידנית"],
-    ["meet", "פגישות שלא נסגרו", "pipe", ["meeting"]],
-    ...(db.leads.some(isDup) ? ([["dup", "⚠️ אולי כפול", "dup", true, "ייתכן שאותה חתונה הגיעה מכמה אנשי קשר"]] as [string, string, string, FilterState[string], string][]) : []),
-    ["lost", "לא רלוונטי", "status", [H_LOST]],
-    // כל הלידים (ספיר 16.12): פתוחים, לא רלוונטי ונסגרו. הפתוחים קודם (sortLeads)
-    ["all", "📋 כל הלידים", "pipe", STATUSES.map((s) => s.id), "כל הלידים: פתוחים קודם, ואחריהם לא רלוונטי ונסגרו"],
-  ];
+  const { tab: _tab, ...noTab } = filters;
+  const hasDup = useMemo(() => db.leads.some(isDup), [db.leads, isDup]);
   const mineX = only("owner", [me?.id ?? ""]);
   const chips = [
     { id: "mine", label: "👤 שלי", covers: "owner", on: mineX.on, count: mineX.count, toggle: () => setFilters(mineX.next) },
-    ...chipDefs.map(([id, label, key, v, title]) => {
-      const x = only(key, v);
-      return { id, label, title, covers: key, on: x.on, count: x.count, toggle: () => setFilters(x.next) };
+    { id: "all", label: "הכל", title: "כל הלידים: פתוחים קודם, אחריהם לא רלוונטי ונסגרו, ובסוף הארכיון", covers: "tab", on: !filters.tab, count: chipCount(noTab), toggle: () => setFilters(noTab) },
+    ...LEAD_TABS.filter((t) => t.id !== "dup" || hasDup).map((t) => {
+      const x = only("tab", [t.id]);
+      return { id: t.id, label: t.label, title: t.hint, covers: "tab", on: x.on, count: x.count, toggle: () => setFilters(x.on ? noTab : x.next) };
     }),
   ];
   const mine = Array.isArray(filters.owner) && filters.owner.length === 1 && filters.owner[0] === me?.id;
@@ -259,7 +246,7 @@ function Leads() {
       ) : (
       <FilterBar
         defs={defs}
-        base={db.leads}
+        base={allLeads}
         total={rows.length}
         state={filters}
         setState={setFilters}
@@ -285,11 +272,6 @@ function Leads() {
           </>
         }
       />
-      )}
-      {closedHits > 0 && !inArchive && (
-        <div className="muted lg-closed-note" role="status">
-          בחיפוש מוצגים גם {closedHits} לידים סגורים (לא רלוונטי / נסגרו), בסוף הרשימה
-        </div>
       )}
       {inArchive ? (
         <>

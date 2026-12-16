@@ -1,6 +1,6 @@
 // אזור הלידים (סבב 2): מי ברשימה, חיפוש, פולואפ נגזר, מתכנן פולואפים, נרמול סטאטוס. סינתטי
 import assert from "node:assert/strict";
-import { baseLeads, isOpenLead, sortLeads } from "../src/lib/leadList";
+import { baseLeads, isOpenLead, leadTabs, sortLeads } from "../src/lib/leadList";
 import { matches, searchIndex } from "../src/lib/leadsGrid";
 import type { Lead } from "../src/lib/types";
 import { applyFilters } from "../src/lib/filters";
@@ -138,3 +138,25 @@ ok("ליד חדש: כפילות לפי טלפון בכל הלידים (גם לא
 });
 
 console.log(`\n${n} בדיקות לידים (סבב 2) עברו`);
+
+// 16.12: הכפתורים של ספיר. "הכל" = כל הלידים + הארכיון בסוף; כל לשונית מצמצמת; אולי כפול בנוסף למצב
+{
+  const sl = sortLeads;
+  const mk = (id: string, x: Partial<Lead> = {}) => ({ id, name: id, phone: "0500000000", status: "new", created_at: "2026-11-01T10:00:00Z", ...x }) as Lead;
+  assert.deepEqual(leadTabs(mk("a")), ["new"]);
+  assert.deepEqual(leadTabs(mk("b", { status: "talk", handling_status: "פולו אפ" })), ["fu"]);
+  assert.deepEqual(leadTabs(mk("c", { status: "meeting", handling_status: "בוצעה פגישה ולא נסגור" })), ["meetx"]);
+  assert.deepEqual(leadTabs(mk("d", { handling_status: "נקבע פגישה ולא הגיע" })), ["noshow"]);
+  assert.deepEqual(leadTabs(mk("e", { status: "won", handling_status: "אירוע נסגר" })), ["won"]);
+  assert.deepEqual(leadTabs(mk("f", { handling_status: "לא רלוונטי" })), ["lost"]);
+  assert.deepEqual(leadTabs(mk("g", { handling_status: "לא זמין" })), ["other"]);
+  assert.deepEqual(leadTabs(mk("h", { archived_at: "2026-12-15" })), ["arch"]);
+  assert.deepEqual(leadTabs(mk("i", { handling_status: "פולו אפ" }), () => true), ["fu", "dup"]);
+  const order = sl([mk("arch", { archived_at: "2026-12-15", inquiry_at: "2026-12-16 10:00" }), mk("lost", { handling_status: "לא רלוונטי", inquiry_at: "2026-12-16 09:00" }), mk("open", { inquiry_at: "2026-10-01 09:00" })]).map((l) => l.id);
+  assert.deepEqual(order, ["open", "lost", "arch"]);
+  const defs = leadFilterDefs({ members: [], statuses: [], isDup: () => false });
+  const all = [mk("a"), mk("b", { handling_status: "פולו אפ" }), mk("h", { archived_at: "2026-12-15" })];
+  assert.equal(applyFilters(all, defs, {}).length, 3, "הכל: גם הארכיון");
+  assert.deepEqual(applyFilters(all, defs, { tab: ["fu"] }).map((l) => l.id), ["b"]);
+  console.log("✓ הכפתורים של ספיר: הכל + ארכיון בסוף, לשונית מצמצמת");
+}
