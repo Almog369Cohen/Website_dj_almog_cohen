@@ -4,7 +4,9 @@ import { useWide } from "@/components/LeadsGrid";
 import { onServer } from "@/lib/repo";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { applyOrder, moveBy, moveTo, orderKey, readOrder, writeOrder } from "@/lib/boardOrder";
+import { useDragOrder } from "@/components/useDragOrder";
 import { useStore } from "@/lib/store";
 import { STATUSES, statusLabel } from "@/lib/types";
 import type { Lead } from "@/lib/types";
@@ -50,6 +52,13 @@ export default function TodayPage() {
   const fromSheet = db.leads.filter((l) => l.updated_by === INTAKE_BY && !["won", "lost"].includes(l.status)).sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
   const stuck = stuckLeads(db).filter((s) => scope === "all" || s.lead.assigned_to === me?.id);
   const [scheduling, setScheduling] = useState<Lead | null>(null);
+  const cardsKey = orderKey(me?.id ?? "", "/today", "cards");
+  const [saved, setSaved] = useState<string[] | null>(null);
+  useEffect(() => setSaved(readOrder(typeof localStorage === "undefined" ? undefined : localStorage, cardsKey)), [cardsKey]);
+  const [arranging, setArranging] = useState(false);
+  const orderRef = useMemo(() => ({ cur: [] as string[], commit: (_: string[]) => {} }), []);
+  const dragDrop = useCallback((id: string, target: string) => orderRef.commit(moveTo(orderRef.cur, id, target)), [orderRef]);
+  const dnd = useDragOrder(dragDrop);
 
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const counts = useMemo(() => {
@@ -108,9 +117,10 @@ export default function TodayPage() {
   );
 
   // הכרטיסים של העמודה הרחבה (פעולות). ריקים יורדים לסוף, בשורה אחת
-  const actionCards: { id: string; count: number; node: React.ReactNode }[] = [
+  const actionCards: { id: string; label: string; count: number; node: React.ReactNode }[] = [
     {
       id: "callbacks",
+      label: "📞 לחזור היום",
       count: due.length,
       node: (
         <TodayCard
@@ -134,6 +144,7 @@ export default function TodayPage() {
     },
     {
       id: "stuck",
+      label: "⚠ נופלים בין הכיסאות",
       count: stuck.length,
       node: (
         <TodayCard
@@ -170,6 +181,7 @@ export default function TodayPage() {
     },
     {
       id: "todos",
+      label: "⚠ אירועים שצריכים טיפול",
       count: todos.length,
       node: (
         <TodayCard
@@ -207,6 +219,7 @@ export default function TodayPage() {
     },
     {
       id: "sheet",
+      label: "📥 חדשים מהגיליון",
       count: fromSheet.length,
       node: (
         <TodayCard id="sheet" folds={folds} icon="📥" title="חדשים מהגיליון" count={fromSheet.length} empty="אין לידים חדשים שלא טופלו">
@@ -226,6 +239,7 @@ export default function TodayPage() {
     },
     {
       id: "team",
+      label: "✅ משימות צוות",
       count: 1, // תמיד עם תוכן (הוספת משימה)
       node: (
         <div id="card-team" key="team">
@@ -237,7 +251,17 @@ export default function TodayPage() {
     },
   ];
   // בטלפון "לחזור היום" כבר ב"הבא בתור"
-  const cards = (wide ? actionCards : actionCards.filter((c) => c.id !== "callbacks")).sort((a, b) => Number(a.count === 0) - Number(b.count === 0));
+  const shown = wide ? actionCards : actionCards.filter((c) => c.id !== "callbacks");
+  // סדר החלקים (אלמוג 16.12): כל עובד גורר לסדר שלו, נשמר במכשיר שלו בלבד. בלי סדר משלו: כמו היום (ריקים בסוף)
+  const codeIds = shown.map((c) => c.id);
+  const order = saved ? applyOrder(codeIds, saved) : [...shown].sort((a, b) => Number(a.count === 0) - Number(b.count === 0)).map((c) => c.id);
+  const cards = order.map((id) => shown.find((c) => c.id === id)!).filter(Boolean);
+  orderRef.cur = order;
+  orderRef.commit = (next: string[]) => commitOrder(next);
+  const commitOrder = (next: string[]) => {
+    setSaved(next);
+    writeOrder(typeof localStorage === "undefined" ? undefined : localStorage, cardsKey, next);
+  };
 
   const agendaRow = (a: (typeof agenda)[number]) => (
     <div
@@ -366,7 +390,44 @@ export default function TodayPage() {
 
       {folds.ready && (
         <div className={wide ? "today-grid" : "today-stack"}>
-          <div className="today-main">{cards.map((c) => <Fragment key={c.id}>{c.node}</Fragment>)}</div>
+          <div className="today-main">
+            <div className="today-arr-bar">
+              {arranging && saved && (
+                <button type="button" className="link" onClick={() => (setSaved(null), writeOrder(localStorage, cardsKey, null))}>
+                  איפוס לסדר הרגיל
+                </button>
+              )}
+              <button type="button" className={"btn sm " + (arranging ? "pri" : "ghost")} aria-pressed={arranging} data-testid="today-arrange" onClick={() => setArranging(!arranging)} title="לשנות את סדר החלקים. משפיע רק עליך">
+                {arranging ? "✓ סיום" : "⇅ סידור"}
+              </button>
+            </div>
+            {arranging ? (
+              <div className="card today-arr" ref={(el) => void (dnd.container.current = el)} data-testid="today-arr-list">
+                <p className="muted">גוררים בידית ⠿ או בחצים. הסדר נשמר רק אצלך.</p>
+                {order.map((id, i) => {
+                  const c = shown.find((x) => x.id === id);
+                  if (!c) return null;
+                  return (
+                    <div key={id} data-drag={id} className={"today-arr-row" + (dnd.dragId === id ? " dragging" : "") + (dnd.overId === id && dnd.dragId !== id ? " over" : "")}>
+                      <span className="today-arr-grip" aria-hidden="true" {...dnd.grip(id)}>
+                        ⠿
+                      </span>
+                      <b>{c.label}</b>
+                      <span className="ml" />
+                      <button type="button" className="btn sm ghost" disabled={i === 0} aria-label={`להעלות: ${c.label}`} onClick={() => commitOrder(moveBy(order, id, -1))}>
+                        ↑
+                      </button>
+                      <button type="button" className="btn sm ghost" disabled={i === order.length - 1} aria-label={`להוריד: ${c.label}`} onClick={() => commitOrder(moveBy(order, id, 1))}>
+                        ↓
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              cards.map((c) => <Fragment key={c.id}>{c.node}</Fragment>)
+            )}
+          </div>
           {/* "ביומן" (היום + מחר, "ליומן ←"): גם בטלפון, מתחת לכרטיסים */}
           {(
             <div className="today-side">
