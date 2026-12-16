@@ -13,6 +13,7 @@ import { leadFilterDefs, sanitizeLeadFilters } from "@/lib/leadFilters";
 import { useWatch } from "@/components/Important";
 import { useStore } from "@/lib/store";
 import type { Lead } from "@/lib/types";
+import { STATUSES } from "@/lib/types";
 import { H_LOST, handlingOf, leadStatuses } from "@/lib/leadSheet";
 import { baseLeads, isOpenLead, isWon, sortLeads } from "@/lib/leadList";
 import Link from "next/link";
@@ -158,6 +159,8 @@ function Leads() {
     ["meet", "פגישות שלא נסגרו", "pipe", ["meeting"]],
     ...(db.leads.some(isDup) ? ([["dup", "⚠️ אולי כפול", "dup", true, "ייתכן שאותה חתונה הגיעה מכמה אנשי קשר"]] as [string, string, string, FilterState[string], string][]) : []),
     ["lost", "לא רלוונטי", "status", [H_LOST]],
+    // כל הלידים (ספיר 16.12): פתוחים, לא רלוונטי ונסגרו. הפתוחים קודם (sortLeads)
+    ["all", "📋 כל הלידים", "pipe", STATUSES.map((s) => s.id), "כל הלידים: פתוחים קודם, ואחריהם לא רלוונטי ונסגרו"],
   ];
   const mineX = only("owner", [me?.id ?? ""]);
   const chips = [
