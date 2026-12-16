@@ -51,7 +51,7 @@ export function sortLeads<T extends Lead>(rows: T[]): T[] {
  */
 export const LEAD_TABS = [
   { id: "new", label: "חדש", hint: "עוד לא נקבע מצב טיפול" },
-  { id: "fu", label: "פולו-אפ", hint: "מצב טיפול: פולו אפ" },
+  { id: "fu", label: "פולואפ", hint: "מצב טיפול: פולואפ" },
   { id: "meet", label: "נקבעה פגישה", hint: "מצב טיפול: נקבעה פגישה" },
   { id: "meetx", label: "נקבעה פגישה ולא נסגר", hint: "מצב טיפול: בוצעה פגישה ולא נסגור" },
   { id: "noshow", label: "נקבעה פגישה ולא הגיע", hint: "מצב טיפול: נקבע פגישה ולא הגיע" },

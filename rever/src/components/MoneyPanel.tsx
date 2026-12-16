@@ -4,7 +4,9 @@ import { Fold } from "./Fold";
 import { askConfirm } from "@/lib/confirm";
 import { CommitArea, CommitInput, FieldLabel, IconButton } from "./ui";
 import { useCardLabels } from "./cardTable";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
+import { useDragOrder } from "./useDragOrder";
+import { moveTo } from "@/lib/boardOrder";
 import { UNDO_MS, UNDO_MSG, restoreAt } from "@/lib/undo";
 import { useAdminMode } from "./AdminMode";
 import { useStore } from "@/lib/store";
@@ -84,6 +86,35 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
   const setItem = (id: string, p: Partial<MoneyItem>) => saveItems(own.map((i) => (i.id === id ? { ...i, ...p } : i)));
   const setPay = (id: string, p: Partial<MoneyPay>) => savePlan(m.plan.map((x) => (x.id === id ? { ...x, ...p } : x)));
   const suppliers = [...new Set(own.map((i) => i.supplier).filter(Boolean))] as string[];
+  // סימון שורות = סכום (ספיר 16.12: "3 מקדמות לגבריאל": מסמנים ורואים כמה). לא נשמר, רק על המסך
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const pick = (id: string) =>
+    setSel((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const picked = own.filter((i) => sel.has(i.id));
+  const sumOf = (rows: MoneyItem[]) => {
+    const price = rows.reduce((t, i) => t + (Number(i.price) || 0), 0);
+    const paid = rows.reduce((t, i) => t + (Number(i.deposit) || 0), 0);
+    return { price, paid, left: Math.max(0, price - paid) };
+  };
+  // לפי ספק (אלמוג 16.12): כמה עלה כל ספק באירוע, גם כשיש לו כמה שורות
+  const bySupplier = suppliers
+    .map((name) => ({ name, rows: own.filter((i) => (i.supplier ?? "").trim() === name.trim()) }))
+    .map((g) => ({ ...g, ...sumOf(g.rows) }))
+    .sort((a, b) => b.price - a.price);
+  // גרירה לשינוי סדר השורות (אלמוג 16.12): הסדר נשמר באירוע, לכולם
+  const ownRef = useRef(own);
+  ownRef.current = own;
+  const dropRow = useCallback((id: string, target: string) => {
+    const cur = ownRef.current;
+    const ids = moveTo(cur.map((i) => i.id), id, target);
+    void saveItems(ids.map((x) => cur.find((i) => i.id === x)!));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const rowsDnd = useDragOrder(dropRow);
 
   return (
     <div className="money-panel" ref={cards}>
@@ -121,7 +152,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
           </span>
         </h2>
         <div className="tablewrap">
-          <table className="tbl tbl-cards money-tbl">
+          <table className="tbl tbl-cards money-tbl" ref={(el) => void (rowsDnd.container.current = el)}>
             <thead>
               <tr>
                 <th className="m-sum" aria-hidden="true"></th>
@@ -148,7 +179,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                 const adm = adminRow === i.id;
                 return (
                   <Fragment key={i.id}>
-                  <tr className={"mrow" + (openRow === i.id || !i.service ? " open" : "")}>
+                  <tr data-drag={i.id} className={"mrow" + (openRow === i.id || !i.service ? " open" : "") + (sel.has(i.id) ? " picked" : "") + (rowsDnd.dragId === i.id ? " dragging" : "") + (rowsDnd.overId === i.id && rowsDnd.dragId !== i.id ? " over" : "")}>
                     <td className="m-sum">
                       <button type="button" className="m-sum-b" aria-expanded={openRow === i.id || !i.service} onClick={() => setOpenRow(openRow === i.id ? null : i.id)}>
                         <span className="m-sum-t">
@@ -164,7 +195,15 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                         <span className="fold-chev" aria-hidden="true">⌄</span>
                       </button>
                     </td>
-                    <td>
+                    <td className="m-svc">
+                      {!compact && (
+                        <span className="m-row-tools">
+                          <span className="m-grip" role="button" aria-label={`גרירה לשינוי מקום: ${i.service || "שורה"}`} title="גוררים כדי לשנות את מקום השורה" {...rowsDnd.grip(i.id)}>
+                            ⠿
+                          </span>
+                          <input type="checkbox" className="m-pick" checked={sel.has(i.id)} onChange={() => pick(i.id)} aria-label={`סימון לסכום: ${i.service || "שורה"}`} title="סימון שורות: הסכום שלהן מופיע למטה" />
+                        </span>
+                      )}
                       <CommitInput live={`money:${i.id}:service`} className="cell" value={i.service} placeholder="למשל: צילום" aria-label={`שירות ${i.service}`} onCommit={(val) => setItem(i.id, { service: val })} />
                       {!compact && docsOf(i.id) > 0 && <small className="muted" title="מסמכים ששויכו לשורה הזו (בלשונית מסמכים)">📎 {docsOf(i.id)}</small>}
                     </td>
@@ -364,6 +403,61 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
             )}
           </table>
         </div>
+        {!compact && picked.length > 0 && (() => {
+          const t = sumOf(picked);
+          return (
+            <div className="m-picksum" role="status" data-testid="money-picksum">
+              <b>{picked.length === 1 ? "נבחרה שורה אחת" : `נבחרו ${picked.length} שורות`}:</b> מחיר {nis(t.price)}
+              {canMark && (
+                <>
+                  {" "}· שולם {nis(t.paid)} · נותר {nis(t.left)}
+                </>
+              )}
+              <button type="button" className="link" onClick={() => setSel(new Set())}>
+                ניקוי
+              </button>
+            </div>
+          );
+        })()}
+        {!compact && bySupplier.length > 0 && (
+          <details className="m-bysup" data-testid="money-by-supplier">
+            <summary>
+              👥 לפי ספק <small className="muted">· כמה עלה כל ספק ({bySupplier.length})</small>
+            </summary>
+            <table className="tbl m-bysup-t">
+              <thead>
+                <tr>
+                  <th>ספק</th>
+                  <th>שורות</th>
+                  <th>מחיר</th>
+                  {canMark && <th>שולם</th>}
+                  {canMark && <th>נותר</th>}
+                  <th>
+                    <span className="sr-only">סימון</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {bySupplier.map((g) => (
+                  <tr key={g.name}>
+                    <td>
+                      <b>{g.name}</b>
+                    </td>
+                    <td className="num">{g.rows.length}</td>
+                    <td className="num">{nis(g.price)}</td>
+                    {canMark && <td className="num">{g.paid ? nis(g.paid) : "—"}</td>}
+                    {canMark && <td className="num">{g.paid ? nis(g.left) : "—"}</td>}
+                    <td>
+                      <button type="button" className="link" onClick={() => setSel(new Set(g.rows.map((i) => i.id)))} title="מסמן את כל השורות של הספק בטבלה">
+                        סימון בטבלה
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
         {canMark && hasDeposits && Math.abs(deposits - m.paid) > 0.5 && (
           <p className="muted m-dep-note" data-testid="money-dep-note">
             ℹ️ ה&quot;שולם&quot; שהוזן בשורות ({nis(deposits)}) {tracked ? `שונות ממה שנרשם כשולם בתוכנית התשלומים (${nis(m.paid)})` : "עוד לא נרשמו כתשלום"}. &quot;שולם&quot; למעלה נספר רק מתוכנית התשלומים.

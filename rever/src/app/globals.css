@@ -1343,3 +1343,16 @@ select.hs-chip option{background:#fff;color:#1f2330}
 .today-arr-row.dragging{opacity:.5}
 .today-arr-row.over{outline:2px dashed var(--blue);outline-offset:2px}
 .today-arr-grip{font-size:20px;line-height:1;padding:4px 6px;color:var(--muted);user-select:none}
+/* כספים (16.12): גרירה לשינוי מקום, סימון לסכום, לפי ספק */
+.money-tbl .m-row-tools{display:inline-flex;align-items:center;gap:4px;margin-inline-end:4px;vertical-align:middle}
+.money-tbl .m-svc{white-space:nowrap}
+.money-tbl .m-svc .cell{display:inline-block;width:calc(100% - 48px);min-width:90px}
+.money-tbl .m-grip{color:var(--muted);font-size:16px;padding:2px 3px;user-select:none;line-height:1}
+.money-tbl .m-pick{width:16px;height:16px;margin:0}
+.money-tbl tr.picked>td{background:color-mix(in srgb,var(--blue) 8%,transparent)}
+.money-tbl tr.dragging{opacity:.5}
+.money-tbl tr.over>td{box-shadow:inset 0 2px 0 var(--blue)}
+.m-picksum{position:sticky;bottom:8px;z-index:6;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding:10px 14px;border-radius:12px;background:var(--card);border:1px solid var(--blue);box-shadow:0 4px 16px rgba(0,0,0,.12)}
+.m-bysup{margin-top:12px}
+.m-bysup>summary{cursor:pointer;font-weight:700}
+.m-bysup-t{margin-top:8px}
