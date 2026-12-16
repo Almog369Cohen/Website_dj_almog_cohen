@@ -35,6 +35,8 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
   // באירוע: חוזה מול רבר מוצג בחלק החוזה, לא כאן
   const list = leadId ? all.filter((f) => f.kind !== "contract") : all;
   const contracts = all.length - list.length;
+  // חיפוש מסמך (ארד 16.12): לפי שם, סוג ולאן שויך
+  const [fq, setFq] = useState("");
   const lead = leadId ? db.leads.find((x) => x.id === leadId) : undefined;
   const rows = lead ? moneyItems(lead) : [];
   const pays = lead ? moneyPlan(lead) : [];
@@ -43,6 +45,12 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
     ...pays.map((p) => ({ key: "p:" + p.id, label: "💳 " + (p.name || "תשלום") + " · " + nis(Number(p.amount) || 0) + (p.paid ? " · שולם" : "") })),
   ];
   const labelOf = (k: string) => targets.find((t) => t.key === k)?.label;
+  const shown = fq.trim()
+    ? list.filter((f) => {
+        const hay = [f.name, FILE_KINDS[f.kind], ...(f.links ?? "").split(",").map(labelOf)].filter(Boolean).join(" ").toLowerCase();
+        return fq.trim().toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+      })
+    : list;
   const linkable = !!leadId && kind !== "contract" && targets.length > 0;
   const who = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const canUpload = uploadsAvailable();
@@ -74,7 +82,11 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
       </h2>
       {!list.length && <div className="muted" style={{ fontSize: 14, marginBottom: 8 }}>עוד אין מסמכים.</div>}
       {contracts > 0 && <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>📝 חוזה מול רבר ({contracts}): בחלק החוזה של האירוע</div>}
-      {list.map((f) => (
+      {list.length > 3 && (
+        <input className="search file-search" type="search" placeholder="🔍 חיפוש מסמך: שם, סוג, ספק" value={fq} onChange={(e) => setFq(e.target.value)} aria-label="חיפוש מסמך" />
+      )}
+      {fq.trim() && !shown.length && <div className="muted" style={{ fontSize: 13, margin: "6px 0" }}>לא נמצא מסמך</div>}
+      {shown.map((f) => (
         <div key={f.id} className="file-row">
           <span className="file-ic">{ICON[f.kind] ?? "📎"}</span>
           <button className="file-name" onClick={() => openFile(f).catch((e) => toast(friendlyError(e)))}>

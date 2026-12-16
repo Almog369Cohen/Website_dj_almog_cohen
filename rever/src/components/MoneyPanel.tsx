@@ -502,6 +502,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                 <tr key={p.id}>
                   <td>
                     <CommitInput live={`pay:${p.id}:name`} className="cell" value={p.name} placeholder="מקדמה / פעימה / סופי" onCommit={(val) => setPay(p.id, { name: val })} />
+                    {docsOf(p.id, "p") > 0 && <small className="muted" title="מסמכים ששויכו לתשלום הזה (בלשונית מסמכים)">📎 {docsOf(p.id, "p")}</small>}
                   </td>
                   <td>
                     <select className="cell" value={p.to ?? ""} onChange={(e) => setPay(p.id, { to: e.target.value || undefined })}>

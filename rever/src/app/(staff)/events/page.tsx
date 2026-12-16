@@ -13,6 +13,7 @@ import { nextUp } from "@/lib/cardSummary";
 import { useNarrow } from "@/components/SectionJump";
 import { todayYmd } from "@/lib/format";
 import { NewEventButton } from "@/components/NewEvent";
+import { AddDocumentButton } from "@/components/AddDocument";
 import { HELP, HelpTip } from "@/components/Onboarding";
 
 export default function EventsPage() {
@@ -85,6 +86,7 @@ export default function EventsPage() {
             🔗 לינקים לזוגות
           </Link>
         )}
+        <AddDocumentButton />
         <NewEventButton />
       </div>
       {me?.role === "admin" && noPlan > 0 && (

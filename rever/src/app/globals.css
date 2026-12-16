@@ -1356,3 +1356,8 @@ select.hs-chip option{background:#fff;color:#1f2330}
 .m-bysup{margin-top:12px}
 .m-bysup>summary{cursor:pointer;font-weight:700}
 .m-bysup-t{margin-top:8px}
+.file-search{width:100%;margin:2px 0 8px}
+.add-doc .search{width:100%;margin:4px 0 8px}
+.add-doc-h{margin:10px 0 4px;font-size:13px;color:var(--muted)}
+.add-doc-row{display:flex;gap:8px;align-items:baseline;width:100%;text-align:right;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;margin:4px 0;background:var(--card);cursor:pointer}
+.add-doc-row:hover{border-color:var(--blue)}
