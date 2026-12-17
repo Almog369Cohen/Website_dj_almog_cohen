@@ -134,6 +134,22 @@ const row = (o: Partial<Record<"when" | "name" | "status" | "owner" | "notes" | 
     assert.equal((await lead()).call_notes, after.call_notes);
   });
 
+  await ok("דוח פערים (שלב 2 בתוכנית המועצה): השדה שהצוות שינה מופיע עם מה שבגיליון ומה שבמערכת; הליד לא משתנה; רק מנהל רואה", async () => {
+    const before = await lead();
+    await cron();
+    const raw = JSON.parse((await q(`select value from app_config where key = 'intake_drift'`))[0].value);
+    const it = raw.items.find((x: R) => x.id === before.id && x.field === "מצב טיפול");
+    assert.ok(it, JSON.stringify(raw));
+    assert.deepEqual([it.sheet, it.system], ["לא רלוונטי", "פגישה נקבעה"]);
+    assert.equal((await lastResult()).sync.drift, raw.total);
+    const after = await lead();
+    assert.deepEqual([after.row_rev, after.handling_status], [before.row_rev, "פגישה נקבעה"], "הדוח לא שינה את הליד");
+    const r = await gpost({ action: "gcal_intake_drift", token: gal });
+    assert.ok(r.ok && r.items.some((x: R) => x.id === before.id && x.name.startsWith("חושנה")), JSON.stringify(r).slice(0, 300));
+    const ar = (await post({ action: "set_pin", token: gal, staff_id: "arad", pin: "333333" })).ok && (await post({ action: "login", staff_id: "arad", pin: "333333" })).token;
+    assert.match((await gpost({ action: "gcal_intake_drift", token: ar })).error ?? "", /מנהל/);
+  });
+
   await ok("ליד שהצוות לא ערך במערכת, עם ערך ישן מהקליטה: הערך החדש מהגיליון נכנס (גם בלי 'פעם קודמת')", async () => {
     const other = [HEAD, ...sheet.slice(1), row({ when: "2026-12-10 09:00", name: "שושנה ושמעון", phone: "052-2223334", status: "חדש" })];
     G.setSheet(SHEET, { [Q]: other });

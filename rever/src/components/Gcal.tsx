@@ -532,8 +532,44 @@ function SheetIntake({ s, busy, run }: { s: IntakeStatus; busy: string; run: Run
           {last ? ` · ${last.dry ? "בדיקה: " : ""}${last.new} שורות חדשות · ${last.created} לידים חדשים · ${last.merged} אוחדו · ${last.flagged} "אולי כפול"${last.followups ? ` · פולואפ מהגיליון: ${last.followups}` : ""}${last.followups_kept ? ` · ${last.followups_kept} נשארו כמו ברבר` : ""}` : ""}
         </div>
       )}
+      {s.sheet_id && <IntakeDrift />}
       {s.error && <div className="banner err" role="alert" style={{ marginTop: 6 }}>{s.error}</div>}
     </div>
+  );
+}
+
+/** דוח פערים (תוכנית המועצה 17.12, שלב 2): שדות שהצוות שינה במערכת והגיליון אומר אחרת. קריאה בלבד: המערכת לא משתנה. נטען רק כשפותחים */
+function IntakeDrift() {
+  type Item = { id: string; name: string; field: string; sheet: string; system: string };
+  const [d, setD] = useState<{ at: string | null; total: number; items: Item[] } | null>(null);
+  const [err, setErr] = useState("");
+  return (
+    <details
+      style={{ marginTop: 8 }}
+      data-testid="intake-drift"
+      onToggle={(e) => {
+        if (!(e.target as HTMLDetailsElement).open || d) return;
+        gcalCall<{ at: string | null; total: number; items: Item[] }>("gcal_intake_drift").then(setD, (x) => setErr(String(x?.message ?? x)));
+      }}
+    >
+      <summary style={{ fontSize: 13.5, cursor: "pointer" }}>🔎 פערים בין הגיליון למערכת{d ? ` (${d.total})` : ""}</summary>
+      <p className="muted" style={{ fontSize: 12.5, margin: "4px 0" }}>
+        שדות שמישהו מהצוות שינה במערכת, ובגיליון כתוב משהו אחר. המערכת לא משתנה לבד: אם הגיליון צודק, מתקנים בכרטיס הליד.
+      </p>
+      {err && <div className="banner err">{err}</div>}
+      {!d && !err && <div className="muted" style={{ fontSize: 13 }}>טוען…</div>}
+      {d && !d.items.length && <div className="muted" style={{ fontSize: 13 }}>אין פערים{d.at ? ` (נבדק ${relDay(d.at)})` : ""}.</div>}
+      {d && d.items.length > 0 && (
+        <ul style={{ margin: "4px 18px 0", fontSize: 13, display: "flex", flexDirection: "column", gap: 4 }}>
+          {d.items.map((x, i) => (
+            <li key={x.id + x.field + i}>
+              <a href={`/leads/view?id=${encodeURIComponent(x.id)}`}>{x.name || "ליד"}</a> · <b>{x.field}</b>: בגיליון &quot;{x.sheet}&quot; · במערכת &quot;{x.system || "ריק"}&quot;
+            </li>
+          ))}
+        </ul>
+      )}
+      {d && d.total > d.items.length && <div className="muted" style={{ fontSize: 12.5 }}>מוצגים {d.items.length} מתוך {d.total}</div>}
+    </details>
   );
 }
 

@@ -1741,6 +1741,23 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           await setConfig({ intake_auto_assign: body.auto_assign === true ? "1" : "0", intake_assignees: JSON.stringify(list) });
           return json({ ok: true, auto_assign: body.auto_assign === true, assignees: list });
         }
+        if (action === "gcal_intake_drift") {
+          // דוח פערים (קריאה בלבד): שדות שהצוות שינה במערכת והגיליון אומר אחרת. מנהל בלבד
+          let r: Row = {};
+          try {
+            r = JSON.parse(a.cfg.intake_drift || "{}");
+          } catch {
+            r = {};
+          }
+          const items = (Array.isArray(r.items) ? r.items : []) as Row[];
+          const ids = [...new Set(items.map((x) => String(x.id)))];
+          const names = new Map<string, string>();
+          for (let i = 0; i < ids.length; i += 100) {
+            const { data } = await db.from("leads").select("id,name,deleted_at").in("id", ids.slice(i, i + 100));
+            for (const l of (data ?? []) as Row[]) if (!l.deleted_at) names.set(String(l.id), String(l.name ?? ""));
+          }
+          return json({ ok: true, at: r.at ?? null, total: Number(r.total) || 0, items: items.filter((x) => names.has(String(x.id))).map((x) => ({ ...x, name: names.get(String(x.id)) })) });
+        }
         if (action === "gcal_intake_run") {
           const r = await intake.run("manual", { dry: body.dry === true, allow: body.allow === true });
           return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);

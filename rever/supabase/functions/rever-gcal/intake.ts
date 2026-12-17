@@ -219,6 +219,11 @@ export function makeIntake(d: IntakeDeps) {
     const live = cfg.intake_sync === "1" && !stats.dry;
     const st: Row = { on: live, leads: withFields.length, fields: byField, kept_system: plan.kept, pending_seen: plan.updates.length - withFields.length };
     stats.sync = st;
+    // דוח פערים: נשמר בהגדרות בלבד (לא בליד), עד 300 שורות, ערכים מקוצרים. מוצג למנהלים בהגדרות
+    const cut = (v: string) => (v.length > 160 ? v.slice(0, 159) + "…" : v);
+    const drift = plan.drift.slice(0, 300).map((x) => ({ id: x.id, field: SYNC_LABELS[x.f] ?? x.f, sheet: cut(x.sheet), system: cut(x.system) }));
+    st.drift = plan.drift.length;
+    await d.setConfig({ intake_drift: JSON.stringify({ at: d.now().toISOString(), total: plan.drift.length, items: drift }) });
     if (!live || !plan.updates.length) return;
     const batch = [...withFields, ...plan.updates.filter((u) => !u.fields.length)].slice(0, SYNC_MAX);
     const at = d.now().toISOString();

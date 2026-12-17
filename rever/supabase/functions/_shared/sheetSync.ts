@@ -85,6 +85,8 @@ export interface SyncUpdate {
 export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<string, Row>, members: Row[], tabs: Row[] = [], staffTouched: Set<string> = new Set()) {
   const updates: SyncUpdate[] = [];
   let kept = 0;
+  // דוח פערים (תוכנית המועצה 17.12, שלב 2): שדה שהצוות שינה במערכת והגיליון אומר אחרת. רק דיווח, לא משנה את הליד
+  const drift: { id: string; f: string; sheet: string; system: string }[] = [];
   for (const [id, rows] of rowsByLead) {
     const e = leads.get(id);
     if (!e || e.deleted_at || !rows.length) continue;
@@ -120,6 +122,7 @@ export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<s
         fields.push(f);
       } else if (FILL_ONLY.has(f)) {
         kept++;
+        drift.push({ id, f, sheet: String(sv), system: String(cur ?? "") });
       } else if (unchanged) {
         set[f] = sv; // אף אחד לא שינה במערכת מאז הפעם הקודמת: מה שבגיליון עכשיו
         replaced[f] = cur; // הערך הקודם נשמר בהיסטוריה
@@ -132,10 +135,11 @@ export function planSheetSync(rowsByLead: Map<string, ParsedRow[]>, leads: Map<s
         }
       } else {
         kept++; // שינו / מחקו במערכת: המערכת קובעת
+        drift.push({ id, f, sheet: String(sv), system: String(cur ?? "") });
       }
     }
     const seenChanged = JSON.stringify(seen) !== JSON.stringify(prevSeen);
     if (fields.length || seenChanged) updates.push({ id, set, seen, fields, replaced });
   }
-  return { updates, kept };
+  return { updates, kept, drift };
 }
