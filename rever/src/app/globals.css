@@ -1361,3 +1361,20 @@ select.hs-chip option{background:#fff;color:#1f2330}
 .add-doc-h{margin:10px 0 4px;font-size:13px;color:var(--muted)}
 .add-doc-row{display:flex;gap:8px;align-items:baseline;width:100%;text-align:right;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;margin:4px 0;background:var(--card);cursor:pointer}
 .add-doc-row:hover{border-color:var(--blue)}
+/* טופס "הוספת מסמך" (מוקאפ v2, 16.12): קובץ / קישור → שם → סוג → שיוך בכספים → שמירה */
+.file-form{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.file-drop{border:1.5px dashed var(--line);border-radius:12px;padding:16px;text-align:center;cursor:pointer;background:color-mix(in srgb,var(--gold,#c79a3b) 6%,transparent);font-size:14px;overflow-wrap:anywhere}
+.file-drop.on,.file-drop:hover{border-color:var(--blue)}
+.file-f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.file-f>span:first-child{font-size:12.5px;font-weight:600;color:var(--muted)}
+.file-f input,.file-f select,.file-url{min-width:0;width:100%}
+.file-kinds{display:flex;flex-wrap:wrap;gap:6px}
+.file-kinds .btn.on{background:color-mix(in srgb,var(--blue) 12%,transparent);border-color:var(--blue);color:var(--blue)}
+.file-form .file-links{display:flex;flex-wrap:wrap;gap:4px 12px;border:0;padding:6px 0 0;margin:0}
+.file-form .file-links label{display:inline-flex;gap:4px;align-items:center;font-size:13.5px}
+.file-newrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px;padding:12px;border-radius:12px;background:color-mix(in srgb,var(--gold,#c79a3b) 8%,transparent);margin-top:6px}
+.file-newrow .wide{grid-column:1/-1}
+.file-calc{display:flex;align-items:center;min-height:var(--ctl-h,38px);padding:0 10px;border-radius:10px;background:#f1f2f4;font-variant-numeric:tabular-nums}
+.file-sw .switch{align-self:flex-start;margin-top:6px}
+.file-save{align-self:flex-start;min-width:120px}
+.file-hint{font-size:12.5px;margin:0}

@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { downloadAll, downloadFile, fileSize, openFile, uploadFile, uploadsAvailable } from "@/lib/fileClient";
 import { shortDate, uid } from "@/lib/format";
-import { FILE_KINDS, SENSITIVE_FILE_KINDS, type FileDoc, type FileKind } from "@/lib/types";
+import { FILE_KINDS, PAY_METHODS, SENSITIVE_FILE_KINDS, type FileDoc, type FileKind, type MoneyItem, type PayMethod } from "@/lib/types";
 import { moneyItems, moneyPlan } from "@/lib/money";
 import { nis } from "@/lib/format";
 
@@ -19,7 +19,7 @@ const ICON: Record<FileKind, string> = { contract: "📝", transfer: "💳", ser
 /** formOnDemand: הטופס (העלאה / קישור) נפתח רק בלחיצה על "+ קובץ" (כרטיס ספק: פחות גובה, וכפתור צף לא מסתיר אותו) */
 export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zipName = "מסמכים", formOnDemand = false }: { leadId?: string; supplierId?: string; title?: React.ReactNode; zipName?: string; formOnDemand?: boolean }) {
   const [formOpen, setFormOpen] = useState(!formOnDemand);
-  const { db, me, save, remove, can, toast } = useStore();
+  const { db, me, save, remove, can, toast, updateLead } = useStore();
   // חוזה / הצעה / קבלה: רק עם הרשאת מחירים (השרת בודק; כאן רק לא מציעים)
   const kinds = (Object.keys(FILE_KINDS) as FileKind[]).filter((k) => !SENSITIVE_FILE_KINDS.includes(k) || can("prices") || me?.role === "admin");
   // ברירת מחדל "אחר" (16.12: מסמכים עלו כ"חוזה" ונכנסו לחלק החוזה בטעות)
@@ -54,8 +54,65 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
   const linkable = !!leadId && kind !== "contract" && targets.length > 0;
   const who = (id?: string) => db.members.find((m) => m.id === id)?.name;
   const canUpload = uploadsAvailable();
-  const add = (p: Partial<FileDoc>) =>
-    save("files", { id: "f_" + uid(), kind, name: "", ...owner, ...(linkable && links.length ? { links: links.join(",") } : {}), ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
+  const add = (p: Partial<FileDoc>, extra: string[] = []) => {
+    const ls = [...(linkable && mode === "link" ? links : []), ...extra];
+    return save("files", { id: "f_" + uid(), kind, name: "", ...owner, ...(ls.length ? { links: ls.join(",") } : {}), ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
+  };
+  // הטופס (מוקאפ v2): קובץ שנבחר מחכה לשמירה; שיוך בכספים: בלי / שורות קיימות / שורה חדשה
+  const [pending, setPending] = useState<File | null>(null);
+  const [drag, setDrag] = useState(false);
+  const [mode, setMode] = useState<"none" | "link" | "new">("none");
+  const NR0 = { service: "", supplier: "", note: "", price: "", paid: "", method: "" as PayMethod | "", due: "", show: false };
+  const [nr, setNr] = useState(NR0);
+  const canPrices = can("prices") || me?.role === "admin";
+  const num = (v: string) => Number(String(v).replace(/[^\d.]/g, "")) || 0;
+  const supNames = [...new Set([...rows.map((r) => r.supplier ?? ""), ...db.suppliers.map((x) => x.name ?? "")].filter(Boolean))].slice(0, 300);
+  const urlOk = /^https?:\/\/\S+$/i.test(link.url.trim());
+  const ready = !!pending || urlOk;
+  const pickFile = (f?: File | null) => {
+    if (!f) return;
+    if (f.size > 20 * 1024 * 1024) return toast("קובץ גדול מדי (עד 20MB)");
+    setPending(f);
+    setLink((l) => ({ ...l, url: "" }));
+  };
+  const reset = () => (setPending(null), setLink({ name: "", url: "" }), setLinks([]), setMode("none"), setNr(NR0));
+  const submit = async () => {
+    if (!pending && !urlOk) return toast(link.url.trim() ? "קישור לא תקין (צריך להתחיל ב-https://)" : "בוחרים קובץ או מדביקים קישור");
+    if (mode === "new" && leadId && kind !== "contract" && !nr.service.trim() && !nr.supplier.trim()) return toast("שורה חדשה בכספים: צריך לפחות שירות או שם ספק");
+    setBusy(true);
+    try {
+      const name = (link.name.trim() || pending?.name || nr.service.trim() || "קישור").slice(0, 120);
+      const extra: string[] = [];
+      // שורה חדשה בכספים: נשמרת קודם, ואז המסמך מתחבר אליה ("m:id"). "נותר" מחושב לבד (מחיר פחות שולם)
+      if (mode === "new" && lead && kind !== "contract") {
+        const item: MoneyItem = {
+          id: uid(),
+          service: (nr.service.trim() || nr.supplier.trim()).slice(0, 120),
+          price: num(nr.price),
+          ...(nr.supplier.trim() ? { supplier: nr.supplier.trim().slice(0, 120) } : {}),
+          ...(nr.note.trim() ? { note: nr.note.trim().slice(0, 500) } : {}),
+          ...(canPrices && num(nr.paid) ? { deposit: num(nr.paid) } : {}),
+          ...(canPrices && nr.method ? { method: nr.method } : {}),
+          ...(canPrices && nr.due ? { due: nr.due } : {}),
+          show_client: nr.show,
+        };
+        const next = [...moneyItems(lead), item];
+        const ok = await updateLead(lead, { money_items: JSON.stringify(next), price: next.reduce((t, i) => t + (Number(i.price) || 0), 0) });
+        if (ok === false) throw new Error("השורה בכספים לא נשמרה");
+        extra.push("m:" + item.id);
+      }
+      if (pending) {
+        const path = await uploadFile(pending, owner, kind);
+        await add({ name, path, size: pending.size }, extra);
+      } else await add({ name, url: link.url.trim() }, extra);
+      toast(extra.length ? "המסמך נשמר ושורה נוספה לכספים ✓" : pending ? "הקובץ הועלה ✓" : "הקישור נשמר ✓");
+      reset();
+    } catch (x) {
+      toast(friendlyError(x));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="card files">
@@ -118,76 +175,148 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
         </button>
       )}
       {formOpen && (
-      <>
-      <div className="file-add">
-        <select aria-label="סוג מסמך" value={kind} onChange={(e) => setKind(e.target.value as FileKind)}>
-          {kinds.map((k) => (
-            <option key={k} value={k}>
-              {FILE_KINDS[k]}
-            </option>
-          ))}
-        </select>
-        {linkable && (
-          <fieldset className="file-links" aria-label="לאן המסמך שייך">
-            <legend className="muted" style={{ fontSize: 12.5 }}>שייך ל (אפשר כמה):</legend>
-            {targets.map((t) => (
-              <label key={t.key} style={{ display: "inline-flex", gap: 4, alignItems: "center", marginInlineEnd: 10, fontSize: 13.5 }}>
-                <input type="checkbox" checked={links.includes(t.key)} onChange={(e) => setLinks(e.target.checked ? [...links, t.key] : links.filter((x) => x !== t.key))} />
-                {t.label}
-              </label>
-            ))}
-          </fieldset>
-        )}
-        {canUpload && (
-          <>
-            <button className="btn" disabled={busy} onClick={() => input.current?.click()}>
-              {busy ? "מעלה…" : "⬆️ העלאת קובץ"}
-            </button>
-            <input
-              ref={input}
-              type="file"
-              hidden
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.heic"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                if (file.size > 20 * 1024 * 1024) return toast("קובץ גדול מדי (עד 20MB)");
-                setBusy(true);
-                try {
-                  const path = await uploadFile(file, owner, kind);
-                  await add({ name: (link.name.trim() || file.name).slice(0, 120), path, size: file.size });
-                  setLink({ name: "", url: "" });
-                  setLinks([]);
-                  toast("הקובץ הועלה ✓");
-                } catch (x) {
-                  toast(friendlyError(x));
-                } finally {
-                  setBusy(false);
-                }
+        <div className="file-form" data-testid="file-form">
+          {/* מוקאפ v2 (16.12): קובץ או קישור → שם → סוג → שיוך בכספים (בלי / שורות קיימות / שורה חדשה) → שמירה. ההעלאה קורית רק בשמירה */}
+          {canUpload && (
+            <div
+              className={"file-drop" + (drag ? " on" : "")}
+              role="button"
+              tabIndex={0}
+              data-testid="file-drop"
+              onClick={() => input.current?.click()}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), input.current?.click())}
+              onDragOver={(e) => (e.preventDefault(), setDrag(true))}
+              onDragLeave={() => setDrag(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDrag(false);
+                pickFile(e.dataTransfer.files?.[0]);
               }}
-            />
-          </>
-        )}
-      </div>
-      <form
-        className="file-link"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!/^https?:\/\/\S+$/i.test(link.url.trim())) return toast("קישור לא תקין (צריך להתחיל ב-https://)");
-          await add({ name: (link.name.trim() || "קישור").slice(0, 120), url: link.url.trim() });
-          setLink({ name: "", url: "" });
-          setLinks([]);
-        }}
-      >
-        <input placeholder="שם המסמך (לא חובה)" value={link.name} maxLength={120} onChange={(e) => setLink({ ...link, name: e.target.value })} />
-        <input dir="ltr" type="url" placeholder="או קישור (דרייב, וואטסאפ, כל אתר): https://…" value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} />
-        <button className="btn" disabled={!link.url.trim()}>
-          + קישור
-        </button>
-      </form>
-      {!canUpload && <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>העלאת קבצים זמינה כשהמערכת מחוברת לשרת. בינתיים: קישור ל-Drive או ל-PDF.</p>}
-      </>
+            >
+              {pending ? (
+                <>
+                  📄 <b>{pending.name}</b> <small className="muted">· {fileSize(pending.size)} · לחיצה להחלפה</small>
+                </>
+              ) : (
+                <>⬆️ גוררים קובץ לכאן או לוחצים לבחירה</>
+              )}
+              <input ref={input} type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.heic" onChange={(e) => (pickFile(e.target.files?.[0]), (e.target.value = ""))} />
+            </div>
+          )}
+          {!pending && (
+            <input className="file-url" dir="ltr" type="url" aria-label="קישור למסמך" placeholder={canUpload ? "או קישור (דרייב, וואטסאפ, כל אתר): https://…" : "קישור (דרייב, וואטסאפ, כל אתר): https://…"} value={link.url} onChange={(e) => setLink({ ...link, url: e.target.value })} />
+          )}
+          <label className="file-f">
+            <span>שם המסמך</span>
+            <input placeholder="למשל: חשבונית צלם · מקדמה" value={link.name} maxLength={120} onChange={(e) => setLink({ ...link, name: e.target.value })} />
+          </label>
+          <div className="file-f">
+            <span>סוג המסמך</span>
+            <div className="file-kinds" role="radiogroup" aria-label="סוג מסמך">
+              {kinds.map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} className={"btn sm" + (kind === k ? " on" : "")} onClick={() => setKind(k)}>
+                  {ICON[k]} {FILE_KINDS[k]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {leadId && kind !== "contract" && (
+            <div className="file-f">
+              <span>🧾 טבלת הכספים</span>
+              <div className="file-kinds" role="radiogroup" aria-label="שיוך בטבלת הכספים">
+                <button type="button" role="radio" aria-checked={mode === "none"} className={"btn sm" + (mode === "none" ? " on" : "")} onClick={() => setMode("none")}>
+                  בלי
+                </button>
+                {targets.length > 0 && (
+                  <button type="button" role="radio" aria-checked={mode === "link"} className={"btn sm" + (mode === "link" ? " on" : "")} onClick={() => setMode("link")}>
+                    חיבור לשורה קיימת
+                  </button>
+                )}
+                <button type="button" role="radio" aria-checked={mode === "new"} data-testid="file-newrow-b" className={"btn sm" + (mode === "new" ? " on" : "")} onClick={() => setMode("new")}>
+                  + שורה חדשה בכספים
+                </button>
+              </div>
+              {mode === "link" && (
+                <fieldset className="file-links" aria-label="לאן המסמך שייך">
+                  <legend className="muted" style={{ fontSize: 12.5 }}>שייך ל (אפשר כמה):</legend>
+                  {targets.map((t) => (
+                    <label key={t.key}>
+                      <input type="checkbox" checked={links.includes(t.key)} onChange={(e) => setLinks(e.target.checked ? [...links, t.key] : links.filter((x) => x !== t.key))} />
+                      {t.label}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {mode === "new" && (
+                <div className="file-newrow" data-testid="file-newrow">
+                  <label className="file-f">
+                    <span>שירות</span>
+                    <input value={nr.service} placeholder="למשל: צילום" maxLength={120} onChange={(e) => setNr({ ...nr, service: e.target.value })} />
+                  </label>
+                  <label className="file-f">
+                    <span>שם ספק</span>
+                    <input value={nr.supplier} list={`file-sups-${leadId}`} maxLength={120} onChange={(e) => setNr({ ...nr, supplier: e.target.value })} />
+                    <datalist id={`file-sups-${leadId}`}>
+                      {supNames.map((n) => (
+                        <option key={n} value={n} />
+                      ))}
+                    </datalist>
+                  </label>
+                  <label className="file-f wide">
+                    <span>פירוט</span>
+                    <input value={nr.note} maxLength={500} onChange={(e) => setNr({ ...nr, note: e.target.value })} />
+                  </label>
+                  <label className="file-f">
+                    <span>מחיר</span>
+                    <input inputMode="numeric" value={nr.price} onChange={(e) => setNr({ ...nr, price: e.target.value })} />
+                  </label>
+                  {canPrices && (
+                    <>
+                      <label className="file-f">
+                        <span>שולם</span>
+                        <input inputMode="numeric" value={nr.paid} onChange={(e) => setNr({ ...nr, paid: e.target.value })} />
+                      </label>
+                      <div className="file-f">
+                        <span>נותר לתשלום</span>
+                        <output className="file-calc" title="מחושב לבד: מחיר פחות שולם">{num(nr.paid) > 0 ? nis(Math.max(0, num(nr.price) - num(nr.paid))) : "—"}</output>
+                      </div>
+                      <label className="file-f">
+                        <span>שיטת תשלום</span>
+                        <select value={nr.method} onChange={(e) => setNr({ ...nr, method: e.target.value as PayMethod | "" })}>
+                          <option value="">—</option>
+                          {(Object.keys(PAY_METHODS) as PayMethod[]).map((k) => (
+                            <option key={k} value={k}>
+                              {PAY_METHODS[k]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="file-f">
+                        <span>מועד תשלום</span>
+                        <input type="date" lang="he-IL" value={nr.due} onChange={(e) => setNr({ ...nr, due: e.target.value })} />
+                      </label>
+                    </>
+                  )}
+                  <label className="file-f file-sw">
+                    <span>להראות ללקוח</span>
+                    <span className="switch">
+                      <input type="checkbox" checked={nr.show} onChange={(e) => setNr({ ...nr, show: e.target.checked })} aria-label="להראות את השורה ללקוח" />
+                      <span />
+                    </span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+          <button className="btn pri file-save" data-testid="file-save" disabled={busy || !ready} onClick={() => void submit()}>
+            {busy ? "שומר…" : "שמירה"}
+          </button>
+          <p className="muted file-hint">
+            {kind === "contract" && leadId ? "חוזה מול רבר: עולה לחלק החוזה של האירוע." : "המסמך עולה ל\"מסמכים\" של האירוע או הספק."}
+            {mode === "new" && kind !== "contract" && leadId ? " השורה החדשה נכנסת לטבלת הכספים, והמסמך מחובר אליה." : ""}
+          </p>
+          {!canUpload && <p className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>העלאת קבצים זמינה כשהמערכת מחוברת לשרת. בינתיים: קישור ל-Drive או ל-PDF.</p>}
+        </div>
       )}
     </div>
   );
