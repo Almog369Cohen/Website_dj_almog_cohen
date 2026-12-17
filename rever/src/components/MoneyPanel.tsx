@@ -44,6 +44,14 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
   const deposits = own.reduce((s, i) => s + (Number(i.deposit) || 0), 0);
   const hasDeposits = own.some((i) => Number(i.deposit) > 0); // מקדמות שהוזנו בשורות (מושג אחר מ"שולם" בתוכנית)
   const tracked = m.plan.length > 0; // יש תוכנית תשלומים: "שולם" / "נותר" הם עובדה
+  // סיכום תוכנית התשלומים: סה״כ, שולם (מה שנרשם בפועל), ולפי מקבל (רבר / ספק)
+  const paidOf = (p: MoneyPay) => (p.paid ? Number(p.paid.amount ?? p.amount) || 0 : 0);
+  const planSum = (ps: MoneyPay[]) => ps.reduce((t, p) => t + (Number(p.amount) || 0), 0);
+  const paidSum = (ps: MoneyPay[]) => ps.reduce((t, p) => t + paidOf(p), 0);
+  const byPayee = [...new Set(m.plan.map((p) => p.to ?? ""))].map((to) => {
+    const ps = m.plan.filter((p) => (p.to ?? "") === to);
+    return { to, n: ps.length, sum: planSum(ps), paid: paidSum(ps) };
+  });
   const money = (v: string) => (v && Number(v) ? nis(Number(v)) : v); // ₪9,000 כשלא עורכים
   const num = (v: string) => Number(String(v).replace(/[^\d.]/g, "")) || 0;
   // מחיר לראש: מחיר ÷ מוזמנים, רק כשיש מספר מוזמנים (אפיון ב19)
@@ -722,8 +730,36 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                 </tr>
               ))}
             </tbody>
+            {/* אלמוג 16.12: "תוכנית תשלומים ומה שולם לעשות גם שורה של סה״כ" */}
+            {m.plan.length > 1 && (
+              <tfoot>
+                <tr className="m-total" data-testid="plan-total">
+                  <td colSpan={2}>
+                    <b>סה״כ</b> <small className="muted">{m.plan.length} תשלומים</small>
+                  </td>
+                  <td>
+                    <b>{nis(planSum(m.plan))}</b>
+                  </td>
+                  <td colSpan={3}>
+                    <span className="tag t-green">שולם {nis(paidSum(m.plan))}</span>{" "}
+                    <span className={"tag " + (planSum(m.plan) - paidSum(m.plan) > 0 ? "t-gold" : "t-green")}>נותר {nis(Math.max(0, planSum(m.plan) - paidSum(m.plan)))}</span>
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
+        {/* "3 מקדמות לגבריאל": כמה לכל מקבל (רבר / ספק), כמה שולם וכמה נותר. מוצג כשיש יותר ממקבל אחד או כמה תשלומים לאותו ספק */}
+        {byPayee.length > 1 || byPayee.some((x) => x.to && x.n > 1) ? (
+          <div className="plan-payees" data-testid="plan-payees">
+            {byPayee.map((x) => (
+              <span key={x.to || "rever"} className="plan-payee">
+                <b>{x.to || "רבר"}</b> · {x.n === 1 ? "תשלום אחד" : `${x.n} תשלומים`} · {nis(x.sum)} · שולם {nis(x.paid)}
+                {x.sum - x.paid > 0 ? <> · נותר <b>{nis(x.sum - x.paid)}</b></> : " · ✓"}
+              </span>
+            ))}
+          </div>
+        ) : null}
         <div className="row" style={{ marginTop: 10, gap: 14, flexWrap: "wrap" }}>
           <button className="link" onClick={() => savePlan([...m.plan, { id: uid(), name: "", amount: 0 }])}>
             + שלב תשלום

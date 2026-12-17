@@ -423,3 +423,6 @@ textarea.gt-in{resize:vertical}
 .m-commit{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px}
 .m-commit label{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600}
 .m-commit input{width:110px}
+/* תוכנית תשלומים: סיכום לפי מקבל ("3 מקדמות לגבריאל") */
+.plan-payees{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:10px}
+.plan-payee{font-size:13px;padding:4px 10px;border-radius:999px;background:#f3f4f6;font-variant-numeric:tabular-nums}
