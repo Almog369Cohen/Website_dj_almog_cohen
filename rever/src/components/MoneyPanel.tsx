@@ -47,7 +47,9 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
   const money = (v: string) => (v && Number(v) ? nis(Number(v)) : v); // ₪9,000 כשלא עורכים
   const num = (v: string) => Number(String(v).replace(/[^\d.]/g, "")) || 0;
   // מחיר לראש: מחיר ÷ מוזמנים, רק כשיש מספר מוזמנים (אפיון ב19)
-  const guests = Number(l.guests) || 0;
+  // מחיר לראש לפי "התחייבות לכמות אנשים" (סקיצה 16.12: 96,000 ÷ 320 = 300), ואם אין התחייבות לפי מספר המוזמנים
+  const commit = Number(l.guests_commit) || 0;
+  const guests = commit || Number(l.guests) || 0;
   const perHead = guests > 0;
   const head = (price: number) => (price ? nis(Math.round(price / guests)) : "—");
   // תצוגה לכל עובד (סקיצה 16.12): "טבלה" / "טבלה צרה" + ⚙️ עמודות. במסך צר תמיד טבלה צרה, בטלפון כרטיסים
@@ -184,6 +186,26 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
             להראות ללקוח: &quot;שורה&quot; = שירות, ספק ומחיר. &quot;תשלום&quot; = גם שולם, נותר, שיטה ומועד. פירוט נשאר פנימי
           </span>
         </h2>
+        {!compact && (
+          <div className="m-commit" data-testid="money-commit">
+            <label>
+              <span>התחייבות לכמות אנשים</span>
+              <CommitInput
+                live={`money:${l.id}:guests_commit`}
+                className="cell num"
+                inputMode="numeric"
+                aria-label="התחייבות לכמות אנשים"
+                placeholder={Number(l.guests) ? `מוזמנים: ${l.guests}` : "—"}
+                value={commit ? String(commit) : ""}
+                onCommit={(v) => {
+                  const n = Math.round(Number(String(v).replace(/[^\d]/g, ""))) || 0;
+                  if (n !== commit) void updateLead(l, { guests_commit: n || undefined });
+                }}
+              />
+            </label>
+            <small className="muted">{perHead ? `מחיר לראש לפי ${guests} ${commit ? "(ההתחייבות)" : "מוזמנים"}` : "ממלאים כדי לראות מחיר לראש"}</small>
+          </div>
+        )}
         {wide && !compact && (
           <div className="m-viewbar" data-testid="money-viewbar">
             <div className="m-views" role="group" aria-label="תצוגת הטבלה">
@@ -255,7 +277,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                         supplier: <th>שם ספק</th>,
                         detail: <th>פירוט</th>,
                         price: <th>מחיר</th>,
-                        head: <th title={`מחיר ÷ ${guests} מוזמנים`}>מחיר לראש</th>,
+                        head: <th title={`מחיר ÷ ${guests} ${commit ? "(התחייבות)" : "מוזמנים"}`}>מחיר לראש</th>,
                         paid: <th>שולם</th>,
                         left: <th>נותר לתשלום</th>,
                         method: <th>שיטת תשלום</th>,

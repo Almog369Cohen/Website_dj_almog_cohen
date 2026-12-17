@@ -30,6 +30,7 @@ export interface Lead {
   event_type: string;
   event_date?: string; // YYYY-MM-DD
   guests?: number;
+  guests_commit?: number; // התחייבות לכמות אנשים (מול האולם). מחיר לראש לפיה, ואם ריק לפי guests
   venue?: string;
   source: string;
   status: LeadStatus;

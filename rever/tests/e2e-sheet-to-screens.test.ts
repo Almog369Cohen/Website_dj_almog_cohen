@@ -62,13 +62,14 @@ const CANARY = "CANARY_E2E_7f3a"; // ערך ייחודי בשדות פנימיי
 
   await ok("א2. אותו ליד ככרטיס אירוע (נסגר): אותה שורה, אותו מזהה, בלי כרטיס כפול", async () => {
     const l = (await byPhone())[0];
-    const r = await post({ action: "upsert", token: gal, table: "leads", row: { ...l, status: "won", event_date: "2027-06-01", event_type: "חתונה" }, base: l });
+    const r = await post({ action: "upsert", token: gal, table: "leads", row: { ...l, status: "won", event_date: "2027-06-01", event_type: "חתונה", guests_commit: 320 }, base: l });
     assert.ok(r.ok, JSON.stringify(r));
     await cron();
     const db = await load();
     const same = db.leads.filter((x: R) => String(x.phone ?? "").replace(/\D/g, "") === "0500000001");
     assert.equal(same.length, 1, "כרטיס האירוע והליד הם אותה שורה");
     assert.deepEqual([same[0].id, same[0].status, same[0].name], [id, "won", "דנה ויוסי"]);
+    assert.equal(Number(same[0].guests_commit), 320, "התחייבות לכמות אנשים נשמרת ונטענת (מיגרציה 052)");
   });
 
   await ok("ב. שינוי שדה במקור (הערות שיחה + מצב טיפול): נכנס לליד, בלי ליד נוסף, שורה אחת בהיסטוריה", async () => {
