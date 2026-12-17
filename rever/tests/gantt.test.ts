@@ -38,7 +38,8 @@ const GANTT = [
     assert.equal(items[4].couple, true);
     assert.equal(items.filter((i) => i.couple).length, 1);
     assert.equal(parseGantt([["שם", "טלפון"], ["x", "y"]]), null);
-    assert.equal(ganttStatus(""), "todo");
+    assert.equal(ganttStatus(""), "none", "תא ריק = —, לא 'לא התחילה' (סעיף 30)");
+    assert.equal(ganttStatus("לא התחילה"), "todo");
   });
   await ok("מוכנות: 'לא רלוונטי' לא נספר; באיחור = לא הושלם ותאריך עבר", () => {
     const p = ganttProgress(parseGantt(GANTT)!, "2026-12-14");

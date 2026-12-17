@@ -89,6 +89,7 @@ const COLS = {
 /** סטטוס מהשיטס → מצב. ריק / לא מוכר = "לא התחילה" */
 export function ganttStatus(raw: unknown): GanttStatus {
   const s = String(raw ?? "").trim();
+  if (!s) return "none"; // תא ריק בשיטס: "—", לא "לא התחילה" (גיליון 23 / סעיף 30)
   if (/הושלמ|בוצע|done/i.test(s)) return "done";
   if (/לא\s*רלוונט|n\/?a/i.test(s)) return "na";
   if (/בעבודה|בתהליך|בטיפול/.test(s)) return "doing";

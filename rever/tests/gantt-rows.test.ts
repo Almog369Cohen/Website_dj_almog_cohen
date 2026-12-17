@@ -68,7 +68,7 @@ const J = (x: unknown) => JSON.parse(JSON.stringify(x));
       ["הושבה", "לא התחילה", "", "הזוג", ""],
       ["תיק אישי", "", "", "", 'ע"י הזוג'],
     ])!;
-    assert.deepEqual(items.map((i) => i.status), ["done", "doing", "na", "todo", "todo"]);
+    assert.deepEqual(items.map((i) => i.status), ["done", "doing", "na", "todo", "none"]);
     assert.deepEqual(items.map((i) => !!i.couple), [false, false, false, true, true]);
     assert.equal(items[0].who, "הפקה");
   });
@@ -128,11 +128,11 @@ const J = (x: unknown) => JSON.parse(JSON.stringify(x));
       ["סגירת די ג'יי", "task", "doing"],
       ["אולמות", "header", "none"],
       ["סיור באולם", "task", "todo"],
-      ["פגישה עם מעצבת לבחירת עיצוב השולחנות", "task", "todo"],
+      ["פגישה עם מעצבת לבחירת עיצוב השולחנות", "task", "none"],
       ["תיאום הסעות", "task", "todo"],
       ["יום האירוע", "header", "none"],
       ["הגעת ספקים", "task", "todo"],
-      ["הושבה", "task", "todo"],
+      ["הושבה", "task", "none"],
     ]);
     // גאנט ישן (בלי סטטוס): שורה שיש בה תאריך היא משימה; שורת שם קצרה לפני משימות = כותרת
     const old = parseGantt([["פירוט", "מתי", "הערות"], ["חינה", "", ""], ["הזמנת להקה", "01/03/2027", ""], ["שמלה", "", "מדידה"]])!;
@@ -140,7 +140,7 @@ const J = (x: unknown) => JSON.parse(JSON.stringify(x));
     // לגאנט ברבר: כותרת = שורת כותרת (section), לא נספרת; מיזוג חוזר לא משכפל
     const m = mergeSheet([], items, "E");
     assert.deepEqual(m.rows.filter((r) => r.kind === "section").map((r) => r.title), ["לפני האירוע", "ספקים", "אולמות", "יום האירוע"]);
-    assert.equal(rowsProgress(m.rows, "2027-06-01", "2026-12-15").total, 7);
+    assert.equal(rowsProgress(m.rows, "2027-06-01", "2026-12-15").total, 5, "2 תאים ריקים = — (לא נספרים)");
     assert.equal(mergeSheet(m.rows, items, "E").changed, false);
     // כותרת ומשימה באותו שם: שתי שורות שונות
     const both = parseGantt([["משימה", "סטטוס"], ["ספקים", ""], ["ספקים", "הושלמה"]])!;
