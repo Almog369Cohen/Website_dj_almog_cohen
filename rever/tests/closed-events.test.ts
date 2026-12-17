@@ -208,7 +208,7 @@ const ROWS = [
   await ok("TS = Code.gs: sheet_notes ברשימה הסגורה של שני המימושים, אותה הגבלת אורך; שגיאות בעברית; אפס כתיבה לגוגל", async () => {
     const access = readFileSync(new URL("../src/lib/server/access.ts", import.meta.url), "utf8");
     assert.match(CODE, /\["sheet_notes", "הערות מגיליון האירועים \(פנימי\)"\]/);
-    assert.match(access, /"fee_show_client", "sheet_notes"\]/);
+    assert.match(access, /"fee_show_client", "sheet_notes"[,\]]/);
     assert.match(CODE, /sheet_notes: 2000 \}/);
     assert.match(access, /sheet_notes: 2000 \}/);
     G.denySheets(true);
