@@ -121,7 +121,7 @@ export function SupplierModal({ s, isNew, canDelete, onClose, onDeleted }: { s: 
             </div>
             <div className="f full">
               <FieldLabel>📄 חוזה כללי (קישור ל-Drive או PDF)</FieldLabel>
-              <input dir="ltr" type="url" placeholder="https://drive.google.com/…" value={f.contract_url ?? ""} onChange={(e) => setF({ ...f, contract_url: e.target.value })} />
+              <input dir="ltr" type="url" placeholder="קישור לחוזה: דרייב, דרופבוקס או כל אתר" value={f.contract_url ?? ""} onChange={(e) => setF({ ...f, contract_url: e.target.value })} />
             </div>
             <div className="f">
               <FieldLabel>בתוקף עד</FieldLabel>
