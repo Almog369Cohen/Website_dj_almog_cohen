@@ -4,8 +4,8 @@ import { Fold } from "./Fold";
 import { askConfirm } from "@/lib/confirm";
 import { CommitArea, CommitInput, FieldLabel, IconButton } from "./ui";
 import { useCardLabels } from "./cardTable";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { MONEY_VIEW_DEFAULT, moneyColsFor, moneyViewKey, sanitizeMoneyView, type MoneyCol, type MoneyView } from "@/lib/moneyView";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { MONEY_ORDER_DEFAULT, MONEY_VIEW_DEFAULT, moneyColsFor, moneyViewKey, moveMoneyCol, sanitizeMoneyView, type MoneyCol, type MoneyOrd, type MoneyView } from "@/lib/moneyView";
 import { useDragOrder } from "./useDragOrder";
 import { moveTo } from "@/lib/boardOrder";
 import { UNDO_MS, UNDO_MSG, restoreAt } from "@/lib/undo";
@@ -78,8 +78,11 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
   }, [cards]);
   const hideOn = wide && mv.mode === "table" && !compact;
   const vis = (c: MoneyCol) => !(hideOn && mv.hide.includes(c));
-  const V = (c: MoneyCol) => (vis(c) ? 1 : 0);
-  const cols = 4 + V("supplier") + V("detail") + V("show") + (perHead ? V("head") : 0) + (canMark ? V("paid") + V("left") + V("method") + V("due") : 0); // כל העמודות בטבלה (לשורת "פרטי מנהל")
+  // עמודה קיימת בטבלה הזו: לראש רק עם מוזמנים, תשלומים רק עם "מחירים"
+  const exists = (c: MoneyOrd) => (c === "head" ? perHead : c === "paid" || c === "left" || c === "method" || c === "due" ? canMark : true);
+  // הסדר והעמודות המוסתרות חלים רק ב"טבלה" רחבה. בטבלה הצרה ובטלפון הסדר הרגיל וכל השדות (כללי ה-CSS שם לפי מקום)
+  const shown = (hideOn ? mv.order : MONEY_ORDER_DEFAULT).filter((c) => exists(c) && (c === "price" || vis(c)));
+  const cols = 3 + shown.length; // כל העמודות בטבלה (לשורת "פרטי מנהל"): סיכום, שירות, ..., פעולות
 
   const lRef = useRef(l);
   lRef.current = l;
@@ -198,16 +201,34 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
             )}
             {mv.mode === "table" && colsMenu && (
               <div className="m-colsmenu" data-testid="money-cols-menu">
-                <small className="muted">שירות ומחיר תמיד מוצגים. נשמר אצלך במכשיר הזה</small>
-                {moneyColsFor({ perHead, canMark }).map((c) => (
-                  <label key={c.id}>
-                    <input type="checkbox" checked={!mv.hide.includes(c.id)} onChange={(e) => setMv({ ...mv, hide: e.target.checked ? mv.hide.filter((x) => x !== c.id) : [...mv.hide, c.id] })} />
-                    {c.label}
-                  </label>
-                ))}
-                {mv.hide.length > 0 && (
-                  <button type="button" className="btn sm" onClick={() => setMv({ ...mv, hide: [] })}>
-                    להציג הכל
+                <small className="muted">סימון = מוצגת. החצים משנים את הסדר (שירות תמיד ראשונה). נשמר אצלך במכשיר הזה</small>
+                {(() => {
+                  const live = mv.order.filter(exists);
+                  const label = (c: MoneyOrd) => (c === "price" ? "מחיר" : moneyColsFor({ perHead, canMark }).find((x) => x.id === c)?.label ?? c);
+                  return live.map((c, n) => (
+                    <div key={c} className="m-colrow" data-col={c}>
+                      <label>
+                        {c === "price" ? (
+                          <input type="checkbox" checked disabled title="מחיר תמיד מוצג" />
+                        ) : (
+                          <input type="checkbox" checked={!mv.hide.includes(c)} onChange={(e) => setMv({ ...mv, hide: e.target.checked ? mv.hide.filter((x) => x !== c) : [...mv.hide, c] })} />
+                        )}
+                        {label(c)}
+                      </label>
+                      <span className="m-colmove">
+                        <button type="button" className="btn sm" disabled={n === 0} aria-label={`להזיז את "${label(c)}" ימינה (מוקדם יותר)`} onClick={() => setMv({ ...mv, order: moveMoneyCol(mv.order, c, -1, exists) })}>
+                          →
+                        </button>
+                        <button type="button" className="btn sm" disabled={n === live.length - 1} aria-label={`להזיז את "${label(c)}" שמאלה (מאוחר יותר)`} onClick={() => setMv({ ...mv, order: moveMoneyCol(mv.order, c, 1, exists) })}>
+                          ←
+                        </button>
+                      </span>
+                    </div>
+                  ));
+                })()}
+                {(mv.hide.length > 0 || mv.order.join() !== MONEY_ORDER_DEFAULT.join()) && (
+                  <button type="button" className="btn sm" onClick={() => setMv({ ...mv, hide: [], order: MONEY_ORDER_DEFAULT })}>
+                    איפוס לסדר הרגיל
                   </button>
                 )}
               </div>
@@ -227,17 +248,27 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
               <tr>
                 <th className="m-sum" aria-hidden="true"></th>
                 <th>שירות</th>
-                {vis("supplier") && <th>שם ספק</th>}
-                {vis("detail") && <th>פירוט</th>}
-                <th>מחיר</th>
-                {perHead && vis("head") && <th title={`מחיר ÷ ${guests} מוזמנים`}>מחיר לראש</th>}
-                {canMark && vis("paid") && <th>שולם</th>}
-                {canMark && vis("left") && <th>נותר לתשלום</th>}
-                {canMark && vis("method") && <th>שיטת תשלום</th>}
-                {canMark && vis("due") && <th>מועד תשלום</th>}
-                {vis("show") && <th title="שורה: הזוג רואה שירות, ספק ומחיר. תשלום: גם שולם, נותר, שיטה ומועד" data-card="להראות ללקוח">
-                  <span className="m-th-show">להראות ללקוח</span>
-                </th>}
+                {shown.map((c) => (
+                  <Fragment key={c}>
+                    {
+                      {
+                        supplier: <th>שם ספק</th>,
+                        detail: <th>פירוט</th>,
+                        price: <th>מחיר</th>,
+                        head: <th title={`מחיר ÷ ${guests} מוזמנים`}>מחיר לראש</th>,
+                        paid: <th>שולם</th>,
+                        left: <th>נותר לתשלום</th>,
+                        method: <th>שיטת תשלום</th>,
+                        due: <th>מועד תשלום</th>,
+                        show: (
+                          <th title="שורה: הזוג רואה שירות, ספק ומחיר. תשלום: גם שולם, נותר, שיטה ומועד" data-card="להראות ללקוח">
+                            <span className="m-th-show">להראות ללקוח</span>
+                          </th>
+                        ),
+                      }[c]
+                    }
+                  </Fragment>
+                ))}
                 <th>
                   <span className="sr-only">פעולות</span>
                 </th>
@@ -247,6 +278,87 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
               {own.map((i) => {
                 const remaining = Math.max(0, (Number(i.price) || 0) - (Number(i.deposit) || 0));
                 const adm = adminRow === i.id;
+                const C: Record<MoneyOrd, ReactNode> = {
+                  supplier: (
+                    <td>
+                      <CommitInput live={`money:${i.id}:supplier`} className="cell" value={i.supplier ?? ""} placeholder="שם הספק" aria-label={`שם ספק ${i.service}`} onCommit={(val) => setItem(i.id, { supplier: val || undefined })} />
+                    </td>
+                  ),
+                  detail: (
+                    <td className="m-detail">
+                      {/* פירוט: פנימי לצוות (note), לא נשלח לזוג גם כשהשורה מוצגת */}
+                      <CommitArea live={`money:${i.id}:note`} className="cell m-note" rows={1} maxLength={500} aria-label={`פירוט ${i.service}`} placeholder="פירוט" value={i.note ?? ""} onCommit={(val) => val.trim() !== (i.note ?? "") && setItem(i.id, { note: val.trim() || undefined })} />
+                    </td>
+                  ),
+                  price: (
+                    <td>
+                      <CommitInput live={`money:${i.id}:price`} className="cell num" inputMode="numeric" aria-label={`מחיר ${i.service}`} display={money} value={i.price ? String(i.price) : ""} onCommit={(val) => num(val) !== i.price && setItem(i.id, { price: num(val) })} />
+                    </td>
+                  ),
+                  head: (
+                    <td className="num m-head" data-testid="m-head">
+                        {Number(i.price) ? head(Number(i.price)) : <span className="muted">—</span>}
+                      </td>
+                  ),
+                  paid: (
+                    <td>
+                        <CommitInput
+                          live={`money:${i.id}:deposit`}
+                          className="cell num"
+                          inputMode="numeric"
+                          aria-label={`שולם ${i.service}`}
+                          placeholder="—"
+                          display={money}
+                          value={i.deposit ? String(i.deposit) : ""}
+                          onCommit={(val) => (num(val) || undefined) !== (i.deposit || undefined) && setItem(i.id, { deposit: num(val) || undefined })}
+                        />
+                      </td>
+                  ),
+                  left: (
+                    <td className="num m-left" data-testid="m-left">
+                        {/* אין תשלום בשורה = אין נתון לשורה: "—" (לא המחיר המלא כ"נותר") */}
+                        {Number(i.deposit) > 0 ? <b className={remaining > 0 && i.due && i.due < today ? "late" : ""}>{nis(remaining)}</b> : <span className="muted">—</span>}
+                      </td>
+                  ),
+                  method: (
+                    <td>
+                        <select className="cell" aria-label={`שיטת תשלום ${i.service}`} value={i.method ?? ""} onChange={(e) => setItem(i.id, { method: (e.target.value || undefined) as PayMethod | undefined })}>
+                          <option value="">—</option>
+                          {(Object.keys(PAY_METHODS) as PayMethod[]).map((k) => (
+                            <option key={k} value={k}>
+                              {PAY_METHODS[k]}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                  ),
+                  due: (
+                    <td className="m-due">
+                        <input className="cell" type="date" lang="he-IL" aria-label={`מועד תשלום ${i.service}`} value={i.due ?? ""} onChange={(e) => e.target.value !== (i.due ?? "") && setItem(i.id, { due: e.target.value || undefined })} />
+                      </td>
+                  ),
+                  show: (
+                    <td className="m-show">
+                      {/* ברירת מחדל: כבוי. הזוג רואה רק מה שסומן במפורש (=== true) */}
+                      <label className="m-sw" title="להציג את השורה לזוג (שירות, ספק, מחיר)">
+                        <span className="switch">
+                          <input type="checkbox" aria-label={`להציג ללקוח: ${i.service}`} checked={i.show_client === true} onChange={(e) => setItem(i.id, { show_client: e.target.checked })} />
+                          <span />
+                        </span>
+                        <small>שורה</small>
+                      </label>
+                      {canMark && (
+                        <label className="m-sw" title="להראות ללקוח גם שולם, נותר, שיטה ומועד (יחד)">
+                          <span className="switch">
+                            <input type="checkbox" aria-label={`להראות ללקוח את פרטי התשלום: ${i.service}`} checked={i.show_pay === true} onChange={(e) => setItem(i.id, { show_pay: e.target.checked || undefined })} />
+                            <span />
+                          </span>
+                          <small>תשלום</small>
+                        </label>
+                      )}
+                    </td>
+                  ),
+                };
                 return (
                   <Fragment key={i.id}>
                   <tr data-drag={i.id} className={"mrow" + (openRow === i.id || !i.service ? " open" : "") + (sel.has(i.id) ? " picked" : "") + (rowsDnd.dragId === i.id ? " dragging" : "") + (rowsDnd.overId === i.id && rowsDnd.dragId !== i.id ? " over" : "")}>
@@ -306,77 +418,7 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                       <CommitInput live={`money:${i.id}:service`} className="cell" value={i.service} placeholder="למשל: צילום" aria-label={`שירות ${i.service}`} onCommit={(val) => setItem(i.id, { service: val })} />
                       {!compact && docsOf(i.id) > 0 && <small className="muted" title="מסמכים ששויכו לשורה הזו (בלשונית מסמכים)">📎 {docsOf(i.id)}</small>}
                     </td>
-                    {vis("supplier") && <td>
-                      <CommitInput live={`money:${i.id}:supplier`} className="cell" value={i.supplier ?? ""} placeholder="שם הספק" aria-label={`שם ספק ${i.service}`} onCommit={(val) => setItem(i.id, { supplier: val || undefined })} />
-                    </td>}
-                    {vis("detail") && <td className="m-detail">
-                      {/* פירוט: פנימי לצוות (note), לא נשלח לזוג גם כשהשורה מוצגת */}
-                      <CommitArea live={`money:${i.id}:note`} className="cell m-note" rows={1} maxLength={500} aria-label={`פירוט ${i.service}`} placeholder="פירוט" value={i.note ?? ""} onCommit={(val) => val.trim() !== (i.note ?? "") && setItem(i.id, { note: val.trim() || undefined })} />
-                    </td>}
-                    <td>
-                      <CommitInput live={`money:${i.id}:price`} className="cell num" inputMode="numeric" aria-label={`מחיר ${i.service}`} display={money} value={i.price ? String(i.price) : ""} onCommit={(val) => num(val) !== i.price && setItem(i.id, { price: num(val) })} />
-                    </td>
-                    {perHead && vis("head") && (
-                      <td className="num m-head" data-testid="m-head">
-                        {Number(i.price) ? head(Number(i.price)) : <span className="muted">—</span>}
-                      </td>
-                    )}
-                    {canMark && vis("paid") && (
-                      <td>
-                        <CommitInput
-                          live={`money:${i.id}:deposit`}
-                          className="cell num"
-                          inputMode="numeric"
-                          aria-label={`שולם ${i.service}`}
-                          placeholder="—"
-                          display={money}
-                          value={i.deposit ? String(i.deposit) : ""}
-                          onCommit={(val) => (num(val) || undefined) !== (i.deposit || undefined) && setItem(i.id, { deposit: num(val) || undefined })}
-                        />
-                      </td>
-                    )}
-                    {canMark && vis("left") && (
-                      <td className="num m-left" data-testid="m-left">
-                        {/* אין תשלום בשורה = אין נתון לשורה: "—" (לא המחיר המלא כ"נותר") */}
-                        {Number(i.deposit) > 0 ? <b className={remaining > 0 && i.due && i.due < today ? "late" : ""}>{nis(remaining)}</b> : <span className="muted">—</span>}
-                      </td>
-                    )}
-                    {canMark && vis("method") && (
-                      <td>
-                        <select className="cell" aria-label={`שיטת תשלום ${i.service}`} value={i.method ?? ""} onChange={(e) => setItem(i.id, { method: (e.target.value || undefined) as PayMethod | undefined })}>
-                          <option value="">—</option>
-                          {(Object.keys(PAY_METHODS) as PayMethod[]).map((k) => (
-                            <option key={k} value={k}>
-                              {PAY_METHODS[k]}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    )}
-                    {canMark && vis("due") && (
-                      <td className="m-due">
-                        <input className="cell" type="date" lang="he-IL" aria-label={`מועד תשלום ${i.service}`} value={i.due ?? ""} onChange={(e) => e.target.value !== (i.due ?? "") && setItem(i.id, { due: e.target.value || undefined })} />
-                      </td>
-                    )}
-                    {vis("show") && <td className="m-show">
-                      {/* ברירת מחדל: כבוי. הזוג רואה רק מה שסומן במפורש (=== true) */}
-                      <label className="m-sw" title="להציג את השורה לזוג (שירות, ספק, מחיר)">
-                        <span className="switch">
-                          <input type="checkbox" aria-label={`להציג ללקוח: ${i.service}`} checked={i.show_client === true} onChange={(e) => setItem(i.id, { show_client: e.target.checked })} />
-                          <span />
-                        </span>
-                        <small>שורה</small>
-                      </label>
-                      {canMark && (
-                        <label className="m-sw" title="להראות ללקוח גם שולם, נותר, שיטה ומועד (יחד)">
-                          <span className="switch">
-                            <input type="checkbox" aria-label={`להראות ללקוח את פרטי התשלום: ${i.service}`} checked={i.show_pay === true} onChange={(e) => setItem(i.id, { show_pay: e.target.checked || undefined })} />
-                            <span />
-                          </span>
-                          <small>תשלום</small>
-                        </label>
-                      )}
-                    </td>}
+                    {shown.map((c) => <Fragment key={c}>{C[c]}</Fragment>)}
                     <td className="m-acts">
                       {showCost && (
                         <button type="button" className={"btn sm m-adm-b" + (adm ? " on" : "")} aria-expanded={adm} aria-label={`פרטי מנהל: ${i.service || "שורה"}`} onClick={() => setAdminRow(adm ? null : i.id)}>
@@ -435,17 +477,26 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
                     <b>{FEE_ITEM_LABEL}</b>
                     <small className="muted fee-note">% בנוסף לעסקה (מכרטיס שכר ההפקה)</small>
                   </td>
-                  <td></td>
-                  <td></td>
-                  <td className="num">{nis(fee.price)}</td>
-                  {perHead && <td className="num">{head(fee.price)}</td>}
-                  {canMark && <td colSpan={4}></td>}
-                  <td>
-                    <label className="switch" title={am.on ? "להציג את שורת שכר ההפקה לזוג" : "משנים במצב מנהל"}>
-                      <input type="checkbox" aria-label="להציג ללקוח: שכר הפקה" checked={fee.show_client === true} disabled={!am.on} onChange={(e) => updateLead(l, { fee_show_client: e.target.checked })} />
-                      <span />
-                    </label>
-                  </td>
+                  {shown.map((c) =>
+                    c === "price" ? (
+                      <td key={c} className="num">
+                        {nis(fee.price)}
+                      </td>
+                    ) : c === "head" ? (
+                      <td key={c} className="num">
+                        {head(fee.price)}
+                      </td>
+                    ) : c === "show" ? (
+                      <td key={c}>
+                        <label className="switch" title={am.on ? "להציג את שורת שכר ההפקה לזוג" : "משנים במצב מנהל"}>
+                          <input type="checkbox" aria-label="להציג ללקוח: שכר הפקה" checked={fee.show_client === true} disabled={!am.on} onChange={(e) => updateLead(l, { fee_show_client: e.target.checked })} />
+                          <span />
+                        </label>
+                      </td>
+                    ) : (
+                      <td key={c}></td>
+                    ),
+                  )}
                   <td></td>
                 </tr>
               )}
@@ -453,33 +504,35 @@ export function MoneyPanel({ l, compact = false }: { l: Lead; compact?: boolean 
             {(own.length > 0 || fee) && (
               <tfoot>
                 <tr className="m-total">
-                  <td colSpan={1 + V("supplier") + V("detail")}>
+                  <td>
                     <b>סה״כ</b> <small className="muted">{VAT_NOTE}</small>
                   </td>
-                  <td data-testid="money-total">
-                    <b>{nis(m.total)}</b>
-                    <small className="m-foot-l">סה״כ הוצאות</small>
-                  </td>
-                  {perHead && vis("head") && (
-                    <td>
-                      <b>{head(m.total)}</b>
-                      <small className="m-foot-l">לראש</small>
-                    </td>
+                  {shown.map((c) =>
+                    c === "price" ? (
+                      <td key={c} data-testid="money-total">
+                        <b>{nis(m.total)}</b>
+                        <small className="m-foot-l">סה״כ הוצאות</small>
+                      </td>
+                    ) : c === "head" ? (
+                      <td key={c}>
+                        <b>{head(m.total)}</b>
+                        <small className="m-foot-l">לראש</small>
+                      </td>
+                    ) : c === "paid" ? (
+                      <td key={c} data-testid="money-dep-total">
+                        {hasDeposits ? <b>{nis(deposits)}</b> : <span className="muted">—</span>}
+                        <small className="m-foot-l">סה״כ שולם</small>
+                      </td>
+                    ) : c === "left" ? (
+                      <td key={c} data-testid="money-left-total">
+                        {hasDeposits ? <b>{nis(Math.max(0, m.total - deposits))}</b> : <span className="muted">—</span>}
+                        <small className="m-foot-l">סה״כ נותר</small>
+                      </td>
+                    ) : (
+                      <td key={c}></td>
+                    ),
                   )}
-                  {canMark && vis("paid") && (
-                    <td data-testid="money-dep-total">
-                      {hasDeposits ? <b>{nis(deposits)}</b> : <span className="muted">—</span>}
-                      <small className="m-foot-l">סה״כ שולם</small>
-                    </td>
-                  )}
-                  {canMark && vis("left") && (
-                    <td data-testid="money-left-total">
-                      {hasDeposits ? <b>{nis(Math.max(0, m.total - deposits))}</b> : <span className="muted">—</span>}
-                      <small className="m-foot-l">סה״כ נותר</small>
-                    </td>
-                  )}
-                  {canMark && V("method") + V("due") > 0 && <td colSpan={V("method") + V("due")}></td>}
-                  <td colSpan={1 + V("show")}></td>
+                  <td></td>
                 </tr>
                 {showCost && (
                   <tr className="m-admin m-admin-total">
