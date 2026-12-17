@@ -45,6 +45,8 @@ export interface EventImportDeps {
 
 interface State {
   mode: "dry" | "write";
+  /** "suppliers" = השלמת ספקים (17.12, סעיף 49): קוראים שוב רק תיקים שכבר יובאו, וכותבים רק ספקים לאירוע שרשימת הספקים שלו ריקה */
+  refill?: "suppliers";
   batch: string | null;
   ids: string[];
   pos: number;
@@ -194,7 +196,7 @@ export function makeEventImport(d: EventImportDeps) {
   /**
    * צעד אחד. trigger "cron": רק ממשיך ריצה פתוחה. אחרת: dry (ברירת מחדל) או כתיבה עם confirm; restart מתחיל מחדש; cancel עוצר
    */
-  async function step(trigger: string, o: { dry?: boolean; confirm?: boolean; restart?: boolean; cancel?: boolean; onlyWon?: boolean } = {}) {
+  async function step(trigger: string, o: { dry?: boolean; confirm?: boolean; restart?: boolean; cancel?: boolean; onlyWon?: boolean; refill?: "suppliers" } = {}) {
     if (!(await d.db.rpc("rever_try_lock", { p_key: "gcal-sync", p_seconds: 120 })).data) return { busy: true };
     const t0 = Date.now();
     try {
@@ -210,8 +212,12 @@ export function makeEventImport(d: EventImportDeps) {
       } else if (st && st.mode === "write" && want === "dry") {
         return { error: "ייבוא אמיתי באמצע. אפשר להמשיך אותו או לעצור (cancel)", progress: progress(st) };
       } else if (!st || o.restart || st.mode !== want) {
-        const ids = await fileIds(cfg, o.onlyWon === true);
-        st = { mode: want, batch: want === "write" ? newBatch() : null, ids, pos: 0, started: d.now().toISOString(), totals: { ...zero(), files_total: ids.length } };
+        // המשך (בלי restart) שומר את סוג הריצה שהתחילה (גם "השלמת ספקים"). סוג חדש מתחיל רק עם restart
+        const all = await fileIds(cfg, o.onlyWon === true || o.refill === "suppliers");
+        // השלמת ספקים: רק תיקים שכבר יובאו (תיק חדש נכנס בייבוא הרגיל)
+        const done = o.refill === "suppliers" ? new Set((await d.all("import_files", "file_id", "file_id")).map((r) => String(r.file_id))) : null;
+        const ids = done ? all.filter((id) => done.has(id)) : all;
+        st = { mode: want, ...(o.refill ? { refill: o.refill } : {}), batch: want === "write" ? newBatch() : null, ids, pos: 0, started: d.now().toISOString(), totals: { ...zero(), files_total: ids.length } };
       }
       const T = st.totals as ReturnType<typeof zero>;
       const imported = new Set((await d.all("import_files", "file_id", "file_id")).map((r) => String(r.file_id)));
@@ -222,7 +228,7 @@ export function makeEventImport(d: EventImportDeps) {
       let n = 0;
       while (st.pos + n < st.ids.length && files.length < CHUNK && Date.now() - t0 < TIME_BUDGET_MS) {
         const id = st.ids[st.pos + n];
-        if (imported.has(id)) {
+        if (imported.has(id) && !st.refill) {
           T.already++; // מפתח לפי קובץ: קובץ שיובא לא נקרא ולא נכתב שוב
           n++;
           continue;
@@ -261,6 +267,13 @@ export function makeEventImport(d: EventImportDeps) {
           const k = exceptionType(String(x.what));
           T.exception_types[k] = (T.exception_types[k] ?? 0) + 1;
         }
+        if (st.refill === "suppliers") {
+          // רק ספקים (planImport כבר ממלא רק אירוע שרשימת הספקים שלו ריקה). שום דבר אחר לא נכתב
+          const supIds = new Set((plan.ops.suppliers as Row[]).map((x) => String(x.id)));
+          for (const k of Object.keys(plan.ops)) if (k !== "suppliers" && k !== "ensurePlans" && Array.isArray(plan.ops[k])) plan.ops[k] = [];
+          plan.ops.ensurePlans = new Set([...plan.ops.ensurePlans].filter((x: unknown) => supIds.has(String(x))));
+          for (const k of Object.keys(T)) if (!["files_total", "read", "suppliers", "errors", "skipped", "exception_types", "written"].includes(k) && typeof T[k as keyof typeof T] === "number") (T as Row)[k] = 0;
+        }
         if (st.mode === "write") {
           const ops = { ...plan.ops, ensurePlans: [...plan.ops.ensurePlans], catalog: [] };
           const { data, error } = await d.db.rpc("rever_event_import", { p_batch: st.batch, p_by: IMPORT_BY, p_ops: ops });
@@ -286,7 +299,7 @@ export function makeEventImport(d: EventImportDeps) {
       await d.db.rpc("rever_unlock", { p_key: "gcal-sync" });
     }
   }
-  const progress = (st: State) => ({ mode: st.mode, batch: st.batch, pos: Math.min(st.pos, st.ids.length), total: st.ids.length, totals: st.totals });
+  const progress = (st: State) => ({ mode: st.mode, ...(st.refill ? { refill: st.refill } : {}), batch: st.batch, pos: Math.min(st.pos, st.ids.length), total: st.ids.length, totals: st.totals });
 
   /** ביטול ייבוא שלם (ברירת מחדל: האחרון שהסתיים) */
   async function undo(batch?: string) {

@@ -17,7 +17,7 @@ interface Totals {
   money: number; suppliers: number; tasks: number; tasks_template: number; guests: number; contacts: number; suspects: number;
   skipped: Record<string, number>; written: Record<string, number> | null;
 }
-interface Progress { mode: "dry" | "write"; batch: string | null; pos: number; total: number; totals: Totals; done?: boolean }
+interface Progress { mode: "dry" | "write"; refill?: "suppliers"; batch: string | null; pos: number; total: number; totals: Totals; done?: boolean }
 
 const ERR: Record<string, string> = { no_access: "אין גישה לקובץ", not_found: "הקובץ לא נמצא", rate_limited: "עומס בגוגל (ננסה שוב)", parse: "לא הצלחנו לקרוא", other: "שגיאה אחרת" };
 
@@ -71,7 +71,7 @@ export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy
       let r = await gcalCall<Progress & { ok: boolean }>("gcal_events_import", payload);
       setLive(r);
       for (let i = 0; i < 60 && !r.done; i++) {
-        r = await gcalCall<Progress & { ok: boolean }>("gcal_events_import", { dry: payload.dry, confirm: payload.confirm });
+        r = await gcalCall<Progress & { ok: boolean }>("gcal_events_import", { dry: payload.dry, confirm: payload.confirm, ...(payload.refill ? { refill: payload.refill } : {}) });
         setLive(r);
       }
       setLive(null);
@@ -87,6 +87,7 @@ export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy
       </p>
       {cur && (
         <div className="banner" style={{ marginBottom: 8 }} role="status">
+          {cur.refill ? "🧩 השלמת ספקים · " : ""}
           {cur.mode === "dry" ? "🔍 בדיקה" : "⬇️ ייבוא"}: {cur.pos} מתוך {cur.total} קבצים{!live && " · ממשיך לבד כל 5 דקות"}
         </div>
       )}
@@ -114,6 +115,23 @@ export function EventFilesImport({ s, busy, run }: { s: EventsImportStatus; busy
             🔒 ביטול הייבוא כבוי (16.12)
           </span>
         )}
+      </div>
+      {/* 17.12 (סעיף 49): תיקים שיובאו לפני שקראנו את לשונית "ספקים". קוראים שוב רק אותם, וכותבים רק ספקים לאירוע בלי ספקים */}
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", marginTop: 8 }} data-testid="refill-suppliers">
+        <span className="muted" style={{ fontSize: 13 }}>🧩 השלמת ספקים לאירועים שיובאו בלי ספקים:</span>
+        <button className="btn sm" disabled={!!busy || cur?.mode === "write"} onClick={() => go("ev-refill-dry", { refill: "suppliers", restart: true })}>
+          🔍 בדיקה
+        </button>
+        <button
+          className="btn sm"
+          disabled={!!busy || (!!cur && !cur.refill)}
+          onClick={async () => {
+            if (!(await askConfirm({ title: "להשלים ספקים מהתיקים?", body: "נכנסים רק ספקים, ורק לאירוע שאין בו אף ספק. שום שדה אחר לא משתנה. הכל מוסתר מהזוג.", verb: "השלמה", danger: false }))) return;
+            go("ev-refill", { refill: "suppliers", dry: false, confirm: true, restart: true });
+          }}
+        >
+          🧩 השלמה
+        </button>
       </div>
       {cur && <Counts t={cur.totals} mode={cur.mode} />}
       {!cur && last?.totals && (

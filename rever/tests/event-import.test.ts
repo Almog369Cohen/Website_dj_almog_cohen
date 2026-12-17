@@ -267,6 +267,35 @@ const SECRET_NAMES = ["שירה ועידו", "נועה וגיא", "מאיה ור
     assert.ok((await db("select value from app_config where key='events_sync_at'"))[0]?.value);
   });
 
+  await ok("השלמת ספקים (17.12, סעיף 49): תיק שכבר יובא בלי ספקים נקרא שוב; רק ספקים, רק לאירוע שרשימת הספקים שלו ריקה; בדיקה לא כותבת; שוב = אפס", async () => {
+    await runAll({ dry: false, confirm: true, restart: true }); // כל התיקים יובאו
+    await db("update event_plans set suppliers = '[]' where id = 'L1'"); // כמו אירוע שיובא לפני שקראנו את לשונית הספקים
+    const keep = await db("select money_items, contacts, row_rev from leads where id = 'L1'");
+    const tasks0 = await count("select count(*) c from tasks"), guests0 = await count("select count(*) c from guests"), leads1 = await count("select count(*) c from leads");
+    assert.match((await gpost({ action: "gcal_events_import", token: arad, refill: "suppliers" })).error, /רק מנהלים/);
+    const dry = await runAll({ refill: "suppliers", restart: true });
+    assert.equal(dry.done, true, JSON.stringify(dry));
+    assert.deepEqual([dry.mode, dry.refill], ["dry", "suppliers"]);
+    assert.ok(dry.totals.suppliers >= 2, JSON.stringify(dry.totals));
+    assert.equal(dry.totals.money + dry.totals.tasks + dry.totals.guests + dry.totals.created, 0, "בדיקה: רק ספירת ספקים");
+    assert.equal((await db("select suppliers from event_plans where id = 'L1'"))[0].suppliers, "[]", "בדיקה לא כותבת");
+    const w = await runAll({ refill: "suppliers", dry: false, confirm: true, restart: true });
+    assert.equal(w.done, true, JSON.stringify(w));
+    const sup = JSON.parse((await db("select suppliers from event_plans where id = 'L1'"))[0].suppliers);
+    assert.ok(sup.length === 2 && sup.every((x: R) => x.show_client === false), JSON.stringify(sup));
+    assert.deepEqual(await db("select money_items, contacts, row_rev from leads where id = 'L1'"), keep, "הליד לא השתנה");
+    assert.deepEqual([await count("select count(*) c from tasks"), await count("select count(*) c from guests"), await count("select count(*) c from leads")], [tasks0, guests0, leads1], "רק ספקים נכתבו");
+    // המשך בלי לציין את הסוג (כמו המסך, חבילה אחרי חבילה): נשאר "השלמת ספקים", לא הופך לייבוא מלא
+    await db("update event_plans set suppliers = '[]' where id = 'L1'");
+    const first = await run({ refill: "suppliers", dry: false, confirm: true, restart: true });
+    let cont = first;
+    for (let i = 0; i < 20 && cont.ok && !cont.done; i++) cont = await run({ dry: false, confirm: true });
+    assert.equal(cont.refill, "suppliers", JSON.stringify(cont).slice(0, 200));
+    assert.deepEqual([await count("select count(*) c from tasks"), await count("select count(*) c from guests"), await count("select count(*) c from leads")], [tasks0, guests0, leads1], "ההמשך לא ייבא שום דבר מלבד ספקים");
+    const again = await runAll({ refill: "suppliers", dry: false, confirm: true, restart: true });
+    assert.equal(again.totals.suppliers, 0, "אירוע שכבר יש לו ספקים לא נוגעים בו");
+  });
+
   assert.equal(errors.length, 0, errors.map(String).join("\n"));
   console.log(`כל ${n} בדיקות ייבוא תיקי האירוע בשרת עברו`);
 })().catch((e) => {

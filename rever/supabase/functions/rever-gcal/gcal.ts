@@ -1835,7 +1835,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
         }
         if (action === "gcal_events_import") {
           // תיקי האירוע מהחשבון של רבר. dry (ברירת מחדל) = רק ספירות, בלי שמות. כתיבה רק עם dry: false + confirm: true
-          const r = await events.step("manual", { dry: body.dry !== false, confirm: body.confirm === true, restart: body.restart === true, cancel: body.cancel === true });
+          const r = await events.step("manual", { dry: body.dry !== false, confirm: body.confirm === true, restart: body.restart === true, cancel: body.cancel === true, ...(body.refill === "suppliers" ? { refill: "suppliers" as const } : {}) });
           return json("busy" in r ? { error: "ריצה אחרת פעילה. נסו שוב בעוד דקה" } : r);
         }
         if (action === "gcal_events_import_undo") {
