@@ -106,7 +106,7 @@ export function guestSummary(list: Guest[]) {
 }
 
 /** "פורמט מוזמנים" של רבר: אותן עמודות ואותו סדר */
-export const EXPORT_HEADER = ["שם מלא", "צד", "טלפון", "כמות", "סוג קבוצה", "שולחן", "אישורי הגעה", "הגיעו בפועל", "ילדים", "הערות"];
+export const EXPORT_HEADER = ["שם מלא", "צד", "טלפון", "כמות מוזמנים", "סוג קבוצה", "שולחן", "אישורי הגעה", "הגיעו בפועל", "ילדים", "הערות"];
 export const GUEST_SHEET = "Rever_Guest_Listt_Manager";
 export const SUMMARY_SHEET = "טבלת_סיכום";
 export function exportRows(list: Guest[]): (string | number)[][] {

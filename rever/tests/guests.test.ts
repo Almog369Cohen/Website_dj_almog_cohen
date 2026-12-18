@@ -131,7 +131,7 @@ ok("ייצוא בפורמט של רבר: אותן עמודות ואותו סדר
     { id: "2", lead_id: "A", name: "אבי <&>", count: 1, rsvp: "pending", notes: 'ציטוט "כפול"' },
   ];
   const rows = exportRows(list);
-  assert.deepEqual(rows[0], ["שם מלא", "צד", "טלפון", "כמות", "סוג קבוצה", "שולחן", "אישורי הגעה", "הגיעו בפועל", "ילדים", "הערות"]);
+  assert.deepEqual(rows[0], ["שם מלא", "צד", "טלפון", "כמות מוזמנים", "סוג קבוצה", "שולחן", "אישורי הגעה", "הגיעו בפועל", "ילדים", "הערות"]);
   const file = writeXlsxBook([{ name: GUEST_SHEET, rows }, { name: SUMMARY_SHEET, rows: summaryRows(list) }]);
   const z = unzipSync(file);
   assert.match(strFromU8(z["xl/worksheets/sheet1.xml"]), /rightToLeft="1"/);
