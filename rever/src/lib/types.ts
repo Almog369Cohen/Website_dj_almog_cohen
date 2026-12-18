@@ -398,6 +398,10 @@ export interface CatalogSupplier {
   price_min?: number; price_max?: number;
   /** מחירון REVER: כמה הספק עולה לרבר (₪, פנימי, רק עם הרשאת מחירים). רווח = מחיר ללקוח פחות זה */
   rever_price?: number;
+  /** אולמות (סעיף 56): מיקום, סוג לוקיישן, כמויות אנשים, ופרטים נוספים (JSON: VenueInfo) */
+  location?: string; location_type?: string; capacity?: string; venue_info?: string;
+  /** אולם, פנימי (רק עם הרשאת מחירים): מחיר לראש, עמלה, מפיק בקליק (כמו שכתוב בגיליון) */
+  price_per_head?: number; commission?: string; click_producer?: string;
   /** מתי נוסף (קובע השרת) */
   created_at?: string;
   /** "איחוד ספקים": הספק הזה אוחד לתוך ספק אחר (קובע השרת בלבד, supplier_merge). מוסתר מהקטלוג, אפשר לבטל */

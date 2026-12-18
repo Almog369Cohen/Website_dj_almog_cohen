@@ -15,6 +15,10 @@ import {
   findDuplicates,
   priceText,
   profitText,
+  parseVenueInfo,
+  sanitizeVenueInfo,
+  VENUE_INFO_FIELDS,
+  VENUE_TYPES,
   sortByColumn,
   statsOf,
   typeOf,
@@ -41,8 +45,9 @@ export function SupplierCard({ s, st, prices, onEdit, onAddToEvent }: { s: Catal
         <span className="sc-id">
           <b className="sc-name">{s.name}</b>
           <small>
-            {t.label}
+            {s.category === "venue" && s.location_type ? s.location_type : t.label}
             {s.region ? ` · ${s.region}` : ""}
+            {s.category === "venue" && s.capacity ? ` · 👥 ${s.capacity}` : ""}
           </small>
         </span>
         <span className={"tag " + (s.active ? "t-green" : "t-gray")}>{s.active ? "פעיל" : "לא עובדים איתו"}</span>
@@ -279,6 +284,58 @@ export function SupplierDrawer({ id, onClose, onAddToEvent }: { id: string; onCl
               <CommitInput live={live("rever_price")} type="number" inputMode="numeric" min={0} aria-label="מחירון REVER" value={s.rever_price === undefined || s.rever_price === null ? "" : String(s.rever_price)} onCommit={(v) => put({ rever_price: v as unknown as number })} />
               {profitText(s) && <small className="muted">רווח: {profitText(s)}</small>}
             </div>
+          )}
+          {s.category === "venue" && (
+            <>
+              {/* אולמות (סעיף 56): העמודות של לשונית "אולמות" בגיליון של רבר */}
+              <div className="f">
+                <FieldLabel>מיקום</FieldLabel>
+                <CommitInput live={live("location")} maxLength={120} value={s.location ?? ""} onCommit={(v) => put({ location: v })} />
+              </div>
+              <div className="f">
+                <FieldLabel>סוג לוקיישן</FieldLabel>
+                <select value={s.location_type ?? ""} onChange={(e) => put({ location_type: e.target.value || undefined })} aria-label="סוג לוקיישן">
+                  <option value="">—</option>
+                  {[...new Set([...VENUE_TYPES, ...(s.location_type ? [s.location_type] : [])])].map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="f">
+                <FieldLabel>כמויות אנשים</FieldLabel>
+                <CommitInput live={live("capacity")} maxLength={60} placeholder="למשל: 200–600" value={s.capacity ?? ""} onCommit={(v) => put({ capacity: v })} />
+              </div>
+              {VENUE_INFO_FIELDS.map(({ k, label }) => (
+                <div key={k} className={"f" + (k === "extras" || k === "free_dates" ? " full" : "")}>
+                  <FieldLabel>{label}</FieldLabel>
+                  <CommitInput
+                    live={live("venue_info")}
+                    maxLength={300}
+                    dir={k === "sales_link" ? "ltr" : undefined}
+                    value={parseVenueInfo(s.venue_info)[k] ?? ""}
+                    onCommit={(v) => put({ venue_info: JSON.stringify(sanitizeVenueInfo({ ...parseVenueInfo(s.venue_info), [k]: v })) })}
+                  />
+                </div>
+              ))}
+              {prices && (
+                <>
+                  <div className="f">
+                    <FieldLabel>מחיר לראש (₪, פנימי)</FieldLabel>
+                    <CommitInput live={live("price_per_head")} type="number" inputMode="numeric" min={0} value={s.price_per_head === undefined || s.price_per_head === null ? "" : String(s.price_per_head)} onCommit={(v) => put({ price_per_head: v as unknown as number })} />
+                  </div>
+                  <div className="f">
+                    <FieldLabel>עמלה (פנימי)</FieldLabel>
+                    <CommitInput live={live("commission")} maxLength={120} value={s.commission ?? ""} onCommit={(v) => put({ commission: v })} />
+                  </div>
+                  <div className="f">
+                    <FieldLabel>מפיק בקליק (פנימי)</FieldLabel>
+                    <CommitInput live={live("click_producer")} maxLength={120} value={s.click_producer ?? ""} onCommit={(v) => put({ click_producer: v })} />
+                  </div>
+                </>
+              )}
+            </>
           )}
           <label className="f row sd-active">
             <input type="checkbox" checked={s.active} onChange={(e) => put({ active: e.target.checked })} /> פעיל (עובדים איתו)

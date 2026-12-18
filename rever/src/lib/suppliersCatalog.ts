@@ -97,6 +97,35 @@ export function priceText(s: Pick<CatalogSupplier, "price_min" | "price_max">): 
 }
 /** למיון ולסינון: הנמוך מהשניים (אין = undefined) */
 export const priceLow = (s: Pick<CatalogSupplier, "price_min" | "price_max">) => num(s.price_min) ?? num(s.price_max);
+/** אולם: פרטים נוספים מהגיליון ("אולמות"). שמור כ-JSON בעמודה venue_info */
+export interface VenueInfo { sound_light?: string; bar?: string; extras?: string; free_dates?: string; sales_link?: string }
+export const VENUE_INFO_FIELDS: { k: keyof VenueInfo; label: string }[] = [
+  { k: "sound_light", label: "הגברה ותאורה" },
+  { k: "bar", label: "בר מזיגה" },
+  { k: "extras", label: "מה כלול בנוסף" },
+  { k: "free_dates", label: "תאריכים פנויים" },
+  { k: "sales_link", label: "לינק למנהל מכירות" },
+];
+/** רשימות הבחירה בגיליון האולמות */
+export const VENUE_REGIONS = ["צפון", "דרום", "מרכז (רחובות עד הרצליה)", "צפון השרון", "השרון", "ירושלים\\מזרח"];
+export const VENUE_TYPES = ["אולם", "אולם וגן", "לוקיישן פתוח", "לוקיישן", "אחר"];
+export function parseVenueInfo(v: unknown): VenueInfo {
+  if (!v) return {};
+  try {
+    const o = typeof v === "string" ? JSON.parse(v) : v;
+    return o && typeof o === "object" ? (o as VenueInfo) : {};
+  } catch {
+    return {};
+  }
+}
+export function sanitizeVenueInfo(o: VenueInfo): VenueInfo {
+  const out: VenueInfo = {};
+  for (const { k } of VENUE_INFO_FIELDS) {
+    const s = String(o[k] ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+    if (s) out[k] = s;
+  }
+  return out;
+}
 /** רווח לרבר (לשונית "ספקים" בתבנית: מחירון לקוח פחות מחירון REVER). מהמחיר הנמוך ללקוח. בלי שני המספרים = "" */
 export function profitText(s: Pick<CatalogSupplier, "price_min" | "price_max" | "rever_price">): string {
   const c = priceLow(s), r = num(s.rever_price);
@@ -369,6 +398,13 @@ export function cleanSupplier(f: CatalogSupplier): CatalogSupplier {
     price_min: n(f.price_min),
     price_max: n(f.price_max),
     rever_price: n(f.rever_price),
+    location: t(f.location, 120),
+    location_type: t(f.location_type, 40),
+    capacity: t(f.capacity, 60),
+    venue_info: f.venue_info ? JSON.stringify(sanitizeVenueInfo(parseVenueInfo(f.venue_info))) : undefined,
+    price_per_head: n(f.price_per_head),
+    commission: t(f.commission, 120),
+    click_producer: t(f.click_producer, 120),
   };
 }
 export { categoryId };
@@ -376,7 +412,7 @@ export { categoryId };
 /* ───── איחוד (דמו; בשרת: supplier_merge ב-Code.gs, אותה תוצאה) ───── */
 
 /** שדות שממולאים בספק שנשאר מהספק שאוחד, אם ריקים אצלו */
-export const MERGE_FILL = ["instagram", "phone", "contact_name", "region", "includes", "price_min", "price_max", "rever_price", "contract_url", "contract_note", "contract_until"] as const;
+export const MERGE_FILL = ["instagram", "phone", "contact_name", "region", "includes", "price_min", "price_max", "rever_price", "location", "location_type", "capacity", "venue_info", "price_per_head", "commission", "click_producer", "contract_url", "contract_note", "contract_until"] as const;
 export interface MergeMoved {
   /** הספק שנשאר לפני האיחוד: רק השדות שהשתנו (ו-after: מה שנכתב, לביטול רק אם לא נערך מאז) */
   keep: Record<string, unknown>;

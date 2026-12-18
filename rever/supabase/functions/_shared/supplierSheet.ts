@@ -136,3 +136,90 @@ export function planSupplierImport(items: SheetSupplier[], existing: { name?: un
   }
   return { add, skipped };
 }
+
+/* ───── אולמות (סעיף 56): לשונית "אולמות" בקובץ "פורמט קבוע - טבלת אולמות וספקים - REVER" ───── */
+export interface SheetVenue {
+  name: string;
+  region?: string;
+  location?: string;
+  capacity?: string;
+  contact_name?: string;
+  phone?: string;
+  social_url?: string;
+  instagram?: string;
+  price_per_head?: number;
+  sound_light?: string;
+  bar?: string;
+  extras?: string;
+  click_producer?: string;
+  commission?: string;
+  notes?: string;
+  free_dates?: string;
+  sales_link?: string;
+  location_type?: string;
+  row: number;
+}
+const VHEAD: Record<Exclude<keyof SheetVenue, "row" | "instagram">, string[]> = {
+  name: ["שםהלוקיישן", "שםהאולם", "לוקיישן", "אולם", "שם"],
+  region: ["איזור", "אזור"],
+  location: ["מיקום", "עיר"],
+  capacity: ["כמויותאנשים", "כמותאנשים", "כמויות", "קיבולת"],
+  contact_name: ["אישקשראולם", "אישקשר"],
+  phone: ["לינקלוואטסאפ\\טלפון", "לינקלוואטסאפטלפון", "וואטסאפ", "טלפון"],
+  social_url: ["לינקלתמונות", "תמונות", "אתר"],
+  price_per_head: ["מחירלראש", "מחירלמנה"],
+  sound_light: ["הגברהתאורה", "הגברהותאורה"],
+  bar: ["ברמזיגה"],
+  extras: ["מהכלולבנוסף", "מהכלול", "כוללבנוסף"],
+  click_producer: ["מפיקבקליק"],
+  commission: ["עמלה"],
+  notes: ["הערות"],
+  free_dates: ["תאריכיםפנויים"],
+  sales_link: ["לינקלמנהלמכירות", "מנהלמכירות"],
+  location_type: ["סוגלוקיישן"],
+};
+const txt = (c?: Cell, max = 300) => String(c?.text ?? "").replace(/\s+/g, " ").trim().slice(0, max) || undefined;
+/** כותרות לפי השם (לא לפי המקום): הגרסאות השונות של הלשונית (עם / בלי "סוג לוקיישן", "איש קשר", "התחייבות") */
+export function parseVenueSheet(rows: Cell[][]): { items: SheetVenue[]; header: number; unknown: string[] } {
+  let header = -1;
+  const map: Partial<Record<keyof typeof VHEAD, number>> = {};
+  let unknown: string[] = [];
+  for (let i = 0; i < Math.min(rows.length, 10) && header < 0; i++) {
+    const m: typeof map = {};
+    const unk: string[] = [];
+    (rows[i] ?? []).forEach((c, j) => {
+      const k = norm(c?.text);
+      if (!k) return;
+      // התאמה מדויקת קודם, כדי ש"שם" לא יתפוס את "שם הלוקיישן" של עמודה אחרת
+      const hit = (Object.entries(VHEAD) as [keyof typeof VHEAD, string[]][]).find(([f, keys]) => m[f] === undefined && keys.some((x) => k === norm(x)))?.[0];
+      if (hit === undefined && !/^column\d+$/i.test(k)) unk.push(String(c?.text ?? "").trim());
+      if (hit !== undefined) m[hit] = j;
+    });
+    if (m.name !== undefined && (m.region !== undefined || m.capacity !== undefined || m.location !== undefined)) (header = i), Object.assign(map, m), (unknown = unk);
+  }
+  if (header < 0) return { items: [], header, unknown: [] };
+  const get = (r: Cell[], k: keyof typeof VHEAD) => (map[k] === undefined ? undefined : r[map[k]!]);
+  const items: SheetVenue[] = [];
+  rows.slice(header + 1).forEach((r, i) => {
+    const name = txt(get(r, "name"), 80);
+    if (!name || name.length < 2) return;
+    const v: SheetVenue = { name, row: header + 2 + i };
+    for (const k of ["region", "location", "capacity", "contact_name", "sound_light", "bar", "extras", "click_producer", "commission", "notes", "free_dates", "location_type"] as const) {
+      const s = txt(get(r, k), k === "notes" || k === "extras" || k === "free_dates" ? 300 : 120);
+      if (s) v[k] = s;
+    }
+    const ph = phoneOf(get(r, "phone"));
+    if (ph) v.phone = ph;
+    const link = urlOf(get(r, "social_url"));
+    const ig = igHandle(link);
+    if (ig) v.instagram = ig;
+    else if (link) v.social_url = link;
+    const sales = urlOf(get(r, "sales_link")) ?? txt(get(r, "sales_link"), 200);
+    if (sales) v.sales_link = sales;
+    const pp = Number(String(get(r, "price_per_head")?.text ?? "").replace(/[^\d.]/g, ""));
+    if (pp > 0 && pp < 100000) v.price_per_head = pp;
+    else if (txt(get(r, "price_per_head"))) v.notes = [v.notes, `מחיר לראש: ${txt(get(r, "price_per_head"), 80)}`].filter(Boolean).join(" · ");
+    items.push(v);
+  });
+  return { items, header, unknown };
+}

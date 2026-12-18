@@ -25,7 +25,7 @@ import { makeEventImport } from "./eventImport.ts";
 import { makeClosedDates } from "./closedDates.ts";
 import { makeClosedEvents } from "./closedEvents.ts";
 import { makeGanttSync } from "./ganttSync.ts";
-import { parseSupplierSheet, planSupplierImport, type Cell } from "../_shared/supplierSheet.ts";
+import { parseSupplierSheet, parseVenueSheet, planSupplierImport, type Cell } from "../_shared/supplierSheet.ts";
 import { readSheetTab } from "./closedDates.ts";
 import { detectMapping } from "../_shared/closedEvents.ts";
 import { CLOSED_SHEET_KEY, DEFAULT_CLOSED_SHEET, parseSheetLink } from "../_shared/closedDates.ts";
@@ -522,6 +522,62 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
    *   "apply": אחרי אישור של אלמוג: מכניס רק ספקים חדשים (שם + קטגוריה שעוד אין), טרנזקציה אחת. אחר כך "done".
    * קריאה בלבד מהשיטס, כולל הקישור שמוטמע בטקסט "לינק לוואטסאפ" (hyperlink). ספק קיים לא משתנה.
    */
+  /**
+   * אולמות (סעיף 56) מהלשונית "אולמות" בקובץ "פורמט קבוע - טבלת אולמות וספקים - REVER", לפי app_config.venues_import_auto:
+   *   "check": בדיקה בלבד (venues_import_preview: כמה ייכנסו / כבר קיימים, שמות, עמודות לא מוכרות). אחר כך "checked".
+   *   "apply": אחרי אישור: מכניס רק אולמות חדשים (שם + "venue" שעוד אין), טרנזקציה אחת. אולם קיים לא משתנה. אחר כך "done".
+   * הקובץ: venues_sheet (קישור או מזהה). קריאה בלבד מהשיטס.
+   */
+  async function venuesAuto() {
+    const cfg = await config();
+    const mode = cfg.venues_import_auto;
+    if (mode !== "check" && mode !== "apply") return "idle";
+    const fileId = String(cfg.venues_sheet || "").match(/[A-Za-z0-9_-]{25,}/)?.[0];
+    const out: Row = { at: now().toISOString() };
+    try {
+      if (!fileId) throw new Error("חסר קישור לקובץ האולמות (venues_sheet)");
+      const fields = "sheets(properties(title),data(rowData(values(formattedValue,hyperlink,textFormatRuns(format(link(uri)))))))";
+      const r = await gcall(cfg, G.sheets ?? GOOGLE.sheets, "GET", `/spreadsheets/${encodeURIComponent(fileId)}?includeGridData=true&fields=${encodeURIComponent(fields)}`);
+      if (r.status >= 300) throw new Error("sheets " + r.status);
+      const tabs = ((r.json as Row).sheets as Row[]) ?? [];
+      const tab = tabs.find((t) => /אולמות/.test(String((t.properties as Row)?.title ?? "")));
+      if (!tab) throw new Error("אין לשונית \"אולמות\" בקובץ");
+      const rowData = (((tab.data as Row[]) ?? [])[0]?.rowData as Row[]) ?? [];
+      const rows: Cell[][] = rowData.map((rd) =>
+        ((rd.values as Row[]) ?? []).map((v) => {
+          const runs = ((v.textFormatRuns as Row[]) ?? []).map((x) => ((x.format as Row)?.link as Row)?.uri).find(Boolean);
+          return { text: String(v.formattedValue ?? ""), link: String(v.hyperlink ?? runs ?? "") || undefined };
+        }),
+      );
+      const parsed = parseVenueSheet(rows);
+      const existing = await all("suppliers", "id,name,category,phone,merged_into");
+      const plan = planSupplierImport(parsed.items.map((x) => ({ ...x, category: "venue", service: "אולם" })), existing);
+      Object.assign(out, { tab: (tab.properties as Row)?.title, rows: parsed.items.length, add: plan.add.length, skipped: plan.skipped.length, unknown_cols: parsed.unknown.slice(0, 20), list: plan.add.map((x) => x.name).slice(0, 120), existing: plan.skipped.map((x) => x.name).slice(0, 60) });
+      if (mode === "apply" && plan.add.length) {
+        const at = now().toISOString();
+        const changes = plan.add.map((x0) => {
+          const x = x0 as typeof x0 & Row;
+          const id = "sp_" + sha(x.name + "|venue|" + (x.phone ?? "")).slice(0, 12);
+          const info: Row = {};
+          for (const k of ["sound_light", "bar", "extras", "free_dates", "sales_link"]) if (x[k]) info[k] = x[k];
+          const values: Row = { id, category: "venue", name: x.name, active: true, created_at: at, row_rev: 1, ...(Object.keys(info).length ? { venue_info: JSON.stringify(info) } : {}) };
+          for (const k of ["region", "location", "capacity", "contact_name", "phone", "instagram", "social_url", "price_per_head", "commission", "click_producer", "notes", "location_type"]) if (x[k] !== undefined && x[k] !== "") values[k] = x[k];
+          return { table: "suppliers", op: "insert", id, values };
+        });
+        const res = await db.rpc("rever_apply", { p_changes: changes, p_order: ["suppliers"] });
+        if (res.error) throw new Error("rever_apply: " + res.error.message);
+        out.applied = changes.length;
+        if (opts.realtime && cfg.SECRET) opts.realtime.broadcast(officeTopicOf(cfg.SECRET), "changed", { tables: ["suppliers"] }).catch(log);
+      }
+      await setConfig({ venues_import_preview: JSON.stringify(out), venues_import_auto: mode === "apply" ? "done" : "checked" });
+      return mode === "apply" ? "applied" : "checked";
+    } catch (e) {
+      log(e);
+      await setConfig({ venues_import_preview: JSON.stringify({ ...out, error: String((e as Error).message ?? e).slice(0, 200) }) });
+      return "error";
+    }
+  }
+
   async function suppliersAuto() {
     const cfg = await config();
     const mode = cfg.suppliers_import_auto;
@@ -1570,6 +1626,7 @@ export function makeGcal(db: Client, source: string, opts: GcalOpts) {
           await closedAuto().catch(log); // אירועים סגורים מהשרת: רק כשאלמוג ביקש (closed_events_auto)
           await gantt.step(await config()).catch(log); // גאנט מתיקי האירוע (קריאה בלבד)
           await suppliersAuto().catch(log); // קטלוג הספקים מהגיליון: רק כשאלמוג ביקש (suppliers_import_auto)
+          await venuesAuto().catch(log); // אולמות מהגיליון: רק כשביקשו (venues_import_auto)
           return json({ ok: !("error" in r) && !("error" in ir), busy: "busy" in r, intake: "busy" in ir ? "busy" : "error" in ir ? "error" : "ok", events_import: "busy" in er ? "busy" : "error" in er ? "error" : "idle" in er ? "idle" : "ok" });
         }
         if (url.pathname.endsWith("/intake-now")) {
