@@ -14,6 +14,7 @@ import "./mobile.css";
 import { QuickAddFab } from "./QuickAdd";
 import { SearchPalette, useSearchShortcut } from "./SearchPalette";
 import { usePullSheet } from "./ImportSheet";
+import { AddDocument } from "./AddDocument";
 import { useStore } from "@/lib/store";
 import { onServer, sheetsUrl } from "@/lib/repo";
 import { useAuth } from "@/lib/auth";
@@ -166,6 +167,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const kb = useKeyboardOpen();
   useHebrewValidation();
   const [searching, setSearching] = useState(false);
+  const [addingDoc, setAddingDoc] = useState(false); // "📎 הוספת מסמך" מהתפריט (אלמוג 18.12)
   useSearchShortcut(useCallback(() => setSearching(true), []));
   // 🔍 בסרגל של דף פנימי (BackBar) · "?" = קיצורי מקלדת
   useEffect(() => {
@@ -232,6 +234,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <Suspense fallback={null}>
         <NavTracker />
       </Suspense>
+      {addingDoc && <AddDocument onClose={() => setAddingDoc(false)} />}
       <div className="app">
         <aside className="side">
           <div className="brand">
@@ -246,6 +249,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <kbd>⌘K</kbd>
           </button>
           {sideNav.filter((n) => n.href !== "/settings").map(navLink)}
+          <button type="button" className="nav" data-testid="nav-add-doc" onClick={() => setAddingDoc(true)}>
+            <span className="e" aria-hidden="true">📎</span>
+            הוספת מסמך
+          </button>
           </nav>
           <div className="foot">
             {/* הגדרות + המשתמש: תמיד בתחתית, גם במסך נמוך (1093×560) */}
@@ -360,6 +367,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   {n.href === "/settings" && health.red && <span className="nav-red" role="img" aria-label="יש משהו לטיפול במצב המערכת" />}
                 </Link>
               ))}
+            <button type="button" className="more-item" onClick={() => (setMore(false), setAddingDoc(true))}>
+              <span className="e" aria-hidden="true">📎</span>
+              הוספת מסמך
+            </button>
             {can("portal") && (
               <Link href="/events/links" className={"more-item" + (path.startsWith("/events/links") ? " on" : "")} onClick={() => setMore(false)}>
                 <span className="e" aria-hidden="true">🔗</span>

@@ -23,7 +23,7 @@ export function AddDocumentButton() {
   );
 }
 
-function AddDocument({ onClose }: { onClose(): void }) {
+export function AddDocument({ onClose }: { onClose(): void }) {
   const { db } = useStore();
   const [q, setQ] = useState("");
   const [to, setTo] = useState<{ lead?: string; supplier?: string } | null>(null);
