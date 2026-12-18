@@ -25,6 +25,8 @@ import { Checklist } from "@/components/Checklist";
 import { TeamTasks } from "@/components/TeamTasks";
 import { FilesPanel, SignedContract } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
+import { EventVenue } from "@/components/EventVenue";
+import { eventVenue } from "@/lib/eventVenue";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
 import { AFTER_STEPS, CHECKS, TIMELINE_AUDIENCES, byTime, checkItems, daysUntil, eventProgress, planOf, planView, timelineRows, timelineTemplate, timelineText, type PlanView, type TimelineAudience } from "@/lib/events";
 import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, producerShown, rawSections, allocatePlan, clientPath, clientView, forStaffPreview, newPortalCode, newPortalToken, PREVIEW_PATH } from "@/lib/portal";
@@ -356,6 +358,9 @@ function EventCard({ l }: { l: Lead }) {
                 {/* בתוך החלק: ספקי האירוע פתוחים, הקטלוג והעלויות סגורים (נזכר לכל דפדפן) */}
                 <Fold id="ev-suppliers" title="🤝 ספקי האירוע" summary={`${v.suppliers.length} · ${v.suppliers.filter((x) => x.confirmed).length} סגורים`} defaultOpen>
                   <EventSuppliers v={v} fresh={fresh} savePlan={savePlan} />
+                </Fold>
+                <Fold id="ev-venue" title="🏛️ האולם" summary={eventVenue(l, v.suppliers, db.suppliers)?.venue.name ?? "לא נבחר"}>
+                  <EventVenue l={l} v={v} prices={can("prices")} />
                 </Fold>
                 <Fold id="ev-catalog" title="📚 קטלוג ספקים" summary={`${suggestedIds(v.plan).length} הוצעו לזוג`}>
                   <CatalogPanel l={l} v={v} fresh={fresh} savePlan={savePlan} />
