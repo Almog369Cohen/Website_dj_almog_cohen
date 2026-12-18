@@ -24,14 +24,22 @@ export interface DropTarget {
   min?: number;
 }
 /**
- * מה נשמר בשחרור. followup: next_followup חדש (ISO), אותה שעה אם הגרירה הייתה רק ליום. task: due = היום (בלי שעה: למשימה יש תאריך יעד בלבד).
+ * מה נשמר בשחרור. followup: next_followup חדש (ISO), אותה שעה אם הגרירה הייתה רק ליום. task: due = היום, ו-time = השעה במשבצת (רבעי שעה), או השעה הקודמת אם נגרר רק ליום.
  * null = לא השתנה כלום
  */
-export function dropPatch(kind: DragKind, cur: { start: string; due?: string }, t: DropTarget): { field: "next_followup" | "due"; value: string; old: string | undefined } | null {
+export function dropPatch(
+  kind: DragKind,
+  cur: { start: string; due?: string; due_time?: string },
+  t: DropTarget,
+): { field: "next_followup" | "due"; value: string; old: string | undefined; time?: string; oldTime?: string } | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t.day)) return null;
   if (kind === "task") {
+    // ארד 18.12: גרירת משימה לשעה (גם חצאי שעות) שומרת גם את השעה (tasks.due_time, מיגרציה 049). בלי שעה בגרירה = השעה נשארת
     const old = cur.due;
-    return old?.slice(0, 10) === t.day ? null : { field: "due", value: t.day, old };
+    const min = t.min !== undefined ? snap15(t.min) : undefined;
+    const time = min !== undefined ? `${pad(Math.floor(min / 60))}:${pad(min % 60)}` : cur.due_time || undefined;
+    if (old?.slice(0, 10) === t.day && (time ?? "") === (cur.due_time ?? "")) return null;
+    return { field: "due", value: t.day, old, ...(time ? { time } : {}), ...(cur.due_time ? { oldTime: cur.due_time } : {}) };
   }
   const s = new Date(cur.start);
   const min = t.min === undefined ? s.getHours() * 60 + s.getMinutes() : snap15(t.min);

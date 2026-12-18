@@ -32,7 +32,11 @@ ok("שחרור: פולואפ לשעה (מוצמדת) / ליום (אותה שעה
   const p2 = dropPatch("followup", { start: base.start }, { day: "2026-12-12" });
   assert.equal(p2?.value, new Date(2026, 11, 12, 10, 0).toISOString(), "אותה שעה (10:00 בישראל)");
   assert.equal(dropPatch("followup", { start: base.start }, { day: "2026-12-10", min: 600 }), null);
-  assert.deepEqual(dropPatch("task", { start: base.start, due: "2026-12-10" }, { day: "2026-12-14", min: 300 }), { field: "due", value: "2026-12-14", old: "2026-12-10" });
+  // ארד 18.12: גרירה למשבצת שעה שומרת גם שעה (חצאי שעות / רבעי שעה)
+  assert.deepEqual(dropPatch("task", { start: base.start, due: "2026-12-10" }, { day: "2026-12-14", min: 300 }), { field: "due", value: "2026-12-14", old: "2026-12-10", time: "05:00" });
+  assert.deepEqual(dropPatch("task", { start: base.start, due: "2026-12-10", due_time: "09:00" }, { day: "2026-12-10", min: 10 * 60 + 28 }), { field: "due", value: "2026-12-10", old: "2026-12-10", time: "10:30", oldTime: "09:00" }, "אותו יום, שעה אחרת = שינוי");
+  assert.deepEqual(dropPatch("task", { start: base.start, due: "2026-12-10", due_time: "09:00" }, { day: "2026-12-12" }), { field: "due", value: "2026-12-12", old: "2026-12-10", time: "09:00", oldTime: "09:00" }, "נגרר רק ליום: השעה נשארת");
+  assert.equal(dropPatch("task", { start: base.start, due: "2026-12-10", due_time: "10:30" }, { day: "2026-12-10", min: 630 }), null, "אותו יום ואותה שעה = כלום");
   assert.equal(dropPatch("task", { start: base.start, due: "2026-12-10" }, { day: "2026-12-10" }), null);
   assert.equal(dropPatch("task", { start: base.start }, { day: "bad" }), null);
   assert.equal(dropText({ day: "2026-12-10", min: 615 }), "יום ה׳ 10.12 · 10:15");

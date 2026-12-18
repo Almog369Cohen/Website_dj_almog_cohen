@@ -198,11 +198,11 @@ export default function CalendarPage() {
         toast(`הפולואפ של ${l.name} הועבר ל${dropText(t, time(a.start))}`, { undo: () => void updateLead({ ...l, next_followup: pt.value }, { next_followup: pt.old }) });
       } else if (kind === "task") {
         const tk = db.tasks.find((x) => x.id === a.task_id);
-        const pt = tk && dropPatch("task", { start: a.start, due: tk.due }, t);
+        const pt = tk && dropPatch("task", { start: a.start, due: tk.due, due_time: tk.due_time }, t);
         if (!tk || !pt) return;
-        const n = { ...tk, due: pt.value };
+        const n = { ...tk, due: pt.value, due_time: pt.time };
         await save("tasks", n, tk);
-        toast(`המשימה הועברה ל${dropText({ day: t.day })}`, { undo: () => void save("tasks", { ...n, due: pt.old }, n) });
+        toast(`המשימה הועברה ל${dropText({ day: t.day }, pt.time)}`, { undo: () => void save("tasks", { ...n, due: pt.old, due_time: pt.oldTime }, n) });
       }
     },
   });
