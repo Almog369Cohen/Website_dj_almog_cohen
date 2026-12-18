@@ -26,7 +26,7 @@ import { TeamTasks } from "@/components/TeamTasks";
 import { FilesPanel, SignedContract } from "@/components/FilesPanel";
 import { CatalogPanel } from "@/components/CatalogPanel";
 import { EventSuppliers, SupplierCosts } from "@/components/EventSuppliers";
-import { AFTER_STEPS, CHECKS, byTime, checkItems, daysUntil, eventProgress, planOf, planView, timelineTemplate, timelineText, type PlanView } from "@/lib/events";
+import { AFTER_STEPS, CHECKS, TIMELINE_AUDIENCES, byTime, checkItems, daysUntil, eventProgress, planOf, planView, timelineRows, timelineTemplate, timelineText, type PlanView, type TimelineAudience } from "@/lib/events";
 import { CLIENT_STEP_LABELS, DEFAULT_CLIENT_STEPS, sectionsOf, producerShown, rawSections, allocatePlan, clientPath, clientView, forStaffPreview, newPortalCode, newPortalToken, PREVIEW_PATH } from "@/lib/portal";
 import { fillTemplate, waLink } from "@/lib/whatsapp";
 import { coupleMessage } from "@/lib/coupleLinks";
@@ -601,11 +601,16 @@ function NextUpRow({ l, onAll }: { l: Lead; onAll(): void }) {
 }
 
 /* ---------------- לו״ז ---------------- */
-/** onSent: "💬 שליחה לספקים" מסמנת בצ'קליסט "לו״ז סופי ... נשלח לספקים" */
+/** onSent: שליחה בוואטסאפ של לו״ז "ספקים" מסמנת בצ'קליסט "לו״ז סופי ... נשלח לספקים" */
 function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; fresh: () => PlanView; onChange: (t: TimelineItem[]) => void; onSent(): void }) {
   const { toast } = useStore();
   const live = useLive();
   const rows = [...v.timeline].sort(byTime);
+  // "📤 הוצאת לו״ז" (תוכנית שאלמוג אישר 18.12): בוחרים צוות / ספקים / זוג, ואז וואטסאפ / העתקה / הדפסה
+  const [out, setOut] = useState(false);
+  const [aud, setAud] = useState<TimelineAudience>("suppliers");
+  const [noteOpen, setNoteOpen] = useState<string | null>(null);
+  const audRows = timelineRows(v, aud);
   // כל שינוי נבנה מהגרסה האחרונה של הכרטיס (fresh), לא ממה שהיה ברינדור: שתי פעולות מהירות לא מוחקות זו את זו
   const set = (id: string, patch: Partial<TimelineItem>) => onChange(fresh().timeline.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   // 🗑: נמחקת מיד, "ביטול" בטוסט מחזיר את השורה בדיוק
@@ -621,20 +626,41 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
         🕒 לו״ז האירוע
         <span className="r row tl-acts" style={{ gap: 6 }}>
           {rows.length > 0 && (
-            <>
-              <a className="btn sm wa-ic" href={waLink("", timelineText(l, v))} target="_blank" rel="noreferrer" onClick={onSent}>
-                💬 שליחה לספקים
-              </a>
-              <button className="btn sm" onClick={() => copyText(timelineText(l, v)).then((ok) => toast(ok ? "הלו״ז הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
-                📋 העתקה
-              </button>
-              <button className="btn sm" data-testid="tl-print" onClick={() => printHtml(timelinePrintHtml(l, v))}>
-                🖨 הדפסה
-              </button>
-            </>
+            <button className={"btn sm" + (out ? " on" : "")} aria-expanded={out} data-testid="tl-out" onClick={() => setOut(!out)}>
+              📤 הוצאת לו״ז
+            </button>
           )}
         </span>
       </h2>
+      {out && rows.length > 0 && (
+        <div className="tl-out" data-testid="tl-out-panel">
+          <div className="tl-out-auds" role="radiogroup" aria-label="איזה לו״ז">
+            {TIMELINE_AUDIENCES.map((x) => (
+              <button key={x.id} type="button" role="radio" aria-checked={aud === x.id} className={"btn sm" + (aud === x.id ? " on" : "")} title={x.hint} onClick={() => setAud(x.id)}>
+                {x.label}
+              </button>
+            ))}
+          </div>
+          <small className="muted">
+            {TIMELINE_AUDIENCES.find((x) => x.id === aud)!.hint} · {audRows.length} שורות
+          </small>
+          {audRows.length === 0 ? (
+            <div className="muted" style={{ fontSize: 13 }}>אין שורות שמסומנות &quot;ללקוח&quot;. מדליקים &quot;ללקוח&quot; בשורות שהזוג צריך לראות.</div>
+          ) : (
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              <a className="btn sm wa-ic" data-testid="tl-wa" href={waLink("", timelineText(l, v, aud))} target="_blank" rel="noreferrer" onClick={() => aud === "suppliers" && onSent()}>
+                💬 וואטסאפ
+              </a>
+              <button className="btn sm" onClick={() => copyText(timelineText(l, v, aud)).then((ok) => toast(ok ? "הלו״ז הועתק" : "לא הצלחנו להעתיק. אפשר לסמן ולהעתיק ידנית"))}>
+                📋 העתקה
+              </button>
+              <button className="btn sm" data-testid="tl-print" onClick={() => printHtml(timelinePrintHtml(l, v, aud))}>
+                🖨 הדפסה / PDF
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {rows.length === 0 ? (
         <div className="empty" style={{ padding: "18px 0" }}>
           עוד אין לו״ז.{" "}
@@ -677,7 +703,23 @@ function TimelineTab({ l, v, fresh, onChange, onSent }: { l: Lead; v: PlanView; 
             <input type="checkbox" aria-label={`להציג ללקוח: ${t.title || t.time || "שורה"}`} checked={t.show_client === true} onChange={(e) => set(t.id, { show_client: e.target.checked })} />
             <span />
           </label>
-          <IconButton size="sm" tone="danger" label={`הסרת השורה${t.title ? ": " + t.title : ""}`} onClick={() => delRow(t)} />
+          <span className="tl-acts2">
+            <button type="button" className={"ib tl-note-b" + (t.note ? " has" : "")} aria-expanded={noteOpen === t.id} aria-label={`הערות לשורה${t.title ? ": " + t.title : ""}`} title={t.note ? "הערות (פנימי): " + t.note : "הערות לשורה (פנימי)"} onClick={() => setNoteOpen(noteOpen === t.id ? null : t.id)}>
+              ✎
+            </button>
+            <IconButton size="sm" tone="danger" label={`הסרת השורה${t.title ? ": " + t.title : ""}`} onClick={() => delRow(t)} />
+          </span>
+          {(noteOpen === t.id || !!t.note) && (
+            <div className="tl-note">
+              {noteOpen === t.id ? (
+                <CommitArea live={"timeline:" + t.id + ":note"} className="cell" rows={2} maxLength={1000} autoFocus aria-label={`הערות לשורה ${t.title}`} placeholder="הערות לצוות (לא נשלח לספקים ולא לזוג)" value={t.note ?? ""} onCommit={(val) => val.trim() !== (t.note ?? "") && set(t.id, { note: val.trim() || undefined })} />
+              ) : (
+                <button type="button" className="tl-note-txt" onClick={() => setNoteOpen(t.id)}>
+                  ↳ {t.note}
+                </button>
+              )}
+            </div>
+          )}
         </div>
         );
       })}

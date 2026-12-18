@@ -328,7 +328,8 @@ export interface EventPlan {
   suggested_suppliers?: string; // JSON: string[] מזהי ספקים מהקטלוג שמוצעים לזוג
   updated_at?: string;
 }
-export interface TimelineItem { id: string; time: string; title: string; who?: string; show_client?: boolean }
+/** note: הערות פנימיות לשורה (ליאל 16.12). רק בלו״ז הצוות; לא בלו״ז הספקים ולא אצל הזוג */
+export interface TimelineItem { id: string; time: string; title: string; who?: string; note?: string; show_client?: boolean }
 /**
  * ספק באירוע. supplier_id = הספק בקטלוג (להיסטוריה אמינה, לא לפי שם).
  * cost / contract_url / contract_note: מנהלים בלבד (השרת מסיר ושומר אותם), והזוג לא מקבל אותם אף פעם.

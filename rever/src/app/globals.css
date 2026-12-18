@@ -333,6 +333,7 @@ textarea.locked{background:#eef0f3 !important;color:var(--dim) !important;cursor
   .eventgrid{grid-template-columns:1fr}
   .tl-row{grid-template-columns:78px minmax(0,1fr) 22px}
   .tl-who{grid-column:2/3}
+  .tl-note{margin-inline-start:0}
     .evlist{grid-template-columns:1fr}
 }
 @media print{
@@ -344,8 +345,19 @@ textarea.locked{background:#eef0f3 !important;color:var(--dim) !important;cursor
 
 /* event card tabs + client link */
 .ev-tabs{margin:0;overflow-x:auto;white-space:nowrap}
-.tl-head{display:grid;grid-template-columns:92px minmax(0,1fr) 150px 56px 24px;gap:8px;padding:0 8px 6px;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line)}
-.tl-row5{grid-template-columns:92px minmax(0,1fr) 150px 56px 24px}
+.tl-head{display:grid;grid-template-columns:92px minmax(0,1fr) 150px 56px 80px;gap:8px;padding:0 8px 6px;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line)}
+.tl-row5{grid-template-columns:92px minmax(0,1fr) 150px 56px 80px}
+/* הערות לשורה בלו״ז (ליאל 16.12): מתחת לשורה, לכל הרוחב, פנימי */
+.tl-acts2{display:inline-flex;align-items:center;gap:2px;justify-self:end}
+.tl-note-b{font-size:14px;opacity:.55}
+.tl-note-b.has,.tl-note-b[aria-expanded=true]{opacity:1;color:var(--blue)}
+.tl-note{grid-column:1/-1;padding:0 0 4px 0;margin-inline-start:100px}
+.tl-note textarea{width:100%;min-height:52px;background:#fff8e6;border-color:#f1dfb3}
+.tl-note-txt{background:none;border:0;padding:0;font:inherit;font-size:13px;color:#8a6420;text-align:start;cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere}
+/* "📤 הוצאת לו״ז": בחירת צוות / ספקים / זוג, ואז וואטסאפ / העתקה / הדפסה */
+.tl-out{display:flex;flex-direction:column;gap:8px;padding:12px;margin:0 0 12px;border-radius:12px;background:color-mix(in srgb,var(--blue) 5%,transparent);border:1px solid var(--line)}
+.tl-out-auds{display:flex;flex-wrap:wrap;gap:6px}
+.tl-out .btn.on,.tl-acts .btn.on{background:color-mix(in srgb,var(--blue) 12%,transparent);border-color:var(--blue);color:var(--blue)}
 .badge-int{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--goldbg);color:#8a6420;margin-right:4px}
 .internal-notes{width:100%;min-height:90px;border:1px solid #f1dfb3;background:#fff8e6;border-radius:12px;padding:10px 12px;font-size:14.5px;color:#6b5424;resize:vertical}
 .trow{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line2);font-size:15px}

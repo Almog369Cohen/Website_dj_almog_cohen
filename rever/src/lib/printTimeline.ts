@@ -3,18 +3,19 @@
  * HTML עצמאי בתוך iframe נסתר (בלי התפריטים והכפתורים של המערכת), ואז print. טהור עד printHtml; נבדק ב-tests/print-timeline.test.ts
  */
 import type { Lead } from "./types";
-import type { PlanView } from "./events";
-import { byTime } from "./events";
+import type { PlanView, TimelineAudience } from "./events";
+import { timelineRows } from "./events";
 import { shortDate } from "./format";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export function timelinePrintHtml(lead: Pick<Lead, "name" | "event_type" | "event_date" | "venue">, v: Pick<PlanView, "timeline" | "plan">): string {
-  const rows = [...v.timeline].sort(byTime);
-  const title = `${lead.event_type || "אירוע"}: ${lead.name}`;
+export function timelinePrintHtml(lead: Pick<Lead, "name" | "event_type" | "event_date" | "venue">, v: Pick<PlanView, "timeline" | "plan">, aud: TimelineAudience = "team"): string {
+  const rows = timelineRows(v, aud);
+  const title = `${aud === "team" ? "לו״ז צוות · " : ""}${lead.event_type || "אירוע"}: ${lead.name}`;
   const sub = [lead.event_date ? `📅 ${shortDate(lead.event_date)}` : "", lead.venue ? `📍 ${lead.venue}` : ""].filter(Boolean).join(" · ");
-  const contact = v.plan.contact_name ? `איש קשר ביום האירוע: ${v.plan.contact_name}${v.plan.contact_phone ? " · " + v.plan.contact_phone : ""}` : "";
-  const hasWho = rows.some((t) => t.who);
+  const contact = aud !== "couple" && v.plan.contact_name ? `איש קשר ביום האירוע: ${v.plan.contact_name}${v.plan.contact_phone ? " · " + v.plan.contact_phone : ""}` : "";
+  const hasWho = aud === "team" && rows.some((t) => t.who);
+  const hasNote = aud === "team" && rows.some((t) => t.note);
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>${esc("לו״ז · " + title)}</title>
 <style>
 @page{size:A4;margin:16mm 14mm}
@@ -32,8 +33,8 @@ tr{break-inside:avoid}
 </style></head><body>
 <h1>${esc(title)}</h1>
 ${sub ? `<p class="sub">${esc(sub)}</p>` : ""}
-<table><thead><tr><th>שעה</th><th>מה קורה</th>${hasWho ? "<th>אחראי</th>" : ""}</tr></thead><tbody>
-${rows.map((t) => `<tr><td class="t">${esc(t.time)}</td><td>${esc(t.title)}</td>${hasWho ? `<td class="w">${esc(t.who)}</td>` : ""}</tr>`).join("\n")}
+<table><thead><tr><th>שעה</th><th>מה קורה</th>${hasWho ? "<th>אחראי</th>" : ""}${hasNote ? "<th>הערות</th>" : ""}</tr></thead><tbody>
+${rows.map((t) => `<tr><td class="t">${esc(t.time)}</td><td>${esc(t.title)}</td>${hasWho ? `<td class="w">${esc(t.who)}</td>` : ""}${hasNote ? `<td class="w">${esc(t.note)}</td>` : ""}</tr>`).join("\n")}
 </tbody></table>
 ${contact ? `<p class="foot">${esc(contact)}</p>` : ""}
 </body></html>`;

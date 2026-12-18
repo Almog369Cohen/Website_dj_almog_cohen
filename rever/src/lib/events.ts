@@ -324,14 +324,30 @@ export const daysUntil = (date?: string) =>
   date ? Math.ceil((new Date(date + "T00:00:00").getTime() - new Date(new Date().toDateString()).getTime()) / 86400000) : null;
 
 /** טקסט לו״ז לשליחה בוואטסאפ לספקים / לאיש קשר */
-export function timelineText(lead: Lead, v: PlanView) {
+/**
+ * שלושה לו״זים מאותן שורות (ליאל 16.12, תוכנית שאלמוג אישר 18.12):
+ * team = כל השורות + מי אחראי + הערות · suppliers = כל השורות, שעה ומה קורה ("כותרות") · couple = רק שורות "ללקוח", שעה ומה קורה
+ */
+export type TimelineAudience = "team" | "suppliers" | "couple";
+export const TIMELINE_AUDIENCES: { id: TimelineAudience; label: string; hint: string }[] = [
+  { id: "team", label: "👥 צוות", hint: "כל השורות, מי אחראי והערות" },
+  { id: "suppliers", label: "🤝 ספקים", hint: "כל השורות, שעה ומה קורה" },
+  { id: "couple", label: "💍 זוג", hint: "רק השורות שמסומנות \"ללקוח\", שעה ומה קורה" },
+];
+export function timelineRows(v: Pick<PlanView, "timeline">, aud: TimelineAudience): TimelineItem[] {
+  const rows = [...v.timeline].filter((t) => t.title || t.time).sort(byTime);
+  if (aud === "team") return rows;
+  return rows.filter((t) => aud === "suppliers" || (t.show_client === true && t.title)).map((t) => ({ id: t.id, time: t.time, title: t.title }));
+}
+export function timelineText(lead: Lead, v: PlanView, aud: TimelineAudience = "suppliers") {
+  const head = aud === "team" ? "לו״ז צוות" : "לו״ז";
   const lines = [
-    `📋 לו״ז ${lead.event_type}: ${lead.name}`,
+    `📋 ${head} ${lead.event_type}: ${lead.name}`,
     `📅 ${shortDate(lead.event_date)}${lead.venue ? " · 📍 " + lead.venue : ""}`,
     "",
-    ...[...v.timeline].sort(byTime).map((t) => `${t.time}  ${t.title}${t.who ? " (" + t.who + ")" : ""}`),
+    ...timelineRows(v, aud).flatMap((t) => [`${t.time}  ${t.title}${aud === "team" && t.who ? " (" + t.who + ")" : ""}`, ...(aud === "team" && t.note ? [`      ↳ ${t.note.replace(/\s*\n\s*/g, " · ")}`] : [])]),
   ];
-  if (v.plan.contact_name) lines.push("", `איש קשר ביום האירוע: ${v.plan.contact_name}${v.plan.contact_phone ? " " + v.plan.contact_phone : ""}`);
+  if (aud !== "couple" && v.plan.contact_name) lines.push("", `איש קשר ביום האירוע: ${v.plan.contact_name}${v.plan.contact_phone ? " " + v.plan.contact_phone : ""}`);
   return lines.join("\n");
 }
 

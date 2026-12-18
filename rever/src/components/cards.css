@@ -112,7 +112,7 @@ button.ev-side-row:hover b{text-decoration:underline}
 .ev-grid .fold>.fold-h>.fold-chev{order:1;margin-inline-start:0}
 .ev-grid .fold>.fold-h>.fold-sum{order:2;margin-inline-start:auto;text-align:left}
 @media (min-width:1280px){
-  .tl-head,.tl-row5{grid-template-columns:92px minmax(0,520px) 150px 56px 24px}
+  .tl-head,.tl-row5{grid-template-columns:92px minmax(0,520px) 150px 56px 80px}
 }
 /* רשימת אירועים: חודשים, התנגשות סוף שבוע, חיפוש בעבר, טבלה במחשב רחב */
 .ev-month{font-size:15px;font-weight:800;margin:18px 2px 8px;display:flex;align-items:center;gap:8px}
