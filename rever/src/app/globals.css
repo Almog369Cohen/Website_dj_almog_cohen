@@ -1319,7 +1319,7 @@ select.hs-chip option{background:#fff;color:#1f2330}
   .side .brand{padding-bottom:6px;flex-direction:row;align-items:center}
   .side .brand-logo.bl-side{width:96px}
   .side .brand-sub{display:none}
-  .side .nav{min-height:36px;padding-top:0;padding-bottom:0;font-size:15px}
+  .side .nav{min-height:35px;padding-top:0;padding-bottom:0;font-size:15px} /* 18.12: 10 פריטים (עם "הוספת מסמך") נכנסים בגובה 560 בלי גלילה */
   .side-nav{gap:1px}
   .side .foot{padding-top:4px;padding-bottom:0;gap:3px}
   .side .mode{padding:3px 8px;font-size:11px}
