@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { CommitArea, CommitInput, FieldLabel, Modal } from "@/components/ui";
 import { instagramHandle, instagramUrl, isSame } from "@/lib/catalog";
-import { cleanPhone, shortDate, todayYmd, uid } from "@/lib/format";
+import { cleanPhone, nis, shortDate, todayYmd, uid } from "@/lib/format";
 import {
   addToEventSuppliers,
   catalogTypes,
@@ -14,6 +14,7 @@ import {
   duplicatePairs,
   findDuplicates,
   priceText,
+  profitText,
   sortByColumn,
   statsOf,
   typeOf,
@@ -98,6 +99,8 @@ const COLS: { key: string; label: string; w: number; price?: boolean; tip?: stri
   { key: "link", label: "לינק", w: 150 },
   { key: "phone", label: "טלפון", w: 130 },
   { key: "price", label: "מחיר", w: 130, price: true },
+  { key: "rever_price", label: "מחירון REVER", w: 120, price: true, tip: "כמה הספק עולה לרבר" },
+  { key: "profit", label: "רווח", w: 110, price: true, tip: "מחיר ללקוח (הנמוך) פחות מחירון REVER" },
   { key: "events", label: "אירועים", w: 100, tip: "באירועים של העונה" },
   { key: "region", label: "אזור", w: 100 },
   { key: "status", label: "מוצע?", w: 100, tip: "מוצע = מופיע ברשימה וכשמוסיפים ספק לאירוע. לא מוצע = מוסתר מההצעות, ונשאר באירועים שכבר שובץ בהם" },
@@ -143,6 +146,8 @@ export function SuppliersTable({ rows, stats, prices, prefs, setPrefs, onEdit, o
       case "phone": return s.phone ? <a href={telHref(s.phone)} dir="ltr" onClick={(e) => e.stopPropagation()}>{s.phone}</a> : "";
       case "region": return s.region ?? "";
       case "price": return <bdi dir="ltr">{priceText(s)}</bdi>;
+      case "rever_price": return s.rever_price ? <bdi dir="ltr">{nis(Number(s.rever_price))}</bdi> : "";
+      case "profit": return <bdi dir="ltr">{profitText(s)}</bdi>;
       case "events": return st.season ? String(st.season) : "—";
       case "status": return <span className={"tag " + (s.active ? "t-green" : "t-gray")}>{s.active ? "מוצע" : "לא מוצע"}</span>;
       case "notes": return <span title={s.notes}>{s.notes ?? ""}</span>;
@@ -266,6 +271,13 @@ export function SupplierDrawer({ id, onClose, onAddToEvent }: { id: string; onCl
                 <span>–</span>
                 <CommitInput live={live("price_max")} type="number" inputMode="numeric" min={0} aria-label="מחיר עד" placeholder="עד" value={s.price_max === undefined ? "" : String(s.price_max)} onCommit={(v) => put({ price_max: v as unknown as number })} />
               </div>
+            </div>
+          )}
+          {prices && (
+            <div className="f">
+              <FieldLabel>מחירון REVER (₪, כמה הספק עולה לנו)</FieldLabel>
+              <CommitInput live={live("rever_price")} type="number" inputMode="numeric" min={0} aria-label="מחירון REVER" value={s.rever_price === undefined || s.rever_price === null ? "" : String(s.rever_price)} onCommit={(v) => put({ rever_price: v as unknown as number })} />
+              {profitText(s) && <small className="muted">רווח: {profitText(s)}</small>}
             </div>
           )}
           <label className="f row sd-active">

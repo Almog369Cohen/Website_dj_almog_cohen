@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeHandler } from "../supabase/functions/rever-api/handler.ts";
-import {
+import { profitText,
   addToEventSuppliers,
   applyMergeChanges,
   availableOn,
@@ -312,6 +312,22 @@ const run = (q: string, s: FilterState, prices = true) => filterSuppliers(SUP, q
     assert.equal(mine.find((s) => s.id === "A")!.price_max, 8000);
     assert.match(String((await up(gal, "suppliers", { ...mine.find((s) => s.id === "A")!, price_min: -5 })).error), /מחיר לא תקין/);
     assert.ok((await up(gal, "suppliers", { ...mine.find((s) => s.id === "A")!, region: "מרכז" })).ok);
+  });
+
+  await ok("שרת: מחירון REVER (מיגרציה 054) פרטי כמו המחיר: מנהל שומר ורואה; עובד בלי מחירים לא מקבל ולא דורס; רווח = מחיר ללקוח פחות REVER", async () => {
+    const mine = (await post({ action: "load", token: gal })).db.suppliers as R[];
+    assert.ok((await up(gal, "suppliers", { ...mine.find((s) => s.id === "A")!, rever_price: 3500 })).ok);
+    const team = (await post({ action: "load", token: arad })).db.suppliers as R[];
+    const a = team.find((s) => s.id === "A")!;
+    assert.ok(!("rever_price" in a), "עובד בלי הרשאת מחירים קיבל מחירון REVER");
+    assert.ok((await up(arad, "suppliers", { ...a, rever_price: 1 })).ok);
+    const [row] = await q(`select rever_price from suppliers where id = 'A'`);
+    assert.equal(Number(row.rever_price), 3500, "עובד בלי מחירים דרס את מחירון REVER");
+    const mine2 = (await post({ action: "load", token: gal })).db.suppliers as R[];
+    const m = mine2.find((s) => s.id === "A")!;
+    assert.equal(Number(m.rever_price), 3500);
+    assert.equal(profitText(m as never), "₪1,500");
+    assert.match(String((await up(gal, "suppliers", { ...m, rever_price: -1 })).error), /מחיר לא תקין/);
   });
 
   // לידים, כרטיסי אירוע ומסמך, כמו בנתונים של בדיקות ה-TS

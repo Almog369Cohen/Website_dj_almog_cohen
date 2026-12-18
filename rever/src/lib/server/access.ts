@@ -21,7 +21,7 @@ const COLUMNS: Record<Table, string[]> = {
   guests: ["id", "lead_id", "name", "phone", "side", "group_name", "count", "rsvp", "table_no", "arrived", "kids", "notes", "added_by", "created_at", "rev"],
   files: ["id", "lead_id", "supplier_id", "kind", "name", "path", "url", "size", "uploaded_by", "created_at", "kind_text"],
   tasks: ["id", "title", "assignee", "due", "status", "lead_id", "notes", "created_by", "created_at", "row_rev"],
-  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev", "includes", "contact_name", "region", "price_min", "price_max", "social_url"],
+  suppliers: ["id", "category", "name", "instagram", "phone", "notes", "active", "contract_url", "contract_note", "contract_until", "row_rev", "includes", "contact_name", "region", "price_min", "price_max", "social_url", "rever_price"],
   event_plans: ["id", "timeline", "suppliers", "checklist", "extra_checks", "check_meta", "contact_name", "contact_phone", "requests", "notes", "after", "portal_token", "portal_enabled", "portal_sections", "portal_seen_at", "client_steps", "payment_plan", "contract_status", "internal_notes", "portal_code", "portal_code_ver", "portal_fails", "portal_locked_until", "client_tasks", "client_tasks_rev", "partner_a", "partner_b", "dismissed_suggestions", "suggested_suppliers", "updated_at", "portal_seq", "row_rev", "updated_by", "supplier_layout", "gantt", "gantt_at", "drive_files", "gantt_rows"],
 };
 const PORTAL_FIELDS = ["portal_token", "portal_enabled", "portal_sections", "client_steps", "portal_code", "portal_code_ver"];
@@ -48,7 +48,7 @@ export const staleAccess = (row: Record<string, unknown>, prev: Record<string, u
 /** שדות בספקי האירוע שרק מנהלים רואים ("הכספת"): עלות. חוזים גלויים לכל הצוות (החלטת אלמוג, 12.26) */
 const PRIVATE_SUPPLIER = ["cost"];
 /** שדות בקטלוג הספקים שרק מי שרואה מחירים מקבל ומשנה: המחיר / טווח המחיר (חייב להתאים ל-CATALOG_PRIVATE ב-Code.gs). החוזה גלוי לכל הצוות */
-const CATALOG_PRIVATE: string[] = ["price_min", "price_max"];
+const CATALOG_PRIVATE: string[] = ["price_min", "price_max", "rever_price"];
 function stripCosts(json: unknown): string | undefined {
   if (typeof json !== "string") return undefined;
   try {

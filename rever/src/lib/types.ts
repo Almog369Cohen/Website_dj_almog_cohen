@@ -396,6 +396,8 @@ export interface CatalogSupplier {
   region?: string;
   /** מחיר / טווח מחיר (₪). רק מי שרואה מחירים: השרת לא שולח ולא משנה לאחרים (CATALOG_PRIVATE ב-Code.gs וב-access.ts) */
   price_min?: number; price_max?: number;
+  /** מחירון REVER: כמה הספק עולה לרבר (₪, פנימי, רק עם הרשאת מחירים). רווח = מחיר ללקוח פחות זה */
+  rever_price?: number;
   /** מתי נוסף (קובע השרת) */
   created_at?: string;
   /** "איחוד ספקים": הספק הזה אוחד לתוך ספק אחר (קובע השרת בלבד, supplier_merge). מוסתר מהקטלוג, אפשר לבטל */

@@ -97,6 +97,13 @@ export function priceText(s: Pick<CatalogSupplier, "price_min" | "price_max">): 
 }
 /** למיון ולסינון: הנמוך מהשניים (אין = undefined) */
 export const priceLow = (s: Pick<CatalogSupplier, "price_min" | "price_max">) => num(s.price_min) ?? num(s.price_max);
+/** רווח לרבר (לשונית "ספקים" בתבנית: מחירון לקוח פחות מחירון REVER). מהמחיר הנמוך ללקוח. בלי שני המספרים = "" */
+export function profitText(s: Pick<CatalogSupplier, "price_min" | "price_max" | "rever_price">): string {
+  const c = priceLow(s), r = num(s.rever_price);
+  if (c === undefined || r === undefined) return "";
+  const p = c - r;
+  return (p < 0 ? "-" : "") + "₪" + Math.abs(Math.round(p)).toLocaleString("en-US");
+}
 const priceHigh = (s: Pick<CatalogSupplier, "price_min" | "price_max">) => num(s.price_max) ?? num(s.price_min);
 
 /* ───── סינון ומיון ───── */
@@ -361,6 +368,7 @@ export function cleanSupplier(f: CatalogSupplier): CatalogSupplier {
     includes: t(f.includes, 300),
     price_min: n(f.price_min),
     price_max: n(f.price_max),
+    rever_price: n(f.rever_price),
   };
 }
 export { categoryId };
@@ -368,7 +376,7 @@ export { categoryId };
 /* ───── איחוד (דמו; בשרת: supplier_merge ב-Code.gs, אותה תוצאה) ───── */
 
 /** שדות שממולאים בספק שנשאר מהספק שאוחד, אם ריקים אצלו */
-export const MERGE_FILL = ["instagram", "phone", "contact_name", "region", "includes", "price_min", "price_max", "contract_url", "contract_note", "contract_until"] as const;
+export const MERGE_FILL = ["instagram", "phone", "contact_name", "region", "includes", "price_min", "price_max", "rever_price", "contract_url", "contract_note", "contract_until"] as const;
 export interface MergeMoved {
   /** הספק שנשאר לפני האיחוד: רק השדות שהשתנו (ו-after: מה שנכתב, לביטול רק אם לא נערך מאז) */
   keep: Record<string, unknown>;
