@@ -156,6 +156,17 @@ const CANARY = "CANARY_E2E_7f3a"; // ערך ייחודי בשדות פנימיי
     assert.ok(txt.includes("דנה") || txt.includes("יוסי"), "הזוג רואה את האירוע שלו");
   });
 
+  await ok("ח. מסמך מסוג 'אחר' שומר טקסט חופשי (מיגרציה 053); בסוג אחר הטקסט לא נשמר", async () => {
+    const w = await post({ action: "upsert", token: gal, table: "files", row: { id: "f_e2e1", lead_id: id, kind: "other", kind_text: "  אישור   ביטוח ", name: "ביטוח", url: "https://example.com/a.pdf" } });
+    assert.ok(w.ok, JSON.stringify(w));
+    const w2 = await post({ action: "upsert", token: gal, table: "files", row: { id: "f_e2e2", lead_id: id, kind: "service", kind_text: "לא אמור להישמר", name: "שירות", url: "https://example.com/b.pdf" } });
+    assert.ok(w2.ok, JSON.stringify(w2));
+    const rows = await q(`select id, kind_text from files where id in ('f_e2e1','f_e2e2') order by id`);
+    assert.deepEqual(rows.map((r) => r.kind_text ?? ""), ["אישור ביטוח", ""]);
+    const f = (await load()).files.find((x: R) => x.id === "f_e2e1");
+    assert.equal(f?.kind_text, "אישור ביטוח", "נטען לצוות");
+  });
+
   await ok("ז. הגיליון נקרא בלבד: אפס בקשות לגוגל שאינן GET", () => {
     assert.ok(G.sheetLog.length > 0);
     assert.deepEqual([...new Set(G.sheetLog.map((x: R) => x.method))], ["GET"]);

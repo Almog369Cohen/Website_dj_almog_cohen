@@ -425,7 +425,8 @@ export const SENSITIVE_FILE_KINDS: FileKind[] = ["contract", "transfer", "servic
  * links (16.12, אלמוג: "לכמה מקומות בבת אחת"): לאן המסמך שייך באירוע, מופרד בפסיקים.
  * "m:<id>" = שורה בטבלת הכספים (MoneyItem.id), "p:<id>" = תשלום בתוכנית התשלומים / מה שולם (MoneyPay.id). רק למסמך של אירוע, לא לחוזה מול רבר
  */
-export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; links?: string; kind: FileKind; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
+/** kind_text: כשהסוג "אחר", מה המסמך בטקסט חופשי (אלמוג 18.12) */
+export interface FileDoc { id: string; lead_id?: string; supplier_id?: string; links?: string; kind: FileKind; kind_text?: string; name: string; path?: string; url?: string; size?: number; uploaded_by?: string; created_at?: string }
 
 /** מוזמן לאירוע. הזוג מוסיף ועורך מהדף שלו; הצוות בלשונית "מוזמנים". added_by = "couple" או שם העובד */
 export type GuestSide = "groom" | "bride" | "both";

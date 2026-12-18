@@ -1390,3 +1390,4 @@ select.hs-chip option{background:#fff;color:#1f2330}
 .file-sw .switch{align-self:flex-start;margin-top:6px}
 .file-save{align-self:flex-start;min-width:120px}
 .file-hint{font-size:12.5px;margin:0}
+.file-kind-text{margin-top:6px;width:100%}

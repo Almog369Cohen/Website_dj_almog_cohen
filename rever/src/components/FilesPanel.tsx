@@ -47,7 +47,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
   const labelOf = (k: string) => targets.find((t) => t.key === k)?.label;
   const shown = fq.trim()
     ? list.filter((f) => {
-        const hay = [f.name, FILE_KINDS[f.kind], ...(f.links ?? "").split(",").map(labelOf)].filter(Boolean).join(" ").toLowerCase();
+        const hay = [f.name, FILE_KINDS[f.kind], f.kind_text, ...(f.links ?? "").split(",").map(labelOf)].filter(Boolean).join(" ").toLowerCase();
         return fq.trim().toLowerCase().split(/\s+/).every((w) => hay.includes(w));
       })
     : list;
@@ -56,10 +56,12 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
   const canUpload = uploadsAvailable();
   const add = (p: Partial<FileDoc>, extra: string[] = []) => {
     const ls = [...(linkable && mode === "link" ? links : []), ...extra];
-    return save("files", { id: "f_" + uid(), kind, name: "", ...owner, ...(ls.length ? { links: ls.join(",") } : {}), ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
+    const kt = kind === "other" ? kindText.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+    return save("files", { id: "f_" + uid(), kind, name: "", ...(kt ? { kind_text: kt } : {}), ...owner, ...(ls.length ? { links: ls.join(",") } : {}), ...p, uploaded_by: me?.id, created_at: new Date().toISOString() } as FileDoc);
   };
   // הטופס (מוקאפ v2): קובץ שנבחר מחכה לשמירה; שיוך בכספים: בלי / שורות קיימות / שורה חדשה
   const [pending, setPending] = useState<File | null>(null);
+  const [kindText, setKindText] = useState(""); // "אחר": מה המסמך (טקסט חופשי, אלמוג 18.12)
   const [drag, setDrag] = useState(false);
   const [mode, setMode] = useState<"none" | "link" | "new">("none");
   const NR0 = { service: "", supplier: "", note: "", price: "", paid: "", method: "" as PayMethod | "", due: "", show: false };
@@ -75,7 +77,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
     setPending(f);
     setLink((l) => ({ ...l, url: "" }));
   };
-  const reset = () => (setPending(null), setLink({ name: "", url: "" }), setLinks([]), setMode("none"), setNr(NR0));
+  const reset = () => (setPending(null), setLink({ name: "", url: "" }), setLinks([]), setMode("none"), setNr(NR0), setKindText(""));
   const submit = async () => {
     if (!pending && !urlOk) return toast(link.url.trim() ? "קישור לא תקין (צריך להתחיל ב-https://)" : "בוחרים קובץ או מדביקים קישור");
     if (mode === "new" && leadId && kind !== "contract" && !nr.service.trim() && !nr.supplier.trim()) return toast("שורה חדשה בכספים: צריך לפחות שירות או שם ספק");
@@ -150,7 +152,7 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
             {f.name}
             {f.url && !f.path && <small className="muted"> · קישור</small>}
           </button>
-          <span className="tag t-gray">{FILE_KINDS[f.kind] ?? "אחר"}</span>
+          <span className="tag t-gray">{(f.kind === "other" && f.kind_text) || FILE_KINDS[f.kind] || "אחר"}</span>
           {(f.links ?? "").split(",").filter((k) => labelOf(k)).map((k) => (
             <span key={k} className="tag t-gold" title="המסמך שייך לכאן">
               {labelOf(k)}
@@ -219,6 +221,9 @@ export function FilesPanel({ leadId, supplierId, title = "📎 מסמכים", zi
                 </button>
               ))}
             </div>
+            {kind === "other" && (
+              <input className="file-kind-text" data-testid="file-kind-text" aria-label="איזה מסמך (אחר)" placeholder="איזה מסמך? למשל: אישור ביטוח, תפריט, רישיון" maxLength={60} value={kindText} onChange={(e) => setKindText(e.target.value)} />
+            )}
           </div>
           {leadId && kind !== "contract" && (
             <div className="file-f">
