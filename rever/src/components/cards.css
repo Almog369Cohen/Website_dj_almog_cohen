@@ -336,7 +336,10 @@ textarea.gt-in{resize:vertical}
 .gm-opt small{display:block;color:var(--dim);font-size:12.5px;line-height:1.5}
 .gm-src{min-height:44px;width:100%;max-width:100%}
 .gm-couple{margin-top:10px}
-@media (min-width:900px){
+/* 18.12: טבלה לפי רוחב החלק של הגאנט (לא המסך). ב-1024 עם תפריט הצד החלק 652px והשם נדחס ל-89px ("אות מתחת לאות", ליאל ב17).
+   מ-700px: טבלה (ליאל 1093 = 721px). מתחת: כרטיס לכל משימה, השם ברוחב מלא */
+.gantt{container:gantt/inline-size}
+@container gantt (min-width:700px){
   .gt-head{display:flex;font-size:12.5px;font-weight:800;color:var(--dim);background:var(--bg2,#f6f4ef)}
   .gt-head .gt-c{padding:0 8px;min-height:32px}
   .gt-row{flex-wrap:nowrap;align-items:flex-start}
